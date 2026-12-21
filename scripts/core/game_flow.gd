@@ -1,0 +1,87 @@
+class_name GameFlow
+extends RefCounted
+## 游戏流程的唯一状态来源。只允许合法的切换，非法调用返回 false 且不改变状态。
+## 这里不碰任何画面，方便单独测试。
+
+enum State {
+	EXPLORING, ## 在区域里步行，第三人称
+	IN_CAR, ## 车停着，人在车内，第一人称
+	CRUISING, ## 自动巡航，人在车内，道路滚动
+}
+
+const CRUISE_SECONDS := 75.0
+const CRUISE_SPEED := 15.0
+const RAMP_SECONDS := 2.0
+
+var state := State.IN_CAR
+var zone_index := 0
+var destination := 0
+var cruise_elapsed := 0.0
+var zone_count: int
+
+
+func _init(total_zones: int) -> void:
+	zone_count = total_zones
+
+
+func try_exit_car() -> bool:
+	if state != State.IN_CAR:
+		return false
+	state = State.EXPLORING
+	return true
+
+
+func try_enter_car() -> bool:
+	if state != State.EXPLORING:
+		return false
+	state = State.IN_CAR
+	return true
+
+
+func try_depart(target: int) -> bool:
+	if state != State.IN_CAR:
+		return false
+	if target < 0 or target >= zone_count or target == zone_index:
+		return false
+	destination = target
+	cruise_elapsed = 0.0
+	state = State.CRUISING
+	return true
+
+
+## 推进巡航时间，返回这一步车走过的距离（米）。
+func tick_cruise(delta: float) -> float:
+	if state != State.CRUISING or delta <= 0.0:
+		return 0.0
+	var before := cruise_elapsed
+	cruise_elapsed = minf(CRUISE_SECONDS, cruise_elapsed + delta)
+	return speed_at((before + cruise_elapsed) * 0.5) * (cruise_elapsed - before)
+
+
+## 调试用：直接跳到减速阶段。
+func skip_to_arrival() -> void:
+	if state == State.CRUISING:
+		cruise_elapsed = maxf(cruise_elapsed, CRUISE_SECONDS - RAMP_SECONDS)
+
+
+func has_arrived() -> bool:
+	return state == State.CRUISING and cruise_elapsed >= CRUISE_SECONDS
+
+
+func try_arrive() -> bool:
+	if not has_arrived():
+		return false
+	zone_index = destination
+	state = State.IN_CAR
+	return true
+
+
+func cruise_remaining() -> float:
+	return CRUISE_SECONDS - cruise_elapsed if state == State.CRUISING else 0.0
+
+
+## 起步和停车各用 RAMP_SECONDS 秒线性变速。
+static func speed_at(elapsed: float) -> float:
+	if elapsed <= 0.0 or elapsed >= CRUISE_SECONDS:
+		return 0.0
+	return CRUISE_SPEED * minf(1.0, minf(elapsed, CRUISE_SECONDS - elapsed) / RAMP_SECONDS)
