@@ -126,8 +126,8 @@ export class UI {
     let i = 0;
     for (const [cls, x, z, name] of list) {
       const q = view.project(x, 1, z);
-      if (q.x > 20 && q.x < w - 20 && q.y > 190 && q.y < h - 30) continue;
-      const cx = w / 2, cy = h * 0.47, a = Math.atan2(q.y - cy, q.x - cx), R = Math.min(w, 560) / 2 - 40, el = box.children[i] || box.appendChild(document.createElement('div'));
+      if (!q.back && q.x > 20 && q.x < w - 20 && q.y > 190 && q.y < h - 30) continue;
+      const cx = w / 2, cy = h * 0.47, a = view.bearing(x, z) - Math.PI / 2, R = Math.min(w, 560) / 2 - 40, el = box.children[i] || box.appendChild(document.createElement('div'));
       if (el.dataset.c !== cls) { el.dataset.c = cls; el.className = cls; el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 5l17 7-17 7 4-7z"/></svg><span></span>'; }
       el.style.transform = `translate(${cx - left + Math.cos(a) * R}px,${Math.max(232, cy + Math.sin(a) * R * 1.1)}px)`;
       el.firstChild.style.transform = `rotate(${a}rad)`;
@@ -147,7 +147,8 @@ export class UI {
   }
 
   float(view, x, z, text, color = '#fff') {
-    const q = view.project(x, 1.8, z), b = document.createElement('b');
+    const q = view.project(x, 1.7, z); if (q.back) return;
+    const b = document.createElement('b');
     b.textContent = text; b.style.cssText = `left:${q.x + (Math.random() - 0.5) * 24}px;top:${q.y}px;color:${color}`;
     $('floats').append(b); setTimeout(() => b.remove(), 900);
   }
@@ -212,7 +213,7 @@ export class UI {
   pause() {
     if (this.modalKind && this.modalKind !== 'pause') return;
     this.paused = true;
-    this.modal(`<h2>暂停</h2><ul><li>移动<b>按住左侧拖动</b></li><li>采集、攻击<b>右下大按钮，可按住</b></li><li>回屋<b>自动走回并关门</b></li><li>歇息<b>夜里快进时间</b></li></ul>
+    this.modal(`<h2>暂停</h2><ul><li>移动<b>按住左侧拖动</b></li><li>转镜头<b>右侧空白处拖动</b></li><li>采集、攻击<b>右下大按钮，可按住</b></li><li>回屋<b>自动走回并关门</b></li><li>歇息<b>夜里快进时间</b></li></ul>
       <button class="cta" data-act="resume">继续</button><button class="cta plain" data-act="mute">${this.h.muted() ? '打开声音' : '关闭声音'}</button><button class="cta plain" data-act="quit">保存并回到标题</button>`, 'pause');
   }
 

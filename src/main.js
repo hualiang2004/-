@@ -2,6 +2,7 @@ import { Game } from './sim.js';
 import { View } from './view.js';
 import { UI } from './ui.js';
 import * as snd from './audio.js';
+import { loadAll } from './assets.js';
 
 const KEY = 'miwu.save', STEP = 1 / 30, REST_SPEED = 8;
 const store = {
@@ -26,20 +27,22 @@ function begin(g) {
   game = g; view.load(g); ui.attach(g); ui.play(); playing = true; acc = 0;
 }
 
-// ---------- 输入：左侧/空白处任意位置起手的浮动摇杆 + 键盘 ----------
+// ---------- 输入：左半屏任意位置起手是摇杆，右半屏拖动转镜头；另有键盘 ----------
 const stick = document.getElementById('stick'), knob = stick.firstElementChild;
-let pid = null, ox = 0, oy = 0;
+let pid = null, ox = 0, oy = 0, lid = null, lx = 0, ly = 0;
 const joy = { x: 0, z: 0 }, keys = new Set();
 canvas.addEventListener('pointerdown', e => {
   snd.unlock();
-  if (!playing || pid !== null) return;
-  pid = e.pointerId; ox = e.clientX; oy = e.clientY;
-  try { canvas.setPointerCapture(pid); } catch { /* 合成事件 */ }
-  const left = document.getElementById('hud').getBoundingClientRect().left;
-  stick.className = 'on'; stick.style.left = ox - left + 'px'; stick.style.top = oy + 'px';
+  if (!playing) return;
+  const r = document.getElementById('hud').getBoundingClientRect();
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
   ui.closeSheet();
+  if (e.clientX > r.left + r.width * 0.55 || pid !== null) { if (lid === null) { lid = e.pointerId; lx = e.clientX; ly = e.clientY; } return; }
+  pid = e.pointerId; ox = e.clientX; oy = e.clientY;
+  stick.className = 'on'; stick.style.left = ox - r.left + 'px'; stick.style.top = oy + 'px';
 });
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerId === lid) { view.look(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; return; }
   if (e.pointerId !== pid) return;
   let dx = e.clientX - ox, dy = e.clientY - oy;
   const d = Math.hypot(dx, dy), R = 46;
@@ -48,11 +51,12 @@ canvas.addEventListener('pointermove', e => {
   knob.style.transform = `translate(${dx}px,${dy}px)`;
 });
 const drop = e => {
+  if (e.pointerId === lid) lid = null;
   if (e.pointerId !== pid) return;
   pid = null; joy.x = joy.z = 0; knob.style.transform = '';
   stick.className = ''; stick.style.left = stick.style.top = '';
 };
-for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, drop);
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, drop);
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (!playing || e.repeat) return;
@@ -66,7 +70,7 @@ addEventListener('blur', () => { keys.clear(); ui && (ui.holding = false); });
 const readInput = () => {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
   const x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), z = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
-  game.input = x || z ? { x, z } : { x: joy.x, z: joy.z };
+  game.input = x || z ? view.toWorld(x, z) : view.toWorld(joy.x, joy.z);
 };
 
 // ---------- 事件 → 画面、声音、震动 ----------
@@ -126,9 +130,11 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('resize', () => view?.resize());
 
-try {
-  view = new View(canvas);
-  view.onThunder = () => snd.play('thunder');
+async function boot() {
+  const note = document.getElementById('loading');
+  const assets = await loadAll(f => { note.textContent = `正在走进森林 ${Math.round(f * 100)}%`; });
+  view = new View(canvas, assets);
+  view.onThunder = () => snd.play('thunder'); view.onFell = () => { snd.play('fell'); snd.buzz(40); };
   ui = new UI(hooks);
   const saved = store.get();
   game = saved ? new Game(saved.mode, saved) : new Game('quick');
@@ -137,7 +143,8 @@ try {
   requestAnimationFrame(frame);
   // 调试入口：在控制台用 miwu.game.s 查看或修改状态
   window.miwu = { get game() { return game; }, view, ui, advance, begin, Game };
-} catch (err) {
-  console.error(err);
-  document.getElementById('menu').textContent = '这台设备打不开 3D 画面（需要 WebGL 2）。请换用系统浏览器或更新后再试。';
 }
+boot().catch(err => {
+  console.error(err);
+  document.getElementById('menu').textContent = '画面没能加载出来（需要支持 WebGL 2 的浏览器）。请换用系统浏览器或更新后再试。';
+});

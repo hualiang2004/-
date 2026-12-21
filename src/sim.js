@@ -543,7 +543,7 @@ export class Game {
       m.dir = Math.atan2(v.x, v.z); m.moving = true;
       return false;
     };
-    const home = { x: 2.2, z: -1.2 };
+    const home = { x: 0.7, z: -1.7 };
     const work = s.phase === 'day' && !s.rain.on && m.hunger > 8;
     if (!work || m.load >= C.MATE.carry) {
       if (go(home, 0.4) && m.load) {
@@ -687,7 +687,7 @@ function makeNodes() {
 function newState(mode) {
   return {
     v: 1, mode, time: 0, uid: 0, day: 1, phase: 'day', phaseT: 0, phaseDur: C.MODES[mode].day * C.FIRST_DAY.day,
-    player: { x: 0, z: HD + 2.4, dir: 0, hp: 100, food: 85, water: 80, temp: 90, cd: 0 },
+    player: { x: 0, z: HD + 6.5, dir: Math.PI, hp: 100, food: 85, water: 80, temp: 90, cd: 0 },
     lv: 1, xp: 0, perks: {}, tool: 0, kills: 0, frac: 0,
     bag: empty(), store: { ...empty(), berry: 3, water: 3 },
     cabin: { lv: 1, hp: 80, door: true, broken: false, fire: true, fuel: 0, lit: false },
