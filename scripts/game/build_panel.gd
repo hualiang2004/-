@@ -44,6 +44,8 @@ var _ui := TouchUi.new()
 var _browsing := Control.new()
 var _placing := Control.new()
 var _blocks: Array[Panel] = []
+var _done: Label
+var _weld: Label
 var _tabs: Array[Label] = []
 var _cards: Dictionary[String, Label] = {}
 var _status: Label
@@ -144,8 +146,8 @@ func _build_left() -> void:
 func _build_right() -> void:
 	var right := TouchUi.add_panel(_browsing, Control.PRESET_RIGHT_WIDE, Rect2(-RIGHT, 0, RIGHT, 0), _BACK, 0)
 	_blocks.append(right)
-	var done := _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(RIGHT - 190, 16, 170, 84), closed.emit, 38)
-	done.text = "完成"
+	_done = _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(RIGHT - 190, 16, 170, 84), closed.emit, 38)
+	_done.text = "完成"
 	var title := TouchUi.add_text(right, Control.PRESET_TOP_LEFT, Rect2(24, 34, 220, 50), 36)
 	title.text = "选择车身"
 	var y := 116.0
@@ -157,9 +159,9 @@ func _build_right() -> void:
 		_cards[id] = card
 		y += 144.0
 	_status = TouchUi.add_text(right, Control.PRESET_TOP_LEFT, Rect2(24, y + 4, RIGHT - 40, 300), 25)
-	var weld := _ui.add_button(right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -124, RIGHT - 40, 104), weld_pressed.emit, 38)
-	weld.text = "焊接部件"
-	TouchUi.highlight(weld, true)
+	_weld = _ui.add_button(right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -124, RIGHT - 40, 104), weld_pressed.emit, 38)
+	_weld.text = "焊接部件"
+	TouchUi.highlight(_weld, true)
 	# 只有测试包里有，正式发布的包不会出现。
 	if OS.is_debug_build():
 		var gift := _ui.add_button(right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -204, RIGHT - 40, 70), gift_pressed.emit, 28)

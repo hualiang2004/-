@@ -25,6 +25,7 @@ var grid: TileGrid
 
 var _ui := TouchUi.new()
 var _blocks: Array[Panel] = []
+var _done: Label
 var _heading: Label
 var _empty: Label
 var _title: Label
@@ -49,8 +50,8 @@ func _ready() -> void:
 	_empty.text = "还没有部件。\n去外面拆东西，马桶、柜子、汽车都行。"
 
 	var right := TouchUi.add_panel(self, Control.PRESET_RIGHT_WIDE, Rect2(-RIGHT, 0, RIGHT, 0), _BACK, 0)
-	var done := _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(RIGHT - 190, 16, 170, 84), closed.emit, 38)
-	done.text = "完成"
+	_done = _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(RIGHT - 190, 16, 170, 84), closed.emit, 38)
+	_done.text = "完成"
 	right.add_child(_rack)
 	_rack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE

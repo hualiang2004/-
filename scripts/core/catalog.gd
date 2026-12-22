@@ -30,7 +30,7 @@ const BODIES: Dictionary[String, Dictionary] = {
 	"van": {"name": "面包车", "note": "能在车里走动，可以加长两次", "columns": 3, "rows": 6, "walk": true, "paint": 2,
 		"half": 1.00, "floor": 0.50, "height": 1.95, "grid": -0.90, "cab": 1.50,
 		"power": 4, "durability": 150, "tank": 60, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
-		"cost": {"scrap": 20, "parts": 8}},
+		"cost": {"scrap": 32, "parts": 12}},
 	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 4, "rows": 8, "walk": true, "paint": 1,
 		"half": 1.28, "floor": 0.70, "height": 2.05, "grid": -1.20, "cab": 1.70,
 		"power": 8, "durability": 280, "tank": 90, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],

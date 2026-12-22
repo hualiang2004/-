@@ -4,6 +4,7 @@ extends Assembly
 ## 所有属性都由部件和它们的位置推算出来，不单独保存。
 
 const _HAND := Vector3(0, 0, 0.08)
+const _NEXT_SHARE := 0.75
 
 
 ## 一根能开火的枪管。
@@ -32,23 +33,31 @@ func reach() -> float:
 		var box := piece.pose * Components.bounds(piece.id)
 		for i in 8:
 			farthest = maxf(farthest, box.get_endpoint(i).distance_to(_HAND))
-	return 1.1 + minf(farthest, 2.5)
+	return 1.0 + minf(farthest * 0.7, 1.7)
 
 
 ## 重的、锋利的部件离手越远，砸得越狠。
+## 最狠的一件算全额，后面每件依次打折，堆得多有用但不会无限变强。
 func melee_damage() -> float:
-	var total := 8.0
+	var hits: Array[float] = []
 	for piece in pieces:
 		var info := Components.ALL[piece.id]
 		var middle := piece.pose * Components.bounds(piece.id).get_center()
 		var leverage := clampf(0.45 + middle.distance_to(_HAND) * 0.65, 0.45, 1.5)
-		total += (info["damage"] + info.get("sharp", 0)) * leverage
+		hits.append((info["damage"] + info.get("sharp", 0)) * leverage)
+	hits.sort()
+	hits.reverse()
+	var total := 8.0
+	var share := 1.0
+	for hit in hits:
+		total += hit * share
+		share *= _NEXT_SHARE
 	return total
 
 
 ## 挥一次要多少秒。越重越慢，弹簧能加快。
 func swing_seconds() -> float:
-	return clampf(0.38 + weight() * 0.045 - sum("speed"), 0.28, 1.6)
+	return clampf(0.40 + weight() * 0.06 - sum("speed"), 0.28, 1.6)
 
 
 func shock() -> float:

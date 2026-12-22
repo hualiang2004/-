@@ -96,7 +96,8 @@ func _think(delta: float) -> void:
 	var target := _battle.car.nearest_point(position) if wants_car else player
 	var distance := Vector2(target.x - position.x, target.z - position.z).length()
 	var reach := radius + (0.55 if wants_car else 0.75)
-	if distance < reach:
+	# 隔着墙或大件东西咬不到，得绕过去。
+	if distance < reach and (wants_car or _battle.can_see(chest(), player + Vector3.UP * 0.9)):
 		_face(target, delta)
 		if _cooldown <= 0.0:
 			_cooldown = _ATTACK_SECONDS
@@ -140,9 +141,9 @@ func _walk_to(target: Vector3, distance: float, delta: float) -> void:
 		if _path.size() > 1:
 			_path.remove_at(0)
 	var goal := Vector2(target.x, target.z)
-	if distance > 2.2 and not _path.is_empty():
+	if not _path.is_empty():
 		goal = _path[0]
-		if goal.distance_to(Vector2(position.x, position.z)) < 0.55:
+		if goal.distance_to(Vector2(position.x, position.z)) < 0.4:
 			_path.remove_at(0)
 	var direction := Vector3(goal.x - position.x, 0, goal.y - position.z).normalized()
 	direction = (direction + _battle.spacing(self)).limit_length(1.0)
@@ -165,9 +166,7 @@ func _step(offset: Vector3) -> void:
 	var grid := _battle.world.grid
 	if not grid.is_free(position):
 		# 卡在障碍里时直接走出来。
-		var cell := grid.nearest_free(position)
-		var out := Vector3(cell.x + 0.5, 0, cell.y + 0.5)
-		position += (out - position).normalized() * offset.length()
+		position += (grid.way_out(position) - position).normalized() * offset.length()
 		return
 	if grid.is_free(position + offset):
 		position += offset

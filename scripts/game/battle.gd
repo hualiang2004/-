@@ -10,6 +10,9 @@ signal wave_started(index: int, total: int)
 const _TURRET_RANGE := 20.0
 const _TURRET_SECONDS := 0.24
 const _TURRET_DAMAGE := 8.0
+## 炮塔打一发用多少弹药。打光以后只能慢慢点射。
+const _TURRET_AMMO := 0.2
+const _EMPTY_SLOWDOWN := 3.0
 const _WAVE_GAP := 5.0
 const _SPAWN_DISTANCE := 27.0
 const _MAX_ACTIVE := 26
@@ -239,7 +242,7 @@ func _land_swing() -> void:
 		damage(foe, amount * randf_range(0.9, 1.1), offset.normalized() * (3.0 + weapon.weight() * 0.5))
 		effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
 		hits += 1
-		if hits >= 4:
+		if hits >= 3:
 			break
 	if hits > 0:
 		Sounds.play("hit", -2.0)
@@ -360,6 +363,7 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var foe := Zombie.new(self, kind)
+	foe.health *= Foes.toughness(state.nights)
 	add_child(foe)
 	foe.position = Vector3(at.x, 0, at.z)
 	foe.rotation.y = randf() * TAU
@@ -370,8 +374,11 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 # ---- 车和队友 ----
 
 func _run_turrets(delta: float) -> void:
-	var faster := 1.4 if state.build.placed.any(
-		func(item: CarBuild.Placement) -> bool: return item.id == "ammo") else 1.0
+	var racked := state.build.placed.any(func(item: CarBuild.Placement) -> bool: return item.id == "ammo")
+	var faster := 1.4 if racked else 1.0
+	if state.supplies["ammo"] <= 0:
+		faster /= _EMPTY_SLOWDOWN
+	var thrift := 0.5 if racked else 1.0
 	var first := true
 	for slot in state.build.slots_with("turret"):
 		var custom := state.turret_weapon if first else -1
@@ -391,8 +398,10 @@ func _run_turrets(delta: float) -> void:
 		if weapon != null:
 			_turret_left[slot] = weapon.fire_seconds() / faster
 			_shoot(weapon, turret.get_node("Gun"), target, turret.global_position, 1.35)
+			_spend_ammo(weapon.ammo_per_shot() * 0.5 * thrift)
 		else:
 			_turret_left[slot] = _TURRET_SECONDS / faster
+			_spend_ammo(_TURRET_AMMO * thrift)
 			effects.tracer(turret.global_transform * Vector3(0, 0.42, -1.1), target.chest(), Shapes.WARM_GLOW)
 			Sounds.play("nail", -10.0)
 			damage(target, _TURRET_DAMAGE, aim.normalized() * 0.8)

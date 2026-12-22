@@ -293,7 +293,7 @@ func finish_night() -> Array[String]:
 
 ## 夜里有几波，每波几只。越往后越难，随车的级别变强。
 func night_waves() -> Array[int]:
-	var strength := 3 + mini(nights, 8) + (2 if build.body == "fire" else 0)
+	var strength := 4 + mini(nights, 8) * 5 / 2 + (2 if build.body == "fire" else 0)
 	if flags.has("synth") and not flags.has("vaccine"):
 		return [strength + 1, strength + 2, strength + 3, strength + 4, strength + 6]
 	return [strength, strength + 1, strength + 3]

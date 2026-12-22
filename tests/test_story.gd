@@ -1,0 +1,360 @@
+extends "res://tests/game_test.gd"
+## 机器人只靠模拟手指，从标题画面一直玩到疫苗做好，中途不改任何数值。
+## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
+
+const _LIMIT := 5400.0 ## 游戏里 90 分钟还没通关就算失败
+
+var _losses := 0
+var _faints := 0
+
+
+func run() -> void:
+	seed(int(OS.get_environment("STORY_SEED")) if OS.has_environment("STORY_SEED") else 1)
+	SaveFile.new(TEST_SAVE).erase()
+	await _start_game(true)
+	_check(main.hud.is_dialog_open(), "打开游戏先看到标题")
+	await _dialog()
+	main.battle.player_down.connect(func() -> void: _faints += 1)
+
+	while main.state.step < Quests.index_of("free") and clock < _LIMIT and failures < 12:
+		var id: String = Quests.step(main.state)["id"]
+		var began := clock
+		await _do_step(id)
+		_note(id, clock - began)
+	_check(main.state.flags.has("vaccine"), "机器人能通关")
+	_check(_losses <= 3, "守夜输了 %d 次" % _losses)
+	await _close_dialogs()
+	_stop_game()
+
+
+func _note(id: String, spent: float) -> void:
+	var state := main.state
+	print("%-8s %5.0f 秒（累计 %4.1f 分）拆 %d 生命 %d 饱食 %d 感染 %d 弹药 %d 车体 %d/%d 杀 %d 昏倒 %d 输 %d %s" % [
+		id, spent, clock / 60.0, state.salvaged, state.health, state.food, state.infection, state.supplies["ammo"],
+		state.car_health, state.build.durability(), state.kills, _faints, _losses, state.weapon().title()])
+
+
+func _do_step(id: String) -> void:
+	match id:
+		"salvage":
+			await _salvage_until(func() -> bool: return main.state.salvaged >= 6)
+		"craft":
+			await _craft_weapon()
+		"van":
+			await _salvage_until(func() -> bool: return main.state.build.body_problem("van") == "")
+			await _go_inside()
+			await _menu("build")
+			await _tap(main.hud.build_panel._cards["van"])
+			await _tap(main.hud.build_panel.button("action"))
+			await _tap(main.hud.build_panel._done)
+		"night":
+			await _prepare(1)
+			await _spend_night()
+		"sample", "farm", "filter", "deliver", "lab":
+			var step := Quests.step(main.state)
+			await _travel(step["zone"])
+			if id == "lab":
+				await _prepare(2)
+			await _visit(step["target"])
+			if id == "filter":
+				await _recruit_can()
+		"final":
+			await _spend_night()
+
+
+# ---- 走路和打架 ----
+
+## 走到目标附近，路上有丧尸就打。
+func _walk_to(target: Vector3, close_enough: Callable, limit := 90.0) -> bool:
+	var end := clock + limit
+	var path := PackedVector2Array()
+	var next := 0.0
+	while clock < end:
+		if not await _stay_alive():
+			return false
+		if _fight_nearby():
+			await _frame()
+			continue
+		if close_enough.call():
+			_push_stick(Vector3.ZERO)
+			return true
+		next -= FRAME
+		if next <= 0.0 or path.is_empty():
+			next = 1.0
+			path = main.world.grid.path(main.player.position, target)
+			if path.size() > 1:
+				path.remove_at(0)
+		if path.is_empty():
+			break
+		var here := Vector2(main.player.position.x, main.player.position.z)
+		while path.size() > 1 and path[0].distance_to(here) < 0.4:
+			path.remove_at(0)
+		_push_stick(Vector3(path[0].x - here.x, 0, path[0].y - here.y))
+		await _frame()
+	_push_stick(Vector3.ZERO)
+	return false
+
+
+## 够得着就站住打。返回正在打。
+func _fight_nearby() -> bool:
+	var player := main.player.position
+	var foe := main.battle.nearest(player, main.state.weapon().reach() + 0.8, false)
+	if foe == null or main.state.is_zombie or not foe.hunting \
+			or not main.battle.can_see(player + Vector3.UP * 1.1, foe.chest()):
+		_hold_attack(false)
+		return false
+	_push_stick(Vector3.ZERO)
+	_hold_attack(true)
+	return true
+
+
+## 处理昏倒、吃药、吃饭和感染。人被送回车里时返回 false。
+func _stay_alive() -> bool:
+	if main.switching or not main.flow.is_on_foot():
+		_push_stick(Vector3.ZERO)
+		_hold_attack(false)
+		await _until_ready()
+		await _close_dialogs()
+		return false
+	if main.hud.is_dialog_open():
+		_push_stick(Vector3.ZERO)
+		_hold_attack(false)
+		await _dialog()
+	var state := main.state
+	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
+		await _tap(main.hud._quick["medkit"])
+	if state.food < 40.0 and state.supplies["food"] > 0:
+		await _tap(main.hud._quick["food"])
+	return true
+
+
+func _go_outside() -> void:
+	await _close_dialogs()
+	if main.flow.state == GameFlow.State.IN_CAR:
+		await _menu("exit")
+	_check(main.flow.state == GameFlow.State.EXPLORING, "能下车")
+
+
+func _go_inside() -> void:
+	await _close_dialogs()
+	if main.flow.state != GameFlow.State.EXPLORING:
+		return
+	for attempt in 4:
+		await _walk_to(Vector3(2.0, 0, 0), func() -> bool:
+			return main._near_car() and main._context_text() == "上车")
+		if main.flow.state == GameFlow.State.EXPLORING:
+			await _frame()
+			await _tap(main.hud._context)
+		await _close_dialogs()
+		if main.flow.state == GameFlow.State.IN_CAR:
+			return
+	_check(false, "能回到车上")
+
+
+# ---- 各种事 ----
+
+func _salvage_until(done: Callable) -> void:
+	var skipped := {}
+	while not done.call() and clock < _LIMIT:
+		await _go_outside()
+		var best := -1
+		var best_distance := INF
+		for id in main.world._models:
+			if skipped.has(id):
+				continue
+			var distance := main.world.plan.spots[id].position.distance_to(main.player.position)
+			if distance < best_distance:
+				best = id
+				best_distance = distance
+		if best < 0:
+			_check(false, "这个区域拆光了还不够")
+			return
+		var reached := await _walk_to(main.world.plan.spots[best].position, func() -> bool:
+			return main.world.nearest_spot(main.player.position) == best, 40.0)
+		if not reached:
+			if main.flow.state == GameFlow.State.EXPLORING:
+				skipped[best] = true
+			continue
+		var before := main.state.salvaged
+		await _frame()
+		await _tap(main.hud._context)
+		var end := clock + 8.0
+		while main._salvaging >= 0 and clock < end:
+			if _fight_nearby():
+				break
+			await _frame()
+		if main.state.salvaged == before and clock >= end:
+			skipped[best] = true
+	if not skipped.is_empty():
+		print("够不着的东西：", skipped.keys().map(func(id: int) -> String: return main.world.plan.spots[id].prop))
+
+
+## 挑手上最好的部件拼一把：先装管子和机构，再装最狠的。
+func _craft_weapon() -> void:
+	await _go_inside()
+	await _menu("weapon")
+	var state := main.state
+	var weapon := state.weapons[main.workshop._index]
+	while weapon.pieces.size() < 7 and not state.parts.is_empty():
+		var best := ""
+		var best_score := 0.0
+		for id: String in state.parts:
+			var info := Components.ALL[id]
+			var score: float = (info["damage"] + info.get("sharp", 0)) / (4.0 + info["weight"])
+			score += 20.0 if info.has("core") and not weapon.is_gun() else 0.0
+			if score > best_score:
+				best = id
+				best_score = score
+		if best == "":
+			break
+		await _attach(best)
+	_check(weapon.pieces.size() >= 2, "能拼出武器")
+	print("  拼了：%s｜%s" % [weapon.title(), weapon.summary()])
+	await _craft_gun()
+	await _tap(main.hud.workshop_panel._done)
+
+
+## 有发射机构和管子时拼一把枪装到炮塔上。
+func _craft_gun() -> void:
+	var state := main.state
+	var panel := main.hud.workshop_panel
+	var cores := state.parts.keys().filter(func(id: String) -> bool: return Components.ALL[id].has("core"))
+	var tubes := state.parts.keys().filter(func(id: String) -> bool: return Components.ALL[id].get("tube", false))
+	if state.turret_weapon >= 0 or state.build.slots_with("turret").is_empty() or cores.is_empty() or tubes.is_empty():
+		return
+	await _tap(panel.button("new"))
+	await _attach(cores[0])
+	for id: String in tubes.slice(0, 3):
+		await _attach(id)
+	var gun := state.weapons[main.workshop._index]
+	_check(gun.is_gun(), "机构加管子就是枪")
+	print("  拼了：%s｜%s" % [gun.title(), gun.summary()])
+	await _tap(panel.button("turret"))
+	_check(state.turret_gun() == gun, "能把拼的枪装到炮塔上")
+
+
+## 守夜前把车收拾好。level 越高准备得越多。
+func _prepare(level: int) -> void:
+	var build := main.state.build
+	await _salvage_until(func() -> bool:
+		return not build.slots_with("turret").is_empty() or build.mount_problem("turret") == "")
+	await _go_inside()
+	await _craft_weapon()
+	await _menu("build")
+	if build.slots_with("turret").is_empty():
+		_check(await _build_item(BuildMode.Tab.MOUNTS, "mount:turret"), "能装上机枪塔")
+	if level > 1:
+		for id: String in ["ram", "turret", "wind"]:
+			await _build_item(BuildMode.Tab.MOUNTS, "mount:" + id)
+		for track: String in ["armor", "walls"]:
+			await _build_item(BuildMode.Tab.BODY, "track:" + track)
+	for i in 8:
+		if not main.state.recipe_problem("repair") == "" or build.durability() - main.state.car_health < 20.0:
+			break
+		await _build_item(BuildMode.Tab.SUPPLIES, "supply:repair")
+	for id: String in ["medkit", "ammo", "ammo"]:
+		if main.state.supplies[id] < 30 and (id != "medkit" or main.state.supplies[id] < 2):
+			await _build_item(BuildMode.Tab.SUPPLIES, "supply:" + id)
+	await _tap(main.hud.build_panel._done)
+
+
+func _spend_night() -> void:
+	await _go_inside()
+	var nights := main.state.nights
+	await _menu("night")
+	await _dialog()
+	_check(main.flow.state == GameFlow.State.NIGHT, "能开始守夜")
+	var began := clock
+	var kills := main.state.kills
+	var before := main.state.car_health
+	var lowest := main.state.health
+	while main.flow.state == GameFlow.State.NIGHT and clock - began < 400.0:
+		if not await _stay_alive():
+			break
+		lowest = minf(lowest, main.state.health)
+		var player := main.player.position
+		var foe := main.battle.nearest(player, 30.0, false)
+		var ready := foe != null and foe.position.distance_to(player) < main.state.weapon().reach() + 0.5
+		_hold_attack(foe != null and (ready or main.battle.locked_target() != null))
+		var goal := foe.position if foe != null else Vector3(3, 0, 0)
+		if ready or goal.distance_to(player) < 1.5 or goal.length() > 12.0:
+			_push_stick(Vector3.ZERO)
+		else:
+			var path := main.world.grid.path(player, goal)
+			var at := path[mini(1, path.size() - 1)]
+			_push_stick(Vector3(at.x - player.x, 0, at.y - player.z))
+		await _frame()
+	_push_stick(Vector3.ZERO)
+	_hold_attack(false)
+	await _until_ready()
+	var won := main.state.nights > nights
+	_losses += int(not won)
+	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d" % [nights + 1, "守住" if won else "没守住",
+		clock - began, main.state.kills - kills, before, main.state.car_health, lowest])
+	await _close_dialogs()
+	if not won:
+		# 输了就多拆二十件再来。
+		var goal := main.state.salvaged + 20
+		await _salvage_until(func() -> bool: return main.state.salvaged >= goal)
+		await _prepare(2)
+
+
+func _travel(zone: int) -> void:
+	if main.flow.zone_index == zone:
+		return
+	await _go_inside()
+	if not main.state.rested:
+		await _prepare(2)
+		while not main.state.rested and clock < _LIMIT:
+			await _spend_night()
+	await _menu("map")
+	await _tap(main.hud._zone_buttons[zone])
+	_check(main.flow.state == GameFlow.State.CRUISING, "能开去%s" % ZonePlan.ZONES[zone]["name"])
+	var end := clock + 100.0
+	while main.flow.state == GameFlow.State.CRUISING and clock < end:
+		await _frame()
+		if main.hud._menu["pick"].is_visible_in_tree():
+			await _tap(main.hud._menu["pick"])
+	await _until_ready()
+	_check(main.flow.zone_index == zone, "能开到%s" % ZonePlan.ZONES[zone]["name"])
+
+
+## 走到任务地点并按下按钮。
+func _visit(target: String) -> void:
+	if main.state.is_zombie and World.LANDMARKS[target].has("look"):
+		await _cure()
+	for attempt in 6:
+		await _go_outside()
+		var reached := await _walk_to(main.world.plan.landmarks[target], func() -> bool:
+			return main.world.nearest_landmark(main.player.position) == target)
+		if reached:
+			await _frame()
+			await _tap(main.hud._context)
+			await _close_dialogs()
+			await _frame()
+			return
+	_check(false, "走得到%s" % target)
+
+
+func _recruit_can() -> void:
+	await _visit("can")
+	await _salvage_until(func() -> bool: return main.state.build.craft_problem("bed") == "")
+	await _go_inside()
+	await _menu("build")
+	_check(await _build_facility("bed"), "能放一张床")
+	await _tap(main.hud.build_panel._done)
+	await _salvage_until(func() -> bool: return main.state.build.cost_problem(Quests.CAN_COST) == "")
+	await _visit("can")
+	_check(main.state.flags.has("can_joined"), "阿灿能上车")
+
+
+func _cure() -> void:
+	await _salvage_until(func() -> bool: return main.state.supplies["serum"] > 0 or main.state.recipe_problem("serum") == "")
+	if main.state.supplies["serum"] == 0:
+		await _go_inside()
+		await _menu("build")
+		await _build_item(BuildMode.Tab.SUPPLIES, "supply:serum")
+		await _tap(main.hud.build_panel._done)
+	await _go_outside()
+	await _tap(main.hud._quick["serum"])
+	_check(not main.state.is_zombie, "血清能变回人")
