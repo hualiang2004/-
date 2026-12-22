@@ -96,7 +96,7 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 26
-theme_override_colors/font_color = Color(0.612, 0.639, 0.686, 1)
+theme_override_colors/font_color = Color(0.86, 0.89, 0.92, 0.7)
 
 [node name="BagItems" type="PanelContainer" parent="Center/Card/Column/Columns/Bag/Column"]
 unique_name_in_owner = true
@@ -114,7 +114,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 26
 text = "空的"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.612, 0.639, 0.686, 1)
+theme_override_colors/font_color = Color(0.86, 0.89, 0.92, 0.7)
 
 [node name="Vehicle" type="PanelContainer" parent="Center/Card/Column/Columns"]
 layout_mode = 2
@@ -142,7 +142,7 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 26
-theme_override_colors/font_color = Color(0.612, 0.639, 0.686, 1)
+theme_override_colors/font_color = Color(0.86, 0.89, 0.92, 0.7)
 
 [node name="VehicleItems" type="PanelContainer" parent="Center/Card/Column/Columns/Vehicle/Column"]
 unique_name_in_owner = true
@@ -160,7 +160,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 26
 text = "空的"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.612, 0.639, 0.686, 1)
+theme_override_colors/font_color = Color(0.86, 0.89, 0.92, 0.7)
 
 [node name="Foot" type="HBoxContainer" parent="Center/Card/Column"]
 layout_mode = 2
@@ -173,7 +173,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 24
 text = "点一下，整组搬到对面"
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.612, 0.639, 0.686, 1)
+theme_override_colors/font_color = Color(0.86, 0.89, 0.92, 0.7)
 
 [node name="StoreAll" type="PanelContainer" parent="Center/Card/Column/Foot"]
 unique_name_in_owner = true

@@ -56,7 +56,7 @@ func set_extra(actions: Array[UiAction]) -> void:
 
 
 func set_top(actions: Array[UiAction]) -> void:
-	set_actions(%TopActions, actions, Vector2(112, 104), 22, 52)
+	set_actions(%TopActions, actions, Vector2(108, 108), 21, 46)
 
 
 func pedal_button(id: String) -> TouchButton:
@@ -99,7 +99,7 @@ func _on_changed(field: StringName) -> void:
 			%Speed.text = "%d 公里/时" % data.speed
 		&"poi", &"poi_name", &"poi_distance":
 			%PoiGlyph.glyph = _POI_GLYPHS.get(data.poi, "")
-			%PoiGlyph.color = UiTheme.DANGER if data.poi in [UiData.Poi.WRECK, UiData.Poi.ZOMBIE] else UiTheme.WARN
+			%PoiGlyph.color = UiTheme.DANGER if data.poi in [UiData.Poi.WRECK, UiData.Poi.ZOMBIE] else UiTheme.TEXT
 			%PoiGlyph.visible = data.poi != UiData.Poi.NONE
 			%PoiText.text = "%s  %d 米" % [data.poi_name, data.poi_distance] if data.poi != UiData.Poi.NONE else "前方没有动静"
 	%RoutePanel.visible = data.route_progress >= 0.0 or data.poi != UiData.Poi.NONE

@@ -49,14 +49,13 @@ func set_attack_icon(icon: Texture2D) -> void:
 	%Attack.icon = icon
 
 
-func set_bag(icon: Texture2D, badge := "") -> void:
-	%Bag.icon = icon
+func set_bag(badge := "") -> void:
 	%Bag.badge = badge
 
 
-## 攻击键上面那一排小按钮，例如急救包、换武器。
+## 屏幕底部中间那一排格子，例如急救包、换武器。
 func set_quick(actions: Array[UiAction]) -> void:
-	set_actions(%Quick, actions, Vector2(104, 104), 22, 60)
+	set_actions(%Quick, actions, Vector2(104, 104), 22, 70)
 
 
 ## 浮动按钮旁边的附加按钮，例如“开车”。
@@ -65,7 +64,7 @@ func set_extra(actions: Array[UiAction]) -> void:
 
 
 func set_top(actions: Array[UiAction]) -> void:
-	set_actions(%TopActions, actions, Vector2(112, 104), 22, 52)
+	set_actions(%TopActions, actions, Vector2(108, 108), 21, 46)
 
 
 func attack_button() -> TouchButton:
@@ -89,6 +88,10 @@ func _on_changed(field: StringName) -> void:
 	match field:
 		&"car_angle":
 			%ReturnArrow.turn = data.car_angle
+			%Compass.home = data.car_angle
+		&"heading":
+			%Compass.heading = data.heading
 		&"car_distance":
 			%ReturnPanel.visible = data.car_distance >= 0
-			%ReturnText.text = "返回载具  %d 米" % data.car_distance
+			%ReturnText.text = "载具 %d 米" % data.car_distance
+			%Compass.show_home = data.car_distance >= 0

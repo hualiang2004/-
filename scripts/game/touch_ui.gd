@@ -3,10 +3,10 @@ extends RefCounted
 ## 生成界面控件，并把手指位置翻译成按钮点击。
 ## 不用 Godot 自带的 Button，因为它只认第一根手指，边走边按会失灵。
 
-const BUTTON_COLOR := Color(0.16, 0.18, 0.20, 0.92)
-const ACTIVE_COLOR := Color(0.72, 0.38, 0.10, 0.95)
-const GOOD_COLOR := Color(0.20, 0.42, 0.26, 0.95)
-const DIM_TEXT := Color(0.62, 0.60, 0.56)
+const BUTTON_COLOR := Color(0.055, 0.075, 0.094, 0.62)
+const ACTIVE_COLOR := Color(0.80, 0.86, 0.92, 0.34)
+const GOOD_COLOR := Color(0.24, 0.46, 0.27, 0.88)
+const DIM_TEXT := Color(0.72, 0.75, 0.78)
 
 ## 可按的面板 -> 按下时调用的函数。
 var _actions: Dictionary[Control, Callable] = {}
@@ -28,6 +28,10 @@ func add_button(
 		font_size := 44) -> Label:
 	var panel := add_panel(parent, preset, area, BUTTON_COLOR, 16)
 	_actions[panel] = action
+	# 按钮和底部的格子一样，下边一条白线。
+	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
+	style.border_color = Color(UiTheme.LINE, 0.5)
+	style.border_width_bottom = 2
 	var label := Label.new()
 	label.name = "Label"
 	panel.add_child(label)
@@ -45,11 +49,7 @@ static func add_panel(
 	anchor(panel, preset, area)
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	# 圆角和细边框全游戏统一，细条和整屏底板除外。
 	style.set_corner_radius_all(mini(corner, UiTheme.CORNER))
-	if corner >= 10 and color.a > 0.0:
-		style.border_color = UiTheme.BORDER
-		style.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
@@ -65,8 +65,8 @@ static func add_text(
 
 ## 文字压在画面上时加描边，深浅背景都看得清。
 static func outline(label: Label) -> void:
-	label.add_theme_constant_override("outline_size", 10)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
 
 
 ## 文字为空时隐藏整个按钮。
@@ -77,6 +77,9 @@ static func set_button(label: Label, text: String) -> void:
 
 static func highlight(label: Label, active: bool) -> void:
 	tint(label.get_parent(), ACTIVE_COLOR if active else BUTTON_COLOR)
+	var style: StyleBoxFlat = label.get_parent().get_theme_stylebox("panel")
+	style.border_color = Color.WHITE if active else Color(UiTheme.LINE, 0.5)
+	style.border_width_bottom = 4 if active else 2
 
 
 static func tint(panel: Panel, color: Color) -> void:

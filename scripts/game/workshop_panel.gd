@@ -15,7 +15,7 @@ signal gift_pressed
 const LEFT := TileGrid.WIDTH
 const RIGHT := 430.0
 
-const _BACK := Color(0.06, 0.08, 0.10, 0.88)
+const _BACK := Color(0.055, 0.075, 0.094, 0.74)
 
 var grid: TileGrid
 

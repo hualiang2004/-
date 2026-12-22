@@ -14,8 +14,8 @@ enum Tab { BAG, STORAGE, HERO }
 
 const TITLES: Array[String] = ["背包", "储物箱", "人物"]
 
-const _BACK := Color(0.06, 0.08, 0.10, 0.93)
-const _CARD := Color(0.20, 0.24, 0.28, 0.75)
+const _BACK := Color(0.055, 0.075, 0.094, 0.88)
+const _CARD := Color(1, 1, 1, 0.08)
 const _DETAIL := 900.0
 const _GAP := 24.0
 const _GRID := TileGrid.WIDTH + 20.0

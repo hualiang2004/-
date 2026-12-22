@@ -45,7 +45,7 @@ layout_mode = 2
 script = ExtResource("3")
 custom_minimum_size = Vector2(56, 56)
 glyph = "wreck"
-color = Color(0.961, 0.62, 0.043, 1)
+color = Color(1, 1, 1, 1)
 
 [node name="Title" type="Label" parent="Center/Card/Column/Head"]
 unique_name_in_owner = true

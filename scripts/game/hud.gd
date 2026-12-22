@@ -121,7 +121,6 @@ func _ready() -> void:
 
 func _connect_ui() -> void:
 	ui.explore.stick.passive = true
-	ui.explore.set_attack_icon(Icons.icon("supply:attack"))
 	ui.cruise.parking_pressed.connect(func() -> void: action_pressed.emit(_parking_id))
 	ui.cruise.cabin_pressed.connect(func() -> void: action_pressed.emit(_cabin_id))
 	ui.explore.bag_pressed.connect(action_pressed.emit.bind("bag"))
@@ -251,7 +250,7 @@ func show_status(state: GameState, stats: String) -> void:
 	data.vehicle_stage = _STAGES[state.build.body]
 	data.clock = state.clock.text()
 	var factory := state.factory
-	data.supplies = "弹药 %d    背包 %d / %d\n后备箱 %d / %d%s" % [state.supplies["ammo"],
+	data.supplies = "弹药 %d   背包 %d/%d   后备箱 %d/%d%s" % [state.supplies["ammo"],
 		state.bag.size(), GameState.BAG_SIZE, factory.trunk_count(), state.build.trunk(), "\n" + stats if stats != "" else ""]
 	var working := factory.jobs.has("grinder")
 	_work.get_parent().visible = working
@@ -260,14 +259,25 @@ func show_status(state: GameState, stats: String) -> void:
 		_work_bar.size.x = maxf(6.0, _BAR_WIDTH * factory.progress("grinder"))
 
 	_can_upgrade = state.hero.can_upgrade_any()
-	ui.explore.set_bag(Icons.icon("supply:bag"), "!" if _can_upgrade else "")
-	var quick: Array[UiAction] = [UiAction.make("swap", "", TouchButton.Look.NORMAL, Icons.icon("supply:swap"))]
+	ui.explore.set_bag("!" if _can_upgrade else "")
+	# 第一格是手上的武器，第二格是点一下就换上的那把。
+	var weapon := state.weapon()
+	var held := Icons.icon("supply:attack") if weapon.is_empty() else Icons.icon("part:" + weapon.main_part())
+	ui.explore.set_attack_icon(held)
+	var quick: Array[UiAction] = [UiAction.make("equipped", "", TouchButton.Look.NORMAL, held)]
+	quick[0].active = true
+	quick[0].badge = str(state.supplies["ammo"]) if weapon.is_gun() else ""
+	var spare := not state.is_zombie and state.weapons.size() > 1
+	quick.append(UiAction.make("swap", "", TouchButton.Look.NORMAL,
+		Icons.icon("part:" + state.weapons[(state.equipped + 1) % state.weapons.size()].main_part()) if spare else Icons.icon("supply:swap")))
 	for id: String in ["medkit", "food", "serum"]:
 		if id == "serum" and state.supplies[id] <= 0:
 			continue
 		var action := UiAction.make(id, "", TouchButton.Look.NORMAL, Icons.icon("supply:" + id))
 		action.badge = str(state.supplies[id])
-		quick.push_front(action)
+		quick.append(action)
+	for action in quick:
+		action.slot = true
 	ui.explore.set_quick(quick)
 
 
@@ -292,11 +302,12 @@ func show_cabin(use: String, up: String, down: String) -> void:
 	var nearby: Array[UiAction] = []
 	for pair: Array in [["up", up], ["down", down], ["use", use]]:
 		if pair[1] != "":
-			nearby.append(UiAction.make(pair[0], pair[1], TouchButton.Look.PRIMARY))
+			nearby.append(UiAction.make(pair[0], pair[1], TouchButton.Look.NORMAL))
 	var actions: Array[UiAction] = []
 	for row: Array in [["map", "地图"], ["gun", "上炮台"], ["factory", "工坊"], ["weapon", "武器"],
 			["decorate", "装修"], ["build", "改造"], ["exit", "下车"], ["drive", "开车"]]:
 		actions.append(UiAction.make(row[0], row[1], {"drive": TouchButton.Look.GOOD, "gun": TouchButton.Look.DANGER}.get(row[0], TouchButton.Look.NORMAL)))
+		actions[-1].glyph = row[0]
 	ui.build.set_manage(actions, nearby)
 	ui.build.set_top(_corner_actions(true))
 
@@ -346,7 +357,8 @@ func set_cross(on: bool, locked := false, at: Variant = null) -> void:
 
 
 ## 车在哪边、多远。angle 是相对镜头正前方的度数，distance 为负数时隐藏。
-func set_way_back(angle: float, distance: float) -> void:
+func set_way_back(angle: float, distance: float, heading := 0.0) -> void:
+	ui.data.heading = snappedf(heading, 0.5)
 	ui.data.car_angle = snappedf(angle, 2.0)
 	ui.data.car_distance = roundi(distance)
 
@@ -354,11 +366,13 @@ func set_way_back(angle: float, distance: float) -> void:
 func _corner_actions(with_bag: bool) -> Array[UiAction]:
 	var actions: Array[UiAction] = []
 	if _camp_text != "":
-		var camp := UiAction.make("camp", _camp_text, TouchButton.Look.NORMAL, Icons.icon("track:fence"))
+		var camp := UiAction.make("camp", _camp_text, TouchButton.Look.NORMAL)
+		camp.glyph = "camp"
 		camp.urgent = _camp_urgent
 		actions.append(camp)
 	if with_bag:
-		var bag := UiAction.make("bag", "背包", TouchButton.Look.NORMAL, Icons.icon("supply:bag"))
+		var bag := UiAction.make("bag", "背包", TouchButton.Look.NORMAL)
+		bag.glyph = "bag"
 		bag.badge = "!" if _can_upgrade else ""
 		actions.append(bag)
 	return actions
@@ -388,7 +402,7 @@ func _show_feed(delta: float) -> void:
 		_feed[i].visible = i < _feed_lines.size()
 		if _feed[i].visible:
 			_feed[i].text = "+%d %s" % [_feed_lines[i]["amount"], _feed_title(_feed_lines[i]["id"])]
-			_feed[i].add_theme_color_override("font_color", Hero.CRYSTALS[_feed_lines[i]["id"]]["color"] if Hero.CRYSTALS.has(_feed_lines[i]["id"]) else Color(0.75, 1.0, 0.62))
+			_feed[i].add_theme_color_override("font_color", Hero.CRYSTALS[_feed_lines[i]["id"]]["color"] if Hero.CRYSTALS.has(_feed_lines[i]["id"]) else UiTheme.TEXT)
 			_feed[i].modulate.a = clampf(_feed_lines[i]["left"] * 2.0, 0.0, 1.0)
 
 
@@ -407,8 +421,8 @@ func _draw_foe_bars() -> void:
 	for bar in _foe_bars:
 		var wide := 130.0 if bar[2] else 84.0
 		var at: Vector2 = bar[0] - Vector2(wide * 0.5, 6.0)
-		_bars_layer.draw_rect(Rect2(at - Vector2(2, 2), Vector2(wide + 4, 14)), Color(0, 0, 0, 0.6))
-		_bars_layer.draw_rect(Rect2(at, Vector2(wide * bar[1], 10)), Color(1.0, 0.30, 0.12) if bar[2] else Color(0.90, 0.75, 0.25))
+		_bars_layer.draw_rect(Rect2(at - Vector2(2, 2), Vector2(wide + 4, 10)), Color(0, 0, 0, 0.45))
+		_bars_layer.draw_rect(Rect2(at, Vector2(wide * bar[1], 6)), UiTheme.DANGER if bar[2] else UiTheme.TEXT)
 
 
 ## 目标的方位标。at 是屏幕位置，behind 表示在身后。
@@ -434,7 +448,8 @@ func show_toast(text: String) -> void:
 
 
 ## 屏幕中间的大字，例如第几波。
-func show_alert(text: String) -> void:
+func show_alert(text: String, danger := false) -> void:
+	_alert.add_theme_stylebox_override("normal", UiTheme.band_box(Color(0.56, 0.06, 0.07) if danger else UiTheme.DARK))
 	_alert.text = text
 	_alert_left = 2.6
 
@@ -497,8 +512,9 @@ func _build_notes() -> void:
 		var line := TouchUi.add_text(_safe, corner, Rect2(6, 344 + i * 34, 300, 34), 27)
 		TouchUi.outline(line)
 		_feed.append(line)
-	_toast = _add_center_text(172, 34)
-	_alert = _add_center_text(330, 72)
+	_toast = _add_center_text(292, 32)
+	_alert = _add_center_text(210, 46)
+	_alert.add_theme_stylebox_override("normal", UiTheme.band_box(UiTheme.DARK))
 
 
 func _add_center_text(y: float, font_size: int) -> Label:
@@ -524,7 +540,7 @@ func _build_marker() -> void:
 func _build_map() -> void:
 	_root.add_child(_map)
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_map.color = Color(0.03, 0.04, 0.05, 0.86)
+	_map.color = Color(0.055, 0.075, 0.094, 0.84)
 	_map.visible = false
 	var title := TouchUi.add_text(_map, Control.PRESET_CENTER, Rect2(-560, -440, 1120, 80), 52)
 	title.text = "开去哪里？"

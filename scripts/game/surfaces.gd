@@ -1,25 +1,24 @@
 class_name Surfaces
 extends RefCounted
-## 墙纸和地板的花纹。图案在运行时画成一小张可以无缝拼接的贴图，不用图片素材；
+## 墙纸和地板的花纹。图案在运行时画成一小张可以无缝拼接的贴图，笔触由 surface.gdshader 叠上去；
 ## 按物体自身的坐标铺，墙上开了窗，花纹也不会断。花色见 Catalog 的 WALLPAPERS 和 FLOORINGS。
 
 ## 一张贴图铺多大，单位米。
 const _TILE := 0.96
 const _PIXELS := 96
 
-static var _materials: Dictionary[Dictionary, StandardMaterial3D] = {}
+static var _materials: Dictionary[Dictionary, ShaderMaterial] = {}
 static var _images: Dictionary[Dictionary, ImageTexture] = {}
 
 
-static func material(info: Dictionary) -> StandardMaterial3D:
+static func material(info: Dictionary) -> ShaderMaterial:
 	if not _materials.has(info):
-		var result := StandardMaterial3D.new()
-		result.albedo_texture = texture(info)
-		result.uv1_triplanar = true
-		result.uv1_triplanar_sharpness = 8.0
-		result.uv1_scale = Vector3.ONE / _TILE
-		result.roughness = 0.9
-		result.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		var result := ShaderMaterial.new()
+		result.shader = preload("res://scripts/shaders/surface.gdshader")
+		result.set_shader_parameter("pattern", texture(info))
+		result.set_shader_parameter("strokes", preload("res://assets/paint/paint.png"))
+		result.set_shader_parameter("tile", _TILE)
+		result.set_shader_parameter("wooden", 1.0 if info["pattern"] == "planks" else 0.0)
 		_materials[info] = result
 	return _materials[info]
 

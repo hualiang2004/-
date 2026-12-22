@@ -25,7 +25,7 @@ window/handheld/orientation=4
 
 [gui]
 
-theme/custom_font="res://assets/fonts/NotoSansSC-subset.otf"
+theme/custom_font="res://assets/fonts/ui_font.tres"
 
 [input_devices]
 

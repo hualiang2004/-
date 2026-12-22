@@ -18,8 +18,8 @@ const LEFT := TileGrid.WIDTH
 const RIGHT := 430.0
 const BOTTOM := 380.0
 
-const _BACK := Color(0.06, 0.08, 0.10, 0.88)
-const _SLOT := Color(0.10, 0.13, 0.16, 0.85)
+const _BACK := Color(0.055, 0.075, 0.094, 0.74)
+const _SLOT := Color(1, 1, 1, 0.08)
 const _SLOT_SIZE := 98.0
 
 var grid: TileGrid

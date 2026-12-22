@@ -67,6 +67,7 @@ func _ready() -> void:
 	%DetailUndo.pressed.connect(detail_undone.emit)
 	set_categories(CATEGORIES)
 	show_detail(null)
+	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
 
 
@@ -78,7 +79,8 @@ func set_categories(list: Array[Array]) -> void:
 	for pair in list:
 		var tab := TouchButton.new()
 		tab.custom_minimum_size = Vector2(112, 56)
-		tab.font_size = 26
+		tab.font_size = 27
+		tab.tab = true
 		tab.text = pair[1]
 		tab.pressed.connect(_on_tab.bind(pair[0]))
 		%Tabs.add_child(tab)
@@ -109,7 +111,7 @@ func show_detail(detail: Detail) -> void:
 	%DetailTitle.text = detail.title
 	%DetailNote.text = detail.note
 	%DetailCost.text = detail.cost
-	%DetailCost.add_theme_color_override("font_color", UiTheme.SAFE if detail.can_act else UiTheme.WARN)
+	%DetailCost.add_theme_color_override("font_color", UiTheme.GOOD if detail.can_act else UiTheme.WARN)
 	%DetailProgress.visible = detail.progress >= 0.0
 	%DetailProgress.value = detail.progress
 	%DetailAction.text = detail.action
@@ -144,12 +146,13 @@ func show_stock(text: String) -> void:
 
 ## 站在车里时右下角的管理入口。nearby 是手边的东西能做什么，单独一排，不会挤动固定的入口。
 func set_manage(actions: Array[UiAction], nearby: Array[UiAction] = []) -> void:
-	set_actions(%Manage, actions, Vector2(164, 92), 28, 40)
+	set_actions(%Manage, actions, Vector2(122, 122), 23, 50)
 	set_actions(%ManageExtra, nearby, Vector2(210, 84))
 
 
 func set_top(actions: Array[UiAction]) -> void:
-	set_actions(%TopActions, actions, Vector2(136, 76), 26, 36)
+	# 管理页是带图标的圆按钮，改造页是一排文字。
+	set_actions(%TopActions, actions, Vector2(150, 64) if page != Page.MANAGE else Vector2(108, 108), 25 if page != Page.MANAGE else 21, 46)
 
 
 ## 三个按钮下面的附加按钮，例如“转 15°”。
@@ -203,9 +206,9 @@ func _on_changed(field: StringName) -> void:
 			var over := data.is_overloaded()
 			%Power.max_value = maxf(1.0, data.power_max)
 			%Power.value = data.power_used
-			%Power.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.DANGER if over else (UiTheme.WARN if data.power_used == data.power_max else UiTheme.SAFE), Color.TRANSPARENT, 3, 0))
+			%Power.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.DANGER if over else (UiTheme.WARN if data.power_used == data.power_max else UiTheme.SAFE), Color.TRANSPARENT, 0, 0))
 			%PowerText.text = "电力 %d / %d%s" % [data.power_used, data.power_max, "  超载" if over else ""]
 			%PowerText.add_theme_color_override("font_color", UiTheme.DANGER if over else UiTheme.TEXT)
-			%PowerGlyph.color = UiTheme.DANGER if over else UiTheme.WARN
+			%PowerGlyph.color = UiTheme.DANGER if over else UiTheme.TEXT
 		&"vehicle_stage":
 			%Stage.text = "%s  %d / 3" % [UiData.STAGE_NAMES[data.vehicle_stage], data.vehicle_stage]

@@ -1,7 +1,7 @@
 @tool
 class_name TouchButton
 extends UiTouchable
-## 按钮。按下就触发 pressed；要按住的（攻击、油门）用 held_changed 或 is_held()。
+## 按钮。有图标的是一个白圈，只有字的是左边带白线的横条，另外还有格子和标签两种样子。按下就触发 pressed；要按住的（攻击、油门）用 held_changed 或 is_held()。
 
 signal pressed
 signal held_changed(on: bool)
@@ -46,6 +46,16 @@ enum Look { NORMAL, PRIMARY, GOOD, DANGER }
 @export var round_shape := false:
 	set(value):
 		round_shape = value
+		_refresh()
+## 底部快捷栏的格子：方的，下边一条白线，active 时四角加直角。
+@export var slot := false:
+	set(value):
+		slot = value
+		_refresh()
+## 分类标签：只有字，active 时下面一条白线。
+@export var tab := false:
+	set(value):
+		tab = value
 		_refresh()
 @export var disabled := false:
 	set(value):
@@ -129,32 +139,50 @@ func touch_ended(finger: int, _cancelled: bool) -> void:
 	held_changed.emit(false)
 
 
+func _is_round() -> bool:
+	return round_shape or stacked and (icon != null or glyph != "")
+
+
+func _style(line: Color) -> StyleBoxFlat:
+	if slot:
+		return UiTheme.edge_box(UiTheme.GLASS, line, SIDE_BOTTOM, 3)
+	if tab:
+		return UiTheme.edge_box(Color.TRANSPARENT, line if active else Color.TRANSPARENT, SIDE_BOTTOM, 3)
+	if _is_round():
+		var ring := UiTheme.box(UiTheme.GLASS, line, roundi(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5), 4 if active else 2)
+		ring.corner_detail = 16
+		return ring
+	return UiTheme.edge_box(Color(UiTheme.GLASS, 0.58), line, SIDE_LEFT, 5)
+
+
 func _refresh() -> void:
 	if not is_node_ready():
 		return
-	var ink: Color = UiTheme.TEXT
-	var back: Color = UiTheme.PANEL
-	var line: Color = UiTheme.BORDER
+	var ink := UiTheme.TEXT
+	var line := UiTheme.LINE
 	match look:
-		Look.PRIMARY:
-			back = Color(UiTheme.WARN, 0.92)
-			line = UiTheme.WARN
-			ink = UiTheme.DARK
 		Look.GOOD:
-			line = UiTheme.SAFE
-			ink = UiTheme.SAFE
+			line = UiTheme.GOOD
+			ink = UiTheme.GOOD
 		Look.DANGER:
 			line = UiTheme.DANGER
-			ink = Color("fca5a5")
+			ink = UiTheme.DANGER.lightened(0.45)
 	if active:
-		line = UiTheme.WARN
-		ink = UiTheme.WARN
+		line = Color.WHITE
+	if tab and not active:
+		ink = UiTheme.DIM
+	var style := _style(line)
+	if look == Look.PRIMARY:
+		style.bg_color = Color(UiTheme.TEXT, 0.92)
+		ink = UiTheme.DARK
+	if active and not tab:
+		style.bg_color = style.bg_color.lerp(Color(1, 1, 1, 0.5), 0.4)
 	if _finger >= 0:
-		back = back.lightened(0.25)
-	var style := UiTheme.box(back, line, roundi(custom_minimum_size.x * 0.5) if round_shape else UiTheme.CORNER, 2 if active else 1)
+		style.bg_color = style.bg_color.lerp(Color(1, 1, 1, 0.75), 0.35)
 	style.set_content_margin_all(6)
 	add_theme_stylebox_override("panel", style)
 	_box.vertical = stacked
+	_box.add_theme_constant_override("separation", 0 if stacked else 12)
 	_picture.texture = icon
 	_picture.visible = icon != null
 	_picture.custom_minimum_size = Vector2.ONE * icon_size
@@ -166,7 +194,18 @@ func _refresh() -> void:
 	_label.visible = text != ""
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_color_override("font_color", ink)
+	_label.add_theme_constant_override("outline_size", 0 if look == Look.PRIMARY else 5)
+	_label.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
 	_badge.text = badge
-	_badge.add_theme_font_size_override("font_size", 22)
-	_badge.add_theme_color_override("font_color", UiTheme.WARN)
+	_badge.size_flags_vertical = Control.SIZE_SHRINK_END if slot else Control.SIZE_SHRINK_BEGIN
+	_badge.add_theme_font_size_override("font_size", 26)
+	_badge.add_theme_color_override("font_color", UiTheme.WARN if badge == "!" else UiTheme.TEXT)
+	_badge.add_theme_constant_override("outline_size", 6)
+	_badge.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
 	modulate.a = 0.45 if disabled else 1.0
+	queue_redraw()
+
+
+func _draw() -> void:
+	if slot and active:
+		UiTheme.draw_corners(self, Rect2(Vector2.ZERO, size).grow(5.0))

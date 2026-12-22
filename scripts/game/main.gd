@@ -123,12 +123,12 @@ func _ready() -> void:
 		hud.ui.inventory_popup.open(_JUNK_KINDS)
 		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
-	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子"))
+	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子", true))
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
 	battle.wave_started.connect(func(index: int, total: int) -> void:
-		hud.show_alert("第 %d 波尸潮" % (index + 1) if index < total - 1 else "最后一波尸潮"))
+		hud.show_alert("第 %d 波尸潮" % (index + 1) if index < total - 1 else "最后一波尸潮", true))
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
@@ -269,7 +269,7 @@ func _on_action(id: String) -> void:
 			flow.skip_to_arrival()
 		"context":
 			_on_context()
-		"swap":
+		"swap", "equipped":
 			if flow.state == GameFlow.State.GUNNING:
 				gunner.next()
 				hud.show_toast(gunner.title())
@@ -756,7 +756,7 @@ func _skip_hours(hours: float) -> void:
 
 func _on_dusk() -> void:
 	Sounds.play("horde", -10.0)
-	hud.show_alert("合成机响了，守到天亮" if state.siege else "天黑了")
+	hud.show_alert("合成机响了，守到天亮" if state.siege else "天黑了", true)
 	hud.show_toast("丧尸变多了，也更凶了。今晚会有 %d 波尸潮冲着车来" % state.night_waves().size())
 	_play_ambience()
 	if flow.state != GameFlow.State.CRUISING:
@@ -1374,7 +1374,7 @@ func _show_walk() -> void:
 	var seen: bool = aim != null and not camera.is_position_behind(aim)
 	hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
 	var back := (car.position - player.position).rotated(Vector3.UP, -player.view_yaw())
-	hud.set_way_back(rad_to_deg(atan2(back.x, -back.z)), car.distance_to(player.position))
+	hud.set_way_back(rad_to_deg(atan2(back.x, -back.z)), car.distance_to(player.position), -rad_to_deg(player.view_yaw()))
 	var target: Variant = _target_position()
 	hud.set_marker(camera, target, 0.0 if target == null else _flat_distance(target, player.position))
 

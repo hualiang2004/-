@@ -127,8 +127,8 @@ func _scroll_to(target: float) -> void:
 
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var normal := UiTheme.box(Color(UiTheme.BORDER, 0.35))
-	var picked := UiTheme.box(Color(UiTheme.WARN, 0.22), UiTheme.WARN, UiTheme.CORNER, 2)
+	var normal := UiTheme.edge_box(Color(UiTheme.GLASS, 0.5), UiTheme.LINE, SIDE_BOTTOM, 2)
+	var picked := UiTheme.edge_box(Color(1, 1, 1, 0.20), Color.WHITE, SIDE_BOTTOM, 2)
 	for i in items.size():
 		var area := _cell_rect(i)
 		if not Rect2(Vector2.ZERO, size).intersects(area):
@@ -136,6 +136,8 @@ func _draw() -> void:
 		var item := items[i]
 		var fade := 1.0 if item.enabled else 0.45
 		draw_style_box(picked if item.id == chosen else normal, area)
+		if item.id == chosen:
+			UiTheme.draw_corners(self, area.grow(-2.0))
 		var side := area.size.y - 42.0
 		var picture := Rect2(area.position + Vector2((area.size.x - side) * 0.5, 6), Vector2.ONE * side)
 		if item.icon != null:
@@ -146,4 +148,4 @@ func _draw() -> void:
 		if item.badge != "":
 			var at := area.position + Vector2(4, 24)
 			draw_string_outline(font, at, item.badge, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 21, 8, Color(0, 0, 0, 0.7))
-			draw_string(font, at, item.badge, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 21, UiTheme.WARN)
+			draw_string(font, at, item.badge, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 21, UiTheme.TEXT)

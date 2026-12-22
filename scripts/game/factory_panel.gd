@@ -10,8 +10,8 @@ signal pause_pressed(id: String)
 signal deliver_pressed(index: int)
 signal skip_pressed(index: int)
 
-const _BACK := Color(0.06, 0.08, 0.10, 0.93)
-const _CARD := Color(0.20, 0.24, 0.28, 0.75)
+const _BACK := Color(0.055, 0.075, 0.094, 0.88)
+const _CARD := Color(1, 1, 1, 0.08)
 const _LEFT := 560.0
 const _MIDDLE := 810.0
 const _RIGHT := 500.0

@@ -73,7 +73,7 @@ func _init(battle: Battle, foe_kind: String, tough := 1.0, is_elite := false) ->
 	scale = Vector3.ONE * size
 	radius *= size
 	if elite:
-		_model.set_aura(Color(1.0, 0.12, 0.05, 0.30))
+		_model.set_aura(Color(1.0, 0.14, 0.05, 0.6))
 
 
 func chest() -> Vector3:

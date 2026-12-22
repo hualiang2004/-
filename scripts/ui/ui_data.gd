@@ -57,6 +57,9 @@ var speed := 0:
 
 # ---- 下车以后 ----
 
+## 镜头朝哪边，单位是度：0 是北，90 是东。
+var heading := 0.0:
+	set(value): heading = _keep(&"heading", heading, value)
 ## 载具在哪边，单位是度：0 是正前方，90 是右边。
 var car_angle := 0.0:
 	set(value): car_angle = _keep(&"car_angle", car_angle, value)

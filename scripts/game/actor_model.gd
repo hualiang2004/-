@@ -54,9 +54,9 @@ var _flash := 0.0
 ## 四条腿的，前腿就是“胳膊”。
 var _beast := false
 ## 一直罩着的颜色，精英丧尸用。
-var _aura: StandardMaterial3D
+var _aura: ShaderMaterial
 
-static var _flash_material: StandardMaterial3D
+static var _flash_material: ShaderMaterial
 
 
 func _init(look := "hero") -> void:
@@ -100,10 +100,7 @@ func set_look(look: String) -> void:
 
 ## 一直发光，精英丧尸用。
 func set_aura(color: Color) -> void:
-	_aura = StandardMaterial3D.new()
-	_aura.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_aura.albedo_color = color
+	_aura = _rim(color, 0.0)
 	_set_overlay(null)
 
 
@@ -203,10 +200,8 @@ func swing(seconds: float) -> void:
 
 func flash(color: Color) -> void:
 	if _flash_material == null:
-		_flash_material = StandardMaterial3D.new()
-		_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flash_material.albedo_color = Color(color, 0.55)
+		_flash_material = _rim(color, 0.10)
+	_flash_material.set_shader_parameter("tint", Color(color, 0.6))
 	_flash = 0.10
 	_set_overlay(_flash_material)
 
@@ -218,6 +213,14 @@ func fall_down() -> void:
 	tween.tween_property(self, "rotation:x", PI * 0.48, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_interval(1.6)
 	tween.tween_property(self, "position:y", position.y - 0.8, 0.8)
+
+
+static func _rim(color: Color, base: float) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	result.shader = preload("res://scripts/shaders/rim.gdshader")
+	result.set_shader_parameter("tint", color)
+	result.set_shader_parameter("base", base)
+	return result
 
 
 func _set_overlay(material: Material) -> void:

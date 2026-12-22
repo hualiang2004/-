@@ -14,12 +14,12 @@ const _WINDOW := Vector2(0.95, 1.60) ## 窗台和窗顶离地多高
 const _SIDES: Array[float] = [-1.0, 1.0]
 ## 没选花色时，墙和地板跟着内饰和地板的等级变。
 const _WALL_LOOKS: Array[Dictionary] = [
-	{"color": Shapes.INTERIOR, "second": Color(0.46, 0.40, 0.33), "pattern": "panels"},
-	{"color": Shapes.WOOD, "second": Color(0.42, 0.28, 0.16), "pattern": "planks"},
+	{"color": Color(0.58, 0.44, 0.31), "second": Color(0.30, 0.20, 0.13), "pattern": "planks"},
+	{"color": Color(0.78, 0.52, 0.28), "second": Color(0.42, 0.26, 0.14), "pattern": "planks"},
 	{"color": Shapes.CREAM, "second": Color(0.72, 0.62, 0.48), "pattern": "panels"},
 	{"color": Shapes.CREAM, "second": Color(0.72, 0.62, 0.48), "pattern": "panels"}]
 const _FLOOR_LOOKS: Array[Dictionary] = [
-	{"color": Shapes.RUST, "second": Color(0.46, 0.26, 0.17), "pattern": "panels"},
+	{"color": Color(0.50, 0.38, 0.28), "second": Color(0.24, 0.17, 0.12), "pattern": "planks"},
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"},
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"}]
 ## 手机一次能照亮一面墙的灯有限，只有前几盏真的发光，其余只是看着亮。
@@ -414,7 +414,7 @@ static func make_mount(id: String, level := 1, gun: Weapon = null) -> Node3D:
 		head.add_child(Shapes.model(PartModels.gun_head(id, level)))
 		return root
 	# 换上玩家合成的武器，枪口朝前；护板那些照旧。
-	head.add_child(Shapes.model([[Vector3(0, 0.50, 0.04), Vector3(0.40, 0.30, 0.50), Shapes.ORANGE]] + PartModels.gun_head(id, level).slice(PartModels.GUNS[id]["head"].size())))
+	head.add_child(Shapes.model([[Vector3(0, 0.50, 0.04), Vector3(0.40, 0.30, 0.50), Shapes.DARK_STEEL, Shapes.ROUND]] + PartModels.gun_head(id, level).slice(PartModels.GUNS[id]["head"].size())))
 	var holder := Node3D.new()
 	holder.name = "Gun"
 	holder.position = Vector3(0, 0.74, 0.1)
@@ -840,15 +840,23 @@ func _add_ladder(parts: Array, height: float) -> void:
 ## 方向盘、驾驶座、仪表台和上面的小黄鸭。
 func _add_cockpit(solid: Array, half: float, height: float, nose: float) -> void:
 	var top := height * 0.40
-	solid.append([Vector3(0, top * 0.5, nose + 0.18), Vector3(half * 2, top, 0.36), Shapes.DARK_STEEL])
-	solid.append([Vector3(0, top + 0.02, nose + 0.20), Vector3(half * 2, 0.05, 0.44), Shapes.BLACK])
+	solid.append([Vector3(0, top * 0.5, nose + 0.18), Vector3(half * 2, top, 0.36), Shapes.DARK_WOOD])
+	solid.append([Vector3(0, top + 0.02, nose + 0.20), Vector3(half * 2, 0.06, 0.46), Color(0.22, 0.17, 0.15), Shapes.ROUND])
+	# 手套箱、收音机和几个旋钮。
+	solid.append([Vector3(half * 0.5, top * 0.62, nose + 0.37), Vector3(half * 0.62, 0.20, 0.02), Shapes.WOOD])
+	solid.append([Vector3(half * 0.5, top * 0.68, nose + 0.385), Vector3(0.12, 0.025, 0.02), Shapes.STEEL])
+	solid.append([Vector3(0, top * 0.66, nose + 0.37), Vector3(0.24, 0.13, 0.03), Shapes.BLACK, Shapes.ROUND])
+	solid.append([Vector3(0, top * 0.70, nose + 0.388), Vector3(0.16, 0.035, 0.01), Shapes.WARM_GLOW])
+	for x: float in [-0.08, 0.08]:
+		solid.append([Vector3(x, top * 0.59, nose + 0.39), Vector3(0.035, 0.03, 0.035), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)])
 	var seat := -half * 0.52
-	solid.append([Vector3(seat, top + 0.07, nose + 0.34), Vector3(0.32, 0.12, 0.10), Shapes.BLACK])
+	solid.append([Vector3(seat, top + 0.07, nose + 0.34), Vector3(0.36, 0.14, 0.12), Shapes.BLACK, Shapes.ROUND])
 	solid.append([Vector3(seat, top + 0.08, nose + 0.395), Vector3(0.24, 0.06, 0.01), Shapes.WARM_GLOW])
 	var wheel := Vector3(seat, top + 0.02, nose + 0.48)
-	for i in 10:
-		var angle := TAU * i / 10.0
-		solid.append([wheel + Vector3(cos(angle) * 0.17, sin(angle) * 0.15, sin(angle) * -0.07), Vector3.ONE * 0.075, Shapes.BLACK, Shapes.BALL])
+	for i in 16:
+		var angle := TAU * i / 16.0
+		solid.append([wheel + Vector3(cos(angle) * 0.17, sin(angle) * 0.15, sin(angle) * -0.07), Vector3(0.05, 0.05, 0.05), Shapes.BLACK, Shapes.BALL])
+	solid.append([wheel, Vector3(0.09, 0.09, 0.05), Shapes.DARK_STEEL, Shapes.BALL])
 	solid.append([wheel, Vector3(0.32, 0.03, 0.03), Shapes.DARK_STEEL])
 	solid.append([Vector3(half * 0.4, top + 0.08, nose + 0.24), Vector3(0.10, 0.10, 0.10), Shapes.YELLOW, Shapes.BALL])
 	solid.append([Vector3(half * 0.4, top + 0.15, nose + 0.22), Vector3(0.07, 0.07, 0.07), Shapes.YELLOW, Shapes.BALL])
@@ -858,7 +866,7 @@ func _add_cockpit(solid: Array, half: float, height: float, nose: float) -> void
 	solid.append([Vector3(seat, 1.02, nose + 1.09), Vector3(half * 0.30, 0.14, 0.08), Shapes.CLOTH, Shapes.BOX, Vector3(8, 0, 0)])
 	if _build.body == "taxi":
 		# 挡风玻璃外面看得见车头盖。
-		solid.append([Vector3(0, 0.44, nose - 0.55), Vector3(half * 2.0, 0.06, 0.70), Catalog.PAINTS[_build.paint]["color"]])
+		solid.append([Vector3(0, 0.44, nose - 0.55), Vector3(half * 2.0, 0.14, 0.80), Catalog.PAINTS[_build.paint]["color"], Shapes.ROUND])
 
 
 func _add_string_lights(half: float, height: float, length: float) -> void:

@@ -6,15 +6,15 @@ extends RefCounted
 ## dirt 泥土色；turf 草皮色；tip、dry 草尖和枯草色；lush 草皮占多少；grass 草有多密；tall 草有多高；
 ## woods 边上围一圈什么树、count 多少棵，inside 是区域里面另外种多少棵。
 const ZONES: Array[Dictionary] = [
-	{"dirt": "8d7d5e", "turf": "5a6a33", "tip": "93a644", "dry": "cdb858", "lush": 0.55, "grass": 0.55, "tall": 0.8, "woods": ["tree_a", "tree_b", "pine_c"], "count": 150, "inside": 34},
+	{"dirt": "8d7d5e", "turf": "5a6a33", "tip": "93a644", "dry": "cdb858", "lush": 0.78, "grass": 0.9, "tall": 0.8, "woods": ["tree_a", "tree_b", "pine_c"], "count": 150, "inside": 34},
 	{"dirt": "80663f", "turf": "56742f", "tip": "9aba42", "dry": "d3c250", "lush": 0.85, "grass": 0.9, "tall": 1.0, "woods": ["tree_a", "tree_b"], "count": 150, "inside": 22},
-	{"dirt": "94866c", "turf": "67693c", "tip": "9a9c4c", "dry": "c8b05c", "lush": 0.25, "grass": 0.3, "tall": 0.8, "woods": ["pine_c", "tree_b"], "count": 110, "inside": 10},
-	{"dirt": "6d5b45", "turf": "465c34", "tip": "7c9646", "dry": "b3a558", "lush": 0.6, "grass": 0.6, "tall": 1.0, "woods": ["pine_a", "pine_c"], "count": 190, "inside": 30},
+	{"dirt": "94866c", "turf": "67693c", "tip": "9a9c4c", "dry": "c8b05c", "lush": 0.4, "grass": 0.45, "tall": 0.8, "woods": ["pine_c", "tree_b"], "count": 110, "inside": 10},
+	{"dirt": "6d5b45", "turf": "465c34", "tip": "7c9646", "dry": "b3a558", "lush": 0.75, "grass": 0.8, "tall": 1.0, "woods": ["pine_a", "pine_c"], "count": 190, "inside": 30},
 	{"dirt": "a88a5e", "turf": "8a7f42", "tip": "bfae52", "dry": "dcc068", "lush": 0.35, "grass": 0.45, "tall": 0.9, "woods": ["tree_b"], "count": 40, "inside": 6},
 	{"dirt": "6a5437", "turf": "42602b", "tip": "7fa03c", "dry": "bcae48", "lush": 0.85, "grass": 1.0, "tall": 1.1, "woods": ["pine_a", "pine_c"], "count": 330, "inside": 0},
 ]
 ## 公路上的地貌。
-const ROAD := {"dirt": "7d6b48", "turf": "4c6a2e", "tip": "8cac3e", "dry": "cbbb4c", "lush": 0.8, "grass": 0.8, "tall": 1.0}
+const ROAD := {"dirt": "7d6b48", "turf": "4c6a2e", "tip": "8cac3e", "dry": "cbbb4c", "lush": 0.85, "grass": 1.0, "tall": 1.15}
 
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
 const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b"]

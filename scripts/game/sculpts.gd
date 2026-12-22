@@ -38,7 +38,8 @@ static func append(title: String, buffers: Array[MeshBuffer], pose: Transform3D,
 		var first := into.points.size()
 		into.points.append_array(fit * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 		into.normals.append_array(slope * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array))
-		into.colors.append_array(_tinted(arrays[Mesh.ARRAY_COLOR], tint))
+		# 叶子的透明度存的是风吹动的幅度，不是要不要上漆。
+		into.colors.append_array(arrays[Mesh.ARRAY_COLOR] if source.surface_get_name(i) == "leaf" else _tinted(arrays[Mesh.ARRAY_COLOR], tint))
 		into.marks.append_array(arrays[Mesh.ARRAY_TEX_UV])
 		into.rims.append_array(arrays[Mesh.ARRAY_TEX_UV2])
 		into.paint.append_array(arrays[Mesh.ARRAY_CUSTOM0])

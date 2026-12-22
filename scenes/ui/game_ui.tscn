@@ -9,6 +9,15 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/event_popup.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory_transfer_popup.tscn" id="8"]
 
+[sub_resource type="Gradient" id="g"]
+colors = PackedColorArray(0.055, 0.075, 0.094, 0.66, 0.055, 0.075, 0.094, 0)
+
+[sub_resource type="GradientTexture2D" id="shade"]
+gradient = SubResource("g")
+width = 4
+height = 64
+fill_to = Vector2(0, 1)
+
 [node name="GameUI" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -21,6 +30,16 @@ mouse_filter = 2
 
 [node name="UIStateManager" type="Node" parent="."]
 script = ExtResource("2")
+
+[node name="Shade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 250.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = SubResource("shade")
+expand_mode = 1
 
 [node name="SafeArea" type="Control" parent="."]
 layout_mode = 1

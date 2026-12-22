@@ -72,6 +72,8 @@ func set_actions(holder: Container, actions: Array[UiAction], button_size: Vecto
 		button.icon = action.icon
 		button.glyph = action.glyph
 		button.badge = action.badge
+		button.slot = action.slot
+		button.active = action.active
 		button.look = action.look
 		button.disabled = not action.enabled
 		button.urgent = action.urgent

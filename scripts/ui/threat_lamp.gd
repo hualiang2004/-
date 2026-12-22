@@ -20,7 +20,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var glow := UiTheme.pulse(7.0)
 	var ink := _COLORS[level]
-	add_theme_stylebox_override("panel", _box(Color(UiTheme.PANEL.lerp(ink, glow * 0.45), 0.85), ink))
+	add_theme_stylebox_override("panel", _box(Color(ink.darkened(0.35), 0.35 + glow * 0.45)))
 
 
 func _refresh() -> void:
@@ -29,12 +29,12 @@ func _refresh() -> void:
 	$Row/Glyph.color = ink if level == UiData.ThreatLevel.NONE else UiTheme.TEXT
 	$Row/Text.text = UiData.THREAT_NAMES[level]
 	$Row/Text.add_theme_color_override("font_color", $Row/Glyph.color)
-	add_theme_stylebox_override("panel", _box(UiTheme.PANEL, UiTheme.BORDER))
+	add_theme_stylebox_override("panel", _box(Color.TRANSPARENT))
 	set_process(level != UiData.ThreatLevel.NONE and not Engine.is_editor_hint())
 
 
-static func _box(back: Color, line: Color) -> StyleBoxFlat:
-	var style := UiTheme.box(back, line)
+static func _box(back: Color) -> StyleBoxFlat:
+	var style := UiTheme.box(back, Color.TRANSPARENT, 0, 0)
 	style.set_content_margin_all(6)
 	style.content_margin_left = 12
 	style.content_margin_right = 14

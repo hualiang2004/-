@@ -15,6 +15,7 @@ var huds_visible := true:
 	set(value):
 		huds_visible = value
 		$SafeArea.visible = value
+		$Shade.visible = value
 
 ## 每根手指按着哪个控件。
 var _fingers: Dictionary[int, UiTouchable] = {}
