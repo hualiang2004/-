@@ -179,6 +179,7 @@ func _process(delta: float) -> void:
 	controls.mode = _touch_mode()
 	if _title_open:
 		$TitleCamera.global_transform = _title_view()
+		sky.show_time(state.clock.hour, flow.zone_index, car.position)
 		return
 	if flow.state == GameFlow.State.CRUISING and not switching:
 		_cruise(delta)

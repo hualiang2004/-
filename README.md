@@ -6,8 +6,9 @@
 
 ## 现在能玩什么
 
-0.8.0，从标题画面到结局可以完整玩一遍：
+0.9.0，从标题画面到结局可以完整玩一遍：
 
+- **手绘画面**：人物、丧尸、车、家具和树都是重做的大头圆润造型，木纹、掉漆、砖缝用一个手绘材质画出来；界面只有白色细线，不挡画面。
 - **什么都能拆**：按住攻击键就能砸开身边的东西，有丧尸扑过来会先打丧尸。六个区域共一千二百多件东西，能拆成材料和 49 种部件；每过一夜，一部分会重新出现。
 - **背包和储物箱**：右上角随时打开，看得到身上的武器、部件、垃圾、补给，车上的材料和后备箱，能用、能丢、能敲成材料、能让分解机先拆哪件。车里的柜子也能打开。
 - **随机合成武器**：把部件丢进炉子，种类、品质、词条都随机。19 种武器，五档品质（普通到传说），9 种词条。不满意就拆掉收回一半部件，满意就用晶体强化。枪还能装到车顶炮台上。
@@ -68,6 +69,9 @@
 | `scripts/game/hud.gd`、`build_panel.gd` | 把游戏状态翻译给界面，把按钮翻译给游戏 |
 | `scripts/game/` 其余 | 画面、操作和战斗 |
 | `tools/render_icons.gd` | 重新生成图标集，加了新部件或新家具后要运行 |
+| `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
+| `scripts/shaders/` | 手绘材质、草、树叶、地面、天空和预览的着色器 |
+| `tools/render_far_trees.gd` | 重新渲染远处的树片，改了树以后要运行 |
 | `tools/make_sounds.py` | 重新合成音效 |
 | `tests/` | 自动测试 |
 
@@ -87,4 +91,4 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 
 ## 素材许可
 
-模型和图标由代码生成，音效由脚本合成。中文字体裁剪自 Noto Sans CJK SC，许可见 `assets/fonts/OFL.txt`。
+模型由 `tools/art` 的脚本生成，图标由模型渲染，音效由脚本合成。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Saira Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。

@@ -391,7 +391,7 @@ func _bare_ground() -> Dictionary[Vector2i, bool]:
 	return bare
 
 
-## 天边的影子：城里是楼，乡下是矮坡，荒野是平顶山，山林是雪山。
+## 天边的影子：城里是矮坡和几栋楼，乡下是矮坡，荒野是平顶山，山林是雪山。
 func _add_skyline(parts: Array, random: RandomNumberGenerator) -> void:
 	var kind: String = ZonePlan.ZONES[plan.index]["skyline"]
 	for i in 26:
@@ -401,7 +401,12 @@ func _add_skyline(parts: Array, random: RandomNumberGenerator) -> void:
 		var wide := random.randf_range(9, 18)
 		match kind:
 			"city":
-				var tall := random.randf_range(8, 30)
+				parts.append([at * 1.1, Vector3(wide * 2.6, random.randf_range(8, 15), wide * 2.0), Shapes.GRASS.darkened(0.3), Shapes.BALL])
+				if i % 3 != 0:
+					continue
+				var tall := random.randf_range(10, 19)
+				wide *= 0.6
+				parts.append([at + Vector3.UP * (tall + 0.6), Vector3(wide * 0.4, 2.4, wide * 0.4), Shapes.RUST, Shapes.SLAB])
 				parts.append([at + Vector3.UP * tall * 0.5, Vector3(wide, tall, wide), Shapes.CONCRETE.darkened(0.2), Shapes.SLAB])
 			"hills":
 				parts.append([at, Vector3(wide * 2.6, random.randf_range(8, 18), wide * 2.0), Shapes.GRASS.darkened(0.25), Shapes.BALL])

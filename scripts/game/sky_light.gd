@@ -105,7 +105,7 @@ static func _day_look(row: Array, zone: int) -> Array:
 		var info := ZonePlan.ZONES[zone]
 		look[1] = info["sky"]
 		look[2] = info["fog"]
-		look[3] = Color(0.66, 0.77, 0.98)
+		look[3] = Color(0.76, 0.81, 0.93)
 	return look
 
 

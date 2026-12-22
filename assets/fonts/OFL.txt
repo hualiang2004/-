@@ -1,3 +1,4 @@
+SairaCondensed-Medium.ttf：Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name "Saira".
 NotoSansSC-subset.otf 由 Noto Sans CJK SC Regular 裁剪而来，只保留 GB2312 常用字。
 来源：https://github.com/notofonts/noto-cjk
 

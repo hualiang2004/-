@@ -25,10 +25,11 @@ GameUI                        game_ui.tscn，整套界面的入口
 │  ├─ ExploreHUD              explore_hud.tscn
 │  │  ├─ Stick                左下：虚拟摇杆
 │  │  ├─ StatBars、Status     左上和右上
-│  │  ├─ Top/ReturnPanel      顶部中央：返回载具的箭头和米数
+│  │  ├─ Top/Compass          顶部中央：方位条，下面是载具的方向和米数
 │  │  ├─ Crosshair            准星
 │  │  ├─ Prompt/Interact      浮动按钮“拾取 [物品名]”，靠近才出现
-│  │  └─ BottomRight          右下：攻击、手电、背包、快捷补给
+│  │  ├─ Quick                底部中央：手上的武器、下一把武器、急救包、食物、血清
+│  │  └─ BottomRight          右下：攻击、手电、背包
 │  └─ BuildHUD                build_hud.tscn
 │     ├─ Top/PowerPanel       顶部中央：用电，超载变红
 │     ├─ StockPanel           左上：材料（进改造后代替状态条）
@@ -77,6 +78,12 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 
 ## 样式
 
-颜色和圆角写在 `scripts/ui/ui_theme.gd`，`scenes/ui/wasteland_theme.tres` 是同一套数值，测试会核对两边一致。新文案用到字体里没有的字，`-- ui` 测试会报出来。
+白线极简：没有大块底板，只有白字、白色细线和很淡的深色衬底。数值正常时是白色，偏低变黄、危险变红。
+
+- 颜色和线框写在 `scripts/ui/ui_theme.gd`，`scenes/ui/wasteland_theme.tres` 是同一套数值，测试会核对两边一致。
+- `TouchButton` 自己挑样子：有图标的是白圈，只有字的是左边带白线的横条，`slot` 是底部的格子（选中时四角有直角），`tab` 是分类标签。
+- `UiGlyph` 的线条图标由 Lucide 转成折线，写在代码里。
+- 顶部方位条是 `Compass`，黄色标记指着自己的车。
+- 新文案用到字体里没有的字，`-- ui` 测试会报出来。
 
 酸雨、路障和掠夺者目前只在演示场景里有，正式游戏还没有这些玩法。

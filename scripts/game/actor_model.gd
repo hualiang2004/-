@@ -229,7 +229,11 @@ func _set_overlay(material: Material) -> void:
 
 
 func _add(parent: Node3D, title: String) -> void:
-	_meshes.append(Shapes.add_mesh(parent, Sculpts.mesh(title)))
+	var part := Shapes.add_mesh(parent, Sculpts.mesh(title))
+	# 丧尸一来就是几十只，影子里少画手臂看不出来。
+	if parent in _arms or parent in _forearms:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if title.ends_with("_hero") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_meshes.append(part)
 
 
 static func _joint(parent: Node3D, at: Vector3) -> Node3D:

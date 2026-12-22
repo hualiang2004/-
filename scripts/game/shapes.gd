@@ -274,7 +274,7 @@ static func hologram() -> ShaderMaterial:
 ## 淡淡的一层蓝光，罩在“可以拆”“可以捡”的东西上，看得清本来的样子。
 static func highlight() -> ShaderMaterial:
 	if _highlight == null:
-		_highlight = _ghost(0.16)
+		_highlight = _ghost(0.09)
 	return _highlight
 
 
