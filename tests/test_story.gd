@@ -22,6 +22,7 @@ func run() -> void:
 		await _do_step(id)
 		_note(id, clock - began)
 	_check(main.state.flags.has("vaccine"), "机器人能通关")
+	print("工坊 %d 级，机器 %s，分解 %d 件，交单 %d 张" % [main.state.factory.level(), main.state.factory.levels, main.state.factory.ground, main.state.factory.delivered])
 	_check(_losses <= 3, "守夜输了 %d 次" % _losses)
 	await _close_dialogs()
 	_stop_game()
@@ -38,6 +39,19 @@ func _do_step(id: String) -> void:
 	match id:
 		"salvage":
 			await _salvage_until(func() -> bool: return main.state.salvaged >= 6)
+		"grind":
+			await _go_inside()
+			await _menu("factory")
+			await _wait_until(func() -> bool: return main.state.factory.ground >= 4, 60.0)
+			await _tap(main.hud.factory_panel._close)
+		"order":
+			await _salvage_until(func() -> bool: return main.state.factory.delivered > 0 or range(3).any(func(i: int) -> bool:
+				return main.state.factory.order_problem(i, main.state) == ""))
+			await _use_factory()
+		"lathe":
+			await _salvage_until(func() -> bool: return main.state.build.has("lathe") or main.state.build.craft_problem("lathe") == "")
+			await _use_factory()
+			_check(main.state.build.has("lathe"), "能造车床")
 		"craft":
 			await _craft_weapon()
 		"van":
@@ -140,7 +154,7 @@ func _go_inside() -> void:
 	if main.flow.state != GameFlow.State.EXPLORING:
 		return
 	for attempt in 4:
-		await _walk_to(Vector3(2.0, 0, 0), func() -> bool:
+		await _walk_to(main.car.exit_spots()[0], func() -> bool:
 			return main._near_car() and main._context_text() == "上车")
 		if main.flow.state == GameFlow.State.EXPLORING:
 			await _frame()
@@ -156,6 +170,9 @@ func _go_inside() -> void:
 func _salvage_until(done: Callable) -> void:
 	var skipped := {}
 	while not done.call() and clock < _LIMIT:
+		if main.state.bag.size() >= GameState.BAG_SIZE:
+			await _go_inside()
+			await _use_factory()
 		await _go_outside()
 		var best := -1
 		var best_distance := INF
@@ -214,6 +231,33 @@ func _craft_weapon() -> void:
 	await _tap(main.hud.workshop_panel._done)
 
 
+## 像人一样打开工坊：能交的订单交掉，买得起的机器造好、升级。
+func _use_factory() -> void:
+	await _go_inside()
+	await _menu("factory")
+	var factory := main.state.factory
+	var panel := main.hud.factory_panel
+	for id: String in Factory.MACHINES:
+		if not main.state.build.has(id):
+			if main.state.build.craft_problem(id) == "":
+				await _tap(panel.machine_button(id))
+		elif main.state.build.body != "taxi" and factory.levels[id] < 3 and factory.upgrade_problem(id) == "":
+			await _tap(panel.machine_button(id))
+	for i in 3:
+		# 留够自己用的才交货，第一张除外。
+		if factory.order_problem(i, main.state) == "" and (factory.delivered == 0 or factory.orders[i]["wants"].keys().all(
+				func(id: String) -> bool: return factory.stock(id, main.state) >= factory.orders[i]["wants"][id] * 2 + 10)):
+			await _tap(panel.order_button(i))
+			await _close_dialogs()
+	await _tap(panel._close)
+
+
+func _wait_until(done: Callable, limit: float) -> void:
+	var end := clock + limit
+	while not done.call() and clock < end:
+		await _frame()
+
+
 ## 有发射机构和管子时拼一把枪装到炮塔上。
 func _craft_gun() -> void:
 	var state := main.state
@@ -237,10 +281,12 @@ func _craft_gun() -> void:
 func _prepare(level: int) -> void:
 	var build := main.state.build
 	await _salvage_until(func() -> bool:
-		return not build.slots_with("turret").is_empty() or build.mount_problem("turret") == "")
-	await _go_inside()
+		return not build.slots_with("turret").is_empty() or build.mount_problem("turret") == "" \
+			or build.power_used() >= build.power_supply() and build.upgrade_problem("battery") == "")
 	await _craft_weapon()
 	await _menu("build")
+	if build.power_used() >= build.power_supply():
+		await _build_item(BuildMode.Tab.BODY, "track:battery")
 	if build.slots_with("turret").is_empty():
 		_check(await _build_item(BuildMode.Tab.MOUNTS, "mount:turret"), "能装上机枪塔")
 	if level > 1:
@@ -256,6 +302,7 @@ func _prepare(level: int) -> void:
 		if main.state.supplies[id] < 30 and (id != "medkit" or main.state.supplies[id] < 2):
 			await _build_item(BuildMode.Tab.SUPPLIES, "supply:" + id)
 	await _tap(main.hud.build_panel._done)
+	await _use_factory()
 
 
 func _spend_night() -> void:
@@ -276,8 +323,8 @@ func _spend_night() -> void:
 		var foe := main.battle.nearest(player, 30.0, false)
 		var ready := foe != null and foe.position.distance_to(player) < main.state.weapon().reach() + 0.5
 		_hold_attack(foe != null and (ready or main.battle.locked_target() != null))
-		var goal := foe.position if foe != null else Vector3(3, 0, 0)
-		if ready or goal.distance_to(player) < 1.5 or goal.length() > 12.0:
+		var goal := foe.position if foe != null else main.car.to_global(Vector3(3, 0, 0))
+		if ready or goal.distance_to(player) < 1.5 or goal.distance_to(main.car.position) > 12.0:
 			_push_stick(Vector3.ZERO)
 		else:
 			var path := main.world.grid.path(player, goal)
@@ -310,7 +357,9 @@ func _travel(zone: int) -> void:
 	await _menu("map")
 	await _tap(main.hud._zone_buttons[zone])
 	_check(main.flow.state == GameFlow.State.CRUISING, "能开去%s" % ZonePlan.ZONES[zone]["name"])
-	var end := clock + 100.0
+	if main._manual:
+		await _tap(main.hud._drive_menu["auto"])
+	var end := clock + 120.0
 	while main.flow.state == GameFlow.State.CRUISING and clock < end:
 		await _frame()
 		if main.hud._menu["pick"].is_visible_in_tree():

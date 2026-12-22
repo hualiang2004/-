@@ -1,6 +1,6 @@
 class_name Road
 extends Node3D
-## 循环滚动的道路。没有任何碰撞体，速度只是视觉效果。
+## 循环滚动的道路。没有任何碰撞体，碰没碰到由 Roadside 判断。
 
 const _VARIANTS := 6
 const _GROUND_WIDTH := 340.0
@@ -11,7 +11,8 @@ var loop := RoadLoop.new()
 var _chunks: Array[Node3D] = []
 var _props: Array[Array] = []
 var _roadside: Roadside
-var _piles: Array[Node3D] = []
+## 和 Roadside.things 一一对应，撞飞的变成 null。
+var _things: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -28,27 +29,55 @@ func _ready() -> void:
 	_refresh()
 
 
-## 开始新的一趟，沿途放好可以捡的物资。
+## 开始新的一趟，摆好沿途的废品、报废车和丧尸。
 func start_trip(roadside: Roadside) -> void:
-	for pile in _piles:
-		pile.free()
-	_piles.clear()
+	for node in _things:
+		if is_instance_valid(node):
+			node.free()
+	_things.clear()
 	_roadside = roadside
-	for i in roadside.spots.size():
-		# 左右交替，紧挨路边，从车窗里看得清。罩着蓝光，远远就能看见。
-		var side := 1.0 if i % 2 == 0 else -1.0
-		var pile := Shapes.model(Props.ALL[roadside.props[i]]["parts"])
-		pile.material_overlay = Shapes.hologram()
-		pile.position.x = side * 4.2
-		pile.rotation.y = -PI * 0.5 * side
-		pile.scale = Vector3.ONE * 1.25
-		add_child(pile)
-		_piles.append(pile)
+	for thing in roadside.things:
+		var node: Node3D
+		if thing.kind == Roadside.Kind.FOE:
+			var foe := ActorModel.new(thing.prop)
+			foe.pose = ActorModel.Pose.REACH
+			# 面朝开过来的车。
+			foe.rotation.y = PI
+			node = foe
+			add_child(foe)
+			foe.animate(0.1, 0.0)
+		else:
+			var model := Shapes.model(Props.ALL[thing.prop]["parts"])
+			if thing.kind == Roadside.Kind.WRECK:
+				model.rotation.y = randf_range(-0.7, 0.7)
+			else:
+				# 能捡的罩着蓝光，远远就能看见。
+				model.material_overlay = Shapes.hologram()
+				model.rotation.y = -PI * 0.5 * signf(thing.x)
+				model.scale = Vector3.ONE * 1.25
+			node = model
+			add_child(model)
+		node.position.x = thing.x
+		_things.append(node)
 	_refresh()
 
 
-func pile_position(index: int) -> Vector3:
-	return _piles[index].position
+func thing_position(index: int) -> Vector3:
+	return _things[index].position if is_instance_valid(_things[index]) else Vector3.ZERO
+
+
+## 被车撞飞，翻着跟头落到路边。
+func knock(index: int, speed: float) -> void:
+	var node := _things[index]
+	_things[index] = null
+	var side := 1.0 if node.position.x >= 0.0 else -1.0
+	var far := clampf(speed * 0.35, 2.0, 9.0)
+	var tween := node.create_tween()
+	tween.tween_property(node, "position", node.position + Vector3(side * far * 0.5, far * 0.4, -far * 0.5), 0.3).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(node, "rotation", Vector3(randf_range(-3, 3), randf_range(-3, 3), side * -3.0), 0.75)
+	tween.tween_property(node, "position", node.position + Vector3(side * far, 0.3, 3.0), 0.45).set_ease(Tween.EASE_IN)
+	tween.tween_property(node, "position", node.position + Vector3(side * far, 0.3, 45.0), 1.6)
+	tween.tween_callback(node.queue_free)
 
 
 func advance(meters: float) -> void:
@@ -59,10 +88,12 @@ func advance(meters: float) -> void:
 
 
 func _refresh() -> void:
-	for i in _piles.size():
+	for i in _things.size():
+		if not is_instance_valid(_things[i]):
+			continue
 		var z := _roadside.offset(i)
-		_piles[i].position.z = z
-		_piles[i].visible = not _roadside.taken[i] and z > -160.0 and z < RoadLoop.CHUNK_LENGTH
+		_things[i].position.z = z
+		_things[i].visible = not _roadside.things[i].taken and z > -160.0 and z < RoadLoop.CHUNK_LENGTH
 	for slot in RoadLoop.COUNT:
 		_chunks[slot].position.z = loop.center_z(slot)
 		# 编号乘 5 再取余，让相邻几块不总按同一顺序出现。

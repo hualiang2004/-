@@ -8,7 +8,7 @@ signal changed
 signal closed
 signal weld_requested
 
-enum Tab { BODY, MOUNTS, FACILITIES, FOUND, SUPPLIES }
+enum Tab { BODY, MOUNTS, MACHINES, FACILITIES, FOUND, SUPPLIES }
 
 const TAN_HALF_FOV := 0.4142 # 45° 视角的一半
 const _NOTHING := -1
@@ -35,6 +35,18 @@ var _held_cell := Vector2i.ZERO
 var _held_turns := 0
 ## 拿的是已经摆好的第几件；新做的是 _NOTHING。
 var _held_index := _NOTHING
+## 手指正拖着家具走，两边的栏还留着；松手就放下。
+var _dragging := false
+## 从格子上按下、还没拖进车里的设施编号。
+var _carrying := ""
+## 拖之前家具在哪，放不下时退回去。
+var _origin := Vector2i.ZERO
+## 手指按下后有没有挪动过，没挪动就是点一下。
+var _pressed_index := _NOTHING
+var _travel := 0.0
+## 手指按在画面上，而不是按钮上。
+var _pointing := false
+var _zoom := 1.0
 
 
 func _ready() -> void:
@@ -53,6 +65,12 @@ func _ready() -> void:
 	_panel.remove_pressed.connect(_on_remove)
 	_panel.cancel_pressed.connect(_on_cancel)
 	controls.pointed.connect(_on_pointed)
+	controls.carried.connect(_on_carried)
+	controls.released.connect(_on_released)
+	controls.pinched.connect(func(ratio: float) -> void:
+		if is_open() and not _placing and not _is_inside_tab():
+			_zoom = clampf(_zoom / ratio, 0.5, 1.4)
+			_aim_camera())
 	get_viewport().size_changed.connect(func() -> void:
 		if is_open():
 			_aim_camera())
@@ -60,6 +78,9 @@ func _ready() -> void:
 
 func open() -> void:
 	_panel.visible = true
+	# 车停在哪里、朝哪边，镜头就跟到哪里。
+	transform = car.transform
+	_zoom = 1.0
 	_drop()
 	_chosen = ""
 	_camera.make_current()
@@ -86,8 +107,10 @@ func _refresh() -> void:
 	car.set_layout_view(inside)
 	car.hide_furniture(_held_index)
 	_clear_preview()
-	if _placing:
+	if _placing and not _dragging:
 		_show_placing()
+	elif _dragging:
+		_show_held(state.build.place_problem(_held, _held_cell, _held_turns, _held_index))
 	else:
 		_panel.show_items(_tab, _make_tiles(), _chosen, _status_text())
 		var notes := {}
@@ -101,7 +124,7 @@ func _refresh() -> void:
 
 
 func _is_inside_tab() -> bool:
-	return _tab == Tab.FACILITIES or _tab == Tab.FOUND
+	return _tab in [Tab.MACHINES, Tab.FACILITIES, Tab.FOUND]
 
 
 func _status_text() -> String:
@@ -134,9 +157,9 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 			for id in Catalog.MOUNTS:
 				tiles.append(_tile("mount:" + id, Catalog.MOUNTS[id]["name"],
 					_count(build.slots_with(id).size()), build.mount_problem(id) == ""))
-		Tab.FACILITIES, Tab.FOUND:
+		Tab.MACHINES, Tab.FACILITIES, Tab.FOUND:
 			for id in Catalog.FACILITIES:
-				if Catalog.is_found_item(id) == (_tab == Tab.FOUND):
+				if _tab_of(id) == _tab:
 					tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"],
 						_count(_placed_count(id)), build.craft_problem(id) == ""))
 		Tab.SUPPLIES:
@@ -144,6 +167,12 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 				var owned := "" if not state.supplies.has(id) else str(state.supplies[id])
 				tiles.append(_tile("supply:" + id, GameState.RECIPES[id]["name"], owned, state.recipe_problem(id) == ""))
 	return tiles
+
+
+static func _tab_of(facility: String) -> Tab:
+	if Catalog.is_machine(facility):
+		return Tab.MACHINES
+	return Tab.FOUND if Catalog.is_found_item(facility) else Tab.FACILITIES
 
 
 func _tile(key: String, title: String, badge: String, bright: bool) -> TileGrid.Tile:
@@ -171,6 +200,8 @@ func _choose(key: String) -> void:
 		_apply()
 		return
 	_chosen = key
+	var id := key.get_slice(":", 1)
+	_carrying = id if key.begins_with("facility:") and state.build.craft_problem(id) == "" else ""
 	_refresh()
 
 
@@ -250,7 +281,7 @@ func _facility_offer(id: String) -> BuildPanel.Offer:
 	var info := Catalog.FACILITIES[id]
 	var offer := BuildPanel.Offer.new()
 	offer.title = info["name"]
-	offer.note = "%s，占 %d×%d 格。点车里摆好的东西可以搬动。" % [_describe(info), info["size"].x, info["size"].y]
+	offer.note = "%s，占 %d×%d 格。拖进车里就能放。" % [_describe(info), info["size"].x, info["size"].y]
 	var is_found := Catalog.is_found_item(id)
 	_price(offer, "摆放" if is_found else "制作", info, state.build.craft_problem(id), _hold_new.bind(id))
 	if is_found and offer.can_act:
@@ -324,6 +355,7 @@ func _clear_preview() -> void:
 
 
 func _show_preview() -> void:
+	car.visible = true
 	if _chosen == "":
 		return
 	var id := _chosen.get_slice(":", 1)
@@ -372,17 +404,24 @@ func _hold_new(id: String) -> void:
 
 
 func _hold_placed(index: int) -> void:
+	_take_placed(index)
+	_refresh()
+
+
+func _take_placed(index: int) -> void:
 	var item := state.build.placed[index]
+	_origin = item.cell
 	_placing = true
 	_held = item.id
 	_held_index = index
 	_held_cell = item.cell
 	_held_turns = item.turns
-	_refresh()
 
 
 func _drop() -> void:
 	_placing = false
+	_dragging = false
+	_carrying = ""
 	_held = ""
 	_held_index = _NOTHING
 
@@ -394,6 +433,21 @@ func _held_area() -> Rect2i:
 func _show_placing() -> void:
 	var build := state.build
 	var problem := build.place_problem(_held, _held_cell, _held_turns, _held_index)
+	_show_held(problem)
+	var text: String = Catalog.FACILITIES[_held]["name"]
+	var can_remove := false
+	if _held_index != _NOTHING:
+		var reason := build.remove_problem(_held_index)
+		can_remove = reason == ""
+		if reason != "":
+			text += "（%s）" % (reason if reason.begins_with("车上") else "拆除前" + reason)
+	text += "\n" + ("拖到想放的位置，松手就放下" if problem == "" else problem)
+	_panel.show_placing(text, problem == "", can_remove)
+
+
+## 手上的家具和脚下的绿框、红框。
+func _show_held(problem: String) -> void:
+	_clear_preview()
 	_preview = Node3D.new()
 	add_child(_preview)
 	# 抬到所有家具上方，重叠时也看得见；俯视图没有透视，位置不会偏。
@@ -402,15 +456,6 @@ func _show_placing() -> void:
 	var size := Vector2(_held_area().size) * Car.CELL
 	Shapes.add_cube(_preview, car.area_center(_held_area()) + Vector3.UP * 0.02,
 		Vector3(size.x + 0.06, 0.02, size.y + 0.06), Shapes.GOOD_GLOW if problem == "" else Shapes.BAD_GLOW)
-	var text: String = Catalog.FACILITIES[_held]["name"]
-	var can_remove := false
-	if _held_index != _NOTHING:
-		var reason := build.remove_problem(_held_index)
-		can_remove = reason == ""
-		if reason != "":
-			text += "（拆除前%s）" % reason
-	text += "\n" + ("拖到想放的位置" if problem == "" else problem)
-	_panel.show_placing(text, problem == "", can_remove)
 
 
 func _on_rotate() -> void:
@@ -449,34 +494,94 @@ func _on_cancel() -> void:
 func _on_pointed(at: Vector2, relative: Vector2) -> void:
 	if not is_open():
 		return
-	if _placing:
-		var corner := car.to_grid(_camera.project_ray_origin(at)) - Vector2(Catalog.footprint(_held, _held_turns)) * 0.5
-		var cell := Vector2i(corner.round())
-		if cell != _held_cell:
-			_move_held(cell)
+	if relative == Vector2.ZERO:
+		_travel = 0.0
+		_pointing = true
+		_pressed_index = state.build.placement_at(Vector2i(_grid_at(at).floor())) if _is_inside_tab() and not _placing else _NOTHING
+	_travel += relative.length()
+	if _dragging or _placing:
+		_drag_to(at)
 	elif _is_inside_tab():
-		if relative == Vector2.ZERO:
-			var index := state.build.placement_at(Vector2i(car.to_grid(_camera.project_ray_origin(at)).floor()))
-			if index != _NOTHING:
-				_hold_placed(index)
+		if _pressed_index != _NOTHING and _travel > 16.0:
+			_take_placed(_pressed_index)
+			_dragging = true
+			_drag_to(at)
 	else:
 		_yaw -= relative.x * 0.25
 		_pitch = clampf(_pitch - relative.y * 0.15, -60.0, -4.0)
 		_aim_camera()
 
 
+## 从格子里把家具直接拖进车里。
+func _on_carried(at: Vector2) -> void:
+	if not is_open() or _carrying == "" and not _dragging:
+		return
+	if not _dragging:
+		if at.x < BuildPanel.LEFT:
+			return
+		_placing = true
+		_dragging = true
+		_held = _carrying
+		_held_index = _NOTHING
+		_held_turns = 0
+		_held_cell = Vector2i(-99, 0)
+	_drag_to(at)
+
+
+## 松手就放下。放不下时，新拿的留在手上接着挪，搬动的退回原处。
+func _on_released(_at: Vector2) -> void:
+	_carrying = ""
+	var pointing := _pointing
+	_pointing = false
+	if not is_open():
+		return
+	if not _dragging:
+		if not pointing:
+			return
+		if _placing:
+			_on_confirm()
+		elif _pressed_index != _NOTHING:
+			_hold_placed(_pressed_index)
+		_pressed_index = _NOTHING
+		return
+	_pressed_index = _NOTHING
+	_dragging = false
+	if state.build.place_problem(_held, _held_cell, _held_turns, _held_index) == "":
+		_on_confirm()
+	elif _held_index != _NOTHING:
+		_held_cell = _origin
+		_on_confirm()
+	else:
+		_refresh()
+
+
+func _drag_to(at: Vector2) -> void:
+	var corner := _grid_at(at) - Vector2(Catalog.footprint(_held, _held_turns)) * 0.5
+	var cell := Vector2i(corner.round())
+	if _held_cell.x == -99 or cell != _held_cell:
+		# 靠右墙时转过来面朝过道。
+		if _dragging and _held_index == _NOTHING and Catalog.footprint(_held, 0).x == 1:
+			_held_turns = 2 if cell.x >= state.build.columns() - 1 else 0
+		_move_held(cell)
+
+
+func _grid_at(at: Vector2) -> Vector2:
+	return car.to_grid(to_local(_camera.project_ray_origin(at)))
+
+
 # ---- 镜头 ----
 
 func _aim_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
-	var side := 0.0 if _placing else BuildPanel.LEFT - BuildPanel.RIGHT
-	var free := view.x - (0.0 if _placing else BuildPanel.LEFT + BuildPanel.RIGHT)
-	var bottom := 0.0 if _placing else BuildPanel.BOTTOM
+	var alone := _placing and not _dragging
+	var side := 0.0 if alone else BuildPanel.LEFT - BuildPanel.RIGHT
+	var free := view.x - (0.0 if alone else BuildPanel.LEFT + BuildPanel.RIGHT)
+	var bottom := 0.0 if alone else BuildPanel.BOTTOM
 	if _placing or _is_inside_tab():
 		var middle := (car.inner_back() + car.inner_front()) * 0.5
 		var length := car.inner_back() - car.inner_front()
 		var width := car.half_width() * 2.0 + 0.6
-		var per_pixel := maxf((length + 0.8) / free, width / (view.y - bottom - (330.0 if _placing else 60.0)))
+		var per_pixel := maxf((length + 0.8) / free, width / (view.y - bottom - (330.0 if alone else 60.0)))
 		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_camera.size = per_pixel * view.y
 		_camera.h_offset = 0.0
@@ -488,13 +593,13 @@ func _aim_camera() -> void:
 		# 预览别的车身时按那辆车的大小来取景。
 		var id := _chosen.trim_prefix("body:") if _chosen.begins_with("body:") else state.build.body
 		orbit_car(_camera, Catalog.body_boxes(id, state.build.rows() if id == state.build.body else Catalog.BODIES[id]["rows"]),
-			_yaw, _pitch, view, BuildPanel.BOTTOM)
+			_yaw, _pitch, view, BuildPanel.BOTTOM, _zoom)
 
 
-static func orbit_car(camera: Camera3D, boxes: Array[AABB], yaw: float, pitch: float, view: Vector2, bottom: float) -> void:
+static func orbit_car(camera: Camera3D, boxes: Array[AABB], yaw: float, pitch: float, view: Vector2, bottom: float, zoom := 1.0) -> void:
 	var shell := boxes[0].merge(boxes[1])
 	orbit(camera, shell.get_center() + Vector3.UP * 0.1, yaw, pitch,
-		maxf(shell.size.z * 0.95, shell.size.y * 2.2) + 1.8, view, BuildPanel.LEFT, BuildPanel.RIGHT, bottom)
+		(maxf(shell.size.z * 0.95, shell.size.y * 2.2) + 1.8) * zoom, view, BuildPanel.LEFT, BuildPanel.RIGHT, bottom)
 
 
 ## 绕着一点看，让宽 wide 米的东西落在左右两栏之间。拼装界面也用。

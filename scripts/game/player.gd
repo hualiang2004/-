@@ -61,7 +61,7 @@ func _ready() -> void:
 
 
 ## can_walk 为 false 时坐在驾驶座上，只能转头。
-func enter_car(spot: Vector3, can_walk: bool) -> void:
+func enter_car(car: Car, can_walk: bool) -> void:
 	_inside = true
 	_can_walk = can_walk
 	_collider.disabled = not can_walk
@@ -72,10 +72,10 @@ func enter_car(spot: Vector3, can_walk: bool) -> void:
 	_arm.spring_length = 0.0
 	_arm.position.y = _STANDING_EYE if can_walk else _SITTING_EYE
 	model.visible = false
-	teleport(spot, 0.0, 0.0)
+	teleport(car.driver_spot(), rad_to_deg(car.rotation.y), 0.0)
 
 
-func exit_car(spots: Array[Vector3]) -> void:
+func exit_car(car: Car) -> void:
 	_inside = false
 	_can_walk = true
 	_collider.disabled = false
@@ -86,11 +86,11 @@ func exit_car(spots: Array[Vector3]) -> void:
 	_arm.spring_length = _FOLLOW_DISTANCE
 	_arm.position.y = _STANDING_EYE
 	model.visible = true
-	var spot := spots[0]
-	if _is_blocked(spot):
-		spot = spots[1]
+	var spots := car.exit_spots()
+	var free := spots.filter(func(at: Vector3) -> bool: return not _is_blocked(at))
+	var spot: Vector3 = free[0] if not free.is_empty() else spots[0]
 	# 面朝车头方向，镜头落在车旁边，不会被车身顶到脸上。
-	teleport(spot, 0.0, -18.0)
+	teleport(spot, rad_to_deg(car.rotation.y), -18.0)
 
 
 func is_outside() -> bool:

@@ -6,10 +6,12 @@ extends RefCounted
 ## 每个项目共用的字段：
 ##   name 名称    note 说明    cost 造价    home 需要的家的等级    comfort 温馨度
 ##   power 供电（正数）或用电（负数）    storage 每种材料的上限    durability 车体耐久
+##   machine 是工坊里的机器，配方见 Factory
 
 const MATERIALS: Dictionary[String, String] = {
-	"scrap": "废铁",
-	"wood": "木料",
+	"scrap": "钢铁",
+	"wood": "木头",
+	"plastic": "塑料",
 	"cloth": "布料",
 	"glass": "玻璃",
 	"electronics": "电子件",
@@ -26,14 +28,14 @@ const BASE_ROADSIDE := 3
 const BODIES: Dictionary[String, Dictionary] = {
 	"taxi": {"name": "破出租车", "note": "起步的车，只能坐着，放不下多少东西", "columns": 2, "rows": 3, "walk": false, "paint": 0,
 		"half": 0.88, "floor": 0.34, "height": 1.20, "grid": 0.05, "cab": 1.05,
-		"power": 2, "durability": 100, "tank": 40, "slots": ["nose", "roof1"], "cost": {}},
+		"power": 2, "durability": 100, "tank": 40, "trunk": 24, "slots": ["nose", "roof1"], "cost": {}},
 	"van": {"name": "面包车", "note": "能在车里走动，可以加长两次", "columns": 3, "rows": 6, "walk": true, "paint": 2,
 		"half": 1.00, "floor": 0.50, "height": 1.95, "grid": -0.90, "cab": 1.50,
-		"power": 4, "durability": 150, "tank": 60, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
-		"cost": {"scrap": 32, "parts": 12}},
+		"power": 5, "durability": 150, "tank": 60, "trunk": 48, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
+		"cost": {"scrap": 32, "plastic": 12, "parts": 10}},
 	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 4, "rows": 8, "walk": true, "paint": 1,
 		"half": 1.28, "floor": 0.70, "height": 2.05, "grid": -1.20, "cab": 1.70,
-		"power": 8, "durability": 280, "tank": 90, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
+		"power": 8, "durability": 280, "tank": 90, "trunk": 96, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
 		"cost": {"scrap": 60, "parts": 45, "electronics": 30, "glass": 25}, "home": 2},
 }
 
@@ -107,13 +109,13 @@ const SLOTS: Dictionary[String, String] = {
 ## 车外挂件。fits 是能装的位置，对应 SLOTS 的编号去掉数字。
 const MOUNTS: Dictionary[String, Dictionary] = {
 	"roof_box": {"name": "储物箱", "note": "每种材料上限 +10", "fits": ["roof", "left", "right", "rear"],
-		"storage": 10, "cost": {"scrap": 16}},
+		"storage": 10, "cost": {"scrap": 10, "plastic": 8}},
 	"solar": {"name": "太阳能板", "note": "供电 +3", "fits": ["roof"],
 		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "home": 1},
 	"wind": {"name": "小风车", "note": "供电 +2", "fits": ["roof", "rear"],
-		"power": 2, "cost": {"scrap": 8, "cloth": 8, "parts": 8}},
+		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}},
 	"antenna": {"name": "天线", "note": "路上多发现 2 处物资", "fits": ["roof", "rear"],
-		"roadside": 2, "power": -1, "cost": {"scrap": 8, "electronics": 11}},
+		"roadside": 2, "power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}},
 	"turret": {"name": "机枪塔", "note": "守夜时自动开火，也能换上你拼的枪", "fits": ["roof"],
 		"power": -1, "cost": {"scrap": 26, "parts": 11}},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
@@ -123,7 +125,7 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 	"awning": {"name": "遮阳棚", "note": "停车时的小院子，温馨度 +5", "fits": ["left", "right"],
 		"comfort": 5, "cost": {"wood": 6, "cloth": 21}},
 	"barrel": {"name": "雨水桶", "note": "温馨度 +3", "fits": ["left", "right", "rear"],
-		"comfort": 3, "cost": {"scrap": 6, "wood": 11}},
+		"comfort": 3, "cost": {"plastic": 10, "wood": 8}},
 	"spare": {"name": "备胎", "note": "耐久 +15", "fits": ["rear"],
 		"durability": 15, "cost": {"cloth": 6, "parts": 5}},
 }
@@ -141,15 +143,29 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 	"stove": {"name": "暖炉", "tall": true, "note": "温馨度 +4", "size": Vector2i(1, 1),
 		"comfort": 4, "cost": {"scrap": 22}},
 	"lamp": {"name": "落地灯", "tall": true, "note": "温馨度 +3", "size": Vector2i(1, 1),
-		"comfort": 3, "power": -1, "cost": {"glass": 8, "electronics": 5}},
+		"comfort": 3, "power": -1, "cost": {"glass": 6, "plastic": 4, "electronics": 4}},
 	"kitchen": {"name": "小厨房", "note": "温馨度 +6", "size": Vector2i(1, 2),
 		"comfort": 6, "power": -1, "cost": {"scrap": 21, "glass": 8, "parts": 8}, "home": 1},
 	"fridge": {"name": "冰箱", "tall": true, "note": "温馨度 +5", "size": Vector2i(1, 1),
-		"comfort": 5, "power": -1, "cost": {"scrap": 16, "electronics": 10, "parts": 8}, "home": 1},
+		"comfort": 5, "power": -1, "cost": {"scrap": 12, "plastic": 14, "electronics": 9, "parts": 6}, "home": 1},
 	"water": {"name": "净水器", "tall": true, "note": "温馨度 +4", "size": Vector2i(1, 1),
-		"comfort": 4, "power": -1, "cost": {"glass": 13, "parts": 8}},
+		"comfort": 4, "power": -1, "cost": {"glass": 10, "plastic": 10, "parts": 6}},
 	"planter": {"name": "种植箱", "tall": true, "note": "温馨度 +6", "size": Vector2i(1, 2),
 		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "home": 2},
+	"grinder": {"name": "分解机", "note": "把后备箱里的垃圾分解成材料", "size": Vector2i(1, 1), "machine": true,
+		"cost": {"scrap": 6}},
+	"lathe": {"name": "零件车床", "note": "钢铁加塑料，车出零件", "size": Vector2i(1, 1), "machine": true,
+		"cost": {"scrap": 18, "wood": 8, "plastic": 6}},
+	"circuit": {"name": "电子台", "note": "塑料、玻璃、零件做成电子件", "size": Vector2i(1, 1), "machine": true,
+		"cost": {"scrap": 14, "plastic": 14, "parts": 10}},
+	"press": {"name": "弹药机", "note": "钢铁和零件压成弹药", "size": Vector2i(1, 1), "machine": true,
+		"power": -1, "cost": {"scrap": 24, "parts": 12}},
+	"refinery": {"name": "炼油炉", "note": "塑料和木头炼成燃油", "size": Vector2i(1, 1), "machine": true,
+		"power": -1, "cost": {"scrap": 28, "glass": 12, "parts": 14}},
+	"lab": {"name": "制药台", "note": "布料和玻璃做成急救包", "size": Vector2i(1, 1), "machine": true,
+		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}},
+	"drone": {"name": "拾荒无人机", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "size": Vector2i(1, 1), "machine": true,
+		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}},
 	"locker": {"name": "储物柜", "tall": true, "note": "每种材料上限 +10", "size": Vector2i(1, 1),
 		"storage": 10, "cost": {"scrap": 10, "wood": 10}},
 	"workbench": {"name": "工作台", "tall": true, "note": "每次搜刮多拆出 1 件东西", "size": Vector2i(1, 2),
@@ -193,6 +209,10 @@ static func slot_kind(slot: String) -> String:
 	return slot.rstrip("0123456789")
 
 
+static func is_machine(id: String) -> bool:
+	return FACILITIES[id].get("machine", false)
+
+
 static func is_found_item(id: String) -> bool:
 	return FACILITIES[id].get("found", false)
 
@@ -203,7 +223,7 @@ static func footprint(id: String, turns: int) -> Vector2i:
 	return Vector2i(size.y, size.x) if turns % 2 == 1 else size
 
 
-## 例如“废铁 4、木料 8”。
+## 例如“钢铁 4、木头 8”。
 static func describe(amounts: Dictionary) -> String:
 	var texts: Array[String] = []
 	for material in MATERIALS:

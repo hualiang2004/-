@@ -146,8 +146,23 @@ func _build_facility(id: String) -> bool:
 	return false
 
 
-## 在拼装界面里拿起一件装到当前位置。
+## 在拼装界面里拿起一件装到推荐的位置。
 func _attach(id: String) -> void:
 	var panel := main.hud.workshop_panel
 	await _tap(panel.grid.button("part:" + id))
 	await _tap(panel.button("attach"))
+
+
+## 按住 from 一路拖到 to 再松手。
+func _swipe(from: Vector2, to: Vector2, finger := 3) -> void:
+	_press(finger, from)
+	await _frame()
+	for i in 6:
+		_drag(finger, from.lerp(to, (i + 1) / 6.0), (to - from) / 6.0)
+		await _frame()
+	_lift(finger)
+	await _until_ready()
+
+
+func _middle(label: Label) -> Vector2:
+	return label.get_parent().get_global_rect().get_center()

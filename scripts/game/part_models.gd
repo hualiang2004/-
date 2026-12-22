@@ -66,6 +66,57 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0, 0.66, -0.30), Vector3(0.24, 0.40, 0.22), Shapes.LEAF, Shapes.BALL],
 		[Vector3(-0.19, 1.25, 0), Vector3(0.06, 0.05, 0.90), Shapes.PINK_GLOW],
 	],
+	"grinder": [
+		[Vector3(0, 0.30, 0), Vector3(0.46, 0.60, 0.46), Shapes.ORANGE],
+		[Vector3(0, 0.62, 0), Vector3(0.40, 0.06, 0.40), Shapes.DARK_STEEL],
+		# 进料斗的四面斜板。
+		[Vector3(0.20, 0.76, 0), Vector3(0.03, 0.30, 0.46), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -16)],
+		[Vector3(-0.20, 0.76, 0), Vector3(0.03, 0.30, 0.46), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, 16)],
+		[Vector3(0, 0.76, 0.20), Vector3(0.46, 0.30, 0.03), Shapes.STEEL, Shapes.BOX, Vector3(16, 0, 0)],
+		[Vector3(0, 0.76, -0.20), Vector3(0.46, 0.30, 0.03), Shapes.STEEL, Shapes.BOX, Vector3(-16, 0, 0)],
+		[Vector3(0.24, 0.20, 0), Vector3(0.03, 0.22, 0.30), Shapes.BLACK],
+		[Vector3(0.24, 0.46, 0.12), Vector3(0.02, 0.07, 0.07), Shapes.GOOD_GLOW],
+	],
+	"lathe": [
+		[Vector3(0, 0.34, 0), Vector3(0.44, 0.68, 0.46), Shapes.CAR_BODY],
+		[Vector3(0, 0.70, 0), Vector3(0.46, 0.05, 0.48), Shapes.DARK_STEEL],
+		[Vector3(-0.02, 0.84, -0.16), Vector3(0.26, 0.24, 0.12), Shapes.STEEL],
+		[Vector3(-0.02, 0.82, 0.17), Vector3(0.18, 0.18, 0.08), Shapes.STEEL],
+		[Vector3(0.23, 0.50, 0.12), Vector3(0.02, 0.07, 0.07), Shapes.GOOD_GLOW],
+	],
+	"circuit": [
+		[Vector3(0, 0.36, 0), Vector3(0.42, 0.72, 0.46), Shapes.PANEL],
+		[Vector3(0.02, 0.75, 0), Vector3(0.44, 0.05, 0.48), Shapes.LEAF],
+		[Vector3(-0.14, 0.95, 0), Vector3(0.06, 0.36, 0.42), Shapes.DARK_STEEL],
+		[Vector3(-0.10, 0.97, 0), Vector3(0.02, 0.26, 0.34), Shapes.BLUE_GLOW],
+	],
+	"press": [
+		[Vector3(0, 0.28, 0), Vector3(0.44, 0.56, 0.46), Shapes.DARK_STEEL],
+		[Vector3(-0.08, 0.80, 0.19), Vector3(0.10, 0.52, 0.06), Shapes.RED],
+		[Vector3(-0.08, 0.80, -0.19), Vector3(0.10, 0.52, 0.06), Shapes.RED],
+		[Vector3(-0.08, 1.08, 0), Vector3(0.24, 0.10, 0.46), Shapes.RED],
+		[Vector3(0.10, 0.63, 0.10), Vector3(0.07, 0.14, 0.07), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0.10, 0.63, -0.10), Vector3(0.07, 0.14, 0.07), Shapes.YELLOW, Shapes.ROD],
+	],
+	"refinery": [
+		[Vector3(0, 0.40, 0), Vector3(0.42, 0.80, 0.42), Shapes.RUST, Shapes.ROD],
+		[Vector3(0, 0.84, 0), Vector3(0.36, 0.20, 0.36), Shapes.STEEL, Shapes.BALL],
+		[Vector3(0.20, 0.26, 0), Vector3(0.06, 0.18, 0.20), Shapes.FIRE_GLOW],
+		[Vector3(-0.14, 1.02, 0.12), Vector3(0.07, 0.40, 0.07), Shapes.STEEL, Shapes.ROD],
+	],
+	"lab": [
+		[Vector3(0, 0.36, 0), Vector3(0.44, 0.72, 0.46), Shapes.WHITE],
+		[Vector3(0, 0.74, 0), Vector3(0.46, 0.04, 0.48), Shapes.STEEL],
+		[Vector3(0.04, 0.86, 0.12), Vector3(0.10, 0.20, 0.10), Shapes.GOOD_GLOW, Shapes.ROD],
+		[Vector3(0.04, 0.84, -0.04), Vector3(0.10, 0.16, 0.10), Shapes.PINK_GLOW, Shapes.ROD],
+		[Vector3(-0.12, 0.92, -0.12), Vector3(0.08, 0.34, 0.08), Shapes.STEEL],
+		[Vector3(0.23, 0.40, 0), Vector3(0.02, 0.20, 0.06), Shapes.RED],
+		[Vector3(0.23, 0.40, 0), Vector3(0.02, 0.06, 0.20), Shapes.RED],
+	],
+	"drone": [
+		[Vector3(0, 0.30, 0), Vector3(0.46, 0.60, 0.46), Shapes.DARK_STEEL],
+		[Vector3(0, 0.62, 0), Vector3(0.48, 0.04, 0.48), Shapes.YELLOW],
+	],
 	"locker": [
 		[Vector3(0, 0.80, 0), Vector3(0.44, 1.60, 0.46), Shapes.CAR_BODY],
 		[Vector3(0.23, 0.80, 0), Vector3(0.02, 1.50, 0.02), Shapes.DARK_STEEL],
@@ -124,6 +175,38 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(-0.10, 0.95, 0), Vector3(0.03, 0.06, 0.36), Shapes.BLUE_GLOW],
 	],
 }
+
+## 机器上会动的部分：外形、位置，axis 是转动的轴，bob 是上下起落的幅度。
+const MOVING: Dictionary[String, Dictionary] = {
+	"grinder": {"at": Vector3(0, 0.68, 0), "axis": Vector3.BACK, "parts": [
+		[Vector3.ZERO, Vector3(0.16, 0.36, 0.16), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3.ZERO, Vector3(0.26, 0.05, 0.34), Shapes.STEEL],
+		[Vector3.ZERO, Vector3(0.05, 0.26, 0.34), Shapes.STEEL]]},
+	"lathe": {"at": Vector3(-0.02, 0.84, 0.02), "axis": Vector3.BACK, "parts": [
+		[Vector3.ZERO, Vector3(0.10, 0.26, 0.10), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0, -0.08), Vector3(0.20, 0.06, 0.04), Shapes.DARK_STEEL]]},
+	"circuit": {"at": Vector3(0.06, 0.80, 0), "axis": Vector3.UP, "parts": [
+		[Vector3.ZERO, Vector3(0.20, 0.04, 0.20), Shapes.BLACK],
+		[Vector3(0.05, 0.04, 0.05), Vector3(0.05, 0.05, 0.05), Shapes.YELLOW]]},
+	"press": {"at": Vector3(-0.06, 0.92, 0), "bob": 0.12, "parts": [
+		[Vector3.ZERO, Vector3(0.20, 0.16, 0.28), Shapes.STEEL]]},
+	"refinery": {"at": Vector3(0.02, 1.02, -0.06), "bob": 0.05, "parts": [
+		[Vector3.ZERO, Vector3(0.12, 0.12, 0.12), Shapes.WARM_GLOW, Shapes.BALL]]},
+	"lab": {"at": Vector3(-0.02, 0.98, -0.12), "axis": Vector3.UP, "parts": [
+		[Vector3.ZERO, Vector3(0.22, 0.03, 0.05), Shapes.STEEL],
+		[Vector3(0.10, -0.04, 0), Vector3(0.05, 0.10, 0.05), Shapes.BLUE_GLOW]]},
+	"drone": {"at": Vector3(0, 0.80, 0), "bob": 0.05, "parts": DRONE},
+}
+
+## 拾荒无人机，停在机座上和飞在外面用同一个样子。
+const DRONE: Array = [
+	[Vector3.ZERO, Vector3(0.22, 0.10, 0.22), Shapes.ORANGE],
+	[Vector3(0.10, 0, 0), Vector3(0.04, 0.05, 0.10), Shapes.BLUE_GLOW],
+	[Vector3(0.17, 0.06, 0.17), Vector3(0.18, 0.02, 0.18), Shapes.STEEL, Shapes.ROD],
+	[Vector3(-0.17, 0.06, 0.17), Vector3(0.18, 0.02, 0.18), Shapes.STEEL, Shapes.ROD],
+	[Vector3(0.17, 0.06, -0.17), Vector3(0.18, 0.02, 0.18), Shapes.STEEL, Shapes.ROD],
+	[Vector3(-0.17, 0.06, -0.17), Vector3(0.18, 0.02, 0.18), Shapes.STEEL, Shapes.ROD],
+]
 
 ## 车外挂件。原点在安装面中心；能装侧面的 +X 朝外，车头和备胎的 +Z 朝外。
 const MOUNTS: Dictionary[String, Array] = {

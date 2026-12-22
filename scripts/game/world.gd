@@ -41,9 +41,12 @@ var _models: Dictionary[int, MeshInstance3D] = {}
 var _colliders: Dictionary[int, CollisionShape3D] = {}
 var _landmarks: Dictionary[String, Node3D] = {}
 var _highlighted := -1
+## 车停着时挡住的格子，开走时要还回去。
+var _parked: Array = []
 
 
 func unload() -> void:
+	_parked.clear()
 	_models.clear()
 	_colliders.clear()
 	_landmarks.clear()
@@ -123,6 +126,48 @@ func remove_spot(id: int) -> void:
 		grid.block(plan.spots[id].area(), -1)
 
 
+## 车停到新位置，丧尸会绕着它走。box 是车身外框。
+func park_car(pose: Transform3D, box: AABB) -> void:
+	lift_car()
+	_parked = [pose, box]
+	grid.block_box(pose, box, 1)
+
+
+func lift_car() -> void:
+	if not _parked.is_empty():
+		grid.block_box(_parked[0], _parked[1], -1)
+		_parked.clear()
+
+
+## 物理形状属于哪一件东西，墙和地面返回 -1。
+func spot_of_shape(shape: int) -> int:
+	var node: Node = _body.shape_owner_get_owner(_body.shape_find_owner(shape))
+	return node.get_meta("spot", -1)
+
+
+## 不挡路的小东西里，哪些被车身盖住了。
+func soft_spots_under(pose: Transform3D, box: AABB) -> Array[int]:
+	var inverse := pose.affine_inverse()
+	var result: Array[int] = []
+	for id in _models:
+		if _colliders.has(id):
+			continue
+		var local := inverse * plan.spots[id].position
+		if local.x > box.position.x and local.x < box.end.x and local.z > box.position.z and local.z < box.end.z:
+			result.append(id)
+	return result
+
+
+## 过了一夜，把重新出现的东西摆回来；压在车底下的先不摆。
+func refresh_spots(car_area: Rect2) -> void:
+	for spot in plan.spots:
+		if not _models.has(spot.id) and not _state.taken[plan.index].has(spot.id):
+			if car_area.intersects(spot.area()):
+				_state.taken[plan.index][spot.id] = true
+			else:
+				_add_spot(spot)
+
+
 func spots_left() -> int:
 	return _models.size()
 
@@ -198,6 +243,7 @@ func _add_spot(spot: ZonePlan.Spot) -> void:
 	var turn := Basis(Vector3.UP, deg_to_rad(spot.yaw))
 	var collider := Shapes.add_blocker(_body, spot.position + turn * box.get_center(), box.size)
 	collider.basis = turn
+	collider.set_meta("spot", spot.id)
 	_colliders[spot.id] = collider
 	grid.block(spot.area(), 1)
 
@@ -212,8 +258,6 @@ func _add_scenery(ground: Color) -> void:
 			Vector3(wall.box.size.x + 0.05, 0.16, wall.box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
 		Shapes.add_blocker(_body, wall.box.get_center(), wall.box.size)
 		grid.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
-	# 车位也不能走。
-	grid.block(Rect2(-1.0, -3.0, 2.0, 6.0), 1)
 	if not walls.is_empty():
 		Shapes.add_mesh(_body, Shapes.merge(walls, false))
 

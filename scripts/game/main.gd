@@ -27,6 +27,12 @@ var _before_night := {}
 var _title_open := false
 var _slow_seconds := 0.0
 var _save_left := 0.0
+## 公路上是自己在开，还是自动巡航坐在车里。
+var _manual := true
+## 切到后台的时刻，回来时把工坊的活补上。
+var _left_at := 0.0
+## 后备箱满的提醒不要刷屏。
+var _full_warned := false
 
 @onready var car: Car = $Car
 @onready var road: Road = $Road
@@ -39,6 +45,7 @@ var _save_left := 0.0
 @onready var battle: Battle = $Battle
 @onready var effects: Effects = $Effects
 @onready var sky: SkyLight = $SkyLight
+@onready var driver: Driver = $Driver
 
 
 func _ready() -> void:
@@ -49,6 +56,24 @@ func _ready() -> void:
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
 	workshop.changed.connect(_save)
+	driver.picked.connect(_on_driver_picked)
+	driver.reached_edge.connect(func() -> void:
+		hud.show_map(state, flow.zone_index))
+	var factory := hud.factory_panel
+	factory.closed.connect(func() -> void:
+		factory.close()
+		_save())
+	factory.build_pressed.connect(_on_machine_built)
+	factory.upgrade_pressed.connect(func(id: String) -> void:
+		_factory_done(state.factory.upgrade(id)))
+	factory.pause_pressed.connect(func(id: String) -> void:
+		if not state.factory.paused.erase(id):
+			state.factory.paused[id] = true)
+	factory.deliver_pressed.connect(func(index: int) -> void:
+		var before := state.factory.level()
+		_factory_done(state.factory.deliver(index, state))
+		_announce_level(before))
+	factory.skip_pressed.connect(func(index: int) -> void: state.factory.skip_order(index))
 	workshop.closed.connect(_close_garage)
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_lose_night.bind("车被拆烂了"))
@@ -68,15 +93,27 @@ func _use_state(new_state: GameState) -> void:
 	build_mode.state = state
 	workshop.state = state
 	battle.state = state
+	driver.state = state
+	driver.mode = Driver.Mode.OFF
+	hud.factory_panel.close()
 	flow.state = GameFlow.State.IN_CAR
 	flow.zone_index = state.zone
 	road.visible = false
 	_salvaging = -1
-	_show_zone()
+	car.transform = state.car_pose
 	car.rebuild(state.build, state.turret_gun())
-	car.show_interior(true)
+	_show_zone()
 	player.set_look(state)
-	player.enter_car(car.driver_spot(), state.build.can_walk())
+	_sit_inside()
+
+
+## 人坐回车里，第一人称。
+func _sit_inside() -> void:
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	car.visible = true
+	car.show_interior(true)
+	battle.visible = false
+	player.enter_car(car, state.build.can_walk())
 
 
 func _process(delta: float) -> void:
@@ -91,6 +128,12 @@ func _process(delta: float) -> void:
 		battle.tick(delta)
 		_fight()
 		_salvage(delta)
+		if not battle.is_night():
+			_unload_bag()
+	elif flow.state == GameFlow.State.DRIVING and not switching and not hud.is_blocking():
+		battle.tick(delta)
+		driver.tick_zone(delta)
+	_run_factory(delta)
 	player.sway = _sway()
 	_check_quest()
 	_check_infection()
@@ -99,8 +142,7 @@ func _process(delta: float) -> void:
 	_save_left -= delta
 	if _save_left < 0.0:
 		_save_left = 20.0
-		if flow.state == GameFlow.State.EXPLORING:
-			_save()
+		_save()
 
 
 func _touch_mode() -> TouchControls.Mode:
@@ -119,6 +161,21 @@ func _on_action(id: String) -> void:
 			if flow.try_exit_car():
 				stats.car_switches += 1
 				_switch(func() -> void: _step_outside())
+			elif flow.try_park() and flow.try_exit_car():
+				driver.stop()
+				_step_outside()
+		"drive":
+			_start_driving()
+		"park":
+			if flow.try_park():
+				driver.stop()
+				_switch(_sit_inside)
+				battle.calm()
+		"auto":
+			_set_manual(false)
+		"factory":
+			_unload_bag()
+			hud.factory_panel.open(state)
 		"map":
 			hud.show_map(state, flow.zone_index)
 		"build":
@@ -166,27 +223,55 @@ func _on_context() -> void:
 		return
 	var spot := world.nearest_spot(player.position)
 	if spot >= 0:
+		var problem := state.bag_problem(world.plan.spots[spot].prop)
+		if problem != "":
+			hud.show_toast(problem)
+			return
 		_salvaging = spot
 		_salvage_time = 0.0
 		_clank_left = 0.0
 		player.busy = true
 	elif _near_car() and flow.try_enter_car():
 		stats.car_switches += 1
+		_unload_bag()
 		_switch(func() -> void:
-			battle.clear()
-			car.show_interior(true)
-			player.enter_car(car.driver_spot(), state.build.can_walk())
+			battle.calm()
+			_sit_inside()
 			_save())
 
 
 func _step_outside() -> void:
 	car.show_interior(false)
+	battle.visible = true
+	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_look(state)
-	player.exit_car(car.exit_spots())
+	player.exit_car(car)
 	if flow.state == GameFlow.State.EXPLORING:
-		battle.populate(world.plan)
 		if state.salvaged == 0:
 			hud.show_toast("左半屏拖动走路，右半屏拖动转视角\n按住红色按钮攻击")
+
+
+## 从车里或者车边直接开走。公路上则是从自动巡航换成自己开。
+func _start_driving() -> void:
+	if flow.state == GameFlow.State.CRUISING:
+		_set_manual(true)
+		return
+	if flow.state == GameFlow.State.EXPLORING and _near_car():
+		_stop_salvage()
+		_unload_bag()
+		flow.try_enter_car()
+	if not flow.try_start_driving():
+		return
+	_hide_player()
+	battle.visible = true
+	driver.start(Driver.Mode.ZONE)
+	Sounds.ambience({"engine": -12.0, "wind": -18.0, "music": -12.0})
+
+
+func _hide_player() -> void:
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.model.visible = false
+	car.show_interior(false)
 
 
 func _near_car() -> bool:
@@ -220,6 +305,8 @@ func _salvage(delta: float) -> void:
 
 
 func _stop_salvage() -> void:
+	if _salvaging < 0:
+		return
 	world.shake_spot(_salvaging, 0.0)
 	_salvaging = -1
 	player.busy = false
@@ -230,15 +317,15 @@ func _finish_salvage(spot: ZonePlan.Spot) -> void:
 	_stop_salvage()
 	world.remove_spot(spot.id)
 	battle.noise(spot.position, info["noise"])
-	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player)
+	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, false)
 	Sounds.play("break")
 	Sounds.buzz(45)
 	player.shake(0.25)
 
 
 ## 拆开一件东西，部件飞出来，提示拿到了什么。
-func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D) -> void:
-	var got := state.salvage(prop, loot_seed, hidden)
+func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D, in_car: bool) -> void:
+	var got := state.salvage(prop, loot_seed, hidden, in_car)
 	var names: Array[String] = []
 	var delay := 0.0
 	for id: String in got["comps"]:
@@ -250,15 +337,122 @@ func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, recei
 	var lines: Array[String] = []
 	if not names.is_empty():
 		lines.append("部件：" + "、".join(names))
-	var stock := Catalog.describe(got["cost"])
 	var supplies := GameState.describe_supplies(got["supplies"])
-	if stock != "" or supplies != "":
-		lines.append("、".join([stock, supplies].filter(func(text: String) -> bool: return text != "")))
+	if supplies != "":
+		lines.append(supplies)
+	if got["junk"]:
+		lines.append("垃圾进了后备箱" if in_car else "垃圾背上了，回车边倒进后备箱（%d / %d）" % [state.bag.size(), GameState.BAG_SIZE])
 	if hidden != "":
 		lines.append("捡到装饰：%s！" % Catalog.FACILITIES[hidden]["name"])
-	if not got["lost"].is_empty():
-		lines.append("仓库满了，没带走 %s" % Catalog.describe(got["lost"]))
+	if in_car and not got["junk"]:
+		lines.append("后备箱满了，垃圾没带上")
 	hud.show_toast("拆开%s\n%s" % [Props.ALL[prop]["name"], "\n".join(lines)])
+
+
+## 走到车边，背着的垃圾一件件飞进后备箱。
+func _unload_bag() -> void:
+	if state.bag.is_empty() or car.distance_to(player.position) > 3.0 and flow.is_on_foot():
+		return
+	var moved := state.unload()
+	for i in mini(moved.size(), 8):
+		effects.collect(Shapes.model_mesh(Props.ALL[moved[i]]["parts"]), player.position + Vector3.UP, car, i * 0.07)
+	if not moved.is_empty():
+		Sounds.play("clank", -6.0)
+		hud.show_toast("%d 件垃圾倒进后备箱，分解机开始干活" % moved.size())
+	_full_warned = _full_warned and not state.bag.is_empty()
+	if not state.bag.is_empty() and not _full_warned:
+		_full_warned = true
+		hud.show_toast("后备箱满了，等分解机腾出地方")
+
+
+## 开车撞到的东西。区域里只捡垃圾，公路上连部件一起捡。
+func _on_driver_picked(prop: String, from: Vector3) -> void:
+	if flow.state == GameFlow.State.CRUISING:
+		_collect(prop, randi(), "", from, car, true)
+		return
+	state.salvaged += 1
+	if Props.ALL[prop]["cost"].is_empty():
+		return
+	if state.factory.store(prop):
+		effects.collect(Shapes.model_mesh(Props.ALL[prop]["parts"]), from, car, 0.0)
+		hud.show_toast("撞下%s，丢进后备箱（%d / %d）" % [Props.ALL[prop]["name"], state.factory.trunk_count(), state.build.trunk()])
+	else:
+		hud.show_toast("后备箱满了，%s没带上" % Props.ALL[prop]["name"])
+
+
+# ---- 工坊 ----
+
+func _run_factory(delta: float) -> void:
+	var before := state.factory.level()
+	for event in state.factory.tick(delta, state):
+		var made: Dictionary = event["made"]
+		for id: String in made:
+			hud.feed(id, made[id])
+		if event.has("spot"):
+			_show_drone_catch(event["spot"])
+		elif flow.state == GameFlow.State.IN_CAR and not made.is_empty():
+			effects.number(car.machine_position(event["machine"]), "+" + Factory.describe(made), Color(0.75, 1.0, 0.62))
+			Sounds.play("clank", -20.0, 0.2)
+	_announce_level(before)
+	car.animate_machines(state.factory, delta)
+	if hud.factory_panel.visible:
+		hud.factory_panel.refresh(state)
+
+
+## 无人机把外面的东西叼回来。
+func _show_drone_catch(id: int) -> void:
+	if world.plan == null:
+		return
+	var spot := world.plan.spots[id]
+	if id == _salvaging:
+		_stop_salvage()
+	world.remove_spot(id)
+	if flow.is_on_foot() or flow.state == GameFlow.State.DRIVING:
+		effects.collect(Shapes.model_mesh(Props.ALL[spot.prop]["parts"]), spot.position + Vector3.UP * 2.0, car, 0.3)
+
+
+func _announce_level(before: int) -> void:
+	if state.factory.level() <= before:
+		return
+	Sounds.play("win", -8.0)
+	hud.show_alert("工坊 %d 级" % state.factory.level())
+	hud.show_toast(Factory.unlocks(state.factory.level()))
+
+
+func _on_machine_built(id: String) -> void:
+	var build := state.build
+	var problem := build.craft_problem(id)
+	var cell := build.suggest_cell(id, 0)
+	if problem == "" and not build.place(id, cell, 2 if cell.x == build.columns() - 1 else 0):
+		hud.show_toast("车里放不下了，先在“改造”里腾一格")
+	if problem == "" and build.has(id):
+		car.rebuild(build, state.turret_gun())
+	_factory_done(build.has(id))
+
+
+func _factory_done(done: bool) -> void:
+	Sounds.play("weld" if done else "tap", -8.0)
+	if done:
+		_save()
+
+
+## 离开的这段时间工坊没停，告诉玩家攒了多少。
+func _welcome_back(seconds: float) -> void:
+	seconds = minf(seconds, GameState.MAX_AWAY)
+	if seconds < 90.0 or flow.state != GameFlow.State.IN_CAR and flow.state != GameFlow.State.EXPLORING:
+		return
+	var before := state.factory.level()
+	var made := state.factory.catch_up(seconds, state)
+	for id: int in state.taken[flow.zone_index]:
+		world.remove_spot(id)
+	if made.is_empty():
+		return
+	var minutes := roundi(seconds / 60.0)
+	var text := "你不在的 %s，工坊没有停：\n\n%s" % [
+		"%d 小时 %d 分" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d 分钟" % minutes, Factory.describe(made)]
+	if state.factory.level() > before:
+		text += "\n\n工坊升到了 %d 级" % state.factory.level()
+	hud.show_dialog("欢迎回来", text, [["收下", func() -> void: _save()]])
 
 
 # ---- 打架和感染 ----
@@ -299,11 +493,11 @@ func _on_player_down() -> void:
 	_stop_salvage()
 	Sounds.play("lose")
 	_switch(func() -> void:
-		battle.clear()
+		battle.calm()
 		state.health = minf(_FAINT_HEALTH, state.max_health())
 		state.food = maxf(0.0, state.food - 15.0)
-		car.show_interior(true)
-		player.enter_car(car.driver_spot(), state.build.can_walk())
+		_unload_bag()
+		_sit_inside()
 		hud.show_dialog("你昏倒了", "醒来时躺在车里，不知道是怎么爬回来的。\n拆到的东西都还在，饱食少了 15。", [["继续", func() -> void: pass]])
 		_save())
 
@@ -324,7 +518,7 @@ func _start_night() -> void:
 		return
 	_before_night = state.to_dict().duplicate(true)
 	_switch(func() -> void:
-		sky.show_night()
+		sky.show_night(car.position)
 		Sounds.ambience({"night": -6.0, "music": -14.0})
 		_step_outside()
 		world.highlight(-1)
@@ -343,11 +537,12 @@ func _win_night() -> void:
 	hud.show_alert("天亮了")
 	_switch(func() -> void:
 		flow.end_night()
-		battle.clear()
+		var box := car.transform * car.outline_box()
+		world.refresh_spots(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+		battle.populate(world.plan)
 		sky.show_dawn()
 		_day_sounds()
-		car.show_interior(true)
-		player.enter_car(car.driver_spot(), state.build.can_walk())
+		_sit_inside()
 		_save()
 		if final:
 			_show_ending()
@@ -460,9 +655,9 @@ func _target_position() -> Variant:
 	var step := Quests.step(state)
 	if step.has("zone") and step["zone"] == flow.zone_index and step.has("target"):
 		return world.plan.landmarks[step["target"]] + Vector3.UP * 1.6
-	if step["id"] == "salvage" or step["id"] == "free":
+	if step["id"] in ["salvage", "free"]:
 		return null
-	return Vector3(0, 2.2, 0)
+	return car.position + Vector3.UP * 2.2
 
 
 # ---- 开车 ----
@@ -470,6 +665,17 @@ func _target_position() -> Variant:
 func _on_zone_chosen(index: int) -> void:
 	if switching or index == flow.zone_index:
 		return
+	if flow.try_park():
+		driver.stop()
+		_depart(index)
+		if flow.state == GameFlow.State.IN_CAR:
+			# 走不了，继续开。
+			_start_driving()
+		return
+	_depart(index)
+
+
+func _depart(index: int) -> void:
 	var problem := Quests.zone_problem(state, index)
 	if problem == "" and not state.rested:
 		problem = "在这里守过一夜才能走"
@@ -483,25 +689,53 @@ func _on_zone_chosen(index: int) -> void:
 	if state.fuel < GameState.TRIP_FUEL:
 		hud.show_toast("油不够，硬开过去，车体耐久 -20")
 	state.start_trip()
-	var route := GameFlow.CRUISE_SPEED * (flow.cruise_seconds - GameFlow.RAMP_SECONDS)
-	roadside = Roadside.new(state.build.roadside_count(), route, randi())
+	roadside = Roadside.new(state.build.roadside_count(), randi())
+	state.plan = null
 	_switch(func() -> void:
+		battle.clear()
 		world.unload()
+		car.transform = Transform3D.IDENTITY
 		sky.show_day(flow.zone_index)
 		road.start_trip(roadside)
 		road.visible = true
-		Sounds.ambience({"engine": -10.0, "wind": -16.0, "music": -12.0}))
+		Sounds.ambience({"engine": -10.0, "wind": -16.0, "music": -12.0})
+		_show_road_view())
+
+
+## 自己开时镜头在车后面；自动巡航时坐在车里，可以到处走走。
+func _show_road_view() -> void:
+	if _manual:
+		_hide_player()
+		driver.start(Driver.Mode.ROAD)
+		return
+	driver.stop()
+	car.transform = Transform3D.IDENTITY
+	_sit_inside()
+
+
+func _set_manual(manual: bool) -> void:
+	if flow.state != GameFlow.State.CRUISING or manual == _manual:
+		return
+	_manual = manual
+	_switch(_show_road_view)
 
 
 func _cruise(delta: float) -> void:
-	road.advance(flow.tick_cruise(delta))
+	if _manual:
+		driver.tick_road(delta, flow, roadside)
+	else:
+		road.advance(flow.tick_cruise(delta))
 	stats.cruise_seconds += delta
 	if flow.has_arrived():
 		_switch(func() -> void:
 			flow.try_arrive()
 			state.zone = flow.zone_index
 			road.visible = false
+			driver.stop()
+			state.car_pose = Transform3D.IDENTITY
+			car.transform = Transform3D.IDENTITY
 			_show_zone()
+			_sit_inside()
 			_save()
 			hud.show_alert(ZonePlan.ZONES[flow.zone_index]["name"]))
 
@@ -510,8 +744,8 @@ func _pick_roadside() -> void:
 	var index := roadside.reachable()
 	if index < 0:
 		return
-	roadside.taken[index] = true
-	_collect(roadside.props[index], randi(), "", road.pile_position(index) + Vector3.UP, player)
+	roadside.things[index].taken = true
+	_collect(roadside.things[index].prop, randi(), "", road.thing_position(index) + Vector3.UP, player, true)
 	Sounds.play("break", -4.0)
 
 
@@ -552,12 +786,10 @@ func _close_garage() -> void:
 	_switch(func() -> void:
 		build_mode.close()
 		workshop.close()
-		car.visible = true
 		car.rebuild(state.build, state.turret_gun())
-		car.show_interior(true)
+		world.park_car(car.transform, car.outline_box())
 		player.set_look(state)
-		player.process_mode = Node.PROCESS_MODE_INHERIT
-		player.enter_car(car.driver_spot(), state.build.can_walk())
+		_sit_inside()
 		_save())
 
 
@@ -572,14 +804,16 @@ func _open_title() -> void:
 	if state.salvaged > 0:
 		options.append(["重新开始", _ask_new_game])
 	options.append(["画质：" + ("高" if sky.high_quality else "流畅"), _toggle_quality])
-	hud.show_title("公路求生", "废土上什么都能拆，拆下来的什么都能拼。\n把一辆破出租车，变成你的家。", options)
+	hud.show_title("公路求生", "捡垃圾，分解，加工，越做越大。\n把一辆破出租车，变成会跑的工坊和家。", options)
 
 
 func _close_title() -> void:
 	_title_open = false
 	_switch(func() -> void:
-		car.show_interior(true)
-		player.enter_car(car.driver_spot(), state.build.can_walk()))
+		_sit_inside()
+		if state.saved_at > 0.0:
+			_welcome_back(Time.get_unix_time_from_system() - state.saved_at)
+			state.saved_at = 0.0)
 
 
 func _ask_new_game() -> void:
@@ -619,10 +853,10 @@ func _watch_speed(delta: float) -> void:
 		hud.show_toast("手机有点吃力，已换成流畅画质")
 
 
-static func _title_view() -> Transform3D:
+func _title_view() -> Transform3D:
 	var angle := Time.get_ticks_msec() * 0.00012 + 2.4
 	var from := Vector3(sin(angle) * 8.5, 2.6, cos(angle) * 8.5)
-	return Transform3D(Basis.IDENTITY, from).looking_at(Vector3(0, 0.4, 0))
+	return Transform3D(Basis.IDENTITY, car.position + from).looking_at(car.position + Vector3(0, 0.4, 0))
 
 
 # ---- 其他 ----
@@ -631,13 +865,25 @@ func _save() -> void:
 	# 守夜中途不存，退出再进来还是天黑之前。
 	if flow.state == GameFlow.State.NIGHT:
 		return
-	if not SaveFile.new(save_path).write(state.to_dict()):
+	var data := state.to_dict()
+	if flow.state == GameFlow.State.CRUISING:
+		# 路上退出，下次直接从目的地开始。
+		data["zone"] = flow.destination
+	elif flow.state == GameFlow.State.DRIVING:
+		data["car_at"] = [car.position.x, car.position.z, car.rotation.y]
+	if not SaveFile.new(save_path).write(data):
 		hud.show_toast("存档失败，请检查手机剩余空间")
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED and state != null:
+	if state == null:
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_left_at = Time.get_unix_time_from_system()
 		_save()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and _left_at > 0.0 and not _title_open:
+		_welcome_back(Time.get_unix_time_from_system() - _left_at)
+		_left_at = 0.0
 
 
 ## 渐黑、替换画面、渐亮。
@@ -658,8 +904,10 @@ func _switch(swap: Callable) -> void:
 
 
 func _show_zone() -> void:
-	battle.clear()
 	world.load_zone(flow.zone_index, state)
+	state.plan = world.plan
+	world.park_car(car.transform, car.outline_box())
+	battle.populate(world.plan)
 	sky.show_day(flow.zone_index)
 	_day_sounds()
 
@@ -670,7 +918,7 @@ func _day_sounds() -> void:
 
 func _sway() -> Vector2:
 	var strength := flow.speed_ratio() * state.build.sway()
-	var time := flow.cruise_elapsed * 150.0
+	var time := flow.travelled * 10.0
 	return Vector2(_noise.get_noise_2d(time, 0.0), _noise.get_noise_2d(0.0, time)) * 0.5 * strength
 
 
@@ -681,28 +929,40 @@ func _refresh_hud() -> void:
 	match flow.state:
 		GameFlow.State.IN_CAR:
 			hud.set_objective(objective, side)
-			hud.set_mode(false, "", {"exit": "下车", "map": "地图", "build": "改造", "weapon": "武器",
+			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器",
 				"night": "过夜" if not state.rested or state.flags.has("synth") and not state.flags.has("vaccine") else ""})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.CRUISING:
 			var near := roadside.reachable()
 			hud.set_objective("开往%s，还有 %d 秒" % [ZonePlan.ZONES[flow.destination]["name"], ceili(flow.cruise_remaining())],
-				"路边发蓝光的东西可以顺手捡走")
-			hud.set_mode(false, "", {"pick": "捡" + Props.ALL[roadside.props[near]]["name"] if near >= 0 else "", "skip": "快进"})
+				"撞上发蓝光的东西就能捡走，躲开报废车" if _manual else "路边发蓝光的东西可以顺手捡走")
+			hud.set_mode(false, "", {} if _manual else {"drive": "自己开",
+				"pick": "捡" + Props.ALL[roadside.things[near].prop]["name"] if near >= 0 else "", "skip": "快进"})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.EXPLORING:
 			hud.set_objective(objective, side)
-			hud.set_mode(true, _context_text(), {})
-			var target: Variant = _target_position()
-			var gap := 0.0 if target == null else Vector2(target.x - player.position.x, target.z - player.position.z).length()
-			hud.set_marker(get_viewport().get_camera_3d(), target, gap)
+			hud.set_mode(true, _context_text(), {}, _near_car() and _salvaging < 0)
+			_mark_target(player.position)
+		GameFlow.State.DRIVING:
+			hud.set_objective(objective, side)
+			hud.set_mode(false, "", {})
+			_mark_target(car.position)
 		GameFlow.State.NIGHT:
 			hud.set_objective("守住你的车！" + battle.waves_left(), side)
 			hud.set_mode(true, "", {})
-			hud.set_marker(get_viewport().get_camera_3d(), Vector3(0, 2.2, 0), car.distance_to(player.position))
+			hud.set_marker(get_viewport().get_camera_3d(), car.position + Vector3.UP * 2.2, car.distance_to(player.position))
 		_:
 			hud.set_mode(false, "", {})
+	var on_road := flow.state == GameFlow.State.CRUISING and _manual
+	hud.set_driving(on_road or flow.state == GameFlow.State.DRIVING, driver.speed,
+		{"auto": "自动巡航"} if on_road else {"exit": "下车", "park": "进车里"})
 	hud.set_progress(_salvage_time / float(Props.ALL[world.plan.spots[_salvaging].prop]["time"]) if _salvaging >= 0 else -1.0)
+
+
+func _mark_target(from: Vector3) -> void:
+	var target: Variant = _target_position()
+	var gap := 0.0 if target == null else Vector2(target.x - from.x, target.z - from.z).length()
+	hud.set_marker(get_viewport().get_camera_3d(), target, gap)
 
 
 func _context_text() -> String:

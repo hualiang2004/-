@@ -34,7 +34,7 @@ const ZONES: Array[Dictionary] = [
 		"street": ["fence", "tree", "bush", "potatoes", "tires", "pickup", "barrel", "scarecrow", "suitcase"],
 		"hidden": {"scarecrow": "cactus", "farm_tools": "bear"},
 		"foes": {"walker": 9, "runner": 3, "worker": 2}},
-	{"name": "烂尾工地", "note": "废铁、零件、工具和发电机多", "seed": 37,
+	{"name": "烂尾工地", "note": "钢铁、零件、工具和发电机多", "seed": 37,
 		"ground": _S.GRAVEL, "sky": Color(0.50, 0.54, 0.58), "fog": Color(0.66, 0.64, 0.60),
 		"near": ["frame", "stock", "shed", "frame", "stock", "filter", "cars",
 			"stock", "mechanic", "frame", "shed", "stock", "frame", "stock"],

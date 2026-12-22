@@ -1,6 +1,7 @@
 class_name Car
 extends Node3D
-## 玩家的车，三种车身共用。这个节点永远停在世界原点，车头朝 -Z，不移动也不旋转；
+## 玩家的车，三种车身共用。车头朝自己的 -Z，开到哪里这个节点就跟到哪里；
+## 名字带 local 的函数和格子用车自己的坐标，其余用世界坐标。
 ## 进出车只切换“外壳”和“车内”两套模型。改造后整套重建，不做局部修补。
 
 const ENTER_DISTANCE := 2.0
@@ -27,6 +28,12 @@ var _grid: Node3D
 var _furniture: Array[Node3D] = []
 var _mounts: Dictionary[String, Node3D] = {}
 var _welds: MeshInstance3D
+## 机器会动的部分，编号见 PartModels.MOVING。
+var _moving: Dictionary[String, Node3D] = {}
+## 分解机里正在分解的那件垃圾。
+var _junk: MeshInstance3D
+var _junk_shown := ""
+var _time := 0.0
 
 
 ## 按改造状态重建整辆车。turret_gun 是换到炮塔上的武器，可以为空。
@@ -63,11 +70,11 @@ func hide_furniture(index: int) -> void:
 		_furniture[i].visible = i != index
 
 
-## 焊接时每贴一件就刷新，不用重建整辆车。
-func refresh_welds() -> void:
+## 焊接时每贴一件就刷新，不用重建整辆车。shown 是要画出来的部件，默认全部。
+func refresh_welds(shown: Assembly = null) -> void:
 	if _welds != null:
 		_welds.queue_free()
-	_welds = Shapes.assembly(_build.welded)
+	_welds = Shapes.assembly(shown if shown != null else _build.welded)
 	_exterior.add_child(_welds)
 
 
@@ -102,15 +109,43 @@ func outer_back() -> float:
 
 
 func driver_spot() -> Vector3:
-	return Vector3(0.0, floor_y() + 0.01, _info["grid"] - (0.3 if _info["walk"] else 0.35))
+	return transform * Vector3(0.0, floor_y() + 0.01, _info["grid"] - (0.3 if _info["walk"] else 0.35))
 
 
-## 两个下车点，第一个被挡住就用第二个。
+## 几个下车点，前面的被挡住就用后面的。
 func exit_spots() -> Array[Vector3]:
-	return [Vector3(half_width() + 1.2, 0.05, -0.5), Vector3(-half_width() - 1.2, 0.05, -0.5)]
+	var side := half_width() + 1.2
+	var spots: Array[Vector3] = []
+	for at: Vector3 in [Vector3(side, 0, -0.5), Vector3(-side, 0, -0.5), Vector3(side, 0, 1.2), Vector3(-side, 0, 1.2),
+			Vector3(0, 0, outer_back() + 1.0), Vector3(0, 0, outer_front() - 1.0)]:
+		spots.append(transform * at + Vector3.UP * 0.05)
+	return spots
 
 
-## 一块占地的中心，在地板上。
+## 车身的外框，车自己的坐标。
+func outline_box() -> AABB:
+	return _boxes[0].merge(_boxes[1])
+
+
+func covers(point: Vector3, radius: float) -> bool:
+	var local := transform.affine_inverse() * point
+	return absf(local.x) < half_width() + radius and local.z > outer_front() - radius and local.z < outer_back() + radius
+
+
+## 把车身里的一点推到最近的侧面外。
+func push_out(point: Vector3, radius: float) -> Vector3:
+	var local := transform.affine_inverse() * point
+	var side := 1.0 if local.x >= 0.0 else -1.0
+	local.x = side * (half_width() + radius + 0.1)
+	return transform * local
+
+
+## 让碰撞查询跳过车自己。
+func shell_rid() -> RID:
+	return _exterior.get_rid()
+
+
+## 一块占地的中心，在地板上，车自己的坐标。
 func area_center(area: Rect2i) -> Vector3:
 	return Vector3(
 		(area.position.x + area.size.x * 0.5 - _build.columns() * 0.5) * CELL,
@@ -118,15 +153,16 @@ func area_center(area: Rect2i) -> Vector3:
 		_info["grid"] + (area.position.y + area.size.y * 0.5) * CELL)
 
 
-## 地板上一点对应的格子坐标，带小数。
+## 地板上一点（车自己的坐标）对应的格子坐标，带小数。
 func to_grid(point: Vector3) -> Vector2:
 	return Vector2(point.x / CELL + _build.columns() * 0.5, (point.z - _info["grid"]) / CELL)
 
 
 ## 车身外缘离这一点最近的地方，在地面上。
 func nearest_point(point: Vector3) -> Vector3:
-	return Vector3(clampf(point.x, -half_width(), half_width()), 0,
-		clampf(point.z, outer_front(), outer_back()))
+	var local := transform.affine_inverse() * point
+	return transform * Vector3(clampf(local.x, -half_width(), half_width()), 0,
+		clampf(local.z, outer_front(), outer_back()))
 
 
 func distance_to(point: Vector3) -> float:
@@ -475,10 +511,15 @@ func _build_grid(room: Node3D) -> void:
 
 func _build_furniture(room: StaticBody3D) -> void:
 	_furniture.clear()
+	_moving.clear()
+	_junk = null
+	_junk_shown = ""
 	for item in _build.placed:
 		var model := make_furniture(item.id, item.area(), item.turns)
 		room.add_child(model)
 		_furniture.append(model)
+		if PartModels.MOVING.has(item.id):
+			_moving[item.id] = model.get_node("Moving")
 		# 家具只有静态盒状碰撞体，略小于格子，人在过道里不会被边角卡住。
 		var size := Vector2(item.area().size) * CELL - Vector2.ONE * 0.04
 		Shapes.add_blocker(room, area_center(item.area()) + Vector3.UP * 0.8, Vector3(size.x, 1.6, size.y))
@@ -488,4 +529,54 @@ func make_furniture(id: String, area: Rect2i, turns: int) -> Node3D:
 	var model := Shapes.model(PartModels.FACILITIES[id])
 	model.position = area_center(area)
 	model.rotation_degrees.y = -90.0 * turns
+	if PartModels.MOVING.has(id):
+		var part := Shapes.model(PartModels.MOVING[id]["parts"])
+		part.name = "Moving"
+		part.position = PartModels.MOVING[id]["at"]
+		model.add_child(part)
 	return model
+
+
+# ---- 机器 ----
+
+## 机器在干活时转起来，分解机里能看见正在分解的那件垃圾慢慢沉下去。
+func animate_machines(factory: Factory, delta: float) -> void:
+	_time += delta
+	for id in _moving:
+		var part := _moving[id]
+		var info := PartModels.MOVING[id]
+		if not factory.is_working(id):
+			continue
+		var pace := minf(3.0, factory.speed(id))
+		if info.has("axis"):
+			part.rotate_object_local(info["axis"], delta * 4.0 * pace)
+		else:
+			part.position.y = info["at"].y + sin(_time * 5.0 * pace) * float(info["bob"])
+		if id == "drone":
+			# 在外面飞的时候，机座是空的。
+			part.visible = false
+	if _moving.has("drone") and not factory.is_working("drone"):
+		_moving["drone"].visible = true
+	_show_junk(factory)
+
+
+func _show_junk(factory: Factory) -> void:
+	var prop: String = factory.jobs["grinder"]["item"] if factory.jobs.has("grinder") else ""
+	if prop != _junk_shown:
+		_junk_shown = prop
+		if _junk != null:
+			_junk.queue_free()
+			_junk = null
+		if prop != "" and _moving.has("grinder"):
+			_junk = Shapes.model(Props.ALL[prop]["parts"])
+			var box := Props.bounds(prop)
+			_junk.scale = Vector3.ONE * 0.42 / maxf(box.size.x, maxf(box.size.y, box.size.z))
+			_moving["grinder"].get_parent().add_child(_junk)
+	if _junk != null:
+		var sink := factory.progress("grinder")
+		_junk.position = Vector3(randf_range(-0.01, 0.01), lerpf(0.86, 0.50, sink), randf_range(-0.01, 0.01))
+
+
+## 机器的位置，世界坐标，用来飘数字。
+func machine_position(id: String) -> Vector3:
+	return _moving[id].global_position + Vector3.UP * 0.35 if _moving.has(id) else position

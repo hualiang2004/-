@@ -10,6 +10,9 @@ func run() -> void:
 	_test_zones_are_playable()
 	_test_catalog_is_complete()
 	_test_materials()
+	_test_factory()
+	_test_orders()
+	_test_driving_road()
 	_test_upgrades()
 	_test_placement_rules()
 	_test_bodies()
@@ -113,7 +116,7 @@ func _test_catalog_is_complete() -> void:
 	_check(problems.is_empty(), "清单完整：%s" % [problems])
 	_check(hidden.size() == Catalog.FACILITIES.keys().filter(Catalog.is_found_item).size(), "每件装饰都藏在某个物件里")
 	var sheet: Texture2D = load(Icons.SHEET)
-	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 96,
+	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 159,
 		"图标集和清单对得上（加了东西要重新运行 tools/render_icons.gd）")
 
 
@@ -127,7 +130,7 @@ func _test_bodies() -> void:
 	var before := state.build.materials.duplicate()
 	_check(state.build.body_problem("fire") != "", "消防车要先把家升级")
 	state.change_body("van")
-	_check(state.build.body == "van" and state.build.placed.is_empty() and state.build.mounted.is_empty(), "换车后是空车")
+	_check(state.build.body == "van" and state.build.placed.size() == 1 and state.build.has("grinder") and state.build.mounted.is_empty(), "换车后只留分解机")
 	_check(state.parts.get("car_door", 0) == 1, "焊的部件退回包里")
 	var scrap: int = before["scrap"] + Catalog.MOUNTS["turret"]["cost"]["scrap"] - Catalog.BODIES["van"]["cost"]["scrap"]
 	_check(state.build.materials["scrap"] == scrap, "设施和挂件的材料全额退回")
@@ -148,6 +151,21 @@ func _test_assembly() -> void:
 			var parent := weapon.pieces[piece.parent]
 			var box := parent.pose * Components.bounds(parent.id)
 			floating += int(not box.grow(0.03).intersects(piece.pose * Components.bounds(piece.id)))
+		# 随便挪动几件，仍然贴着，而且顺序没乱。
+		for i in 5:
+			var index := random.randi_range(1, weapon.pieces.size() - 1)
+			var direction := Vector3(random.randf_range(-1, 1), random.randf_range(-1, 1), random.randf_range(-1, 1)).normalized()
+			var hit := weapon.snap(weapon.bounds().get_center() - direction * 6.0 + Vector3(random.randf_range(-2, 2), 0, 0), direction, weapon.family(index))
+			if hit == null:
+				floating += 1
+				continue
+			var moving := weapon.pieces[index]
+			var placed := weapon.move(index, hit, random.randi_range(0, 7) * 45.0, 0.0)
+			floating += int(weapon.pieces[placed] != moving)
+			for j in range(1, weapon.pieces.size()):
+				floating += int(weapon.pieces[j].parent >= j or weapon.pieces[j].parent < 0)
+			var parent := weapon.pieces[moving.parent]
+			floating += int(not (parent.pose * Components.bounds(parent.id)).grow(0.03).intersects(moving.pose * Components.bounds(moving.id)))
 	_check(floating == 0, "随便怎么拼，部件都贴在一起（悬空 %d 件）" % floating)
 
 	var weapon := Weapon.new()
@@ -216,6 +234,9 @@ func _test_story_order() -> void:
 	_check(Quests.zone_problem(state, 1) != "" and Quests.zone_problem(state, 3) != "", "一开始只能待在小镇")
 	var actions: Dictionary[String, Callable] = {
 		"salvage": func() -> void: state.salvaged = 6,
+		"grind": func() -> void: state.factory.ground = 4,
+		"order": func() -> void: state.factory.delivered = 1,
+		"lathe": func() -> void: state.build.placed.append(CarBuild.Placement.new("lathe", Vector2i(1, 0), 0)),
 		"craft": func() -> void: state.weapons[0].add("duck", 0, Transform3D.IDENTITY),
 		"sample": func() -> void: state.flags["sample"] = true,
 		"van": func() -> void: state.build.body = "van",
@@ -244,6 +265,10 @@ func _test_whole_game_save() -> void:
 	for spot in ZonePlan.new(0).spots.slice(0, 60):
 		state.salvage(spot.prop, spot.loot_seed, spot.hidden)
 		state.taken[0][spot.id] = true
+	state.unload()
+	state.factory.tick(20.0, state)
+	_check(state.factory.jobs.has("grinder") and not state.factory.trunk.is_empty(), "分解到一半")
+	state.car_pose = Transform3D(Basis(Vector3.UP, 0.7), Vector3(3, 0, -20))
 	state.change_body("van")
 	for i in 8:
 		_weld_somewhere(state.weapons[0], "duck", random)
@@ -254,9 +279,10 @@ func _test_whole_game_save() -> void:
 	var file := SaveFile.new(TEST_SAVE)
 	file.write(state.to_dict())
 	var again := GameState.from_dict(file.read())
-	var first := JSON.stringify(state.to_dict(), "", true)
-	var second := JSON.stringify(again.to_dict(), "", true)
-	_check(_same(JSON.parse_string(first), JSON.parse_string(second)), "整局进度读档后一致")
+	for key in state.to_dict():
+		if key != "saved_at":
+			_check(_same(_through_json(state.to_dict())[key], _through_json(again.to_dict())[key]), "整局进度读档后一致：" + key)
+	_check(again.car_pose.is_equal_approx(state.car_pose), "车停在哪里记得住")
 	_check(again.weapons[0].pieces.size() == 9 and again.build.welded.pieces.size() == 8 and again.taken[0].size() == 60, "武器、焊接和拆过的东西都还在")
 	file.erase()
 	var broken := GameState.from_dict({"weapons": [5, [{"id": "没有"}]], "taken": "坏", "health": -5, "flags": 3, "supplies": [], "zone": 99})
@@ -295,20 +321,22 @@ func _test_flow_rejects_illegal_switches() -> void:
 	flow.tick_cruise(1.0)
 	flow.skip_to_arrival()
 	_check(not flow.has_arrived(), "快进后仍要经过减速")
-	flow.tick_cruise(GameFlow.RAMP_SECONDS)
+	for i in 200:
+		flow.tick_cruise(FRAME)
 	_check(flow.try_arrive() and flow.zone_index == 1, "到达后换到新区域")
 
 
 func _test_cruise_distance_is_frame_rate_independent() -> void:
 	const SECONDS := 60.0
-	var expected := GameFlow.CRUISE_SPEED * (SECONDS - GameFlow.RAMP_SECONDS)
 	for delta: float in [1.0 / 60.0, FRAME, 0.25]:
 		var flow := GameFlow.new(2)
 		flow.try_depart(1, SECONDS)
 		var total := 0.0
-		while not flow.has_arrived():
+		var spent := 0.0
+		while not flow.has_arrived() and spent < 200.0:
 			total += flow.tick_cruise(delta)
-		_check(absf(total - expected) < 1.0, "巡航总路程与帧率无关（%s 秒一帧）" % delta)
+			spent += delta
+		_check(absf(total - GameFlow.ROUTE) < 0.1 and absf(spent - SECONDS) < 2.0, "巡航的路程和时间与帧率无关（%s 秒一帧，用了 %.1f 秒）" % [delta, spent])
 
 
 ## 连续开 10 分钟，道路块之间始终没有缝，车前车后始终够长。
@@ -317,7 +345,7 @@ func _test_road_has_no_gaps() -> void:
 	var gaps := 0
 	var short := 0
 	for frame in 30 * 60 * 10:
-		road.advance(GameFlow.CRUISE_SPEED * FRAME)
+		road.advance(15.0 * FRAME)
 		var centers: Array[float] = []
 		for slot in RoadLoop.COUNT:
 			centers.append(road.center_z(slot))
@@ -340,7 +368,134 @@ func _test_materials() -> void:
 	var first := state.salvage("sedan", 42)
 	var second := GameState.new().salvage("sedan", 42)
 	_check(first["comps"] == second["comps"] and first["supplies"] == second["supplies"], "同一件东西每次拆出的一样，读档刷不出更好的")
-	_check(first["comps"].size() == 3 and state.build.materials["scrap"] > 0, "拆汽车得到三件部件和材料")
+	_check(first["comps"].size() == 3 and state.bag == (["sedan"] as Array[String]) and state.build.materials["scrap"] == 0, "拆汽车得到三件部件，剩下的壳背在身上")
+
+
+## 垃圾、材料和成品的账要对得上。
+func _test_factory() -> void:
+	var state := GameState.new()
+	var factory := state.factory
+	_check(state.build.has("grinder"), "车上自带分解机")
+	for prop: String in ["toilet", "fridge", "cones"]:
+		state.salvage(prop, 1)
+	_check(state.bag.size() == 3 and state.build.materials["plastic"] == 0, "拆下来先背着，不会凭空变成材料")
+	_check(state.unload().size() == 3 and state.bag.is_empty() and factory.trunk_count() == 3, "倒进后备箱")
+	var events: Array[Dictionary] = []
+	for i in 40 * 30:
+		events.append_array(factory.tick(FRAME, state))
+	_check(events.size() == 3, "三件都分解完")
+	_check(state.build.materials["scrap"] == 4 and state.build.materials["plastic"] == 6 and state.build.materials["cloth"] == 1, "分解出的材料和清单一致：%s" % state.build.materials)
+	_check(factory.per_minute("plastic") == 6 and factory.totals["plastic"] == 6, "产量记得对")
+	_check(factory.stall("grinder", state).begins_with("后备箱空"), "没有垃圾会说明原因")
+
+	for i in GameState.BAG_SIZE:
+		_check(state.bag_problem("chair") == "", "背包还装得下")
+		state.salvage("chair", 1)
+	_check(state.bag_problem("chair") != "" and state.bag_problem("bricks") == "", "背包满了会提醒，没有垃圾的东西照样能拆")
+	for i in 100:
+		factory.store("chair")
+	_check(factory.trunk_count() == state.build.trunk() and state.unload().is_empty(), "后备箱有上限，装不下的留在背包里")
+
+	_check(state.build.craft_problem("lathe").begins_with("工坊"), "车床要先升级工坊")
+	factory.gain_experience(5000)
+	_check(factory.level() == Factory.MAX_LEVEL and factory.experience_left() == 0, "工坊能升到满级")
+	state.change_body("van")
+	state.build.body = "van"
+	_fill(state.build)
+	_check(state.build.place("lathe", state.build.suggest_cell("lathe", 0), 0), "能造车床")
+	_fill(state.build)
+	state.build.materials["scrap"] = 150
+	state.build.materials["plastic"] = 150
+	_check(state.build.craft_problem("lathe").begins_with("已经有"), "每种机器只要一台")
+	factory.trunk.clear()
+	factory.jobs.clear()
+	var scrap := state.build.materials["scrap"]
+	var plastic := state.build.materials["plastic"]
+	var parts := state.build.materials["parts"]
+	factory.tick(100.5, state)
+	_check(state.build.materials["parts"] == parts + 20 and state.build.materials["scrap"] == scrap - 33 and state.build.materials["plastic"] == plastic - 11,
+		"车床一百秒做十份，手上还有一份在做：%s" % [[state.build.materials, scrap, plastic, parts]])
+	factory.paused["lathe"] = true
+	parts = state.build.materials["parts"]
+	factory.tick(100.0, state)
+	_check(state.build.materials["parts"] == parts, "停机后不再用材料")
+	factory.paused.clear()
+	factory.tick(3600.0, state)
+	_check(state.build.materials["scrap"] >= Factory.RESERVE and state.build.materials["plastic"] >= Factory.RESERVE, "加工不会把原材料吃光")
+	factory.paused.clear()
+	_fill(state.build)
+	_check(factory.upgrade("lathe") and is_equal_approx(factory.speed("lathe"), Factory.SPEED_STEP), "机器升级后更快")
+	for id in Factory.MACHINES:
+		factory.levels[id] = Factory.MAX_LEVEL - 1
+		for material: String in factory.upgrade_cost(id):
+			_check(factory.upgrade_cost(id)[material] <= state.build.storage(), "满级造价存得下 " + id)
+	_check(state.build.remove_problem(0) != "" and state.build.placed[0].id == "grinder", "分解机不能拆")
+
+	# 无人机按距离捡，不碰藏着装饰的。
+	state.build.placed.append(CarBuild.Placement.new("drone", Vector2i(2, 0), 0))
+	factory.paused = {"grinder": true}
+	factory.trunk.clear()
+	factory.levels["drone"] = 1
+	_check(factory.stall("drone", state) == "停车后才能飞", "开在路上无人机不飞")
+	state.plan = ZonePlan.new(0)
+	var found := factory.tick(27.0, state).filter(func(event: Dictionary) -> bool: return event["machine"] == "drone")
+	_check(found.size() == 1 and state.taken[0].has(found[0]["spot"]) and factory.trunk_count() == 1, "无人机捡回一件")
+	factory.catch_up(3600.0, state)
+	var hidden := state.plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return spot.hidden != "" and state.taken[0].has(spot.id))
+	_check(factory.trunk_count() == state.build.trunk() and hidden.is_empty(), "离开一小时，无人机把后备箱装满就停")
+	var taken := state.taken[0].size()
+	state.finish_night()
+	_check(state.taken[0].size() < taken, "过一夜有些东西会重新出现")
+
+
+func _test_orders() -> void:
+	var state := GameState.new()
+	var factory := state.factory
+	_check(factory.order_problem(0, state) != "" and not factory.deliver(0, state), "东西不够不能交")
+	var ammo := state.supplies["ammo"]
+	state.build.materials["scrap"] = 10
+	_check(factory.deliver(0, state) and state.build.materials["scrap"] == 2 and state.supplies["ammo"] == ammo + 20 and factory.experience == 20, "交货得到报酬和经验")
+	_check(factory.order_problem(0, state).begins_with("下一张"), "交完等下一张")
+	factory.tick(30.0, state)
+	_check(factory.orders[0].has("wants"), "新订单来了")
+	# 每个等级要的东西都存得下，也造得出来。
+	var broken: Array[String] = []
+	for workshop in range(1, Factory.MAX_LEVEL + 1):
+		state.build.workshop = workshop
+		for i in 200:
+			var order := factory._new_order()
+			for id: String in order["wants"]:
+				if order["wants"][id] <= 0 or Catalog.MATERIALS.has(id) and order["wants"][id] > state.build.storage() \
+						or id == "fuel" and order["wants"][id] > state.build.tank():
+					broken.append("%d 级 %s %d" % [workshop, id, order["wants"][id]])
+	_check(broken.is_empty(), "订单要的都存得下：%s" % [broken.slice(0, 5)])
+	var again := GameState.from_dict(_through_json(state.to_dict()))
+	_check(_same(_through_json(again.factory.to_dict()), _through_json(factory.to_dict())), "订单读档后一致")
+	var damaged := GameState.from_dict({"factory": {"orders": [3, {"wants": {"没有": 1}}], "trunk": {"没有": 2}, "jobs": {"grinder": {"need": 1, "item": "没有"}}, "levels": 3}, "step": 4.0})
+	damaged.factory.tick(1.0, damaged)
+	_check(damaged.factory.orders[1].has("wants") and damaged.factory.trunk.is_empty() and damaged.factory.jobs.is_empty(), "坏订单换成新的")
+	_check(Quests.step(damaged)["id"] == "night", "0.3.0 的存档接着原来的任务")
+
+
+## 中间车道永远开得过去，两边才有东西。
+func _test_driving_road() -> void:
+	var widest: float = Catalog.BODIES["fire"]["half"]
+	var blocked := 0
+	for trip in 50:
+		var road := Roadside.new(3, trip)
+		for i in road.things.size():
+			road.travelled = road.things[i].at
+			blocked += road.touching(0.0, widest, -4.0, 4.0).size()
+			if road.things[i].kind != Roadside.Kind.SIDE:
+				blocked += int(not i in road.touching(road.things[i].x, widest, -4.0, 4.0))
+	_check(blocked == 0, "自动巡航走中间不会撞车，开过去就能碰到")
+	var flow := GameFlow.new(2)
+	flow.try_depart(1, 75.0)
+	var spent := 0.0
+	while not flow.has_arrived() and spent < 200.0:
+		flow.tick_cruise(FRAME, GameFlow.MANUAL_BOOST)
+		spent += FRAME
+	_check(spent < 52.0, "自己踩油门到得更快：%.0f 秒" % spent)
 
 
 func _test_upgrades() -> void:
@@ -362,17 +517,27 @@ func _test_upgrades() -> void:
 	_check(build.storage() == Catalog.BASE_STORAGE + 30, "三个储物箱上限加 30")
 	_check(build.unmount("roof2") and build.storage() == Catalog.BASE_STORAGE + 20, "拆下后上限恢复")
 
-	# 供电：基础 4，小风车 +2，用掉 6 以后不能拆小风车，也不能再加用电的东西。
+	# 七种机器都装上以后还放得下一张床。
+	build = _van()
+	build.workshop = Factory.MAX_LEVEL
+	build.ensure_grinder()
+	for id: String in Factory.MACHINES:
+		if not build.has(id):
+			_fill(build)
+			build.placed.append(CarBuild.Placement.new(id, build.suggest_cell(id, 0), 0))
+	_check(build.place_problem("bed", build.suggest_cell("bed", 0), 0) == "", "机器装满还能放床")
+
+	# 供电：基础 5，小风车 +2，用掉 7 以后不能拆小风车，也不能再加用电的东西。
 	build = _van()
 	_fill(build)
 	build.mount("wind")
-	for i in 6:
+	for i in 7:
 		_fill(build)
-		build.place("lamp", Vector2i(0, i), 0)
+		build.place("lamp", Vector2i(i / 6 * 2, i % 6), 0)
 	_check(build.comfort() == 3, "同样的东西只算一次温馨度")
-	_check(build.power_used() == 6 and build.power_supply() == 6, "用电合计正确")
+	_check(build.power_used() == 7 and build.power_supply() == 7, "用电合计正确")
 	_fill(build)
-	_check(build.craft_problem("lamp") == "供电不够", "超载时不让造")
+	_check(build.craft_problem("lamp").begins_with("供电不够"), "超载时不让造")
 	_check(not build.unmount("roof1"), "会导致断电时不让拆")
 	build.remove(0)
 	build.remove(0)
@@ -474,6 +639,10 @@ func _test_everything_can_be_built() -> void:
 		for spot in ZonePlan.new(zone).spots:
 			state.salvage(spot.prop, spot.loot_seed, spot.hidden)
 			salvaged += 1
+			# 拆一件大约十秒，机器同时在干活。
+			state.unload()
+			state.factory.tick(10.0, state)
+			_run_workshop(state)
 			for id: String in ["van", "fire"]:
 				if build.body != "fire" and build.body_problem(id) == "":
 					state.change_body(id)
@@ -486,6 +655,23 @@ func _test_everything_can_be_built() -> void:
 	_check(Catalog.TRACKS.keys().all(func(track: String) -> bool: return build.next_level(track).is_empty()), "车体能全部升满")
 	_check(state.parts.size() == Components.ALL.size(), "每种部件都能拆到，缺 %s" % [
 		Components.ALL.keys().filter(func(id: String) -> bool: return not state.parts.has(id))])
+
+
+## 能造的机器都造上，订单能交就交。
+func _run_workshop(state: GameState) -> void:
+	for id in Factory.MACHINES:
+		# 先攒车，再把多的投进机器。
+		if state.build.body == "taxi" and id != "lathe":
+			continue
+		if state.build.body != "fire" and id in ["press", "refinery", "lab", "drone"]:
+			continue
+		if not state.build.has(id):
+			state.build.place(id, state.build.suggest_cell(id, 0), 0)
+		elif state.factory.levels[id] < (5 if state.build.body == "fire" else 3 if id == "grinder" else 2):
+			state.factory.upgrade(id)
+	for i in Factory.ORDER_SLOTS:
+		if state.build.body == "fire" or state.factory.level() < 3:
+			state.factory.deliver(i, state)
 
 
 func _build_what_we_can(build: CarBuild) -> void:
@@ -504,8 +690,9 @@ func _build_what_we_can(build: CarBuild) -> void:
 
 
 func _test_save_round_trip() -> void:
-	var build := _van()
+	var build := _van(true)
 	_fill(build)
+	build.move(0, Vector2i(0, 4), 0)
 	build.place("bed", Vector2i(1, 2), 2)
 	build.gain_found("neon")
 	build.gain_found("bear")
@@ -538,13 +725,16 @@ func _test_damaged_saves() -> void:
 		"placed": [{"id": "不存在"}, 5, {"id": "table", "x": 0, "y": 0}, {"id": "sofa", "x": 0, "y": 0}],
 	})
 	_check(build.levels["armor"] == 3 and build.mounted == {"roof2": "turret"}, "认不出的内容跳过，不影响其他部分")
-	_check(build.placed.size() == 1 and build.materials["cloth"] == Catalog.FACILITIES["sofa"]["cost"]["cloth"], "放不下的设施退回材料")
+	_check(build.placed.size() == 2 and build.has("grinder") and build.materials["cloth"] == Catalog.FACILITIES["sofa"]["cost"]["cloth"], "放不下的设施退回材料")
 
 
-func _van() -> CarBuild:
+func _van(with_grinder := false) -> CarBuild:
 	var build := CarBuild.new()
 	_fill(build)
 	build.change_body("van")
+	# 大多数测试只看摆放和用电，先把自带的分解机拿走。
+	if not with_grinder:
+		build.placed.clear()
 	return build
 
 

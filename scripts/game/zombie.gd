@@ -14,6 +14,8 @@ var hunting := false
 var stunned := 0.0
 var burning := 0.0
 var radius := 0.35
+## 一开始待在哪里。
+var home := Vector3.ZERO
 
 var _battle: Battle
 var _info: Dictionary
@@ -75,7 +77,12 @@ func tick(delta: float) -> void:
 func _think(delta: float) -> void:
 	var player := _battle.player.position
 	var gap := Vector2(player.x - position.x, player.z - position.z).length()
-	var ignores_player := _battle.state.is_zombie and _grudge <= 0.0 or not _battle.player.is_outside()
+	# 开着车经过时，附近的丧尸会朝车扑过来。
+	var chases_car := _battle.driving and not _battle.state.is_zombie and _battle.car.distance_to(position) < _SIGHT + 4.0
+	var ignores_player := not chases_car and (_battle.state.is_zombie and _grudge <= 0.0 or not _battle.player.is_outside())
+	if _battle.driving:
+		player = _battle.car.position
+		gap = _battle.car.distance_to(position)
 	if not _battle.is_night():
 		if not hunting:
 			if not ignores_player and gap < _SIGHT:
@@ -92,7 +99,7 @@ func _think(delta: float) -> void:
 		_groan()
 
 	# 守夜时主要冲着车去，人离得近才会咬人。
-	var wants_car := _battle.is_night() and (ignores_player or gap > 5.0)
+	var wants_car := _battle.driving or _battle.is_night() and (ignores_player or gap > 5.0)
 	var target := _battle.car.nearest_point(position) if wants_car else player
 	var distance := Vector2(target.x - position.x, target.z - position.z).length()
 	var reach := radius + (0.55 if wants_car else 0.75)

@@ -5,9 +5,12 @@ extends RefCounted
 
 const STEPS: Array[Dictionary] = [
 	{"id": "salvage", "text": "拆 6 样东西：靠近发蓝光的物件，按“拆”", "zone": 0},
-	{"id": "craft", "text": "回车上点“武器”，用拆下的部件拼一把武器"},
+	{"id": "grind", "text": "回到车上点“工坊”，等分解机把垃圾变成材料"},
+	{"id": "order", "text": "在“工坊”里交掉第一张订单"},
+	{"id": "craft", "text": "回车上点“武器”，把拆下的部件拖上去拼一把武器"},
 	{"id": "sample", "text": "去诊所，从冷柜里取出病毒样本", "zone": 0, "target": "sample"},
-	{"id": "van", "text": "攒废铁和零件，在“改造”里换成面包车"},
+	{"id": "lathe", "text": "工坊升到 2 级，造一台零件车床"},
+	{"id": "van", "text": "攒钢铁、塑料和零件，在“改造”里换成面包车"},
 	{"id": "night", "text": "回到车里点“过夜”，守住你的车"},
 	{"id": "farm", "text": "开车去农场，找林婶", "zone": 1, "target": "lin"},
 	{"id": "filter", "text": "去工地找净水滤芯，和林婶换草药", "zone": 2, "target": "filter"},
@@ -31,6 +34,17 @@ static func advance(state: GameState) -> int:
 	while state.step < STEPS.size() - 1 and _is_done(state, STEPS[state.step]["id"]):
 		state.step += 1
 	return state.step - before
+
+
+## 0.3.0 及更早的存档里存的是第几步，那时还没有工坊这几步。
+const _OLD_ORDER: Array[String] = ["salvage", "craft", "sample", "van", "night", "farm", "filter", "deliver", "lab", "final", "free"]
+
+
+## 存档里存的是这一步的编号，以后插入新步骤也不会错位。
+static func load_step(saved: Variant) -> int:
+	if saved is float or saved is int:
+		saved = _OLD_ORDER[clampi(int(saved), 0, _OLD_ORDER.size() - 1)]
+	return maxi(0, index_of(str(saved)))
 
 
 static func index_of(id: String) -> int:
@@ -60,6 +74,12 @@ static func _is_done(state: GameState, id: String) -> bool:
 	match id:
 		"salvage":
 			return state.salvaged >= 6
+		"grind":
+			return state.factory.ground >= 4
+		"order":
+			return state.factory.delivered >= 1
+		"lathe":
+			return state.build.has("lathe")
 		"craft":
 			return state.weapons.any(func(weapon: Weapon) -> bool: return weapon.pieces.size() >= 2)
 		"sample":

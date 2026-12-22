@@ -26,6 +26,11 @@ static func order() -> Array[String]:
 			_order.append("part:" + id)
 		for id in _SUPPLY_ICONS:
 			_order.append("supply:" + id)
+		for id in _MATERIAL_ICONS:
+			_order.append("material:" + id)
+		for id in Props.ALL:
+			if not Props.ALL[id]["cost"].is_empty():
+				_order.append("junk:" + id)
 	return _order
 
 
@@ -63,6 +68,10 @@ static func parts_of(key: String) -> Array:
 			return Components.ALL[id]["parts"]
 		"supply":
 			return _SUPPLY_ICONS[id]
+		"material":
+			return _MATERIAL_ICONS[id]
+		"junk":
+			return Props.ALL[id]["parts"]
 	return _TRACK_ICONS[id]
 
 
@@ -102,6 +111,40 @@ const _TRACK_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.4, 0), Vector3(0.8, 0.34, 0.8), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0.4, 0.14), Vector3(0.4, 0.14, 0.4), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0.6, 0.6, 0), Vector3(0.12, 0.9, 0.12), Shapes.YELLOW, Shapes.ROD]],
+}
+
+const _MATERIAL_ICONS: Dictionary[String, Array] = {
+	"scrap": [
+		[Vector3(-0.28, 0.12, 0), Vector3(0.50, 0.24, 0.90), Shapes.STEEL],
+		[Vector3(0.28, 0.12, 0), Vector3(0.50, 0.24, 0.90), Shapes.STEEL],
+		[Vector3(0, 0.36, 0), Vector3(0.50, 0.24, 0.90), Shapes.WHITE]],
+	"wood": [
+		[Vector3(-0.24, 0.22, 0), Vector3(0.44, 1.10, 0.44), Shapes.WOOD, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.24, 0.22, 0), Vector3(0.44, 1.10, 0.44), Shapes.WOOD, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.60, 0), Vector3(0.44, 1.10, 0.44), Shapes.DARK_WOOD, Shapes.ROD, Vector3(90, 0, 0)]],
+	"plastic": [
+		[Vector3(-0.22, 0.42, 0), Vector3(0.40, 0.76, 0.40), Shapes.WATER, Shapes.ROD],
+		[Vector3(-0.22, 0.86, 0), Vector3(0.18, 0.16, 0.18), Shapes.WHITE, Shapes.ROD],
+		[Vector3(0.26, 0.30, 0.10), Vector3(0.44, 0.54, 0.44), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0.26, 0.62, 0.10), Vector3(0.50, 0.10, 0.50), Shapes.RED, Shapes.ROD]],
+	"cloth": [
+		[Vector3(0, 0.12, 0), Vector3(0.90, 0.22, 0.66), Shapes.CLOTH],
+		[Vector3(0, 0.34, 0), Vector3(0.86, 0.20, 0.62), Shapes.CREAM],
+		[Vector3(0, 0.54, 0), Vector3(0.82, 0.20, 0.60), Shapes.DENIM]],
+	"glass": [
+		[Vector3(-0.20, 0.45, 0), Vector3(0.50, 0.90, 0.06), Shapes.WATER, Shapes.BOX, Vector3(0, 0, 14)],
+		[Vector3(0.24, 0.36, 0.16), Vector3(0.44, 0.72, 0.06), Shapes.BLUE_GLOW, Shapes.BOX, Vector3(0, 0, -16)]],
+	"electronics": [
+		[Vector3(0, 0.05, 0), Vector3(1.00, 0.08, 0.80), Shapes.LEAF],
+		[Vector3(-0.18, 0.14, 0), Vector3(0.40, 0.14, 0.40), Shapes.BLACK],
+		[Vector3(0.30, 0.16, -0.18), Vector3(0.14, 0.18, 0.14), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0.30, 0.16, 0.16), Vector3(0.14, 0.18, 0.14), Shapes.RED, Shapes.ROD]],
+	"parts": [
+		[Vector3(0, 0.45, 0), Vector3(0.70, 0.18, 0.70), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.45, 0), Vector3(0.90, 0.20, 0.16), Shapes.STEEL],
+		[Vector3(0, 0.45, 0), Vector3(0.90, 0.20, 0.16), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, 60)],
+		[Vector3(0, 0.45, 0), Vector3(0.90, 0.20, 0.16), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -60)],
+		[Vector3(0, 0.45, 0.06), Vector3(0.28, 0.20, 0.28), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)]],
 }
 
 const _SUPPLY_ICONS: Dictionary[String, Array] = {

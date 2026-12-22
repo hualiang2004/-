@@ -21,6 +21,7 @@ const _BARS: Dictionary[String, Array] = {
 
 var build_panel: BuildPanel
 var workshop_panel: WorkshopPanel
+var factory_panel: FactoryPanel
 
 var _ui := TouchUi.new()
 var _root := Control.new()
@@ -43,7 +44,20 @@ var _alert: Label
 var _alert_left := 0.0
 var _context: Label
 var _attack: Panel
-var _attack_finger := -1
+## 正被按住的键：attack 攻击、gas 油门、brake 刹车 -> 哪根手指。
+var _holds: Dictionary[String, int] = {}
+var _hold_panels: Dictionary[String, Panel] = {}
+## 站在车边时直接开走。
+var _drive: Label
+## 开车时的界面。
+var _driving := Control.new()
+var _speed: Label
+var _drive_menu: Dictionary[String, Label] = {}
+## 分解机正在做什么，下面跟着刚做出来的东西。
+var _work: Label
+var _work_bar: Panel
+var _feed: Array[Label] = []
+var _feed_lines: Array[Dictionary] = []
 var _quick: Dictionary[String, Label] = {}
 var _progress: Panel
 var _progress_fill: Panel
@@ -72,11 +86,14 @@ func _ready() -> void:
 	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_walking.add_child(_on_foot)
 	_on_foot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_walking.add_child(_driving)
+	_driving.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_stick_base = _add_circle(TouchControls.STICK_RADIUS)
 	_stick_knob = _add_circle(TouchControls.STICK_RADIUS * 0.4)
 	_build_status()
 	_build_actions()
+	_build_driving()
 	_build_menu()
 	_build_marker()
 
@@ -85,6 +102,8 @@ func _ready() -> void:
 	_root.add_child(build_panel)
 	workshop_panel = WorkshopPanel.new()
 	_root.add_child(workshop_panel)
+	factory_panel = FactoryPanel.new()
+	_root.add_child(factory_panel)
 	_build_dialog()
 
 	_root.add_child(_fade)
@@ -93,7 +112,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible)
+	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible or factory_panel.visible)
+	_show_feed(delta)
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
@@ -119,24 +139,34 @@ func _process(delta: float) -> void:
 func press_at(at: Vector2, finger := 0) -> bool:
 	if _fade.visible:
 		return false
-	if _attack.is_visible_in_tree() and _attack.get_global_rect().has_point(at):
-		_attack_finger = finger
-		return true
-	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at)
+	for id in _hold_panels:
+		if _hold_panels[id].is_visible_in_tree() and _hold_panels[id].get_global_rect().has_point(at):
+			_holds[id] = finger
+			_hold_panels[id].modulate = Color(1.3, 1.3, 1.3)
+			return true
+	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at) or factory_panel.press_at(at)
 
 
 func release(finger: int) -> void:
-	if finger == _attack_finger:
-		_attack_finger = -1
+	for id: String in _holds.keys():
+		if _holds[id] == finger:
+			_holds.erase(id)
+			_hold_panels[id].modulate = Color.WHITE
 
 
 func release_all() -> void:
-	_attack_finger = -1
+	for id in _holds:
+		_hold_panels[id].modulate = Color.WHITE
+	_holds.clear()
+
+
+func is_held(id: String) -> bool:
+	return _holds.has(id)
 
 
 ## 攻击键正被按着。
 func is_attacking() -> bool:
-	return _attack_finger >= 0
+	return is_held("attack")
 
 
 # ---- 显示 ----
@@ -158,7 +188,14 @@ func show_status(state: GameState, stats: String) -> void:
 		_bars[key].size.x = maxf(6.0, _BAR_WIDTH * clampf(value.x / maxf(1.0, value.y), 0.0, 1.0))
 		_bars[key].visible = value.x > 0.0
 		_bar_texts[key].text = "%s %d" % [_BARS[key][0], ceili(value.x)]
-	_supply.text = "弹药 %d    燃油 %d / %d" % [state.supplies["ammo"], roundi(state.fuel), state.build.tank()]
+	var factory := state.factory
+	_supply.text = "弹药 %d    燃油 %d / %d\n背包 %d / %d    后备箱 %d / %d" % [state.supplies["ammo"], roundi(state.fuel), state.build.tank(),
+		state.bag.size(), GameState.BAG_SIZE, factory.trunk_count(), state.build.trunk()]
+	var working := factory.jobs.has("grinder")
+	_work.get_parent().visible = working
+	if working:
+		_work.text = "分解%s" % Props.ALL[factory.jobs["grinder"]["item"]]["name"]
+		_work_bar.size.x = maxf(6.0, _BAR_WIDTH * factory.progress("grinder"))
 	_stats.text = stats
 	_quick["medkit"].text = str(state.supplies["medkit"])
 	_quick["food"].text = str(state.supplies["food"])
@@ -168,15 +205,47 @@ func show_status(state: GameState, stats: String) -> void:
 	_quick["serum"].get_parent().visible = state.supplies["serum"] > 0
 
 
+## 做出来的东西在左边一行行冒出来，同一种会合并。
+func feed(id: String, amount: int) -> void:
+	for line in _feed_lines:
+		if line["id"] == id:
+			line["amount"] += amount
+			line["left"] = 3.5
+			return
+	_feed_lines.append({"id": id, "amount": amount, "left": 3.5})
+	if _feed_lines.size() > _feed.size():
+		_feed_lines.pop_front()
+
+
+func _show_feed(delta: float) -> void:
+	for line in _feed_lines:
+		line["left"] -= delta
+	_feed_lines = _feed_lines.filter(func(line: Dictionary) -> bool: return line["left"] > 0.0)
+	for i in _feed.size():
+		_feed[i].visible = i < _feed_lines.size()
+		if _feed[i].visible:
+			_feed[i].text = "+%d %s" % [_feed_lines[i]["amount"], Factory.title(_feed_lines[i]["id"])]
+			_feed[i].modulate.a = clampf(_feed_lines[i]["left"] * 2.0, 0.0, 1.0)
+
+
+## 开车时显示油门、刹车和车速；menu 同 set_mode。
+func set_driving(on: bool, speed: float, menu: Dictionary) -> void:
+	_driving.visible = on
+	_speed.text = "%d 公里/时" % roundi(absf(speed) * 3.6 * 1.5)
+	for id in _drive_menu:
+		TouchUi.set_button(_drive_menu[id], menu.get(id, "") if on else "")
+
+
 func set_objective(text: String, side := "") -> void:
 	_objective.text = text
 	_side.text = side
 
 
 ## 在车外时显示攻击和拆解按钮；坐车时显示菜单。menu 的键是按钮编号，空文字表示隐藏。
-func set_mode(on_foot: bool, context: String, menu: Dictionary) -> void:
+func set_mode(on_foot: bool, context: String, menu: Dictionary, near_car := false) -> void:
 	_on_foot.visible = on_foot
 	TouchUi.set_button(_context, context)
+	TouchUi.set_button(_drive, "开车" if near_car else "")
 	for id in _menu:
 		TouchUi.set_button(_menu[id], menu.get(id, ""))
 
@@ -268,7 +337,7 @@ func hide_map() -> void:
 
 ## 地图或对话框开着，不能走动。
 func is_blocking() -> bool:
-	return _map.visible or _dialog.visible
+	return _map.visible or _dialog.visible or factory_panel.visible
 
 
 func is_dialog_open() -> bool:
@@ -288,6 +357,17 @@ func _build_status() -> void:
 		y += 42.0
 	_supply = TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y + 2, 0, 0), 26)
 	TouchUi.outline(_supply)
+	y += 78.0
+	var work := TouchUi.add_panel(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y, _BAR_WIDTH + 8, 32), _PANEL, 10)
+	_work_bar = TouchUi.add_panel(work, Control.PRESET_TOP_LEFT, Rect2(4, 4, _BAR_WIDTH, 24), Color(0.80, 0.50, 0.16), 7)
+	_work = TouchUi.add_text(work, Control.PRESET_TOP_LEFT, Rect2(12, -2, 280, 34), 22)
+	_work.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	TouchUi.outline(_work)
+	for i in 5:
+		var line := TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE + 6, y + 38 + i * 34, 300, 34), 27)
+		line.add_theme_color_override("font_color", Color(0.75, 1.0, 0.62))
+		TouchUi.outline(line)
+		_feed.append(line)
 
 	var box := TouchUi.add_panel(_walking, Control.PRESET_CENTER_TOP, Rect2(-430, 28, 860, 66), _PANEL, 14)
 	_objective = TouchUi.add_text(box, Control.PRESET_FULL_RECT, Rect2(), 32)
@@ -314,11 +394,14 @@ func _add_center_text(y: float, font_size: int) -> Label:
 
 func _build_actions() -> void:
 	var corner := Control.PRESET_BOTTOM_RIGHT
-	_attack = TouchUi.add_panel(_on_foot, corner, Rect2(-_EDGE - 210, -290, 210, 210), Color(0.62, 0.20, 0.12, 0.82), 105)
+	_attack = _add_hold("attack", _on_foot, corner, Rect2(-_EDGE - 210, -290, 210, 210), Color(0.62, 0.20, 0.12, 0.82), 105)
 	var icon := TouchUi.add_icon(_attack, Rect2(30, 30, 150, 150))
 	icon.texture = Icons.icon("supply:attack")
 	_context = _ui.add_button(_on_foot, corner, Rect2(-_EDGE - 590, -230, 350, 120), action_pressed.emit.bind("context"), 40)
 	TouchUi.tint(_context.get_parent(), Color(0.12, 0.38, 0.56, 0.92))
+
+	_drive = _ui.add_button(_on_foot, corner, Rect2(-_EDGE - 880, -230, 270, 120), action_pressed.emit.bind("drive"), 40)
+	TouchUi.tint(_drive.get_parent(), TouchUi.GOOD_COLOR)
 
 	var x := -_EDGE - 112.0
 	for id: String in ["swap", "medkit", "food", "serum"]:
@@ -339,15 +422,44 @@ func _build_actions() -> void:
 	_progress.visible = false
 
 
+## 右手踩的油门和刹车，按住才有效。
+func _build_driving() -> void:
+	var corner := Control.PRESET_BOTTOM_RIGHT
+	for item: Array in [["gas", "油门", Rect2(-_EDGE - 230, -350, 230, 290), Color(0.18, 0.46, 0.24, 0.80)],
+			["brake", "刹车\n倒车", Rect2(-_EDGE - 480, -260, 230, 200), Color(0.55, 0.20, 0.14, 0.80)]]:
+		var pedal := _add_hold(item[0], _driving, corner, item[2], item[3], 34)
+		var label := TouchUi.add_text(pedal, Control.PRESET_FULL_RECT, Rect2(), 42)
+		label.text = item[1]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed = TouchUi.add_text(_driving, corner, Rect2(-_EDGE - 480, -330, 230, 50), 40)
+	_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	TouchUi.outline(_speed)
+	var hint := TouchUi.add_text(_driving, Control.PRESET_BOTTOM_LEFT, Rect2(_EDGE, -110, 500, 40), 28)
+	hint.text = "按住这边，左右拖动打方向"
+	hint.modulate = Color(1, 1, 1, 0.75)
+	TouchUi.outline(hint)
+	var y := 120.0
+	for id: String in ["exit", "park", "auto"]:
+		_drive_menu[id] = _ui.add_button(_driving, Control.PRESET_TOP_RIGHT, Rect2(-_EDGE - 250, y, 250, 92), action_pressed.emit.bind(id), 36)
+		y += 104.0
+
+
+func _add_hold(id: String, parent: Control, preset: Control.LayoutPreset, area: Rect2, color: Color, corner: int) -> Panel:
+	_hold_panels[id] = TouchUi.add_panel(parent, preset, area, color, corner)
+	return _hold_panels[id]
+
+
 func _build_menu() -> void:
-	var items := {"exit": Vector2(0, 0), "map": Vector2(0, 1), "build": Vector2(1, 0), "weapon": Vector2(1, 1), "night": Vector2(0, 2), "pick": Vector2(0, 1), "skip": Vector2(0, 0)}
+	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "night": Vector2(0, 3),
+		"factory": Vector2(1, 0), "build": Vector2(1, 1), "weapon": Vector2(1, 2), "pick": Vector2(0, 1), "skip": Vector2(0, 2)}
 	const BUTTON := Vector2(270, 116)
 	for id: String in items:
 		var place: Vector2 = items[id]
 		_menu[id] = _ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
 			Rect2(Vector2(-_EDGE - BUTTON.x - place.x * 290, -70 - BUTTON.y - place.y * 134), BUTTON), action_pressed.emit.bind(id), 42)
-		if id in ["night", "pick"]:
-			TouchUi.tint(_menu[id].get_parent(), Color(0.25, 0.20, 0.48, 0.94) if id == "night" else TouchUi.ACTIVE_COLOR)
+		if id in ["night", "pick", "drive"]:
+			TouchUi.tint(_menu[id].get_parent(), {"night": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR, "drive": TouchUi.GOOD_COLOR}[id])
 
 
 func _build_marker() -> void:

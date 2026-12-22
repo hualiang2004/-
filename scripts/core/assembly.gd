@@ -8,6 +8,11 @@ class Piece:
 	var id: String
 	var parent: int ## 贴在第几件上，-1 表示贴在底座（车壳）上，或自己就是握把
 	var pose: Transform3D ## 相对整件武器或车的位置
+	# 贴在哪一点、朝哪边、转了多少度，装好以后还能原地调整。
+	var point := Vector3.ZERO
+	var normal := Vector3.UP
+	var spin := 0.0
+	var tilt := 0.0
 
 
 ## 射线打到的地方。
@@ -34,16 +39,81 @@ func add(id: String, parent: int, pose: Transform3D) -> bool:
 	piece.id = id
 	piece.parent = parent
 	piece.pose = pose
+	piece.point = pose.origin
+	piece.normal = pose.basis.z.normalized()
 	pieces.append(piece)
 	return true
 
 
+## 按手指点中的位置贴上一件。hit 为空时是第一件，也就是握把。
+func place(id: String, hit: Hit, spin: float, tilt: float) -> bool:
+	if hit == null:
+		return add(id, -1, Transform3D.IDENTITY)
+	if not add(id, hit.piece, pose_on(id, hit, spin, tilt)):
+		return false
+	_remember(pieces[-1], hit, spin, tilt)
+	return true
+
+
+## 把装好的一件挪到别处，贴在它上面的跟着走。返回它的新编号。
+func move(index: int, hit: Hit, spin: float, tilt: float) -> int:
+	var piece := pieces[index]
+	var next := pose_on(piece.id, hit, spin, tilt)
+	var change := next * piece.pose.affine_inverse()
+	for i: int in family(index):
+		var other := pieces[i]
+		other.pose = change * other.pose
+		other.point = change * other.point
+		other.normal = (change.basis * other.normal).normalized()
+	piece.pose = next
+	piece.parent = hit.piece
+	_remember(piece, hit, spin, tilt)
+	_sort()
+	return pieces.find(piece)
+
+
+## 原地转一转，不换位置。
+func adjust(index: int, spin: float, tilt: float) -> void:
+	var piece := pieces[index]
+	var hit := Hit.new()
+	hit.piece = piece.parent
+	hit.point = piece.point
+	hit.normal = piece.normal
+	move(index, hit, spin, tilt)
+
+
+## 这一件和贴在它上面的所有部件。
+func family(index: int) -> Dictionary:
+	var members := {index: true}
+	for i in range(index + 1, pieces.size()):
+		if members.has(pieces[i].parent):
+			members[i] = true
+	return members
+
+
+static func _remember(piece: Piece, hit: Hit, spin: float, tilt: float) -> void:
+	piece.point = hit.point
+	piece.normal = hit.normal
+	piece.spin = spin
+	piece.tilt = tilt
+
+
+## 保证每一件都排在它所贴的那一件后面。
+func _sort() -> void:
+	var parents := pieces.map(func(piece: Piece) -> Piece: return pieces[piece.parent] if piece.parent >= 0 else null)
+	var sorted: Array[Piece] = []
+	while sorted.size() < pieces.size():
+		for i in pieces.size():
+			if not pieces[i] in sorted and (parents[i] == null or parents[i] in sorted):
+				sorted.append(pieces[i])
+	for i in pieces.size():
+		pieces[i].parent = sorted.find(parents[i]) if parents[i] != null else -1
+	pieces = sorted
+
+
 ## 拆下一件，贴在它上面的也一起掉下来。返回掉下来的部件编号。
 func remove(index: int) -> Array[String]:
-	var falling := {index: true}
-	for i in range(index + 1, pieces.size()):
-		if falling.has(pieces[i].parent):
-			falling[i] = true
+	var falling := family(index)
 	var dropped: Array[String] = []
 	var kept: Array[Piece] = []
 	var moved := {-1: -1}
@@ -60,13 +130,39 @@ func remove(index: int) -> Array[String]:
 
 
 ## 从 from 沿 direction 看过去，最先碰到的是哪一件的哪个面。没碰到返回 null。
-func raycast(from: Vector3, direction: Vector3) -> Hit:
+## skip 里的部件当作不存在。
+func raycast(from: Vector3, direction: Vector3, skip := {}) -> Hit:
 	var best := Hit.new()
 	for box in base:
 		_hit_box(best, -1, Transform3D.IDENTITY, box, from, direction)
 	for i in pieces.size():
-		_hit_box(best, i, pieces[i].pose, Components.bounds(pieces[i].id), from, direction)
+		if not skip.has(i):
+			_hit_box(best, i, pieces[i].pose, Components.bounds(pieces[i].id), from, direction)
 	return best if best.distance < INF else null
+
+
+## 同 raycast，但没点准时吸附到离视线最近的地方，手指不用对得很准。
+func snap(from: Vector3, direction: Vector3, skip := {}) -> Hit:
+	var hit := raycast(from, direction, skip)
+	if hit != null:
+		return hit
+	var best := Vector3.ZERO
+	var best_distance := INF
+	for i in range(-base.size(), pieces.size()):
+		if skip.has(i):
+			continue
+		var pose := pieces[i].pose if i >= 0 else Transform3D.IDENTITY
+		var box := Components.bounds(pieces[i].id) if i >= 0 else base[-i - 1]
+		var near := pose * box.get_center()
+		# 视线上离盒子最近的点和盒子上离视线最近的点互相逼近几次。
+		for step in 4:
+			var along := from + direction * maxf(0.0, (near - from).dot(direction))
+			near = pose * (pose.affine_inverse() * along).clamp(box.position, box.end)
+		var distance := near.distance_to(from + direction * maxf(0.0, (near - from).dot(direction)))
+		if distance < best_distance:
+			best_distance = distance
+			best = near.lerp(pose * box.get_center(), 0.04)
+	return raycast(from, (best - from).normalized(), skip) if best_distance < INF else null
 
 
 ## 把部件贴到某个面上的姿势。spin 是绕表面转的角度，tilt 是放倒的角度（0 立着，90 平贴）。
@@ -118,7 +214,9 @@ func to_array() -> Array:
 		var turn := piece.pose.basis.get_rotation_quaternion()
 		var at := piece.pose.origin
 		return {"id": piece.id, "on": piece.parent,
-			"at": [at.x, at.y, at.z], "turn": [turn.x, turn.y, turn.z, turn.w]})
+			"at": [at.x, at.y, at.z], "turn": [turn.x, turn.y, turn.z, turn.w],
+			"face": [piece.point.x, piece.point.y, piece.point.z, piece.normal.x, piece.normal.y, piece.normal.z],
+			"spin": piece.spin, "tilt": piece.tilt})
 
 
 ## 认不出或写坏的部件跳过；贴在它上面的改为贴在底座上。
@@ -141,6 +239,13 @@ func from_array(data: Variant) -> void:
 			Vector3(float(at[0]), float(at[1]), float(at[2])))
 		if add(str(item["id"]), moved.get(int(item.get("on", -1)), -1), pose):
 			moved[index] = pieces.size() - 1
+			var face: Variant = item.get("face")
+			if face is Array and face.size() == 6:
+				var piece := pieces[-1]
+				piece.point = Vector3(float(face[0]), float(face[1]), float(face[2]))
+				piece.normal = Vector3(float(face[3]), float(face[4]), float(face[5])).normalized()
+				piece.spin = float(item.get("spin", 0))
+				piece.tilt = float(item.get("tilt", 0))
 
 
 static func _hit_box(

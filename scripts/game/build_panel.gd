@@ -28,7 +28,7 @@ class Offer:
 	var on_undo := Callable()
 
 
-const TABS: Array[String] = ["车体", "车外", "车内", "装饰", "补给"]
+const TABS: Array[String] = ["车体", "车外", "机器", "家具", "装饰", "补给"]
 ## 左右两栏占屏幕多宽，镜头要把车让到中间。
 const LEFT := TileGrid.WIDTH
 const RIGHT := 430.0
@@ -134,10 +134,10 @@ func _build_left() -> void:
 	_blocks.append(left)
 	var title := TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(24, 14, LEFT, 70), 52)
 	title.text = "改造你的家"
-	const TAB := Vector2(110, 74)
+	const TAB := Vector2(91, 74)
 	for i in TABS.size():
 		var tab := _ui.add_button(left, Control.PRESET_TOP_LEFT,
-			Rect2(Vector2(20 + i * (TAB.x + 8), 96), TAB), tab_chosen.emit.bind(i), 32)
+			Rect2(Vector2(20 + i * (TAB.x + 7), 96), TAB), tab_chosen.emit.bind(i), 30)
 		tab.text = TABS[i]
 		_tabs.append(tab)
 	grid = TileGrid.new(_ui, left, 190)

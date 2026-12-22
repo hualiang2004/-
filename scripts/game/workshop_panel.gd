@@ -14,6 +14,7 @@ signal attach_pressed
 signal detach_pressed
 signal cancel_pressed
 signal random_pressed
+signal undo_pressed
 signal gift_pressed
 
 const LEFT := TileGrid.WIDTH
@@ -35,6 +36,7 @@ var _rack := Control.new()
 var _weapons: Array[Label] = []
 var _car_text: Label
 var _buttons: Dictionary[String, Label] = {}
+var _carry: TextureRect
 
 
 func _ready() -> void:
@@ -43,7 +45,7 @@ func _ready() -> void:
 	var left := TouchUi.add_panel(self, Control.PRESET_LEFT_WIDE, Rect2(0, 0, LEFT, 0), _BACK, 0)
 	_heading = TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(24, 14, LEFT, 70), 52)
 	var note := TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(26, 88, LEFT - 40, 40), 26)
-	note.text = "点一件，拖到想装的地方。什么都能装。"
+	note.text = "按住一件拖到右边，松手就装好。"
 	note.modulate = Color(0.75, 0.82, 0.88)
 	grid = TileGrid.new(_ui, left, 140)
 	_empty = TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(26, 170, LEFT - 60, 200), 32)
@@ -72,7 +74,7 @@ func _ready() -> void:
 	_hint = TouchUi.add_text(self, Control.PRESET_BOTTOM_WIDE, Rect2(), 30)
 	_hint.offset_left = LEFT + 20
 	_hint.offset_right = -RIGHT - 20
-	_hint.offset_top = -226
+	_hint.offset_top = -240
 	_hint.offset_bottom = -150
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -82,16 +84,18 @@ func _ready() -> void:
 	var middle := Control.new()
 	add_child(middle)
 	TouchUi.anchor(middle, Control.PRESET_CENTER_BOTTOM, Rect2((LEFT - RIGHT) * 0.5, -140, 0, 0))
-	var row: Array = [["spin", "旋转", spin_pressed], ["tilt", "换角度", tilt_pressed], ["attach", "装上", attach_pressed], ["cancel", "取消", cancel_pressed]]
+	var row: Array = [["spin", "旋转", spin_pressed], ["tilt", "换角度", tilt_pressed], ["attach", "装上", attach_pressed], ["cancel", "取消", cancel_pressed], ["undo", "撤销", undo_pressed]]
 	for i in row.size():
-		_add(row[i][0], row[i][1], middle, Control.PRESET_TOP_LEFT, Rect2(-412 + i * 208, 0, 200, 112), row[i][2], 36)
-	_add("detach", "拆下来", middle, Control.PRESET_TOP_LEFT, Rect2(-308, 0, 300, 112), detach_pressed, 36)
+		_add(row[i][0], row[i][1], middle, Control.PRESET_TOP_LEFT, Rect2(-428 + i * 172, 0, 166, 112), row[i][2], 36)
+	_add("detach", "拆下来", middle, Control.PRESET_TOP_LEFT, Rect2(-84, 0, 166, 112), detach_pressed, 36)
 	_add("random", "随便拼一件", middle, Control.PRESET_TOP_LEFT, Rect2(-150, 0, 300, 112), random_pressed, 36)
 	TouchUi.tint(_buttons["attach"].get_parent(), TouchUi.GOOD_COLOR)
 	TouchUi.tint(_buttons["equip"].get_parent(), TouchUi.GOOD_COLOR)
 	if OS.is_debug_build():
 		_add("gift", "测试加料", right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -86, RIGHT - 40, 66), gift_pressed, 26)
 	_blocks.assign([left, right])
+	_carry = TouchUi.add_icon(self, Rect2(0, 0, 170, 170))
+	_carry.visible = false
 
 
 func press_at(at: Vector2) -> bool:
@@ -129,12 +133,22 @@ func show_result(title: String, summary: String, hint: String) -> void:
 
 
 ## 三种操作状态：拿着部件、选中了装好的一件、什么都没拿。
-func show_tools(holding: bool, picked: bool, can_random: bool) -> void:
-	for id: String in ["spin", "tilt", "attach"]:
-		_buttons[id].get_parent().visible = holding
+func show_tools(holding: bool, picked: bool, can_random: bool, can_undo: bool) -> void:
+	for id: String in ["spin", "tilt"]:
+		_buttons[id].get_parent().visible = holding or picked
+	_buttons["attach"].get_parent().visible = holding
+	_buttons["undo"].get_parent().visible = can_undo and not holding
 	_buttons["cancel"].get_parent().visible = holding or picked
 	_buttons["detach"].get_parent().visible = picked and not holding
 	_buttons["random"].get_parent().visible = can_random and not holding and not picked
+
+
+## 手指还在左栏里时，部件的图标跟着手指走。key 为空时隐藏。
+func show_carry(key: String, at: Vector2) -> void:
+	_carry.visible = key != ""
+	if key != "":
+		_carry.texture = Icons.icon(key)
+		_carry.position = at - _carry.size * 0.5 + Vector2(0, -60)
 
 
 func button(id: String) -> Label:

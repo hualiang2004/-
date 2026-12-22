@@ -53,7 +53,9 @@ func show_day(zone: int) -> void:
 	_lamp.visible = false
 
 
-func show_night() -> void:
+## 车灯照亮车的四周，at 是车的位置。
+func show_night(at: Vector3) -> void:
+	_lamp.position = at + Vector3(0, 4.2, -1.0)
 	_apply(Color(0.03, 0.05, 0.12), Color(0.09, 0.12, 0.20), Color(0.42, 0.52, 0.80), 0.55, Color(0.62, 0.74, 1.0), 0.42, 14.0, 62.0)
 	sun.rotation_degrees = Vector3(-58, -40, 0)
 	_lamp.visible = true

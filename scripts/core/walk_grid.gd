@@ -32,6 +32,22 @@ func block(area: Rect2, change: int) -> void:
 				_grid.set_point_solid(cell, _blocked[cell] > 0)
 
 
+## 斜着停的车也能挡路。box 是车身外框，pose 是车的位置和朝向。
+func block_box(pose: Transform3D, box: AABB, change: int) -> void:
+	var padded := box.grow(_BODY)
+	var around := pose * padded
+	var inverse := pose.affine_inverse()
+	for x in range(floori(around.position.x / _CELL), ceili(around.end.x / _CELL)):
+		for y in range(floori(around.position.z / _CELL), ceili(around.end.z / _CELL)):
+			var cell := Vector2i(x, y)
+			var middle := _middle(cell)
+			var local := inverse * Vector3(middle.x, pose.origin.y, middle.y)
+			if _grid.is_in_boundsv(cell) and local.x > padded.position.x and local.x < padded.end.x \
+					and local.z > padded.position.z and local.z < padded.end.z:
+				_blocked[cell] = _blocked.get(cell, 0) + change
+				_grid.set_point_solid(cell, _blocked[cell] > 0)
+
+
 func is_free(at: Vector3) -> bool:
 	var cell := _cell(at)
 	return _grid.is_in_boundsv(cell) and not _grid.is_point_solid(cell)

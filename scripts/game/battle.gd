@@ -23,6 +23,8 @@ const _MAX_ACTIVE := 26
 @export var effects: Effects
 
 var state: GameState
+## 玩家正在开车，丧尸会朝车跑过来。
+var driving := false
 var foes: Array[Zombie] = []
 
 var _waves: Array[int] = []
@@ -59,11 +61,55 @@ func clear() -> void:
 		_mate = null
 
 
-## 白天在区域里游荡的丧尸。
+## 白天在区域里游荡的丧尸。打掉的不会马上回来，离开或过夜以后才换一批。
 func populate(plan: ZonePlan) -> void:
 	clear()
 	for foe in plan.foes:
 		_spawn(foe.kind, foe.position)
+
+
+## 上车以后丧尸不再追，走开一些，免得一下车就被围住。
+func calm() -> void:
+	for foe in foes:
+		foe.hunting = false
+		if car.distance_to(foe.position) < 12.0:
+			foe.position = foe.home
+	foes = foes.filter(func(foe: Zombie) -> bool:
+		if car.distance_to(foe.position) >= 8.0:
+			return true
+		foe.queue_free()
+		return false)
+
+
+## 车撞上丧尸：越快越狠。返回撞倒几只。
+func run_over(speed: float) -> int:
+	var killed := 0
+	for foe in foes:
+		if not foe.alive or not car.covers(foe.position, foe.radius):
+			continue
+		var side := foe.position - car.position
+		if absf(speed) > 3.0:
+			damage(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
+			Sounds.play("hit", -2.0)
+			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
+			killed += int(not foe.alive)
+			if not "ram" in state.build.mounted.values():
+				hurt_car(1.0)
+		# 没撞死的推到车外面。
+		foe.position = car.push_out(foe.position, foe.radius)
+	return killed
+
+
+## 白天车不会彻底坏掉，只有守夜才会输。
+func hurt_car(amount: float) -> void:
+	state.car_health -= amount
+	if state.car_health > 0.0:
+		return
+	if _night:
+		state.car_health = 0.0
+		car_destroyed.emit()
+	else:
+		state.car_health = 1.0
 
 
 func start_night() -> void:
@@ -77,7 +123,7 @@ func start_night() -> void:
 		_mate = ActorModel.new("can")
 		_mate.pose = ActorModel.Pose.AIM
 		add_child(_mate)
-		_mate.position = Vector3(-car.half_width() - 1.2, 0, 1.0)
+		_mate.position = car.to_global(Vector3(-car.half_width() - 1.2, 0, 1.0))
 		var gun := Weapon.new()
 		gun.add("nailer", -1, Transform3D.IDENTITY)
 		gun.add("pipe", 0, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE), Vector3(0, 0.03, 0.24)))
@@ -104,8 +150,8 @@ func hunting_count() -> int:
 func tick(delta: float) -> void:
 	_attack_left -= delta
 	for foe in foes.duplicate():
-		foe.tick(delta)
-	foes = foes.filter(func(foe: Zombie) -> bool: return foe.alive)
+		if foe.alive:
+			foe.tick(delta)
 	_run_turrets(delta)
 	_run_mate(delta)
 	if _night:
@@ -209,15 +255,12 @@ func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
 
 
 func car_bitten(foe: Zombie, amount: float) -> void:
-	state.car_health -= amount
 	Sounds.play("car_hit", -6.0)
 	effects.burst(car.nearest_point(foe.position) + Vector3.UP * 0.8, Shapes.STEEL, 3, 0.06)
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
 		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
-	if state.car_health <= 0.0:
-		state.car_health = 0.0
-		car_destroyed.emit()
+	hurt_car(amount)
 
 
 func _land_swing() -> void:
@@ -343,6 +386,9 @@ func _spend_ammo(amount: float) -> void:
 
 func _kill(foe: Zombie) -> void:
 	foe.die()
+	# 马上从名单里去掉：倒下的模型过一会儿会被释放，留在名单里会让游戏崩溃。
+	# 换一个新数组，不影响正在遍历旧数组的地方。
+	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
 	state.kills += 1
 	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
 	# 身上偶尔有能用的东西。
@@ -366,6 +412,7 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	foe.health *= Foes.toughness(state.nights)
 	add_child(foe)
 	foe.position = Vector3(at.x, 0, at.z)
+	foe.home = foe.position
 	foe.rotation.y = randf() * TAU
 	foes.append(foe)
 	return foe
@@ -453,7 +500,7 @@ func _run_waves(delta: float) -> void:
 func _spawn_point() -> Vector3:
 	for attempt in 20:
 		var angle := randf() * TAU
-		var at := Vector3(cos(angle) * 0.8, 0, sin(angle)) * _SPAWN_DISTANCE
+		var at := car.position + Vector3(cos(angle) * 0.8, 0, sin(angle)) * _SPAWN_DISTANCE
 		if world.grid.is_free(at) and world.grid.path(at, car.nearest_point(at)).size() > 3:
 			return at
-	return Vector3(0, 0, _SPAWN_DISTANCE)
+	return Vector3(0, 0, car.position.z + _SPAWN_DISTANCE * (-1.0 if car.position.z > 0.0 else 1.0))
