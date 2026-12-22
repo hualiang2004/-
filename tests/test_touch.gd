@@ -1,28 +1,17 @@
 extends "res://tests/game_test.gd"
-## 用手指把每个界面点一遍，再检查守夜失败、昏倒、变丧尸和重开游戏。
+## 用手指把每个界面点一遍，再检查昼夜、车被拆烂、昏倒、变丧尸和重开游戏。
 
 
 func run() -> void:
 	SaveFile.new(TEST_SAVE).erase()
 	await _start_game()
-	await _test_first_steps()
-	await _test_two_fingers()
-	await _test_change_body()
-	await _test_place_furniture()
-	await _test_live_inside()
-	await _test_factory()
-	await _test_driving()
-	await _test_walk_inside_van()
-	await _test_forge()
-	await _test_welding()
-	await _test_map_limits()
-	await _test_lost_night()
-	await _test_won_night()
-	await _test_cruise()
-	await _test_infection()
-	await _test_faint()
-	await _test_dead_foe_while_paused()
-	await _test_reopen_game()
+	for test: Callable in [_test_first_steps, _test_two_fingers, _test_change_body, _test_place_furniture, _test_live_inside, _test_factory,
+			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_welding, _test_storeys, _test_zones, _test_map_limits,
+			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_foe_skills, _test_dead_foe_while_paused,
+			_test_reopen_game]:
+		# 每一项都从早上开始，免得查到一半天黑。
+		main.state.clock.hour = 8.0
+		await test.call()
 	_stop_game()
 
 
@@ -129,10 +118,16 @@ func _test_change_body() -> void:
 	_check(not panel._offer.can_act, "材料不够不能换车")
 	await _tap(panel.button("action"))
 	_check(main.state.build.body == "taxi", "按了灰色按钮没有反应")
-	main.state.gift()
+	# 换车是大工程，有多少先投多少。
+	main.state.build.materials["scrap"] = 30
 	await _tap(panel._cards["van"])
 	await _tap(panel.button("action"))
-	_check(main.state.build.body == "van", "换成面包车")
+	_check(main.state.build.materials["scrap"] == 0 and panel._progress.visible and main.state.build.body == "taxi", "先投一部分材料：" + panel._detail["detail"].text)
+	for i in 3:
+		main.state.gift()
+	await _tap(panel._cards["van"])
+	await _tap(panel.button("action"))
+	_check(main.state.build.body == "van", "投满了换成面包车")
 	_check(await _build_item(BuildMode.Tab.MOUNTS, "mount:turret"), "能装机枪塔")
 	main.state.gift()
 	_check(await _build_item(BuildMode.Tab.BODY, "track:armor"), "能升级车体：" + main.state.build.upgrade_problem("armor"))
@@ -381,61 +376,128 @@ func _test_walk_inside_van() -> void:
 		_check(absf(at.x) < main.car.half_width() and at.y > 0.3 and at.y < 0.8 \
 			and at.z < main.car.inner_back() + 0.1 and at.z > main.car.outer_front(), "在车里走不会穿出去 %s" % at)
 	_push_stick(Vector3.ZERO)
-	_check(farthest > 0.5, "能走到车厢后面：%s" % farthest)
+	_check(farthest > 0.5, "能走到车厢后面：%s %s" % [farthest, main.state.build.placed.map(func(item: Placement) -> String: return "%s%s" % [item.id, item.at])])
 
 
-## 合成武器：点一件放一件，随时换样子、取出、撤销。
+## 合成武器：丢部件进炉子，出什么全看运气；出来以后能强化、装炮塔、拆掉。
 func _test_forge() -> void:
 	await _menu("weapon")
 	var panel := main.hud.forge_panel
 	var state := main.state
-	await _tap(panel.button("new"))
-	var weapon := main.forge.weapon()
-	_check(weapon.is_empty(), "新武器是空的")
 	await _put("receiver")
 	await _put("exhaust")
-	_check(weapon.is_gun() and panel._title.text == "霰弹枪", "机匣加排气管是枪：" + weapon.title())
-	# 按着不松手，先看会变成什么；拖到中间松手一样能放进去。
-	_press(3, _middle(panel.grid.button("part:pipe")))
-	await _frame()
-	_check("双管霰弹枪" in panel._hint.text and weapon.ids.size() == 2, "按着时说明会变成什么：" + panel._hint.text)
-	_drag(3, Vector2(1000, 400), Vector2(300, 0))
-	await _frame()
-	_check(panel._carry.visible, "图标跟着手指走")
-	_lift(3)
-	await _frame()
-	_check(weapon.ids.size() == 3 and not panel._carry.visible, "松手就放进去")
-	await _tap(panel._slots[0])
-	_check(weapon.ids.size() == 2 and not weapon.is_gun() and state.parts.has("receiver"), "点下面的格子能取出来")
-	await _tap(panel.button("undo"))
-	_check(weapon.is_gun() and weapon.ids.size() == 3, "撤销后又装回去")
+	await _put("pipe")
+	_check(main.forge._loaded.size() == 3 and state.parts.has("receiver"), "丢进炉子还没用掉")
+	await _tap(panel.slot_button(2))
+	_check(main.forge._loaded.size() == 2, "点炉子里的能拿出来")
+	await _tap(panel.button("clear"))
+	_check(main.forge._loaded.is_empty(), "能全拿出来")
+	await _put("receiver")
+	await _put("exhaust")
+	var owned := state.part_count()
+	var count := state.weapons.size()
+	await _tap(panel.button("forge"))
+	_check(main.forge.is_rolling() and panel._title.text == "？？？", "先转一会儿吊胃口")
+	await _tap(panel.weapon_button(0))
+	await _tap(panel.button("scrap"))
+	_check(state.weapons.size() == count + 1, "转的时候不能乱动")
+	await _wait_roll()
+	var gun := main.forge.weapon()
+	_check(gun == state.weapons[-1] and gun.is_gun() and state.part_count() == owned - 2 and panel._title.text == gun.full_title(), "合出一把：" + gun.full_title())
 	var yaw := main.forge._yaw
 	await _swipe(Vector2(760, 240), Vector2(900, 240))
 	_check(absf(main.forge._yaw - yaw) > 10.0, "拖空白处转视角")
-	await _tap(panel.button("random"))
-	_check(weapon.ids.size() == 6, "随便放三件")
-	state.gain_part("duck", 5)
-	main.forge._refresh()
-	await _put("duck")
-	await _put("duck")
-	await _tap(panel.grid.button("part:duck"))
-	_check(weapon.ids.size() == Weapon.LIMIT, "放满以后不能再放")
+	var damage := gun.gun_dps()
+	await _tap(panel.button("strengthen"))
+	_check(gun.level == 1 and gun.gun_dps() > damage, "用晶体强化")
 	await _tap(panel.button("equip"))
-	_check(state.weapon() == weapon, "拿在手上")
+	_check(state.weapon() == gun, "拿在手上")
 	await _tap(panel.button("turret"))
-	_check(state.turret_gun() == weapon and main.car.turret("roof1").has_node("Gun"), "装到炮塔")
-	var count := state.weapons.size()
+	_check(state.turret_gun() == gun and main.car.turret("roof1").has_node("Gun"), "装到炮塔")
+	# 什么都不放，随便抓几件。
+	for i in 2:
+		var made := await _forge()
+		_check(made != gun and made.ids.size() >= GameState.FORGE_PARTS.x, "随便抓几件也能合：" + made.full_title())
+	await _tap(panel.weapon_button(state.weapons.find(gun)))
+	count = state.weapons.size()
 	await _tap(panel.button("scrap"))
-	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆散后炮塔恢复原样")
-	await _tap(panel.button("new"))
-	for id: String in ["pipe", "saw_blade", "engine"]:
-		await _put(id)
-	var before := panel._title.text
-	await _tap(panel.button("style"))
-	_check(before == "链锯" and panel._title.text != before, "能换个样子：%s → %s" % [before, panel._title.text])
+	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆掉后炮塔恢复原样")
 	await _tap(panel.button("equip"))
 	await _tap(panel._done)
 	_check(not state.weapon().is_empty(), "手上还有武器")
+
+
+func _wait_roll() -> void:
+	var end := clock + 3.0
+	while main.forge.is_rolling() and clock < end:
+		await _frame()
+
+
+## 背包、储物箱和人物三页，点得开、看得见、用得了。
+func _test_bag() -> void:
+	var state := main.state
+	var panel := main.hud.bag_panel
+	state.bag = ["fridge", "fridge", "chair"]
+	state.food = 40.0
+	state.supplies["food"] = 2
+	await _frame()
+	await _tap(main.hud._quick["bag"])
+	_check(panel.visible and panel.grid().button("junk:fridge") != null and panel.grid().button("part:pipe") != null \
+		and panel.grid().button("weapon:0") != null, "背包里看得到垃圾、部件和武器")
+	var hour := state.clock.hour
+	await _seconds(1.0)
+	_check(state.clock.hour == hour, "看背包时时间停住")
+	await _tap(panel.grid().button("junk:fridge"))
+	await _tap(panel.action_button(0))
+	_check(state.bag.count("fridge") == 1, "能丢掉垃圾")
+	await _tap(panel.grid().button("supply:food"))
+	await _tap(panel.action_button(0))
+	_check(state.food > 60.0 and state.supplies["food"] == 1, "能吃东西")
+	await _tap(panel.grid().button("weapon:0"))
+	await _tap(panel.action_button(0))
+	_check(state.equipped == 0, "能换武器")
+	var pipes: int = state.parts["pipe"]
+	await _tap(panel.grid().button("part:pipe"))
+	await _tap(panel.action_button(0))
+	_check(state.parts.get("pipe", 0) == pipes - 1, "能把部件敲成材料")
+	# 每一样都点开看看说明。
+	for tab in 3:
+		await _tap(panel.tab_button(tab))
+		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
+			await _tap(panel.grid().button(tile.key))
+			_check(panel._name.text != "" and panel._note.text != "" and panel._icon.texture != null, "%s 有说明和图标" % tile.key)
+	state.factory.store("toilet")
+	await _tap(panel.tab_button(1))
+	await _tap(panel.grid().button("junk:toilet"))
+	await _tap(panel.action_button(0))
+	_check(state.factory.urgent == "toilet", "能让分解机先拆这件")
+	await _tap(panel.tab_button(2))
+	var level := state.hero.levels["body"]
+	state.hero.crystals["white"] = 20
+	await _tap(panel.grid().button("stat:body"))
+	await _tap(panel.action_button(0))
+	_check(state.hero.levels["body"] == level + 1, "用晶体升属性")
+	var blue := state.hero.crystals["blue"]
+	await _tap(panel.grid().button("crystal:white"))
+	await _tap(panel.action_button(0))
+	_check(state.hero.crystals["blue"] == blue + 1, "白晶合成蓝晶")
+	await _tap(panel.close_button())
+	_check(not panel.visible and main.flow.state == GameFlow.State.IN_CAR, "关掉背包")
+	await _reach_storage()
+
+
+## 车里的柜子能打开，直接看储物箱。
+func _reach_storage() -> void:
+	var build := main.state.build
+	if not build.has("locker"):
+		_fill_stock(main.state)
+		var spot := build.suggest_anywhere("locker")
+		_check(build.place("locker", spot.at, spot.turn, spot.storey), "放得下储物柜")
+		main.car.rebuild(build, main.state.turret_gun())
+	await _reach("locker")
+	await _tap(main.hud._menu["use"])
+	_check(main.hud.bag_panel.visible and main.hud.bag_panel._tab == BagPanel.Tab.STORAGE, "柜子打开就是储物箱")
+	await _tap(main.hud.bag_panel.close_button())
 
 
 func _test_welding() -> void:
@@ -453,66 +515,173 @@ func _test_welding() -> void:
 	await _tap(main.hud.build_panel._done)
 
 
+## 加盖第二层：投材料，动工，爬梯子上去，在楼上摆东西。
+func _test_storeys() -> void:
+	var build := main.state.build
+	await _menu("build")
+	var panel := main.hud.build_panel
+	await _tap(panel.tab_button(BuildMode.Tab.BODY))
+	await _tap(panel.grid.button("track:storey"))
+	_check(main.build_mode._preview != null, "加盖前有蓝光预览")
+	for i in 8:
+		if build.storeys() > 1:
+			break
+		main.state.gift()
+		main.state.gain_part("plank", 3)
+		await _tap(panel.grid.button("track:storey"))
+		await _tap(panel.button("action"))
+	_check(build.storeys() == 2, "分几次投料，盖好第二层：" + panel._detail["detail"].text)
+	await _tap(panel.tab_button(BuildMode.Tab.FACILITIES))
+	await _tap(panel.button("storey"))
+	_check(main.car.storey() == 1 and "2" in panel.button("storey").text, "改造时能切到楼上")
+	_fill_stock(main.state)
+	_check(await _build_facility("sofa") and build.placed[-1].storey == 1, "楼上能摆沙发")
+	var sofa := build.placed[-1]
+	await _swipe(_screen_of(sofa.at + Vector3(0, 0.4, 0)), _screen_of(sofa.at + Vector3(0, 0.4, -0.8)))
+	_check(sofa.storey == 1 and build.placed.has(sofa), "楼上的也能拖着搬")
+	await _tap(panel._done)
+	_check(main.car.storey() == 1 or main.player.position.y < main.car.position.y + 1.0, "装修完人站在原来那层")
+	if main.car.storey() == 1:
+		main.car.set_storey(0)
+	main.player.teleport(main.car.ladder_spot(), 0.0, 0.0)
+	await _seconds(0.2)
+	await _menu("up")
+	_check(main.car.storey() == 1 and main.player.position.y > 2.0, "爬梯子上楼：%s" % main.player.position)
+	for direction: Vector3 in [Vector3.BACK, Vector3.LEFT, Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD]:
+		_push_stick(direction)
+		await _seconds(1.2)
+		var at := main.car.to_room(main.player.position)
+		_check(absf(at.x) < main.car.half_width() and absf(at.y) < 0.15 and at.z < build.room().end.z + 0.1, "在楼上走不会掉下去也不会穿墙 %s" % at)
+	_push_stick(Vector3.ZERO)
+	main.player.teleport(main.car.ladder_spot(), 0.0, 0.0)
+	await _seconds(0.2)
+	await _menu("down")
+	_check(main.car.storey() == 0 and main.player.position.y < 1.5, "下楼")
+
+
+## 每个区域都开得过去：房顶在，走进屋里就藏起来，随便走不会卡进墙里。
+func _test_zones() -> void:
+	for zone in ZonePlan.ZONES.size():
+		main.flow.zone_index = zone
+		main.state.zone = zone
+		main._show_zone()
+		await _seconds(0.3)
+		var plan := main.world.plan
+		var name: String = ZonePlan.ZONES[zone]["name"]
+		_check(not plan.roofs.is_empty(), name + "有房顶")
+		_check(main.world.grid.is_free(Vector3(3, 0, 3)), name + "的停车处是空的")
+		await _menu("exit")
+		main.battle.clear()
+		var hidden := 0
+		for i in plan.roofs.size():
+			var box := plan.roofs[i].pose * plan.roofs[i].box
+			var middle := box.get_center()
+			if box.position.y > 3.4 or not main.world.grid.is_free(middle * Vector3(1, 0, 1)):
+				continue
+			main.player.teleport(middle * Vector3(1, 0, 1), 0.0, 0.0)
+			await _frame()
+			await _frame()
+			hidden += 1
+			_check(not main.world._roofs[i].visible, "%s第 %d 个房顶，走进去就藏起来" % [name, i])
+		main.player.teleport(Vector3(3, 0, 3), 0.0, 0.0)
+		await _seconds(0.2)
+		_check(main.world._roofs.any(func(roof: MeshInstance3D) -> bool: return roof.visible), name + "走出来房顶又出现")
+		await _enter_car()
+	main.flow.zone_index = 0
+	main.state.zone = 0
+	main._show_zone()
+	await _frame()
+
+
 func _test_map_limits() -> void:
 	await _menu("map")
 	await _tap(main.hud._zone_buttons[3])
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud._toast_left > 0.0, "没拿到草药去不了研究所，会说原因")
+	await _menu("map")
+	await _tap(main.hud._zone_buttons[1])
+	_check(main.flow.state == GameFlow.State.IN_CAR, "没过过夜，去不了农场")
 
 
-func _test_lost_night() -> void:
-	var state := main.state.to_dict().duplicate(true)
-	await _menu("night")
-	await _dialog()
-	_check(main.flow.state == GameFlow.State.NIGHT and main.player.is_outside(), "开始守夜")
-	await _seconds(6.0)
-	_check(main.battle.foes.size() + main.battle._to_spawn.size() > 0, "丧尸来了")
-	main.state.car_health = 1.0
+## 时间拨到快天黑，等它自己黑下来。
+func _wait_dusk() -> void:
+	main.state.clock.hour = DayClock.DUSK - 0.05
+	await _seconds(3.0)
+	_check(main.state.clock.is_night(), "天自己黑了")
+
+
+## 人在车里过夜，车被拆烂：丢一些材料，但不会丢车。
+func _test_wrecked() -> void:
+	_fill_stock(main.state)
+	var scrap := main.state.build.materials["scrap"]
+	var parts := main.state.part_count()
+	await _wait_dusk()
 	main.state.supplies["ammo"] = 0
+	await _seconds(12.0)
+	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")
+	main.state.car_health = 1.0
 	main.battle.car_bitten(main.battle.foes[0], 5.0)
 	await _until_ready()
-	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud.is_dialog_open(), "车被拆烂就退回天黑前")
+	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud.is_dialog_open(), "车被拆烂会告诉玩家")
 	await _close_dialogs()
-	var after := main.state.to_dict()
-	_check(JSON.stringify(after["parts"]) == JSON.stringify(state["parts"]) and is_equal_approx(after["car_health"], state["car_health"]) \
-		and main.state.build.welded.pieces.size() == 6 and not main.battle.is_night(), "什么都没丢")
+	_check(not main.battle.is_night() and main.state.build.materials["scrap"] < scrap and main.state.part_count() == parts \
+		and main.state.build.welded.pieces.size() == 6 and main.state.nights == 0, "丢了一些材料，部件和车都在")
+	main.state.supplies["ammo"] = 200
 
 
-## 换个地方停车再守夜，丧尸围着车来。
-func _test_won_night() -> void:
+## 换个地方停车过夜，丧尸围着车来，天亮就散。
+func _test_night() -> void:
 	main.world.lift_car()
 	main.car.transform = Transform3D(Basis(Vector3.UP, 0.6), Vector3(0, 0, -45))
 	main.state.car_pose = main.car.transform
 	main.world.park_car(main.car.transform, main.car.outline_box())
 	main.player.enter_car(main.car)
-	await _menu("night")
-	await _dialog()
-	await _seconds(6.0)
-	_check(main.player.position.distance_to(main.car.position) < 5.0 and main.battle.foes.size() > 0 \
-		and main.battle.foes.all(func(foe: Zombie) -> bool: return foe.position.distance_to(main.car.position) < 45.0), "丧尸从车的四周来")
+	main.state.car_health = main.state.build.durability()
+	await _menu("exit")
+	var by_day := main.battle.foes.size()
+	await _wait_dusk()
 	# 炮塔没了弹药，丧尸才走得到跟前。
-	var ammo: int = main.state.supplies["ammo"]
 	main.state.supplies["ammo"] = 0
 	var nearest := INF
-	for i in 25:
+	var raiders := 0
+	for i in 60:
 		await _seconds(1.0)
 		main.state.health = 100.0
+		main.state.infection = 0.0
 		main.state.car_health = main.state.build.durability()
+		raiders = maxi(raiders, main.battle.raiders_left())
 		for foe in main.battle.foes:
 			nearest = minf(nearest, main.car.distance_to(foe.position))
-		if nearest < 3.0:
+		if nearest < 3.0 and main.state.waves_done > 0:
 			break
+	_check(raiders >= 2 and main.battle.foes.size() > by_day * 0.5, "尸潮来了 %d 只" % raiders)
 	_check(nearest < 3.0, "丧尸走得到车边：%.1f 米" % nearest)
-	main.state.supplies["ammo"] = ammo
+	var crystals: int = main.state.hero.crystals.values().reduce(func(a: int, b: int) -> int: return a + b)
+	for foe in main.battle.foes.duplicate():
+		main.battle.damage(foe, 9999.0, Vector3.ZERO)
+	await _seconds(1.0)
+	_check(main.state.hero.crystals.values().reduce(func(a: int, b: int) -> int: return a + b) > crystals, "打死会掉晶体")
 	main.state.health = 100.0
-	main.state.car_health = main.state.build.durability()
-	var end := clock + 120.0
-	while main.flow.state == GameFlow.State.NIGHT and clock < end:
-		for foe in main.battle.foes:
-			main.battle.damage(foe, 9999.0, Vector3.ZERO)
-		await _frame()
-	await _until_ready()
-	_check(main.state.nights == 1 and main.state.rested, "守住一夜")
+	main.state.supplies["ammo"] = 200
+	main.state.clock.hour = DayClock.DAWN - 0.05
+	await _seconds(2.0)
+	_check(main.state.nights == 1 and not main.battle.is_night() and main.battle.raiders_left() == 0, "天亮了，撑过一夜")
 	await _close_dialogs()
+	main.battle.clear()
+	main.world.lift_car()
+	await _enter_car()
+
+
+## 躺下睡觉，时间过得快；车挨打会惊醒。
+func _test_sleep() -> void:
+	await _reach("bed")
+	await _tap(main.hud._menu["use"])
+	var hour := main.state.clock.hour
+	await _seconds(6.0)
+	var slept := main.state.clock.hour - hour
+	_check(slept > 1.0, "睡六秒过了 %.1f 小时" % slept)
+	main.state.car_health -= 10.0
+	await _seconds(0.2)
+	_check(not main.player.is_resting(), "车被砸就惊醒")
 
 
 func _test_cruise() -> void:
@@ -546,7 +715,7 @@ func _test_cruise() -> void:
 	_check(clock - began > 30.0 and clock - began < 95.0, "一路开了 %d 秒" % (clock - began))
 	_check(main.state.salvaged > picked, "路上捡到东西")
 	await _until_ready()
-	_check(main.flow.zone_index == 1 and main.state.zone == 1 and not main.state.rested, "到了农场")
+	_check(main.flow.zone_index == 1 and main.state.zone == 1, "到了农场")
 
 
 func _test_infection() -> void:
@@ -581,12 +750,39 @@ func _test_infection() -> void:
 	await _close_dialogs()
 
 
+## 有本事的丧尸：吐酸、尖叫、砸地、扑人、炸开，都真的会用，也不会出错。
+func _test_foe_skills() -> void:
+	await _menu("exit")
+	main.battle.clear()
+	for kind in Foes.ALL:
+		var foe := main.battle._spawn(kind, main.player.position + Vector3(0, 0, 5.0))
+		foe.alert()
+		var hurt := false
+		for i in 60:
+			main.state.health = main.state.max_health()
+			main.state.infection = 0.0
+			await _seconds(0.2)
+			if main.state.infection > 0.0:
+				hurt = true
+			if hurt or main.flow.state != GameFlow.State.EXPLORING:
+				break
+		if kind != "bomber" and kind != "screamer":
+			_check(hurt, "%s伤得到人" % Foes.ALL[kind]["name"])
+		main.battle.damage(foe, 99999.0, Vector3.ZERO)
+		await _seconds(1.0)
+		main.battle.clear()
+	main.state.health = main.state.max_health()
+	main.state.infection = 0.0
+	await _close_dialogs()
+	await _enter_car()
+
+
 func _test_faint() -> void:
 	var foe := main.battle._spawn("walker", main.player.position + Vector3(0, 0, 1.0))
 	main.state.health = 1.0
 	main.battle.player_bitten(foe, 5.0, 0.0)
 	await _until_ready()
-	_check(main.flow.state == GameFlow.State.IN_CAR and main.state.health > 30.0 and main.hud.is_dialog_open(), "昏倒后在车里醒来")
+	_check(main.flow.state == GameFlow.State.IN_CAR and main.state.health > 30.0 and main.state.clock.hour > 9.5 and main.hud.is_dialog_open(), "昏倒后在车里醒来")
 	await _close_dialogs()
 
 

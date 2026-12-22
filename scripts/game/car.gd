@@ -35,7 +35,8 @@ var _interior: StaticBody3D
 var _walls: Dictionary[String, Node3D] = {}
 var _cut: Array[String] = []
 var _hidden: Array[int] = []
-var _furniture: Array[Node3D] = []
+## 这一层的家具：第几件 -> 模型。
+var _furniture: Dictionary[int, Node3D] = {}
 var _mounts: Dictionary[String, Node3D] = {}
 var _welds: MeshInstance3D
 ## 机器会动的部分，编号见 PartModels.MOVING。
@@ -44,6 +45,8 @@ var _moving: Dictionary[String, Node3D] = {}
 var _junk: MeshInstance3D
 var _junk_shown := ""
 var _time := 0.0
+## 人在第几层，车里只搭出这一层。
+var _storey := 0
 
 
 ## 按改造状态重建整辆车。turret_gun 是换到炮塔上的武器，可以为空。
@@ -51,7 +54,8 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 	_build = build
 	_info = Catalog.BODIES[build.body]
 	_span = Catalog.inner_span(build.body, build.rows())
-	_boxes = Catalog.body_boxes(build.body, build.rows())
+	_boxes = Catalog.body_boxes(build.body, build.rows(), build.storeys())
+	_storey = mini(_storey, build.storeys() - 1)
 	for body: StaticBody3D in [_exterior, _interior]:
 		if body != null:
 			body.free()
@@ -67,6 +71,40 @@ func show_interior(inside: bool) -> void:
 	_set_active(_interior, inside)
 
 
+func storey() -> int:
+	return _storey
+
+
+## 换到另一层：车里重新搭成那一层的样子。
+func set_storey(index: int) -> void:
+	index = clampi(index, 0, _build.storeys() - 1)
+	if index == _storey:
+		return
+	_storey = index
+	_interior.free()
+	_build_interior()
+	show_interior(_inside)
+
+
+## 这一层的前墙在哪里，车厢坐标的 z。底层前面是驾驶位，楼上只有放梯子的一小截。
+func nose() -> float:
+	return -float(_info["cab"]) if _storey == 0 else -Catalog.LANDING
+
+
+## 梯子脚下站人的地方，世界坐标。
+func ladder_spot() -> Vector3:
+	return from_room(_ladder_at() + Vector3(-0.45, 0.01, 0.1))
+
+
+func near_ladder(point: Vector3) -> bool:
+	var at := to_room(point) - _ladder_at()
+	return Vector2(at.x, at.z).length() < 1.35
+
+
+func _ladder_at() -> Vector3:
+	return Vector3(_build.room().end.x - 0.13, 0, -0.52)
+
+
 ## 像看娃娃屋一样从 eye 往车里看，挡在前面的墙和车顶先藏起来，上面挂的东西也一起藏。
 ## 站在车里看时传 null，全部显示。eye 是世界坐标。
 func cut_away(eye: Variant = null) -> void:
@@ -77,7 +115,7 @@ func cut_away(eye: Variant = null) -> void:
 		for wall in _walls:
 			var outside: bool = {
 				"left": from.x < space.position.x, "right": from.x > space.end.x, "back": from.z > space.end.z,
-				"front": from.z < -float(_info["cab"]), "ceiling": from.y > space.end.y}[wall]
+				"front": from.z < nose(), "ceiling": from.y > space.end.y}[wall]
 			if outside:
 				_cut.append(wall)
 	_show_parts()
@@ -96,7 +134,7 @@ func hide_furniture(indexes: Array[int]) -> void:
 func _show_parts() -> void:
 	for wall in _walls:
 		_walls[wall].visible = not wall in _cut
-	for i in _furniture.size():
+	for i in _furniture:
 		var item := _build.placed[i]
 		_furniture[i].visible = not i in _hidden and not (item.on() == "wall" and _build.wall_of(item) in _cut)
 
@@ -111,9 +149,9 @@ func refresh_welds(shown: Assembly = null) -> void:
 
 # ---- 尺寸 ----
 
-## 车厢坐标的原点：地板中线上，第一排的前沿。车自己的坐标。
-func room_origin() -> Vector3:
-	return Vector3(0, _info["floor"], _info["grid"])
+## 车厢坐标的原点：地板中线上，第一排的前沿。车自己的坐标，默认是人在的这一层。
+func room_origin(level := _storey) -> Vector3:
+	return Vector3(0, _info["floor"] + Catalog.storey_step(_build.body) * level, _info["grid"])
 
 
 func to_room(point: Vector3) -> Vector3:
@@ -162,7 +200,7 @@ func free_spot(point: Vector3) -> Vector3:
 			var gap := Vector2(at.x - from.x, at.z - from.z).length()
 			if gap >= nearest or absf(at.x) > space.end.x - BODY or at.z > space.end.z - BODY:
 				continue
-			if not _build.placed.any(func(item: Placement) -> bool: return item.on() == "floor" and _gap_to(item, at) < BODY):
+			if not _build.placed.any(func(item: Placement) -> bool: return item.storey == _storey and item.on() == "floor" and _gap_to(item, at) < BODY):
 				nearest = gap
 				best = at
 	return from_room(best)
@@ -179,7 +217,7 @@ static func _gap_to(item: Placement, at: Vector3) -> float:
 ## 坐或者躺在第几件上：眼睛的位置、朝向（世界坐标）和抬头的角度。
 func rest_pose(index: int) -> Array:
 	var item := _build.placed[index]
-	var pose := transform * Transform3D(Basis.IDENTITY, room_origin()) * item.pose()
+	var pose := transform * Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
 	if Catalog.FACILITIES[item.id]["use"] == "lie":
 		# 头枕在床头，看向床尾。
 		return [pose * Vector3(0, 0.72, 0.55), -pose.basis.z, 6.0]
@@ -190,7 +228,7 @@ func rest_pose(index: int) -> Array:
 ## 开关灯以后只换这一件的模型。
 func refresh_item(index: int) -> void:
 	var old := _furniture[index]
-	var lights := _furniture.filter(func(model: Node3D) -> bool: return model != old and model.has_node("Light")).size()
+	var lights := _furniture.values().filter(func(model: Node3D) -> bool: return model != old and model.has_node("Light")).size()
 	var model := make_furniture(_build.placed[index], lights < _MAX_LIGHTS)
 	_interior.add_child(model)
 	_furniture[index] = model
@@ -207,7 +245,7 @@ func usable_item(point: Vector3, toward: Vector3) -> int:
 	var best_score := 0.95
 	for i in _build.placed.size():
 		var item := _build.placed[i]
-		if not Catalog.FACILITIES[item.id].has("use"):
+		if item.storey != _storey or not Catalog.FACILITIES[item.id].has("use"):
 			continue
 		var gap := _gap_to(item, at)
 		var way := (item.pose() * Catalog.bounds(item.id).get_center() - at) * Vector3(1, 0, 1)
@@ -231,7 +269,7 @@ func exit_spots() -> Array[Vector3]:
 
 ## 车身的外框，车自己的坐标。
 func outline_box() -> AABB:
-	return _boxes[0].merge(_boxes[1])
+	return _boxes.reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
 
 
 func covers(point: Vector3, radius: float) -> bool:
@@ -287,7 +325,7 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 	# 车顶位从前往后每隔 1.2 米一个，加长车厢后往后多出来。
 	var order := int(slot.trim_prefix("roof")) - 1
 	var start := _boxes[1].position.z + 1.5
-	return Transform3D(Basis.IDENTITY, Vector3(0, _boxes[1].end.y, start + order * 1.2))
+	return Transform3D(Basis.IDENTITY, Vector3(0, _boxes[-1].end.y, start + order * 1.2))
 
 
 # ---- 外壳 ----
@@ -338,7 +376,7 @@ static func make_mount(id: String, gun: Weapon = null) -> Node3D:
 
 ## 车壳的全部外形零件，也用来画车身图标。
 static func shell_parts(build: CarBuild) -> Array:
-	var boxes := Catalog.body_boxes(build.body, build.rows())
+	var boxes := Catalog.body_boxes(build.body, build.rows(), build.storeys())
 	var low := boxes[0]
 	var high := boxes[1]
 	var paint: Color = Catalog.PAINTS[build.paint]["color"]
@@ -378,6 +416,8 @@ static func shell_parts(build: CarBuild) -> Array:
 			parts.append([Vector3(side * (half + 0.01), radius * 1.9 + 0.06, z), Vector3(0.10, 0.10, radius * 2.3), Shapes.DARK_STEEL])
 	_add_armor(parts, build.levels["armor"], low, high, half)
 	_add_machinery(parts, build.levels, low, half)
+	for i in range(2, boxes.size()):
+		_storey_details(parts, boxes[i], half, i == boxes.size() - 1, paint)
 	return parts
 
 
@@ -394,10 +434,41 @@ static func upgrade_parts(build: CarBuild, track: String) -> Array:
 			levels[track] = build.levels[track] + 1
 			_add_machinery(parts, levels, boxes[0], half)
 		"length":
-			var longer := Catalog.body_boxes(build.body, build.rows() + 2)
+			var longer := Catalog.body_boxes(build.body, build.rows() + 2, build.storeys())
 			for box in longer:
 				parts.append([Vector3(0, box.get_center().y, box.end.z - 0.5), Vector3(box.size.x, box.size.y, 1.0), Shapes.CAR_BODY])
+		"storey":
+			var taller := Catalog.body_boxes(build.body, build.rows(), build.storeys() + 1)
+			_storey_details(parts, taller[-1], half, true, Shapes.WOOD)
 	return parts
+
+
+## 加盖的一层：木板墙、一排小窗、四角立柱，最上面一层有屋檐和烟囱。
+static func _storey_details(parts: Array, box: AABB, half: float, is_top: bool, paint: Color) -> void:
+	parts.append([box.get_center(), box.size - Vector3(0.04, 0, 0.04), Shapes.WOOD])
+	# 两层之间压一圈车漆色的腰线。
+	parts.append([Vector3(0, box.position.y + 0.06, box.get_center().z), Vector3(half * 2 + 0.10, 0.14, box.size.z + 0.10), paint])
+	var planks := floori((box.size.y - 0.2) / 0.27)
+	for side in _SIDES:
+		for i in planks:
+			parts.append([Vector3(side * (half + 0.005), box.position.y + 0.28 + i * 0.27, box.get_center().z), Vector3(0.03, 0.23, box.size.z - 0.06), Shapes.WOOD if i % 2 == 0 else Shapes.WOOD.darkened(0.12)])
+		for z: float in [box.position.z + 0.03, box.end.z - 0.03]:
+			parts.append([Vector3(side * (half + 0.01), box.get_center().y, z), Vector3(0.10, box.size.y, 0.12), Shapes.DARK_WOOD])
+		var count := maxi(2, floori(box.size.z / 1.5))
+		for i in count:
+			_cabin_window(parts, Vector3(side * (half + 0.03), box.position.y + 1.24, box.position.z + box.size.z * (i + 0.5) / count), side)
+	# 前后各一扇窗，后面挂一把检修梯。
+	for z: float in [box.position.z - 0.01, box.end.z + 0.01]:
+		parts.append([Vector3(0, box.position.y + 1.24, z), Vector3(1.10, 0.72, 0.06), Shapes.CREAM])
+		parts.append([Vector3(0, box.position.y + 1.24, z + signf(z - box.get_center().z) * 0.02), Vector3(0.96, 0.58, 0.06), Shapes.GLASS])
+	for i in 7:
+		parts.append([Vector3(half - 0.32, box.position.y + 0.15 + i * 0.28, box.end.z + 0.09), Vector3(0.40, 0.04, 0.05), Shapes.STEEL])
+	for x: float in [-0.2, 0.2]:
+		parts.append([Vector3(half - 0.32 + x, box.get_center().y, box.end.z + 0.09), Vector3(0.05, box.size.y, 0.05), Shapes.STEEL])
+	if is_top:
+		parts.append([Vector3(0, box.end.y + 0.02, box.get_center().z), Vector3(half * 2 + 0.24, 0.08, box.size.z + 0.24), Shapes.DARK_WOOD])
+		parts.append([Vector3(-half + 0.30, box.end.y + 0.36, box.end.z - 0.34), Vector3(0.16, 0.66, 0.16), Shapes.DARK_STEEL, Shapes.ROD])
+		parts.append([Vector3(-half + 0.30, box.end.y + 0.72, box.end.z - 0.34), Vector3(0.28, 0.10, 0.28), Shapes.DARK_STEEL, Shapes.CONE])
 
 
 ## 出租车头后面接一间木头小屋。
@@ -531,7 +602,7 @@ func _build_interior() -> void:
 	var height := space.size.y
 	var length := space.size.z
 	var half := space.end.x
-	var nose := -float(_info["cab"])
+	var nose := nose()
 	var middle := (length + nose) * 0.5
 	var full := length - nose
 	var wide := half * 2.0 + _WALL * 2.0
@@ -541,21 +612,26 @@ func _build_interior() -> void:
 
 	# 碰撞用五块整板，窗户只是看得穿。
 	var origin := room_origin()
-	for block: Array in [
+	var blocks: Array = [
 			[Vector3(0, -_WALL * 0.5, middle), Vector3(wide, _WALL, full)],
 			[Vector3(0, height + _WALL * 0.5, middle), Vector3(wide, _WALL, full)],
 			[Vector3(-half - _WALL * 0.5, height * 0.5, middle), Vector3(_WALL, height, full)],
 			[Vector3(half + _WALL * 0.5, height * 0.5, middle), Vector3(_WALL, height, full)],
 			[Vector3(0, height * 0.5, length + _WALL * 0.5), Vector3(wide, height, _WALL)],
-			[Vector3(0, height * 0.5, nose + 0.2), Vector3(wide, height, 0.4)],
-			[Vector3(-half * 0.52, 0.4, nose + 0.86), Vector3(half * 0.62, 0.8, 0.44)]]:
+			[Vector3(0, height * 0.5, nose + (0.2 if _storey == 0 else 0.0)), Vector3(wide, height, 0.4 if _storey == 0 else 0.1)]]
+	if _storey == 0:
+		blocks.append([Vector3(-half * 0.52, 0.4, nose + 0.86), Vector3(half * 0.62, 0.8, 0.44)])
+	for block: Array in blocks:
 		Shapes.add_blocker(room, block[0] + origin, block[1])
 
 	var floor_mesh := _add_surface(room, [[Vector3(0, -_WALL * 0.5, middle), Vector3(wide, _WALL, full)]], ground)
 	floor_mesh.name = "Floor"
 	var cockpit: Array = []
-	_add_cockpit(cockpit, half, height, nose)
-	Shapes.add_mesh(room, Shapes.merge(cockpit, false)).position = origin
+	if _storey == 0:
+		_add_cockpit(cockpit, half, height, nose)
+	_add_ladder(cockpit, height)
+	if not cockpit.is_empty():
+		Shapes.add_mesh(room, Shapes.merge(cockpit, false)).position = origin
 
 	for wall: String in ["left", "right", "back", "front", "ceiling"]:
 		var node := Node3D.new()
@@ -568,7 +644,10 @@ func _build_interior() -> void:
 	Shapes.add_mesh(_walls["back"], Shapes.merge([
 		[Vector3(0, 0.05, length - 0.012), Vector3(half * 2, 0.10, 0.024), trim],
 		[Vector3(0, height - 0.03, length - 0.012), Vector3(half * 2, 0.06, 0.024), trim]], false)).position = origin
-	_add_surface(_walls["front"], [[Vector3(0, height - 0.09, nose + 0.02), Vector3(wide, 0.18, _WALL)]], paper)
+	if _storey == 0:
+		_add_surface(_walls["front"], [[Vector3(0, height - 0.09, nose + 0.02), Vector3(wide, 0.18, _WALL)]], paper)
+	else:
+		_build_front_window(half, height, nose, paper, trim)
 	for side in _SIDES:
 		_build_side(side, half, height, nose, length, paper, trim)
 	if _build.levels["walls"] >= 3:
@@ -629,6 +708,43 @@ func _build_side(side: float, half: float, height: float, nose: float, length: f
 	Shapes.add_mesh(node, Shapes.merge(frames, false)).position = room_origin()
 
 
+## 楼上前面是一堵带大窗的墙，能看到路。
+func _build_front_window(half: float, height: float, nose: float, paper: Dictionary, trim: Color) -> void:
+	var z := nose - _WALL * 0.5
+	var open := half * 0.62
+	var middle := (_WINDOW.x + _WINDOW.y) * 0.5
+	var tall := _WINDOW.y - _WINDOW.x
+	_add_surface(_walls["front"], [
+		[Vector3(0, _WINDOW.x * 0.5, z), Vector3(half * 2 + _WALL * 2, _WINDOW.x, _WALL)],
+		[Vector3(0, (_WINDOW.y + height) * 0.5, z), Vector3(half * 2 + _WALL * 2, height - _WINDOW.y, _WALL)],
+		[Vector3(-(open + half + _WALL) * 0.5, middle, z), Vector3(half + _WALL - open, tall, _WALL)],
+		[Vector3((open + half + _WALL) * 0.5, middle, z), Vector3(half + _WALL - open, tall, _WALL)]], paper)
+	var frames: Array = []
+	for y: float in [_WINDOW.x, _WINDOW.y]:
+		frames.append([Vector3(0, y, z), Vector3(open * 2 + 0.05, 0.045, _WALL + 0.03), trim])
+	for x: float in [-open, 0.0, open]:
+		frames.append([Vector3(x, middle, z), Vector3(0.045, tall, _WALL + 0.03), trim])
+	Shapes.add_mesh(_walls["front"], Shapes.merge(frames, false)).position = room_origin()
+
+
+## 靠右墙的梯子。能上楼就顶到天花板的洞口，能下楼就在地上开一个盖板。
+func _add_ladder(parts: Array, height: float) -> void:
+	if _build.storeys() == 1:
+		return
+	var at := _ladder_at()
+	var goes_up := _storey < _build.storeys() - 1
+	var top := height if goes_up else 0.95
+	for z: float in [-0.20, 0.20]:
+		parts.append([at + Vector3(0, top * 0.5, z), Vector3(0.05, top, 0.05), Shapes.YELLOW])
+	for i in floori(top / 0.27):
+		parts.append([at + Vector3(0, 0.18 + i * 0.27, 0), Vector3(0.05, 0.04, 0.40), Shapes.STEEL])
+	if goes_up:
+		parts.append([at + Vector3(-0.22, height - 0.012, 0), Vector3(0.62, 0.02, 0.62), Shapes.BLACK, Shapes.SLAB])
+	if _storey > 0:
+		parts.append([at + Vector3(-0.22, 0.012, 0), Vector3(0.62, 0.02, 0.62), Shapes.DARK_STEEL, Shapes.SLAB])
+		parts.append([at + Vector3(-0.42, 0.03, 0), Vector3(0.05, 0.03, 0.18), Shapes.YELLOW])
+
+
 ## 方向盘、驾驶座、仪表台和上面的小黄鸭。
 func _add_cockpit(solid: Array, half: float, height: float, nose: float) -> void:
 	var top := height * 0.40
@@ -668,11 +784,14 @@ func _build_furniture(room: StaticBody3D) -> void:
 	_junk = null
 	_junk_shown = ""
 	var lights := 0
-	for item in _build.placed:
+	for i in _build.placed.size():
+		var item := _build.placed[i]
+		if item.storey != _storey:
+			continue
 		var model := make_furniture(item, lights < _MAX_LIGHTS)
 		lights += 1 if model.has_node("Light") else 0
 		room.add_child(model)
-		_furniture.append(model)
+		_furniture[i] = model
 		if PartModels.MOVING.has(item.id):
 			_moving[item.id] = model.get_node("Moving")
 		if item.on() != "floor":
@@ -680,14 +799,14 @@ func _build_furniture(room: StaticBody3D) -> void:
 		# 只有地上的东西挡人，盒子比外形略小，走过时不会被边角勾住。
 		var own := Catalog.bounds(item.id)
 		var collider := Shapes.add_blocker(room, Vector3.ZERO, Vector3(maxf(0.1, own.size.x - 0.06), own.size.y, maxf(0.1, own.size.z - 0.06)))
-		collider.transform = Transform3D(Basis.IDENTITY, room_origin()) * item.pose() * Transform3D(Basis.IDENTITY, own.get_center())
+		collider.transform = Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose() * Transform3D(Basis.IDENTITY, own.get_center())
 
 
 ## 一件东西的模型，位置是车自己的坐标。关着的灯不亮。
 func make_furniture(item: Placement, lit := false) -> Node3D:
 	var is_lamp: bool = Catalog.FACILITIES[item.id].get("use") == "lamp"
 	var model := Shapes.model(PartModels.unlit(item.id) if is_lamp and item.off else PartModels.FACILITIES[item.id])
-	model.transform = Transform3D(Basis.IDENTITY, room_origin()) * item.pose()
+	model.transform = Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
 	if PartModels.MOVING.has(item.id):
 		var part := Shapes.model(PartModels.MOVING[item.id]["parts"])
 		part.name = "Moving"

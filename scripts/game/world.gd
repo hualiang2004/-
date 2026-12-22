@@ -33,6 +33,8 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 }
 
 var plan: ZonePlan
+## 镜头盯着的人或者车，每帧由 Main 更新。
+var watch := Vector3.INF
 var grid: WalkGrid
 
 var _body: StaticBody3D
@@ -41,6 +43,7 @@ var _models: Dictionary[int, MeshInstance3D] = {}
 var _colliders: Dictionary[int, CollisionShape3D] = {}
 var _landmarks: Dictionary[String, Node3D] = {}
 var _highlighted := -1
+var _roofs: Array[MeshInstance3D] = []
 ## 车停着时挡住的格子，开走时要还回去。
 var _parked: Array = []
 
@@ -50,6 +53,7 @@ func unload() -> void:
 	_models.clear()
 	_colliders.clear()
 	_landmarks.clear()
+	_roofs.clear()
 	_highlighted = -1
 	plan = null
 	if _body != null:
@@ -77,6 +81,24 @@ func load_zone(index: int, state: GameState) -> void:
 		if not state.taken[index].has(spot.id):
 			_add_spot(spot)
 	refresh_landmarks()
+
+
+## 人走进屋里，或者屋顶挡在镜头和人之间时，把那个屋顶藏起来。
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if plan == null or camera == null or _roofs.is_empty():
+		return
+	var eye := camera.global_position
+	# 镜头盯着的那个人或者那辆车，大致在镜头前面几米。
+	var watched := watch if watch != Vector3.INF else eye
+	for i in _roofs.size():
+		var roof := plan.roofs[i]
+		var into := roof.pose.affine_inverse()
+		var from := into * eye
+		var to := into * watched
+		var box := roof.box.grow(0.05 if _roofs[i].visible else 0.4)
+		var inside := to.x > box.position.x and to.x < box.end.x and to.z > box.position.z and to.z < box.end.z
+		_roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
 
 
 ## 最近的、还没拆的东西；够不着返回 -1。
@@ -129,7 +151,7 @@ func remove_spot(id: int) -> void:
 	if _colliders.has(id):
 		_colliders[id].queue_free()
 		_colliders.erase(id)
-		grid.block(plan.spots[id].area(), -1)
+		grid.block(plan.spots[id].foot(), -1)
 
 
 ## 车停到新位置，丧尸会绕着它走。box 是车身外框。
@@ -242,39 +264,51 @@ func _add_spot(spot: ZonePlan.Spot) -> void:
 		return
 	var box := Props.bounds(spot.prop)
 	# 树冠很大，只有树干挡路。
-	if spot.prop == "tree":
-		box = AABB(Vector3(-0.2, 0, -0.2), Vector3(0.4, 2.4, 0.4))
-	elif spot.prop in ["lamp_post", "stop_sign"]:
-		box = AABB(Vector3(-0.15, 0, -0.15), Vector3(0.3, 2.4, 0.3))
+	if Props.TRUNKS.has(spot.prop):
+		var half: float = Props.TRUNKS[spot.prop]
+		box = AABB(Vector3(-half, 0, -half), Vector3(half * 2, 2.4, half * 2))
 	var turn := Basis(Vector3.UP, deg_to_rad(spot.yaw))
 	var collider := Shapes.add_blocker(_body, spot.position + turn * box.get_center(), box.size)
 	collider.basis = turn
 	collider.set_meta("spot", spot.id)
 	_colliders[spot.id] = collider
-	grid.block(spot.area(), 1)
+	grid.block(spot.foot(), 1)
 
 
 ## 墙、地板和远景合成几个大网格，一次画完。
 func _add_scenery(ground: Color) -> void:
 	var walls: Array = []
 	for wall in plan.walls:
-		walls.append([wall.box.get_center(), wall.box.size, wall.color, Shapes.BOX])
-		# 墙脚压一条深色，和地面分得开。
-		walls.append([wall.box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
+		walls.append([wall.box.get_center(), wall.box.size, wall.color, wall.shape])
+		if wall.shape == Shapes.BOX:
+			# 墙脚压一条深色，和地面分得开。
+			walls.append([wall.box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
 			Vector3(wall.box.size.x + 0.05, 0.16, wall.box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
 		Shapes.add_blocker(_body, wall.box.get_center(), wall.box.size)
 		grid.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
 	if not walls.is_empty():
 		Shapes.add_mesh(_body, Shapes.merge(walls, false))
 
-	var flat: Array = [[Vector3(0, 0.005, 0), Vector3(ZonePlan.ROAD_HALF * 2 - 1, 0.03, 400), Shapes.ASPHALT, Shapes.SLAB]]
+	for roof in plan.roofs:
+		var model := Shapes.add_mesh(_body, Shapes.merge(roof.parts, false))
+		model.transform = roof.pose
+		_roofs.append(model)
+
+	var info := ZonePlan.ZONES[plan.index]
+	var road: Color = info.get("road", Shapes.ASPHALT)
+	var wild: bool = info.get("wild", false)
+	var flat: Array = [[Vector3(0, 0.005, 0), Vector3(ZonePlan.ROAD_HALF * 2 - 1, 0.03, 400), road, Shapes.SLAB]]
 	for side: float in [-1.0, 1.0]:
+		if wild:
+			# 野外没有人行道，只有路边的碎石。
+			flat.append([Vector3(side * 4.9, 0.012, 0), Vector3(1.0, 0.03, 400), ground.darkened(0.25), Shapes.SLAB])
+			continue
 		flat.append([Vector3(side * 5.0, 0.03, 0), Vector3(1.2, 0.10, ZonePlan.HALF_Z * 2), Shapes.CONCRETE, Shapes.SLAB])
 		flat.append([Vector3(side * 28.4, 0.004, 0), Vector3(3.4, 0.02, ZonePlan.HALF_Z * 2), ground.darkened(0.18), Shapes.SLAB])
-	for i in 24:
+	for i in 24 if road == Shapes.ASPHALT else 0:
 		flat.append([Vector3(0, 0.025, -92 + i * 8.0), Vector3(0.18, 0.02, 3.2), Shapes.LINE, Shapes.SLAB])
 	for block in plan.decor:
-		flat.append([block.box.get_center(), block.box.size, block.color, Shapes.CONE if block.cone else (Shapes.SLAB if block.box.size.y < 0.1 else Shapes.BOX)])
+		flat.append([block.box.get_center(), block.box.size, block.color, block.shape if block.shape != Shapes.BOX or block.box.size.y >= 0.1 else Shapes.SLAB])
 	_add_details(flat, ground)
 	Shapes.add_mesh(_body, Shapes.merge(flat, false)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -295,9 +329,40 @@ func _add_details(parts: Array, ground: Color) -> void:
 		else:
 			parts.append([Vector3(at.x, 0.006, at.y), Vector3(random.randf_range(0.8, 3.0), 0.02, random.randf_range(0.8, 2.4)),
 				ground.darkened(random.randf_range(0.05, 0.14)), Shapes.SLAB])
+	_add_skyline(parts, random)
+
+
+## 天边的影子：城里是楼，乡下是矮坡，荒野是平顶山，山林是雪山。
+func _add_skyline(parts: Array, random: RandomNumberGenerator) -> void:
+	var kind: String = ZonePlan.ZONES[plan.index]["skyline"]
 	for i in 26:
 		var angle := TAU * i / 26.0
 		var far := random.randf_range(88, 118)
-		var tall := random.randf_range(8, 30) if plan.index != 1 else random.randf_range(3, 9)
-		parts.append([Vector3(cos(angle) * far, tall * 0.5, sin(angle) * far),
-			Vector3(random.randf_range(9, 18), tall, random.randf_range(9, 18)), Shapes.CONCRETE.darkened(0.2), Shapes.SLAB])
+		var at := Vector3(cos(angle) * far, 0, sin(angle) * far)
+		var wide := random.randf_range(9, 18)
+		match kind:
+			"city":
+				var tall := random.randf_range(8, 30)
+				parts.append([at + Vector3.UP * tall * 0.5, Vector3(wide, tall, wide), Shapes.CONCRETE.darkened(0.2), Shapes.SLAB])
+			"hills":
+				parts.append([at, Vector3(wide * 2.6, random.randf_range(8, 18), wide * 2.0), Shapes.GRASS.darkened(0.25), Shapes.BALL])
+			"mesa":
+				if i % 2 == 0:
+					var tall := random.randf_range(12, 26)
+					parts.append([at + Vector3.UP * tall * 0.35, Vector3(wide * 1.8, tall * 0.7, wide * 1.5), Shapes.RUST.lerp(Shapes.SAND, 0.4), Shapes.SLAB])
+					parts.append([at + Vector3.UP * tall * 0.8, Vector3(wide * 1.3, tall * 0.4, wide * 1.1), Shapes.RUST.lerp(Shapes.SAND, 0.25), Shapes.SLAB])
+			"mountains":
+				var tall := random.randf_range(26, 52)
+				var base := at * 1.12
+				parts.append([base + Vector3.UP * tall * 0.5, Vector3(tall * 1.3, tall, tall * 1.3), Shapes.DARK_LEAF.lerp(Shapes.ROCK, 0.5), Shapes.CONE])
+				parts.append([base + Vector3.UP * tall * 0.86, Vector3(tall * 0.38, tall * 0.30, tall * 0.38), Shapes.WHITE, Shapes.CONE])
+	if kind != "mountains":
+		return
+	# 山林边上再密密围一圈松树，看不到边。
+	for i in 110:
+		var angle := random.randf() * TAU
+		var at := Vector3(cos(angle) * random.randf_range(58, 76), 0, sin(angle) * random.randf_range(76, 92))
+		if absf(at.x) < 8.0:
+			continue
+		var tall := random.randf_range(5, 9)
+		parts.append([at + Vector3.UP * tall * 0.5, Vector3(tall * 0.5, tall, tall * 0.5), Shapes.DARK_LEAF.darkened(random.randf_range(0, 0.2)), Shapes.CONE])

@@ -4,7 +4,8 @@ extends RefCounted
 
 const MAX_WEAPONS := 8
 const TRIP_FUEL := 15
-const TRIP_FOOD := 20
+## 一整天（白天加夜里）要吃掉多少饱食。
+const DAY_FOOD := 26.0
 const SERUM_DOSE := 100.0
 const TURN_AT := 100.0
 const MEDKIT_HEAL := 50.0
@@ -13,6 +14,8 @@ const FOOD_VALUE := 30.0
 const BAG_SIZE := 14
 ## 关掉游戏后，工坊最多替你干多久。
 const MAX_AWAY := 4.0 * 3600.0
+## 炉子一次最少、最多自动放几件部件。
+const FORGE_PARTS := Vector2i(3, 6)
 ## 每过一夜，拆过的东西有多少会重新出现。
 const REGROW := 0.4
 
@@ -28,6 +31,8 @@ const RECIPES: Dictionary[String, Dictionary] = {
 
 var build := CarBuild.new()
 var factory := Factory.new(build)
+var hero := Hero.new()
+var clock := DayClock.new()
 ## 背在身上的垃圾，物件编号。
 var bag: Array[String] = []
 ## 车停在区域里的位置和朝向。
@@ -56,13 +61,19 @@ var flags: Dictionary[String, bool] = {}
 var nights := 0
 var kills := 0
 var salvaged := 0
-## 这次停车以后守过夜了没有，守过才能开走。
-var rested := false
+## 今晚的尸潮来过几波。
+var waves_done := 0
+## 今晚守着合成机，撑到天亮疫苗就好了。
+var siege := false
 ## 每个区域拆掉的物件编号。
-var taken: Array[Dictionary] = [{}, {}, {}, {}]
+var taken: Array[Dictionary] = []
+
+var _random := RandomNumberGenerator.new()
 
 
 func _init() -> void:
+	for zone_info in ZonePlan.ZONES:
+		taken.append({})
 	# 开局手里有一根水管，不至于赤手空拳。
 	var weapon := Weapon.new()
 	weapon.add("pipe")
@@ -88,18 +99,68 @@ func next_weapon() -> void:
 		equipped = (equipped + 1) % weapons.size()
 
 
-## 把一把武器拆回部件。
-func scrap_weapon(index: int) -> void:
-	for id in weapons[index].ids:
-		gain_part(id)
+## 把一把武器拆掉，随机收回一半部件。返回收回了什么。
+func scrap_weapon(index: int) -> Array[String]:
+	var pool := weapons[index].ids.duplicate()
+	var got: Array[String] = []
+	while got.size() < ceili(weapons[index].ids.size() * 0.5):
+		got.append(pool.pop_at(_random.randi_range(0, pool.size() - 1)))
+		gain_part(got[-1])
 	_forget_weapon(index)
+	return got
 
 
-## 没拼东西的空武器不留着。
-func drop_empty_weapons() -> void:
-	for i in range(weapons.size() - 1, -1, -1):
-		if weapons[i].is_empty():
-			_forget_weapon(i)
+## 合成的运气：人物属性加上工作台。
+func forge_luck() -> float:
+	return hero.bonus("luck") + (0.25 if build.has("workbench") else 0.0)
+
+
+## 随机合成一把武器。chosen 是玩家自己丢进炉子的，会从包里扣掉；空的就从包里随便抓几件。
+## 部件不够或者武器架满了返回 null。
+func synthesize(chosen: Array[String] = []) -> Weapon:
+	if synthesize_problem(chosen) != "":
+		return null
+	var made := Weapon.new()
+	for id in chosen:
+		if use_part(id):
+			made.add(id)
+	if chosen.is_empty():
+		for i in mini(part_count(), _random.randi_range(FORGE_PARTS.x, FORGE_PARTS.y)):
+			var id: String = parts.keys()[_random.randi_range(0, parts.size() - 1)]
+			use_part(id)
+			made.add(id)
+	made.roll(forge_luck(), _random)
+	weapons.append(made)
+	return made
+
+
+func synthesize_problem(chosen: Array[String] = []) -> String:
+	if weapons.size() >= MAX_WEAPONS:
+		return "武器架满了，先拆掉一把"
+	if chosen.is_empty() and part_count() < FORGE_PARTS.x:
+		return "至少要 %d 件部件，去外面拆点东西" % FORGE_PARTS.x
+	return ""
+
+
+func part_count() -> int:
+	return parts.values().reduce(func(total: int, count: int) -> int: return total + count, 0)
+
+
+func strengthen_problem(index: int) -> String:
+	var price := weapons[index].upgrade_cost()
+	if price.is_empty():
+		return "已经强化到顶"
+	var short: int = price[1] - hero.crystals[price[0]]
+	return "" if short <= 0 else "还缺%s %d 颗，打丧尸会掉" % [Hero.CRYSTALS[price[0]]["name"], short]
+
+
+## 用晶体强化一把武器，有机会连品质一起升。返回品质升了没有。
+func strengthen(index: int) -> bool:
+	if strengthen_problem(index) != "":
+		return false
+	var price := weapons[index].upgrade_cost()
+	hero.crystals[price[0]] -= price[1]
+	return weapons[index].upgrade(forge_luck(), _random)
 
 
 func _forget_weapon(index: int) -> void:
@@ -123,32 +184,50 @@ func change_body(id: String) -> void:
 
 ## 测试包里的“测试加料”。
 func gift() -> void:
-	for material in Catalog.MATERIALS:
-		build.materials[material] = build.storage()
+	_fill_up()
 	factory.gain_experience(60)
 	for id in Catalog.FACILITIES:
 		if Catalog.is_found_item(id) and build.found.get(id, 0) == 0:
 			build.gain_found(id)
 	for id in Components.ALL:
 		parts[id] = maxi(parts.get(id, 0), 2)
+	for project in ["van", "fire"]:
+		build.invest("body:" + project, Catalog.BODIES[project], parts)
+	_fill_up()
+	for tier in Hero.TIERS:
+		hero.crystals[tier] += 10
+
+
+func _fill_up() -> void:
+	for material in Catalog.MATERIALS:
+		build.materials[material] = maxi(build.materials[material], build.storage())
 
 
 func max_health() -> float:
-	var base := 160.0 if is_zombie else 100.0
+	var base := (160.0 if is_zombie else 100.0) + hero.bonus("body")
 	return base * (0.5 if food <= 0.0 else 1.0)
 
 
 func melee_damage() -> float:
-	return 34.0 if is_zombie else weapon().melee_damage()
+	return (40.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
+
+
+## 枪的伤害倍数，车顶的炮塔不算人的枪法。
+func gun_power() -> float:
+	return 1.0 + hero.bonus("aim")
 
 
 func swing_seconds() -> float:
-	return 0.42 if is_zombie else weapon().swing_seconds()
+	return (0.42 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
 
 
 ## 拆东西的速度倍数：手里的家伙越趁手越快，丧尸力气大。
 func salvage_speed() -> float:
-	return 1.8 if is_zombie else weapon().break_speed()
+	return (1.8 if is_zombie else weapon().break_speed()) * (1.0 + hero.bonus("power"))
+
+
+func gain_crystal(tier: String) -> void:
+	hero.crystals[tier] += 1
 
 
 # ---- 拆东西 ----
@@ -181,6 +260,22 @@ func salvage(prop: String, loot_seed: int, hidden := "", in_car := false) -> Dic
 	if hidden != "":
 		build.gain_found(hidden)
 	return result
+
+
+## 从背包里丢掉一件垃圾。
+func drop_junk(prop: String) -> void:
+	bag.erase(prop)
+
+
+## 部件用不上时敲碎成材料。返回得到了什么。
+func crush_part(id: String) -> Dictionary:
+	if not use_part(id):
+		return {}
+	var info := Components.ALL[id]
+	var kind: String = "electronics" if info.has("shock") else ("wood" if id in ["plank", "table_leg", "cabinet_door"] else ("plastic" if info["weight"] < 0.8 else "scrap"))
+	var made := {kind: maxi(1, roundi(info["weight"]))}
+	build.gain(made)
+	return made
 
 
 ## 把背包倒进后备箱，返回倒进去的垃圾。
@@ -247,7 +342,7 @@ func make(id: String) -> bool:
 func hurt(damage: float, bite: float) -> void:
 	health = maxf(0.0, health - damage)
 	if not is_zombie:
-		infection = minf(TURN_AT, infection + bite)
+		infection = minf(TURN_AT, infection + bite * maxf(0.2, 1.0 - hero.bonus("will")))
 
 
 func must_choose() -> bool:
@@ -297,16 +392,25 @@ func start_trip() -> void:
 	if fuel < TRIP_FUEL:
 		car_health = maxf(10.0, car_health - 20.0)
 	fuel = maxf(0.0, fuel - TRIP_FUEL)
-	rested = false
+	siege = false
 	car_pose = Transform3D.IDENTITY
 
 
-## 守到天亮：吃饭、睡觉、修车。返回给玩家看的几行字。
-func finish_night() -> Array[String]:
+## 时间往前走：肚子会饿。天黑或者天亮的那一刻返回 dusk、dawn。
+func pass_time(delta: float) -> String:
+	food = maxf(0.0, food - delta * DAY_FOOD / (DayClock.DAY_SECONDS + DayClock.NIGHT_SECONDS))
+	health = minf(health, max_health())
+	var turned := clock.tick(delta)
+	if turned == "dusk":
+		waves_done = 0
+		siege = flags.has("synth") and not flags.has("vaccine") and zone == Quests.LAB_ZONE
+	return turned
+
+
+## 撑到了天亮。in_car 是人在车里，能睡个好觉。返回给玩家看的几行字。
+func finish_night(in_car := true) -> Array[String]:
 	var lines: Array[String] = []
 	nights += 1
-	rested = true
-	food = maxf(0.0, food - TRIP_FOOD)
 	if _regrow() > 0:
 		lines.append("夜里的风又吹来一些废品")
 	var kitchen := _has("kitchen") or _has("water")
@@ -317,10 +421,11 @@ func finish_night() -> Array[String]:
 	if kitchen:
 		food = minf(100.0, food + 12.0)
 		lines.append("热水热饭，饱食 +12")
-	var rest := 60.0 if _has("bed") else 25.0
-	health = minf(max_health(), health + rest)
-	lines.append("%s，生命 +%d" % ["在床上睡了一觉" if _has("bed") else "在座位上将就一夜", int(rest)])
-	if not is_zombie and infection > 0.0 and _has("bed"):
+	if in_car:
+		var rest := 60.0 if _has("bed") else 25.0
+		health = minf(max_health(), health + rest)
+		lines.append("%s，生命 +%d" % ["在床上打了个盹" if _has("bed") else "在座位上将就一夜", int(rest)])
+	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
 		infection = maxf(0.0, infection - 20.0)
 		lines.append("好好休息，感染 -20")
 	if flags.has("can_joined"):
@@ -329,11 +434,26 @@ func finish_night() -> Array[String]:
 	return lines
 
 
-## 夜里有几波，每波几只。越往后越难，随车的级别变强。
+## 车被拆烂了：丧尸抢走四分之一的材料，天亮了才散。返回丢了什么。
+func wreck_car() -> Dictionary:
+	var lost := {}
+	for material in build.materials:
+		var amount := build.materials[material] / 4
+		if amount > 0:
+			lost[material] = amount
+			build.materials[material] -= amount
+	car_health = build.durability() * 0.35
+	siege = false
+	clock.skip_to_dawn()
+	return lost
+
+
+## 夜里有几波尸潮，每波几只。越往后越难，随车的级别变强。
 func night_waves() -> Array[int]:
-	var strength := 4 + mini(nights, 8) * 5 / 2 + (2 if build.body == "fire" else 0)
-	if flags.has("synth") and not flags.has("vaccine"):
-		return [strength + 1, strength + 2, strength + 3, strength + 4, strength + 6]
+	var strength := 2 + mini(nights, 10) * 2 + (2 if build.body == "fire" else 0)
+	if siege:
+		strength += 1
+		return [strength, strength + 1, strength + 2, strength + 3, strength + 4]
 	return [strength, strength + 1, strength + 3]
 
 
@@ -367,7 +487,7 @@ func to_dict() -> Dictionary:
 		"factory": factory.to_dict(), "bag": bag, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
 		"zone": zone, "step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "kills": kills,
-		"salvaged": salvaged, "rested": rested,
+		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
 		"taken": taken.map(func(ids: Dictionary) -> Array: return ids.keys()),
 	}
 
@@ -406,6 +526,11 @@ static func from_dict(data: Dictionary) -> GameState:
 			state.weapons.append(weapon)
 	state.equipped = clampi(int(data.get("equipped", -1)), -1, state.weapons.size() - 1)
 	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
+	state.hero.load_dict(data.get("hero"))
+	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
+	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
+	state.waves_done = maxi(0, int(data.get("waves", 0)))
+	state.siege = data.get("siege", false) == true
 	state.is_zombie = data.get("zombie", false) == true
 	state.food = clampf(float(data.get("food", 80)), 0, 100)
 	state.health = clampf(float(data.get("health", 100)), 1, state.max_health())
@@ -424,7 +549,6 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.nights = maxi(0, int(data.get("nights", 0)))
 	state.kills = maxi(0, int(data.get("kills", 0)))
 	state.salvaged = maxi(0, int(data.get("salvaged", 0)))
-	state.rested = data.get("rested", false) == true
 	var saved := _list(data, "taken")
 	for i in mini(saved.size(), state.taken.size()):
 		for id: Variant in saved[i] if saved[i] is Array else []:

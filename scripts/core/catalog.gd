@@ -7,6 +7,7 @@ extends RefCounted
 ##   name 名称    note 说明    cost 造价    home 需要的家的等级    comfort 温馨度
 ##   power 供电（正数）或用电（负数）    storage 每种材料的上限    durability 车体耐久
 ##   machine 是工坊里的机器，配方见 Factory
+##   project 是大工程：材料可以分很多次往里投，投满才动工。comps 是另外要的部件，见 Components
 
 const MATERIALS: Dictionary[String, String] = {
 	"scrap": "钢铁",
@@ -32,11 +33,11 @@ const BODIES: Dictionary[String, Dictionary] = {
 	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
 		"half": 1.23, "floor": 0.50, "height": 2.00, "grid": -1.30, "cab": 1.55,
 		"power": 5, "durability": 150, "tank": 60, "trunk": 48, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
-		"cost": {"scrap": 32, "plastic": 12, "parts": 10}},
+		"project": true, "cost": {"scrap": 110, "plastic": 40, "glass": 20, "parts": 25, "electronics": 10}, "comps": {"tire": 4, "engine": 1}},
 	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 5, "rows": 10, "paint": 1,
 		"half": 1.48, "floor": 0.70, "height": 2.10, "grid": -1.60, "cab": 1.70,
 		"power": 8, "durability": 280, "tank": 90, "trunk": 96, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
-		"cost": {"scrap": 60, "parts": 45, "electronics": 30, "glass": 25}, "home": 2},
+		"project": true, "cost": {"scrap": 280, "plastic": 90, "glass": 70, "parts": 100, "electronics": 60}, "comps": {"tire": 6, "engine": 2, "sheet": 6}, "home": 2},
 }
 
 ## 家的等级：达到温馨度就升级，等级越高能造的东西越多。
@@ -51,38 +52,44 @@ const HOME_LEVELS: Array[Dictionary] = [
 ## 车体改造，一级一级往上升，不能拆。
 const TRACKS: Dictionary[String, Dictionary] = {
 	"walls": {"name": "车厢内饰", "levels": [
-		{"note": "钉上木板墙", "comfort": 4, "cost": {"wood": 18}},
-		{"note": "布艺软包，挂上窗帘", "comfort": 6, "cost": {"cloth": 32}, "home": 1},
-		{"note": "车顶挂满彩灯", "comfort": 8, "cost": {"electronics": 13, "glass": 13}, "home": 2},
+		{"note": "钉上木板墙", "comfort": 4, "cost": {"wood": 27}},
+		{"note": "布艺软包，挂上窗帘", "comfort": 6, "cost": {"cloth": 48}, "home": 1},
+		{"note": "车顶挂满彩灯", "comfort": 8, "cost": {"electronics": 20, "glass": 20}, "home": 2},
 	]},
 	"floor": {"name": "地板", "levels": [
-		{"note": "铺木地板", "comfort": 3, "cost": {"wood": 18}},
-		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 32}, "home": 1},
+		{"note": "铺木地板", "comfort": 3, "cost": {"wood": 27}},
+		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 48}, "home": 1},
 	]},
 	"length": {"name": "加长车厢", "levels": [
 		{"note": "车厢加长 1 米，多 1 个车顶位", "rows": 2, "home": 1,
-			"cost": {"scrap": 19, "wood": 13, "parts": 6}},
+			"cost": {"scrap": 28, "wood": 20, "parts": 9}},
 		{"note": "再加长 1 米，多 1 个车顶位", "rows": 2, "home": 3,
-			"cost": {"scrap": 29, "wood": 19, "parts": 13, "glass": 10}},
+			"cost": {"scrap": 44, "wood": 28, "parts": 20, "glass": 15}},
+	]},
+	"storey": {"name": "加盖楼层", "levels": [
+		{"note": "在车顶上再盖一层，多一整间屋子，有梯子上下", "home": 1, "project": true, "comfort": 6,
+			"cost": {"wood": 120, "scrap": 70, "glass": 30, "cloth": 20, "parts": 20}, "comps": {"plank": 6}},
+		{"note": "再往上盖一层，三层小楼", "home": 3, "project": true, "comfort": 8,
+			"cost": {"wood": 220, "scrap": 160, "glass": 60, "cloth": 50, "parts": 55, "electronics": 30}, "comps": {"plank": 12, "sheet": 6}},
 	]},
 	"battery": {"name": "电瓶组", "levels": [
-		{"note": "供电 +2", "power": 2, "cost": {"scrap": 6, "electronics": 6}},
-		{"note": "供电 +2", "power": 2, "cost": {"scrap": 10, "electronics": 13}, "home": 1},
-		{"note": "供电 +2", "power": 2, "cost": {"parts": 10, "electronics": 19}, "home": 2},
+		{"note": "供电 +2", "power": 2, "cost": {"scrap": 9, "electronics": 9}},
+		{"note": "供电 +2", "power": 2, "cost": {"scrap": 15, "electronics": 20}, "home": 1},
+		{"note": "供电 +2", "power": 2, "cost": {"parts": 15, "electronics": 28}, "home": 2},
 	]},
 	"armor": {"name": "装甲", "levels": [
-		{"note": "焊上铁皮，耐久 +50", "durability": 50, "cost": {"scrap": 16}},
-		{"note": "换成钢板，耐久 +50", "durability": 50, "cost": {"scrap": 22, "parts": 5}, "home": 1},
-		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 32, "parts": 10}, "home": 2},
+		{"note": "焊上铁皮，耐久 +50", "durability": 50, "cost": {"scrap": 24}},
+		{"note": "换成钢板，耐久 +50", "durability": 50, "cost": {"scrap": 33, "parts": 8}, "home": 1},
+		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 48, "parts": 15}, "home": 2},
 	]},
 	"engine": {"name": "发动机", "levels": [
-		{"note": "路上少花 5 秒", "seconds": 5, "cost": {"scrap": 6, "parts": 6}},
-		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 13, "electronics": 5}, "home": 1},
-		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 19, "electronics": 10}, "home": 2},
+		{"note": "路上少花 5 秒", "seconds": 5, "cost": {"scrap": 9, "parts": 9}},
+		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 20, "electronics": 8}, "home": 1},
+		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 28, "electronics": 15}, "home": 2},
 	]},
 	"suspension": {"name": "越野悬挂", "levels": [
-		{"note": "换大轮胎，路上晃动减半", "cost": {"scrap": 10, "parts": 6}},
-		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 13, "parts": 13}, "home": 1},
+		{"note": "换大轮胎，路上晃动减半", "cost": {"scrap": 15, "parts": 9}},
+		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 20, "parts": 20}, "home": 1},
 	]},
 }
 
@@ -140,7 +147,7 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}},
 	"antenna": {"name": "天线", "note": "路上多发现 2 处物资", "fits": ["roof", "rear"],
 		"roadside": 2, "power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}},
-	"turret": {"name": "机枪塔", "note": "守夜时自动开火，也能换上你拼的枪", "fits": ["roof"],
+	"turret": {"name": "机枪塔", "note": "夜里自动开火，也能换上你合成的枪", "fits": ["roof"],
 		"power": -1, "cost": {"scrap": 26, "parts": 11}},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
 		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}},
@@ -157,7 +164,7 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 ## 车里能摆的东西，占多大地方由外形决定。
 ## on 怎么放，见 Placement，默认放地上    top 台面多高，上面能摆小东西    decor 算装饰，单独一页
 ## use 走到跟前能做什么：sit 坐    lie 躺    lamp 开关灯    music 放音乐    eat 吃东西    play 玩    pet 摸
-##     factory 打开工坊    forge 合成武器
+##     factory 打开工坊    forge 合成武器    storage 打开储物箱
 const FACILITIES: Dictionary[String, Dictionary] = {
 	"bed": {"name": "床", "use": "lie", "note": "温馨度 +8",
 		"comfort": 8, "cost": {"wood": 21, "cloth": 21}},
@@ -193,7 +200,7 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}},
 	"drone": {"name": "拾荒无人机", "use": "factory", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "machine": true,
 		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}},
-	"locker": {"name": "储物柜", "top": 1.60, "note": "每种材料上限 +10",
+	"locker": {"name": "储物柜", "top": 1.60, "use": "storage", "note": "每种材料上限 +10",
 		"storage": 10, "cost": {"scrap": 10, "wood": 10}},
 	"workbench": {"name": "工作台", "use": "forge", "note": "每次搜刮多拆出 1 件东西",
 		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}},
@@ -210,7 +217,7 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 		"comfort": 2, "cost": {"wood": 14}},
 	"coffee_table": {"name": "茶几", "top": 0.38, "note": "矮矮的，配沙发正好",
 		"comfort": 1, "cost": {"wood": 8}},
-	"dresser": {"name": "斗柜", "top": 0.80, "note": "台面上能摆小东西",
+	"dresser": {"name": "斗柜", "top": 0.80, "use": "storage", "note": "台面上能摆小东西",
 		"comfort": 2, "cost": {"wood": 14, "scrap": 2}},
 	"tv": {"name": "电视", "use": "lamp", "note": "有电的时候能看雪花",
 		"comfort": 2, "cost": {"wood": 6, "glass": 4, "electronics": 4}},
@@ -294,8 +301,28 @@ static func inner_span(body: String, rows: int) -> Vector2:
 	return Vector2(info["grid"] - info["cab"], info["grid"] + rows * CELL + 0.1)
 
 
-## 车身外壳由下半截和上半截两个大方块组成，外形、碰撞和焊接都以它们为准。
-static func body_boxes(body: String, rows: int) -> Array[AABB]:
+## 楼上比底层少一个驾驶位，前面只留一小截放梯子。
+const LANDING := 1.0
+
+
+## 相邻两层的地板相差多高。
+static func storey_step(body: String) -> float:
+	return BODIES[body]["height"] + 0.16
+
+
+## 车身外壳：下半截、上半截，加盖的每一层再多一个方块。外形、碰撞和焊接都以它们为准。
+static func body_boxes(body: String, rows: int, storeys := 1) -> Array[AABB]:
+	var result := _ground_boxes(body, rows)
+	var info := BODIES[body]
+	var half: float = info["half"]
+	var front: float = info["grid"] - LANDING - 0.15
+	for i in range(1, storeys):
+		var low := result[-1].end.y
+		result.append(AABB(Vector3(-half, low, front), Vector3(half * 2, storey_step(body), inner_span(body, rows).y + 0.4 - front)))
+	return result
+
+
+static func _ground_boxes(body: String, rows: int) -> Array[AABB]:
 	var info := BODIES[body]
 	var span := inner_span(body, rows)
 	var front := span.x - 0.2
@@ -333,10 +360,13 @@ static func bounds(id: String) -> AABB:
 	return PartModels.bounds(id)
 
 
-## 例如“钢铁 4、木头 8”。
+## 例如“钢铁 4、木头 8”。部件写在材料后面。
 static func describe(amounts: Dictionary) -> String:
 	var texts: Array[String] = []
 	for material in MATERIALS:
 		if amounts.get(material, 0) > 0:
 			texts.append("%s %d" % [MATERIALS[material], amounts[material]])
+	for id: String in amounts:
+		if Components.ALL.has(id) and amounts[id] > 0:
+			texts.append("%s %d 件" % [Components.ALL[id]["name"], amounts[id]])
 	return "、".join(texts)

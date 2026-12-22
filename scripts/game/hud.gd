@@ -23,6 +23,7 @@ var build_panel: BuildPanel
 var workshop_panel: WorkshopPanel
 var forge_panel: ForgePanel
 var factory_panel: FactoryPanel
+var bag_panel: BagPanel
 
 var _ui := TouchUi.new()
 var _root := Control.new()
@@ -39,6 +40,11 @@ var _supply: Label
 var _objective: Label
 var _side: Label
 var _stats: Label
+var _clock: Label
+var _bag_mark: Label
+## 丧尸头上的血条。
+var _bars_layer := Control.new()
+var _foe_bars: Array[Array] = []
 var _toast: Label
 var _toast_left := 0.0
 var _alert: Label
@@ -85,6 +91,9 @@ func _ready() -> void:
 	_root.add_child(_hurt)
 	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hurt.color = Color(0.7, 0.05, 0.02, 0.0)
+	_root.add_child(_bars_layer)
+	_bars_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bars_layer.draw.connect(_draw_foe_bars)
 	_root.add_child(_walking)
 	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_walking.add_child(_on_foot)
@@ -95,6 +104,7 @@ func _ready() -> void:
 	_stick_base = _add_circle(TouchControls.STICK_RADIUS)
 	_stick_knob = _add_circle(TouchControls.STICK_RADIUS * 0.4)
 	_build_status()
+	_build_corner()
 	_build_actions()
 	_build_driving()
 	_build_menu()
@@ -109,6 +119,8 @@ func _ready() -> void:
 	_root.add_child(forge_panel)
 	factory_panel = FactoryPanel.new()
 	_root.add_child(factory_panel)
+	bag_panel = BagPanel.new()
+	_root.add_child(bag_panel)
 	_build_dialog()
 
 	_root.add_child(_fade)
@@ -117,7 +129,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible or forge_panel.visible or factory_panel.visible)
+	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible or forge_panel.visible or factory_panel.visible or bag_panel.visible)
+	_bars_layer.visible = _walking.visible
 	_show_feed(delta)
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
@@ -149,7 +162,7 @@ func press_at(at: Vector2, finger := 0) -> bool:
 			_holds[id] = finger
 			_hold_panels[id].modulate = Color(1.3, 1.3, 1.3)
 			return true
-	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at) or forge_panel.press_at(at) or factory_panel.press_at(at)
+	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at) or forge_panel.press_at(at) or factory_panel.press_at(at) or bag_panel.press_at(at)
 
 
 func release(finger: int) -> void:
@@ -202,6 +215,9 @@ func show_status(state: GameState, stats: String) -> void:
 		_work.text = "分解%s" % Props.ALL[factory.jobs["grinder"]["item"]]["name"]
 		_work_bar.size.x = maxf(6.0, _BAR_WIDTH * factory.progress("grinder"))
 	_stats.text = stats
+	_clock.text = state.clock.text()
+	_clock.modulate = Color(1.0, 0.55, 0.45) if state.clock.is_night() else (Color(1.0, 0.82, 0.45) if state.clock.seconds_left() < 60.0 else Color.WHITE)
+	_bag_mark.visible = state.hero.can_upgrade_any()
 	_quick["medkit"].text = str(state.supplies["medkit"])
 	_quick["food"].text = str(state.supplies["food"])
 	_quick["serum"].text = str(state.supplies["serum"])
@@ -222,6 +238,10 @@ func feed(id: String, amount: int) -> void:
 		_feed_lines.pop_front()
 
 
+static func _feed_title(id: String) -> String:
+	return Hero.CRYSTALS[id]["name"] if Hero.CRYSTALS.has(id) else Factory.title(id)
+
+
 func _show_feed(delta: float) -> void:
 	for line in _feed_lines:
 		line["left"] -= delta
@@ -229,7 +249,8 @@ func _show_feed(delta: float) -> void:
 	for i in _feed.size():
 		_feed[i].visible = i < _feed_lines.size()
 		if _feed[i].visible:
-			_feed[i].text = "+%d %s" % [_feed_lines[i]["amount"], Factory.title(_feed_lines[i]["id"])]
+			_feed[i].text = "+%d %s" % [_feed_lines[i]["amount"], _feed_title(_feed_lines[i]["id"])]
+			_feed[i].add_theme_color_override("font_color", Hero.CRYSTALS[_feed_lines[i]["id"]]["color"] if Hero.CRYSTALS.has(_feed_lines[i]["id"]) else Color(0.75, 1.0, 0.62))
 			_feed[i].modulate.a = clampf(_feed_lines[i]["left"] * 2.0, 0.0, 1.0)
 
 
@@ -260,6 +281,25 @@ func set_target(text: String, ratio: float) -> void:
 	_target.text = text
 	_progress.visible = ratio > 0.0
 	_progress_fill.size.x = maxf(4.0, 412.0 * clampf(ratio, 0.0, 1.0))
+
+
+## 挨过打的、精英和大块头头上显示血条。
+func show_foes(camera: Camera3D, foes: Array[Zombie]) -> void:
+	_foe_bars.clear()
+	for foe in foes:
+		if foe.alive and (foe.hurt_left > 0.0 or foe.elite and foe.hunting or foe.kind == "brute"):
+			var head := foe.position + Vector3.UP * (1.75 * foe.scale.y)
+			if not camera.is_position_behind(head) and camera.global_position.distance_to(head) < 26.0:
+				_foe_bars.append([camera.unproject_position(head), clampf(foe.health / foe.max_health, 0.0, 1.0), foe.elite or foe.kind == "brute"])
+	_bars_layer.queue_redraw()
+
+
+func _draw_foe_bars() -> void:
+	for bar in _foe_bars:
+		var wide := 130.0 if bar[2] else 84.0
+		var at: Vector2 = bar[0] - Vector2(wide * 0.5, 6.0)
+		_bars_layer.draw_rect(Rect2(at - Vector2(2, 2), Vector2(wide + 4, 14)), Color(0, 0, 0, 0.6))
+		_bars_layer.draw_rect(Rect2(at, Vector2(wide * bar[1], 10)), Color(1.0, 0.30, 0.12) if bar[2] else Color(0.90, 0.75, 0.25))
 
 
 ## 目标的方位标。at 是屏幕位置，behind 表示在身后。
@@ -331,7 +371,7 @@ func show_map(state: GameState, current: int) -> void:
 	for i in ZonePlan.ZONES.size():
 		var info := ZonePlan.ZONES[i]
 		var problem := "你在这里" if i == current else Quests.zone_problem(state, i)
-		_zone_buttons[i].text = "%s%s\n%s" % [info["name"], "" if problem == "" else "（%s）" % problem, info["note"]]
+		_zone_buttons[i].text = "%s%s\n%s\n危险 %s    特产：%s" % [info["name"], "" if problem == "" else "（%s）" % problem, info["note"], "★".repeat(info["danger"]), info["rich"]]
 		_zone_buttons[i].modulate = Color.WHITE if problem == "" else TouchUi.DIM_TEXT
 		TouchUi.highlight(_zone_buttons[i], Quests.step(state).get("zone", -1) == i)
 	_map.visible = true
@@ -343,7 +383,7 @@ func hide_map() -> void:
 
 ## 地图或对话框开着，不能走动。
 func is_blocking() -> bool:
-	return _map.visible or _dialog.visible or factory_panel.visible
+	return _map.visible or _dialog.visible or factory_panel.visible or bag_panel.visible
 
 
 func is_dialog_open() -> bool:
@@ -363,7 +403,7 @@ func _build_status() -> void:
 		y += 42.0
 	_supply = TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y + 2, 0, 0), 26)
 	TouchUi.outline(_supply)
-	y += 78.0
+	y += 88.0
 	var work := TouchUi.add_panel(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y, _BAR_WIDTH + 8, 32), _PANEL, 10)
 	_work_bar = TouchUi.add_panel(work, Control.PRESET_TOP_LEFT, Rect2(4, 4, _BAR_WIDTH, 24), Color(0.80, 0.50, 0.16), 7)
 	_work = TouchUi.add_text(work, Control.PRESET_TOP_LEFT, Rect2(12, -2, 280, 34), 22)
@@ -388,6 +428,29 @@ func _build_status() -> void:
 	_stats.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_stats.modulate = Color(1, 1, 1, 0.7)
 	TouchUi.outline(_stats)
+
+
+## 右上角的时间和背包。
+func _build_corner() -> void:
+	var corner := Control.PRESET_TOP_RIGHT
+	var box := TouchUi.add_panel(_walking, corner, Rect2(-_EDGE - 290, 72, 290, 54), _PANEL, 12)
+	_clock = TouchUi.add_text(box, Control.PRESET_FULL_RECT, Rect2(), 32)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var label := _ui.add_button(_walking, corner, Rect2(-_EDGE - 112, 136, 112, 112), action_pressed.emit.bind("bag"), 26)
+	TouchUi.tint(label.get_parent(), _PANEL)
+	label.text = "背包"
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	TouchUi.outline(label)
+	TouchUi.add_icon(label.get_parent(), Rect2(14, 2, 84, 84)).texture = Icons.icon("supply:bag")
+	label.move_to_front()
+	_bag_mark = TouchUi.add_text(label.get_parent(), Control.PRESET_TOP_RIGHT, Rect2(-150, 34, 140, 40), 24)
+	_bag_mark.text = "可升级"
+	_bag_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_bag_mark.position.x = -130
+	_bag_mark.modulate = Color(1.0, 0.82, 0.35)
+	TouchUi.outline(_bag_mark)
+	_quick["bag"] = label
 
 
 func _add_center_text(y: float, font_size: int) -> Label:
@@ -449,7 +512,7 @@ func _build_driving() -> void:
 	hint.text = "按住这边，左右拖动打方向"
 	hint.modulate = Color(1, 1, 1, 0.75)
 	TouchUi.outline(hint)
-	var y := 120.0
+	var y := 262.0
 	for id: String in ["exit", "park", "auto"]:
 		_drive_menu[id] = _ui.add_button(_driving, Control.PRESET_TOP_RIGHT, Rect2(-_EDGE - 250, y, 250, 92), action_pressed.emit.bind(id), 36)
 		y += 104.0
@@ -461,15 +524,15 @@ func _add_hold(id: String, parent: Control, preset: Control.LayoutPreset, area: 
 
 
 func _build_menu() -> void:
-	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "night": Vector2(0, 3),
+	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "up": Vector2(2, 1), "down": Vector2(2, 2),
 		"factory": Vector2(1, 0), "build": Vector2(1, 1), "weapon": Vector2(1, 2), "decorate": Vector2(1, 3), "use": Vector2(2, 0), "pick": Vector2(0, 1), "skip": Vector2(0, 2)}
 	const BUTTON := Vector2(270, 116)
 	for id: String in items:
 		var place: Vector2 = items[id]
 		_menu[id] = _ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
 			Rect2(Vector2(-_EDGE - BUTTON.x - place.x * 290, -70 - BUTTON.y - place.y * 134), BUTTON), action_pressed.emit.bind(id), 42)
-		if id in ["night", "pick", "drive", "use"]:
-			TouchUi.tint(_menu[id].get_parent(), {"night": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR,
+		if id in ["up", "down", "pick", "drive", "use"]:
+			TouchUi.tint(_menu[id].get_parent(), {"up": Color(0.25, 0.20, 0.48, 0.94), "down": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR,
 				"drive": TouchUi.GOOD_COLOR, "use": Color(0.12, 0.38, 0.56, 0.92)}[id])
 
 
@@ -495,7 +558,7 @@ func _build_map() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in ZonePlan.ZONES.size():
 		_zone_buttons.append(_ui.add_button(_map, Control.PRESET_CENTER,
-			Rect2(Vector2(-560, -330 + i * 156), Vector2(1120, 140)), zone_chosen.emit.bind(i), 34))
+			Rect2(Vector2(-840 + i % 2 * 850, -330 + i / 2 * 206), Vector2(830, 190)), zone_chosen.emit.bind(i), 34))
 	var back := _ui.add_button(_map, Control.PRESET_CENTER, Rect2(-200, 310, 400, 110), hide_map)
 	back.text = "返回"
 

@@ -14,12 +14,15 @@ var at: Vector3
 var turn: float
 ## 灯关着，或者音乐停着。
 var off := false
+## 在第几层，0 是底层。坐标从自己那一层的地板算起。
+var storey := 0
 
 
-func _init(facility: String, where: Vector3, degrees: float) -> void:
+func _init(facility: String, where: Vector3, degrees: float, on_storey := 0) -> void:
 	id = facility
 	at = where
 	turn = fposmod(degrees, 360.0)
+	storey = on_storey
 
 
 func on() -> String:
@@ -56,7 +59,7 @@ func covers(point: Vector2) -> bool:
 
 ## 两件东西有没有撞在一起。
 func overlaps(other: Placement) -> bool:
-	if on() == "rug" or other.on() == "rug":
+	if storey != other.storey or on() == "rug" or other.on() == "rug":
 		return false
 	var mine := box()
 	var theirs := other.box()

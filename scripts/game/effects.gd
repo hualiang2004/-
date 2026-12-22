@@ -43,6 +43,41 @@ func collect(mesh: Mesh, from: Vector3, target: Node3D, delay: float) -> void:
 	tween.tween_callback(item.queue_free)
 
 
+## 晶体的样子：上下两个尖。
+static func crystal_mesh(tier: String) -> Mesh:
+	var color: Color = Hero.CRYSTALS[tier]["color"]
+	return Shapes.model_mesh([
+		[Vector3(0, 0.10, 0), Vector3(0.17, 0.24, 0.17), color, Shapes.CONE],
+		[Vector3(0, -0.07, 0), Vector3(0.17, 0.12, 0.17), color.darkened(0.25), Shapes.CONE, Vector3(180, 0, 0)]])
+
+
+## 地上扩散的一圈，表示范围。
+func ring(at: Vector3, reach: float, color: Color) -> void:
+	for i in 16:
+		var direction := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0)
+		var spark := _spawn(color, at + direction * 0.4 + Vector3.UP * 0.15, Vector3(0.16, 0.10, 0.34))
+		if spark == null:
+			return
+		spark.rotation.y = TAU * i / 16.0
+		var tween := spark.create_tween()
+		tween.tween_property(spark, "position", at + direction * reach + Vector3.UP * 0.1, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tween.tween_property(spark, "scale", Vector3.ONE * 0.01, 0.14)
+		tween.tween_callback(spark.queue_free)
+
+
+## 抛出去一团东西，飞到 to 时调用 landed。落点先亮一圈。
+func lob(from: Vector3, to: Vector3, color: Color, seconds: float, landed: Callable) -> void:
+	var blob := _spawn(color, from, Vector3.ONE * 0.26)
+	if blob == null:
+		return
+	ring(to, 1.3, color)
+	var tween := blob.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		blob.position = from.lerp(to, t) + Vector3.UP * sin(t * PI) * 1.6, 0.0, 1.0, seconds)
+	tween.tween_callback(landed)
+	tween.tween_callback(blob.queue_free)
+
+
 func tracer(from: Vector3, to: Vector3, color: Color, width := 0.035) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:

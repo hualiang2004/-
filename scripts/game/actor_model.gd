@@ -71,6 +71,34 @@ const LOOKS: Dictionary[String, Dictionary] = {
 			[Vector3(0, 0.12, 0.10), Vector3(0.70, 0.60, 0.62), Shapes.PURPLE, Shapes.BALL],
 			[Vector3(0, -0.18, -0.25), Vector3(0.26, 0.12, 0.08), Shapes.BLACK]],
 		"body": [[Vector3(0, 0.44, 0.06), Vector3(0.44, 0.16, 0.40), Shapes.PURPLE, Shapes.BALL]], "arm": []},
+	"spitter": {"skin": Shapes.LEAF, "top": Shapes.CLOTH, "pants": Shapes.DARK_WOOD, "shoes": Shapes.BLACK, "eyes": Shapes.GOOD_GLOW,
+		"head": [
+			[Vector3(0, -0.16, -0.24), Vector3(0.34, 0.26, 0.24), Shapes.GOOD_GLOW, Shapes.BALL],
+			[Vector3(-0.20, 0.20, 0.10), Vector3(0.18, 0.18, 0.18), Shapes.GOOD_GLOW, Shapes.BALL],
+			[Vector3(0.16, 0.26, -0.02), Vector3(0.12, 0.12, 0.12), Shapes.GOOD_GLOW, Shapes.BALL]],
+		"body": [[Vector3(0, 0.40, -0.06), Vector3(0.40, 0.30, 0.36), Shapes.LEAF, Shapes.BALL],
+			[Vector3(0.08, 0.12, -0.17), Vector3(0.14, 0.14, 0.08), Shapes.GOOD_GLOW, Shapes.BALL]], "arm": []},
+	"screamer": {"skin": Shapes.CREAM, "top": Shapes.WHITE, "pants": Shapes.WHITE, "shoes": Shapes.ZOMBIE_SKIN, "eyes": Shapes.BAD_GLOW,
+		"head": [
+			[Vector3(0, 0.06, 0.10), Vector3(0.68, 0.66, 0.56), Shapes.BLACK, Shapes.BALL],
+			[Vector3(-0.24, -0.22, 0.06), Vector3(0.16, 0.56, 0.20), Shapes.BLACK, Shapes.BALL],
+			[Vector3(0.24, -0.22, 0.06), Vector3(0.16, 0.56, 0.20), Shapes.BLACK, Shapes.BALL],
+			[Vector3(0, -0.17, -0.25), Vector3(0.20, 0.26, 0.10), Shapes.BLACK, Shapes.BALL]],
+		"body": [[Vector3(0, -0.02, 0), Vector3(0.54, 0.40, 0.44), Shapes.WHITE, Shapes.CONE]], "arm": []},
+	"bomber": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.RED, "pants": Shapes.ASPHALT, "shoes": Shapes.BLACK, "eyes": Shapes.FIRE_GLOW,
+		"head": [[Vector3(0, -0.18, -0.24), Vector3(0.26, 0.10, 0.08), Shapes.BLACK]],
+		"body": [[Vector3(0, 0.20, -0.04), Vector3(0.70, 0.62, 0.64), Shapes.RED, Shapes.BALL],
+			[Vector3(-0.16, 0.30, -0.28), Vector3(0.18, 0.18, 0.12), Shapes.FIRE_GLOW, Shapes.BALL],
+			[Vector3(0.14, 0.12, -0.32), Vector3(0.22, 0.22, 0.12), Shapes.FIRE_GLOW, Shapes.BALL],
+			[Vector3(0.05, 0.42, 0.24), Vector3(0.20, 0.20, 0.16), Shapes.FIRE_GLOW, Shapes.BALL]], "arm": []},
+	"riot": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.DARK_STEEL, "pants": Shapes.BLACK, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
+		"head": [
+			[Vector3(0, 0.12, 0.03), Vector3(0.72, 0.58, 0.68), Shapes.DARK_STEEL, Shapes.BALL],
+			[Vector3(0, 0.02, -0.30), Vector3(0.54, 0.34, 0.05), Shapes.WATER, Shapes.BOX, Vector3(8, 0, 0)]],
+		"body": [[Vector3(0, 0.26, -0.04), Vector3(0.56, 0.48, 0.44), Shapes.DARK_STEEL],
+			[Vector3(0, 0.30, -0.27), Vector3(0.30, 0.10, 0.02), Shapes.WHITE]],
+		"arm": [[Vector3(0, -0.04, 0), Vector3(0.28, 0.24, 0.28), Shapes.BLACK, Shapes.BALL]]},
+	"wolf": {"beast": true, "skin": Shapes.STEEL, "top": Shapes.ROCK, "pants": Shapes.ROCK, "shoes": Shapes.BLACK, "eyes": Shapes.BAD_GLOW},
 	"fat": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.CREAM, "pants": Shapes.DENIM, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
 		"head": [
 			[Vector3(0, 0.24, 0.02), Vector3(0.44, 0.12, 0.40), Shapes.HAIR, Shapes.BALL],
@@ -102,12 +130,17 @@ var _swing_left := 0.0
 var _swing_total := 1.0
 var _swing_side := 1.0
 var _flash := 0.0
+## 四条腿的，前腿就是“胳膊”。
+var _beast := false
+## 一直罩着的颜色，精英丧尸用。
+var _aura: StandardMaterial3D
 
 static var _flash_material: StandardMaterial3D
 static var _shared: Dictionary[String, ArrayMesh] = {}
 
 
 func _init(look := "hero") -> void:
+	_beast = LOOKS[look].get("beast", false)
 	add_child(_hips)
 	_hips.position.y = _HIP_Y
 	_hips.add_child(_head)
@@ -121,6 +154,11 @@ func _init(look := "hero") -> void:
 		arm.position = _SHOULDER * Vector3(side, 1, 1) - Vector3(0, _HIP_Y, 0)
 		_hips.add_child(arm)
 		_arms.append(arm)
+	if _beast:
+		_head.position = Vector3(0, 0.24, -0.50)
+		for i in 2:
+			_legs[i].position = Vector3(i * 0.28 - 0.14, _HIP_Y, 0.34)
+			_arms[i].position = Vector3(i * 0.28 - 0.14, 0, -0.30)
 	_arms[1].add_child(hand)
 	hand.position = Vector3(0, -_ARM, 0)
 	set_look(look)
@@ -132,6 +170,9 @@ func set_look(look: String) -> void:
 		mesh.free()
 	_meshes.clear()
 	var info := LOOKS[look]
+	if _beast:
+		_build_beast(look, info)
+		return
 	var skin: Color = info["skin"]
 	var head: Array = [
 		[Vector3.ZERO, Vector3(0.62, 0.60, 0.56), skin, Shapes.BALL],
@@ -156,6 +197,38 @@ func set_look(look: String) -> void:
 		_add(_legs[i], look + "leg", leg)
 
 
+func _build_beast(look: String, info: Dictionary) -> void:
+	var fur: Color = info["top"]
+	var pale: Color = info["skin"]
+	_add(_head, look + "head", [
+		[Vector3(0, 0, 0), Vector3(0.36, 0.34, 0.36), fur, Shapes.BALL],
+		[Vector3(0, -0.06, -0.24), Vector3(0.18, 0.16, 0.30), pale],
+		[Vector3(0, -0.03, -0.40), Vector3(0.09, 0.08, 0.06), Shapes.BLACK, Shapes.BALL],
+		[Vector3(0, -0.13, -0.30), Vector3(0.14, 0.03, 0.18), Shapes.CREAM],
+		[Vector3(-0.12, 0.20, 0.04), Vector3(0.12, 0.20, 0.10), fur, Shapes.CONE],
+		[Vector3(0.12, 0.20, 0.04), Vector3(0.12, 0.20, 0.10), fur, Shapes.CONE],
+		[Vector3(-0.10, 0.05, -0.16), Vector3(0.08, 0.07, 0.05), info["eyes"], Shapes.BALL],
+		[Vector3(0.10, 0.05, -0.16), Vector3(0.08, 0.07, 0.05), info["eyes"], Shapes.BALL]])
+	_add(_hips, look + "body", [
+		[Vector3(0, 0.08, 0.02), Vector3(0.38, 0.38, 0.88), fur, Shapes.BALL],
+		[Vector3(0, 0.14, -0.26), Vector3(0.42, 0.44, 0.44), pale, Shapes.BALL],
+		[Vector3(0.10, 0.16, 0.12), Vector3(0.16, 0.10, 0.22), Shapes.RED, Shapes.BALL],
+		[Vector3(0, 0.20, 0.52), Vector3(0.12, 0.44, 0.12), pale, Shapes.CONE, Vector3(115, 0, 0)]])
+	for limb: Node3D in _arms + _legs:
+		_add(limb, look + "leg", [
+			[Vector3(0, -0.16, 0), Vector3(0.13, 0.36, 0.15), fur, Shapes.ROD],
+			[Vector3(0, -0.40, -0.03), Vector3(0.13, 0.08, 0.18), Shapes.BLACK]])
+
+
+## 一直发光，精英丧尸用。
+func set_aura(color: Color) -> void:
+	_aura = StandardMaterial3D.new()
+	_aura.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_aura.albedo_color = color
+	_set_overlay(null)
+
+
 func hold(weapon: Weapon) -> void:
 	for child in hand.get_children():
 		child.queue_free()
@@ -172,6 +245,10 @@ func animate(delta: float, speed: float) -> void:
 	_legs[1].rotation.x = -step
 	_hips.position.y = _HIP_Y + absf(cos(_walk * 1.6)) * 0.05 * stride + sin(Time.get_ticks_msec() * 0.003) * 0.006
 	_head.rotation.z = sin(_walk * 0.8) * 0.05 * stride
+
+	if _beast:
+		_animate_beast(delta, step)
+		return
 
 	var left := -step * 0.8
 	var right := step * 0.8
@@ -203,6 +280,23 @@ func animate(delta: float, speed: float) -> void:
 	_arms[1].rotation.z = 0.10
 	_hips.rotation.y = twist
 	hand.basis = hand_turn
+	_fade_flash(delta)
+
+
+## 四条腿对角迈步；咬人时头往前一探。
+func _animate_beast(delta: float, step: float) -> void:
+	_arms[0].rotation.x = -step
+	_arms[1].rotation.x = step
+	var bite := 0.0
+	if _swing_left > 0.0:
+		_swing_left -= delta
+		bite = sin((1.0 - maxf(_swing_left, 0.0) / _swing_total) * PI)
+	_head.position = Vector3(0, 0.24 - bite * 0.10, -0.50 - bite * 0.18)
+	_head.rotation.x = bite * 0.5
+	_fade_flash(delta)
+
+
+func _fade_flash(delta: float) -> void:
 	if _flash > 0.0:
 		_flash -= delta
 		if _flash <= 0.0:
@@ -236,7 +330,7 @@ func fall_down() -> void:
 
 func _set_overlay(material: Material) -> void:
 	for mesh in _meshes:
-		mesh.material_overlay = material
+		mesh.material_overlay = material if material != null else _aura
 
 
 func _add(parent: Node3D, key: String, parts: Array) -> void:

@@ -146,9 +146,18 @@ func _build_facility(id: String) -> bool:
 	return false
 
 
-## 合成武器时点一件放进去。
+## 合成武器时点一件丢进炉子。
 func _put(id: String) -> void:
 	await _tap(main.hud.forge_panel.grid.button("part:" + id))
+
+
+## 点一下合成，等结果出来，返回新的那把。
+func _forge() -> Weapon:
+	await _tap(main.hud.forge_panel.button("forge"))
+	var end := clock + 3.0
+	while main.forge.is_rolling() and clock < end:
+		await _frame()
+	return main.forge.weapon()
 
 
 ## 在焊接界面里拿起一件焊到推荐的位置。

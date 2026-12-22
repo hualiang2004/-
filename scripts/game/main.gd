@@ -4,6 +4,10 @@ extends Node3D
 
 const _FADE_SECONDS := 0.35
 const _FAINT_HEALTH := 40.0
+## 昏倒耽误几个小时。
+const _FAINT_HOURS := 2.0
+## 睡觉时时间快几倍。
+const _SLEEP_SPEED := 10.0
 
 @export var save_path := "user://save.json"
 ## 测试时跳过标题画面。
@@ -23,8 +27,12 @@ var _salvaging := -1
 ## 每件东西已经砸了多少秒，走开再回来接着砸。
 var _cracks: Dictionary[int, float] = {}
 var _clank_left := 0.0
-## 守夜前的完整存档，输了就退回来。
-var _before_night := {}
+## 正躺着睡觉睡了几秒，睡着后时间过得快。
+var _slept := 0.0
+var _car_before_sleep := 0.0
+var _lying := false
+## 炮塔上现在架着的是哪把，拆掉或换了就要重画车。
+var _turret_shown: Weapon
 var _title_open := false
 var _slow_seconds := 0.0
 var _save_left := 0.0
@@ -79,11 +87,20 @@ func _ready() -> void:
 		_announce_level(before))
 	factory.skip_pressed.connect(func(index: int) -> void: state.factory.skip_order(index))
 	workshop.closed.connect(_close_garage)
+	hud.bag_panel.closed.connect(func() -> void:
+		hud.bag_panel.close()
+		_save())
+	hud.bag_panel.changed.connect(func() -> void:
+		player.set_look(state)
+		if state.turret_gun() != _turret_shown:
+			_turret_shown = state.turret_gun()
+			car.rebuild(state.build, _turret_shown))
+	hud.bag_panel.use_pressed.connect(_on_action)
 	battle.player_down.connect(_on_player_down)
-	battle.car_destroyed.connect(_lose_night.bind("车被拆烂了"))
-	battle.night_won.connect(_win_night)
+	battle.car_destroyed.connect(_on_car_wrecked)
+	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
 	battle.wave_started.connect(func(index: int, total: int) -> void:
-		hud.show_alert("第 %d 波" % (index + 1) if index < total - 1 else "最后一波"))
+		hud.show_alert("第 %d 波尸潮" % (index + 1) if index < total - 1 else "最后一波尸潮"))
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
@@ -91,7 +108,7 @@ func _ready() -> void:
 		_open_title()
 
 
-## 换上一份进度：新游戏、读档和守夜失败都走这里。
+## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
 	build_mode.state = state
@@ -101,6 +118,8 @@ func _use_state(new_state: GameState) -> void:
 	driver.state = state
 	driver.mode = Driver.Mode.OFF
 	hud.factory_panel.close()
+	hud.bag_panel.close()
+	_turret_shown = state.turret_gun()
 	flow.state = GameFlow.State.IN_CAR
 	flow.zone_index = state.zone
 	road.visible = false
@@ -112,11 +131,14 @@ func _use_state(new_state: GameState) -> void:
 
 
 ## 人回到车里，第一人称。at 是站在哪儿，默认在驾驶座旁边。
-func _sit_inside(at := car.driver_spot()) -> void:
+func _sit_inside(at: Variant = null) -> void:
+	if at == null:
+		car.set_storey(0)
+		at = car.driver_spot()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	car.visible = true
 	car.show_interior(true)
-	battle.visible = false
+	battle.visible = _is_under_siege()
 	player.enter_car(car, car.free_spot(at))
 	_play_records()
 
@@ -133,13 +155,17 @@ func _process(delta: float) -> void:
 		battle.tick(delta)
 		_salvage(delta)
 		_fight()
-		if not battle.is_night():
-			_unload_bag()
+		_unload_bag()
 	elif flow.state == GameFlow.State.DRIVING and not switching and not hud.is_blocking():
 		battle.tick(delta)
 		driver.tick_zone(delta)
+	elif _is_under_siege() and _is_time_running():
+		battle.tick(delta)
+	_run_time(delta)
+	sky.show_time(state.clock.hour, flow.zone_index, car.position)
 	_run_factory(delta)
 	player.sway = _sway()
+	world.watch = car.position + Vector3.UP if flow.state == GameFlow.State.DRIVING else player.position + Vector3.UP * 1.2
 	_rest(delta)
 	_check_quest()
 	_check_infection()
@@ -165,7 +191,6 @@ func _on_action(id: String) -> void:
 	match id:
 		"exit":
 			if flow.try_exit_car():
-				stats.car_switches += 1
 				_switch(func() -> void: _step_outside())
 			elif flow.try_park() and flow.try_exit_car():
 				driver.stop()
@@ -182,6 +207,12 @@ func _on_action(id: String) -> void:
 		"factory":
 			_unload_bag()
 			hud.factory_panel.open(state)
+		"bag":
+			_open_bag(BagPanel.Tab.BAG)
+		"up":
+			_climb(1)
+		"down":
+			_climb(-1)
 		"map":
 			hud.show_map(state, flow.zone_index)
 		"build":
@@ -192,8 +223,6 @@ func _on_action(id: String) -> void:
 			_use_item()
 		"weapon":
 			_open_garage(true)
-		"night":
-			_ask_night()
 		"pick":
 			_pick_roadside()
 		"skip":
@@ -216,6 +245,19 @@ func _on_action(id: String) -> void:
 				player.set_look(state)
 
 
+func _open_bag(tab: BagPanel.Tab) -> void:
+	_stop_salvage()
+	hud.bag_panel.open(state, tab, not flow.is_on_foot() or _near_car())
+
+
+## 顺着车里的梯子上下楼。
+func _climb(step: int) -> void:
+	_switch(func() -> void:
+		player.get_up()
+		car.set_storey(car.storey() + step)
+		player.teleport(car.ladder_spot(), rad_to_deg(car.rotation.y) + 180.0, 0.0))
+
+
 func _use(done: bool, good: String, bad: String) -> bool:
 	hud.show_toast(good if done else bad)
 	if done:
@@ -228,7 +270,6 @@ func _on_context() -> void:
 	if landmark != "":
 		_use_landmark(landmark)
 	elif _near_car() and flow.try_enter_car():
-		stats.car_switches += 1
 		_unload_bag()
 		_switch(func() -> void:
 			battle.calm()
@@ -310,8 +351,6 @@ func _salvage(delta: float) -> void:
 
 ## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
 func _target_spot() -> int:
-	if battle.is_night():
-		return -1
 	return world.nearest_spot(player.position, player.facing(), _salvaging)
 
 
@@ -442,8 +481,8 @@ func _announce_level(before: int) -> void:
 func _on_machine_built(id: String) -> void:
 	var build := state.build
 	var problem := build.craft_problem(id)
-	var spot := build.suggest(id)
-	if problem == "" and not build.place(id, spot.at, spot.turn):
+	var spot := build.suggest_anywhere(id)
+	if problem == "" and not build.place(id, spot.at, spot.turn, spot.storey):
 		hud.show_toast("车里放不下了，先在“装修”里腾块地方")
 	if problem == "" and build.has(id):
 		car.rebuild(build, state.turret_gun())
@@ -508,82 +547,129 @@ func _check_infection() -> void:
 func _on_player_down() -> void:
 	if switching:
 		return
-	if battle.is_night():
-		_lose_night("你倒下了")
-		return
 	flow.try_enter_car()
 	_stop_salvage()
 	Sounds.play("lose")
 	_switch(func() -> void:
 		battle.calm()
+		for i in 20:
+			# 分成小步走，天黑天亮都不会漏掉。
+			_skip_hours(_FAINT_HOURS / 20.0)
 		state.health = minf(_FAINT_HEALTH, state.max_health())
 		state.food = maxf(0.0, state.food - 15.0)
 		_unload_bag()
 		_sit_inside()
-		hud.show_dialog("你昏倒了", "醒来时躺在车里，不知道是怎么爬回来的。\n拆到的东西都还在，饱食少了 15。", [["继续", func() -> void: pass]])
+		hud.show_dialog("你昏倒了", "醒来时躺在车里，不知道是怎么爬回来的。\n拆到的东西都还在，过去了两个小时，饱食少了 15。", [["继续", func() -> void: pass]])
 		_save())
 
 
-# ---- 过夜 ----
+# ---- 昼夜 ----
 
-func _ask_night() -> void:
-	var waves := state.night_waves()
-	var turrets := state.build.slots_with("turret").size()
-	var advice := "车顶还没有机枪塔，全靠你自己打。" if turrets == 0 else "车顶有 %d 座机枪塔帮你开火。" % turrets
-	hud.show_dialog("在这里过夜？", "天黑后会来 %d 波丧尸，守住车就赢。\n%s\n车体耐久 %d / %d。\n\n守不住会退回到天黑之前，什么都不会丢。" % [
-		waves.size(), advice, ceili(state.car_health), state.build.durability()],
-		[["开始守夜", _start_night], ["再准备一下", func() -> void: pass]])
+## 时间什么时候在走：在外面、在车里、开车都走；开着界面、改造、拼武器时停下。
+func _is_time_running() -> bool:
+	return not switching and not _title_open and not hud.is_blocking() and flow.state != GameFlow.State.BUILDING
 
 
-func _start_night() -> void:
-	if not flow.try_start_night():
+## 躺在床上时间过得快，车一挨打就惊醒。
+func _run_time(delta: float) -> void:
+	if not _is_time_running():
 		return
-	_before_night = state.to_dict().duplicate(true)
-	_switch(func() -> void:
-		sky.show_night(car.position)
-		Sounds.ambience({"night": -6.0, "music": -14.0})
-		_step_outside()
-		world.highlight(-1)
+	var asleep := _is_sleeping()
+	if asleep and _slept > 0.5 and state.car_health < _car_before_sleep - 1.0:
+		player.get_up()
+		hud.show_toast("车被砸得哐哐响，你惊醒了")
+		asleep = false
+	_slept = _slept + delta if asleep else 0.0
+	if _slept <= delta:
+		_car_before_sleep = state.car_health
+	match state.pass_time(delta * (_SLEEP_SPEED if asleep and _slept > 1.0 else 1.0)):
+		"dusk":
+			_on_dusk()
+		"dawn":
+			_on_dawn()
+
+
+func _is_sleeping() -> bool:
+	return player.is_resting() and _lying and flow.state in [GameFlow.State.IN_CAR, GameFlow.State.CRUISING]
+
+
+## 夜里人在车里时，外面的丧尸照样来。
+func _is_under_siege() -> bool:
+	return flow.state == GameFlow.State.IN_CAR and state.clock.is_night()
+
+
+func _skip_hours(hours: float) -> void:
+	var rate := (DayClock.NIGHT_SECONDS if state.clock.is_night() else DayClock.DAY_SECONDS) \
+		/ (24.0 - DayClock.DUSK + DayClock.DAWN if state.clock.is_night() else DayClock.DUSK - DayClock.DAWN)
+	match state.pass_time(hours * rate):
+		"dusk":
+			_on_dusk()
+		"dawn":
+			_on_dawn()
+
+
+func _on_dusk() -> void:
+	Sounds.play("horde", -10.0)
+	hud.show_alert("合成机响了，守到天亮" if state.siege else "天黑了")
+	hud.show_toast("丧尸变多了，也更凶了。今晚会有 %d 波尸潮冲着车来" % state.night_waves().size())
+	_play_ambience()
+	if flow.state != GameFlow.State.CRUISING:
 		battle.start_night()
-		hud.show_alert("守住你的车"))
+		battle.visible = true
 
 
-func _win_night() -> void:
-	if switching:
-		return
-	var final := state.flags.has("synth") and not state.flags.has("vaccine")
+func _on_dawn() -> void:
+	var final := state.siege
+	state.siege = false
 	if final:
 		state.flags["vaccine"] = true
-	var lines := state.finish_night()
 	Sounds.play("win")
-	hud.show_alert("天亮了")
-	_switch(func() -> void:
-		flow.end_night()
+	_play_ambience()
+	battle.end_night()
+	if flow.state != GameFlow.State.CRUISING:
+		if flow.state == GameFlow.State.IN_CAR:
+			battle.calm()
+			battle.visible = false
+		var lines := state.finish_night(not player.is_outside())
 		var box := car.transform * car.outline_box()
 		world.refresh_spots(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
-		battle.populate(world.plan)
-		sky.show_dawn()
-		_day_sounds()
-		_sit_inside()
-		_save()
-		if final:
-			_show_ending()
-		else:
-			hud.show_dialog("守住了第 %d 夜" % state.nights, "\n".join(lines) + "\n\n现在可以开车去别的地方了。", [["继续", func() -> void: pass]]))
+		battle.repopulate(world.plan)
+		hud.show_alert("天亮了")
+		hud.show_toast("撑过了第 %d 夜\n%s" % [state.nights, "\n".join(lines)])
+	else:
+		state.finish_night()
+		hud.show_alert("天亮了")
+	_save()
+	if final:
+		_show_ending()
 
 
-func _lose_night(reason: String) -> void:
-	if switching or flow.state != GameFlow.State.NIGHT:
+func _on_car_wrecked() -> void:
+	if switching:
 		return
+	if flow.try_park():
+		driver.stop()
+	flow.try_enter_car()
+	_stop_salvage()
 	Sounds.play("lose")
 	_switch(func() -> void:
-		battle.clear()
-		_use_state(GameState.from_dict(_through_json(_before_night)))
-		hud.show_dialog("没守住", "%s。时间退回到天黑之前，车和东西都还在。\n\n可以先去多拆点东西：给车焊上铁皮和尖刺、装机枪塔、拼一把更狠的武器，再来一次。" % reason, [["继续", func() -> void: pass]]))
+		var retry := state.siege
+		var lost := state.wreck_car()
+		state.health = maxf(state.health, minf(_FAINT_HEALTH, state.max_health()))
+		battle.populate(world.plan)
+		_play_ambience()
+		_sit_inside()
+		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n给车焊上铁皮和尖刺，车顶多装几座机枪塔，天黑前记得修车。" % [
+			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else "没什么值钱的可抢。",
+			"\n合成机停了，下一个夜晚会重新响起来。" if retry else ""], [["继续", func() -> void: pass]])
+		_save())
 
 
-static func _through_json(data: Dictionary) -> Dictionary:
-	return JSON.parse_string(JSON.stringify(data))
+func _play_ambience() -> void:
+	if flow.state == GameFlow.State.IN_CAR or flow.state == GameFlow.State.CRUISING:
+		_play_records()
+	else:
+		_outside_sounds()
 
 
 func _show_ending() -> void:
@@ -621,9 +707,9 @@ func _use_landmark(id: String) -> void:
 			if state.flags.has("vaccine"):
 				hud.show_toast("合成机还在生产疫苗")
 			elif state.flags.has("synth"):
-				hud.show_toast("合成机正在运转，回车里过夜，守到天亮")
+				hud.show_toast("合成机正在预热，天黑以后会响一整夜" if not state.siege else "合成机响着，守到天亮就好了")
 			elif state.flags.has("sample") and state.flags.has("herb"):
-				_take("synth", "合成机启动了。它要响一整夜，丧尸会从四面八方过来。")
+				_take("synth", "合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来，先把车收拾结实。")
 
 
 func _take(flag: String, text: String) -> void:
@@ -661,13 +747,13 @@ func _talk_to_can() -> void:
 			needs.append(short)
 		if not has_bed:
 			needs.append("车里还没有床")
-		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 10 个电子件修好对讲机，车上再给我留张床，我就跟你走。守夜的时候我帮你开枪，天亮了帮你修车。”\n\n%s。" % "，".join(needs), [["回头再来", func() -> void: _save()]])
+		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 10 个电子件修好对讲机，车上再给我留张床，我就跟你走。晚上我帮你开枪，天亮了帮你修车。”\n\n%s。" % "，".join(needs), [["回头再来", func() -> void: _save()]])
 		return
 	hud.show_dialog("阿灿", "“电子件有了，床也有了。那我可就上车了！”", [["一起走", func() -> void:
 		state.build.pay(Quests.CAN_COST)
 		state.flags["can_joined"] = true
 		Sounds.play("win", -4.0)
-		hud.show_toast("阿灿加入了：守夜时帮你开枪，天亮后修车 60 点")
+		hud.show_toast("阿灿加入了：夜里在车边帮你开枪，天亮后修车 60 点")
 		world.refresh_landmarks()
 		_save()], ["再等等", func() -> void: pass]])
 
@@ -699,8 +785,6 @@ func _on_zone_chosen(index: int) -> void:
 
 func _depart(index: int) -> void:
 	var problem := Quests.zone_problem(state, index)
-	if problem == "" and not state.rested:
-		problem = "在这里守过一夜才能走"
 	if problem != "":
 		hud.hide_map()
 		hud.show_toast(problem)
@@ -710,6 +794,8 @@ func _depart(index: int) -> void:
 	hud.hide_map()
 	if state.fuel < GameState.TRIP_FUEL:
 		hud.show_toast("油不够，硬开过去，车体耐久 -20")
+	if state.siege:
+		hud.show_toast("你丢下合成机走了，得再守一夜才行")
 	state.start_trip()
 	roadside = Roadside.new(state.build.roadside_count(), randi())
 	state.plan = null
@@ -717,7 +803,6 @@ func _depart(index: int) -> void:
 		battle.clear()
 		world.unload()
 		car.transform = Transform3D.IDENTITY
-		sky.show_day(flow.zone_index)
 		road.start_trip(roadside)
 		road.visible = true
 		Sounds.ambience({"engine": -10.0, "wind": -16.0, "music": -12.0})
@@ -747,7 +832,6 @@ func _cruise(delta: float) -> void:
 		driver.tick_road(delta, flow, roadside)
 	else:
 		road.advance(flow.tick_cruise(delta))
-	stats.cruise_seconds += delta
 	if flow.has_arrived():
 		_switch(func() -> void:
 			flow.try_arrive()
@@ -840,7 +924,8 @@ func _use_item() -> void:
 		"sit", "lie":
 			var pose := car.rest_pose(index)
 			player.rest(pose[0], pose[1], pose[2])
-			hud.show_toast("歇一会儿，生命慢慢恢复。推摇杆起身")
+			_lying = Catalog.FACILITIES[item.id]["use"] == "lie"
+			hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身" if _lying else "歇一会儿，生命慢慢恢复。推摇杆起身")
 		"lamp":
 			item.off = not item.off
 			car.refresh_item(index)
@@ -859,6 +944,8 @@ func _use_item() -> void:
 			Sounds.play("pickup", -10.0)
 		"factory":
 			_on_action("factory")
+		"storage":
+			_open_bag(BagPanel.Tab.STORAGE)
 		"forge":
 			_on_action("weapon")
 
@@ -876,7 +963,7 @@ func _use_text() -> String:
 		"sit":
 			return "坐下"
 		"lie":
-			return "躺下"
+			return "睡觉"
 		"lamp":
 			return ("打开" if item.off else "关掉") + name
 		"music":
@@ -889,7 +976,17 @@ func _use_text() -> String:
 			return "摸摸猫" if item.id == "cat_bed" else "抱抱熊"
 		"factory":
 			return "看工坊" if flow.state == GameFlow.State.IN_CAR else ""
-	return "拼武器" if flow.state == GameFlow.State.IN_CAR else ""
+		"storage":
+			return "打开" + name
+	return "合成武器" if flow.state == GameFlow.State.IN_CAR else ""
+
+
+## 站在梯子边才有上下楼的按钮。
+func _ladder_text(step: int) -> String:
+	var target := car.storey() + step
+	if player.is_outside() or player.is_resting() or target < 0 or target >= state.build.storeys() or not car.near_ladder(player.position):
+		return ""
+	return "上楼" if step > 0 else "下楼"
 
 
 ## 坐着躺着慢慢回血。
@@ -905,7 +1002,7 @@ func _play_records() -> void:
 	if flow.state == GameFlow.State.CRUISING:
 		Sounds.ambience({"engine": -14.0, "wind": -20.0, "music": 0.0 if playing else -12.0})
 	else:
-		Sounds.ambience({"wind": -22.0 if playing else -14.0, "music": 0.0 if playing else -10.0})
+		Sounds.ambience({"night" if state.clock.is_night() else "wind": -22.0 if playing else -14.0, "music": 0.0 if playing else -10.0})
 
 
 # ---- 标题画面 ----
@@ -977,9 +1074,6 @@ func _title_view() -> Transform3D:
 # ---- 其他 ----
 
 func _save() -> void:
-	# 守夜中途不存，退出再进来还是天黑之前。
-	if flow.state == GameFlow.State.NIGHT:
-		return
 	var data := state.to_dict()
 	if flow.state == GameFlow.State.CRUISING:
 		# 路上退出，下次直接从目的地开始。
@@ -1025,12 +1119,11 @@ func _show_zone() -> void:
 	state.plan = world.plan
 	world.park_car(car.transform, car.outline_box())
 	battle.populate(world.plan)
-	sky.show_day(flow.zone_index)
-	_day_sounds()
+	_outside_sounds()
 
 
-func _day_sounds() -> void:
-	Sounds.ambience({"wind": -14.0, "music": -10.0})
+func _outside_sounds() -> void:
+	Sounds.ambience({"night": -6.0, "music": -14.0} if state.clock.is_night() else {"wind": -14.0, "music": -10.0})
 
 
 func _sway() -> Vector2:
@@ -1040,6 +1133,7 @@ func _sway() -> Vector2:
 
 
 func _refresh_hud() -> void:
+	hud.show_foes(get_viewport().get_camera_3d(), battle.foes if battle.visible else ([] as Array[Zombie]))
 	hud.show_status(state, stats.summary() if OS.is_debug_build() else "")
 	var objective: String = Quests.step(state)["text"]
 	var side := Quests.side_text(state)
@@ -1047,13 +1141,13 @@ func _refresh_hud() -> void:
 		GameFlow.State.IN_CAR:
 			hud.set_objective(objective, side)
 			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器", "decorate": "装修", "use": _use_text(),
-				"night": "过夜" if not state.rested or state.flags.has("synth") and not state.flags.has("vaccine") else ""})
+				"up": _ladder_text(1), "down": _ladder_text(-1)})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.CRUISING:
 			var near := roadside.reachable()
 			hud.set_objective("开往%s，还有 %d 秒" % [ZonePlan.ZONES[flow.destination]["name"], ceili(flow.cruise_remaining())],
 				"撞上发蓝光的东西就能捡走，躲开报废车" if _manual else "路边发蓝光的东西可以顺手捡走")
-			hud.set_mode(false, "", {} if _manual else {"drive": "自己开", "use": _use_text(),
+			hud.set_mode(false, "", {} if _manual else {"drive": "自己开", "use": _use_text(), "up": _ladder_text(1), "down": _ladder_text(-1),
 				"pick": "捡" + Props.ALL[roadside.things[near].prop]["name"] if near >= 0 else "", "skip": "快进"})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.EXPLORING:
@@ -1065,11 +1159,6 @@ func _refresh_hud() -> void:
 			hud.set_objective(objective, side)
 			hud.set_mode(false, "", {})
 			_mark_target(car.position)
-		GameFlow.State.NIGHT:
-			hud.set_objective("守住你的车！" + battle.waves_left(), side)
-			hud.set_mode(true, "", {})
-			hud.set_target("", -1.0)
-			hud.set_marker(get_viewport().get_camera_3d(), car.position + Vector3.UP * 2.2, car.distance_to(player.position))
 		_:
 			hud.set_mode(false, "", {})
 	var on_road := flow.state == GameFlow.State.CRUISING and _manual

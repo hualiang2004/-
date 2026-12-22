@@ -8,6 +8,8 @@ class Tile:
 	var title := ""
 	var badge := "" ## 右上角的数量或等级
 	var bright := true ## 现在能不能用
+	var icon := "" ## 图标和编号不一样时才写
+	var color := Color.WHITE ## 名字的颜色，用来分品质
 	var on_press := Callable()
 
 
@@ -76,8 +78,9 @@ func _refresh() -> void:
 		if index >= _tiles.size():
 			continue
 		var tile := _tiles[index]
-		view["icon"].texture = Icons.icon(tile.key)
+		view["icon"].texture = Icons.icon(tile.icon if tile.icon != "" else tile.key)
 		view["title"].text = tile.title
+		view["title"].modulate = tile.color
 		view["badge"].text = tile.badge
 		view["box"].modulate = Color.WHITE if tile.bright else Color(0.62, 0.62, 0.66)
 		TouchUi.tint(view["box"], _CHOSEN_COLOR if tile.key == _chosen else _TILE_COLOR)

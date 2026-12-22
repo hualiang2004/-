@@ -26,6 +26,10 @@ static func order() -> Array[String]:
 			_order.append("part:" + id)
 		for id in _SUPPLY_ICONS:
 			_order.append("supply:" + id)
+		for id in Hero.STATS:
+			_order.append("stat:" + id)
+		for id in Hero.CRYSTALS:
+			_order.append("crystal:" + id)
 		for id in _MATERIAL_ICONS:
 			_order.append("material:" + id)
 		for id in Props.ALL:
@@ -77,6 +81,15 @@ static func parts_of(key: String) -> Array:
 			return Components.ALL[id]["parts"]
 		"supply":
 			return _SUPPLY_ICONS[id]
+		"stat":
+			return _STAT_ICONS[id]
+		"crystal":
+			var color: Color = Hero.CRYSTALS[id]["color"]
+			return [
+				[Vector3(0, 0.50, 0), Vector3(0.34, 0.80, 0.34), color, Shapes.CONE],
+				[Vector3(0, 0.02, 0), Vector3(0.34, 0.20, 0.34), color.darkened(0.25), Shapes.CONE, Vector3(180, 0, 0)],
+				[Vector3(-0.26, 0.24, 0.04), Vector3(0.22, 0.50, 0.22), color.darkened(0.12), Shapes.CONE, Vector3(0, 0, 24)],
+				[Vector3(0.27, 0.20, 0.06), Vector3(0.20, 0.42, 0.20), color.lightened(0.15), Shapes.CONE, Vector3(0, 0, -28)]]
 		"material":
 			return _MATERIAL_ICONS[id]
 		"junk":
@@ -99,6 +112,14 @@ const _TRACK_ICONS: Dictionary[String, Array] = {
 		[Vector3(-0.35, 0.3, 0), Vector3(0.6, 0.5, 0.5), Shapes.CAR_BODY],
 		[Vector3(0.35, 0.3, 0), Vector3(0.5, 0.5, 0.5), Shapes.ORANGE],
 		[Vector3(0.85, 0.3, 0), Vector3(0.4, 0.3, 0.4), Shapes.YELLOW, Shapes.CONE, Vector3(0, 0, -90)]],
+	"storey": [
+		[Vector3(0, 0.22, 0), Vector3(1.2, 0.44, 0.6), Shapes.ORANGE],
+		[Vector3(0.12, 0.66, 0), Vector3(0.90, 0.42, 0.56), Shapes.WOOD],
+		[Vector3(0.12, 0.90, 0), Vector3(1.02, 0.07, 0.68), Shapes.DARK_WOOD],
+		[Vector3(0.12, 0.66, 0.29), Vector3(0.30, 0.22, 0.03), Shapes.WARM_GLOW],
+		[Vector3(-0.50, 0.70, 0), Vector3(0.06, 0.70, 0.30), Shapes.YELLOW],
+		[Vector3(-0.40, 0.08, 0.30), Vector3(0.26, 0.12, 0.26), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.40, 0.08, 0.30), Vector3(0.26, 0.12, 0.26), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)]],
 	"battery": [
 		[Vector3(0, 0.3, 0), Vector3(0.9, 0.6, 0.5), Shapes.PANEL],
 		[Vector3(-0.25, 0.65, 0), Vector3(0.14, 0.14, 0.14), Shapes.RED, Shapes.ROD],
@@ -120,6 +141,43 @@ const _TRACK_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.4, 0), Vector3(0.8, 0.34, 0.8), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0.4, 0.14), Vector3(0.4, 0.14, 0.4), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0.6, 0.6, 0), Vector3(0.12, 0.9, 0.12), Shapes.YELLOW, Shapes.ROD]],
+}
+
+const _STAT_ICONS: Dictionary[String, Array] = {
+	"body": [
+		[Vector3(-0.19, 0.62, 0), Vector3(0.48, 0.48, 0.30), Shapes.RED, Shapes.BALL],
+		[Vector3(0.19, 0.62, 0), Vector3(0.48, 0.48, 0.30), Shapes.RED, Shapes.BALL],
+		[Vector3(0, 0.28, 0), Vector3(0.76, 0.62, 0.26), Shapes.RED, Shapes.CONE, Vector3(180, 0, 0)]],
+	"power": [
+		[Vector3(0, 0.5, 0), Vector3(0.56, 0.50, 0.44), Shapes.SKIN],
+		[Vector3(0, 0.16, 0), Vector3(0.36, 0.34, 0.36), Shapes.DARK_STEEL, Shapes.ROD],
+		[Vector3(-0.19, 0.62, 0.22), Vector3(0.16, 0.24, 0.14), Color(0.88, 0.69, 0.52)],
+		[Vector3(0.0, 0.62, 0.22), Vector3(0.16, 0.24, 0.14), Color(0.88, 0.69, 0.52)],
+		[Vector3(0.19, 0.62, 0.22), Vector3(0.16, 0.24, 0.14), Color(0.88, 0.69, 0.52)],
+		[Vector3(0.30, 0.42, 0.14), Vector3(0.14, 0.20, 0.32), Color(0.88, 0.69, 0.52)]],
+	"aim": [
+		[Vector3(0, 0.5, 0), Vector3(1.0, 0.08, 1.0), Shapes.WHITE, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.5, 0.03), Vector3(0.74, 0.08, 0.74), Shapes.RED, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.5, 0.06), Vector3(0.46, 0.08, 0.46), Shapes.WHITE, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.5, 0.09), Vector3(0.20, 0.08, 0.20), Shapes.RED, Shapes.ROD, Vector3(90, 0, 0)]],
+	"speed": [
+		[Vector3(0.05, 0.20, 0), Vector3(0.90, 0.24, 0.36), Shapes.RED],
+		[Vector3(-0.22, 0.46, 0), Vector3(0.38, 0.40, 0.34), Shapes.RED],
+		[Vector3(0.05, 0.05, 0), Vector3(0.96, 0.10, 0.40), Shapes.WHITE],
+		[Vector3(-0.60, 0.52, 0), Vector3(0.30, 0.05, 0.05), Shapes.YELLOW],
+		[Vector3(-0.66, 0.34, 0), Vector3(0.42, 0.05, 0.05), Shapes.YELLOW],
+		[Vector3(-0.70, 0.16, 0), Vector3(0.30, 0.05, 0.05), Shapes.YELLOW]],
+	"will": [
+		[Vector3(0, 0.62, 0), Vector3(0.78, 0.44, 0.14), Shapes.BLUE],
+		[Vector3(0, 0.24, 0), Vector3(0.78, 0.44, 0.14), Shapes.BLUE, Shapes.CONE, Vector3(180, 0, 0)],
+		[Vector3(0, 0.58, 0.08), Vector3(0.16, 0.44, 0.06), Shapes.WHITE],
+		[Vector3(0, 0.62, 0.08), Vector3(0.44, 0.15, 0.06), Shapes.WHITE]],
+	"luck": [
+		[Vector3(-0.18, 0.66, 0), Vector3(0.36, 0.36, 0.12), Shapes.LEAF, Shapes.BALL],
+		[Vector3(0.18, 0.66, 0), Vector3(0.36, 0.36, 0.12), Shapes.LEAF, Shapes.BALL],
+		[Vector3(-0.18, 0.34, 0), Vector3(0.36, 0.36, 0.12), Shapes.LEAF, Shapes.BALL],
+		[Vector3(0.18, 0.34, 0), Vector3(0.36, 0.36, 0.12), Shapes.LEAF, Shapes.BALL],
+		[Vector3(0.05, 0.06, -0.02), Vector3(0.06, 0.40, 0.06), Shapes.DARK_LEAF, Shapes.ROD, Vector3(0, 0, 14)]],
 }
 
 const _MATERIAL_ICONS: Dictionary[String, Array] = {
@@ -157,6 +215,12 @@ const _MATERIAL_ICONS: Dictionary[String, Array] = {
 }
 
 const _SUPPLY_ICONS: Dictionary[String, Array] = {
+	"bag": [
+		[Vector3(0, 0.42, 0), Vector3(0.80, 0.80, 0.44), Shapes.ORANGE],
+		[Vector3(0, 0.80, 0.02), Vector3(0.84, 0.18, 0.50), Shapes.DARK_WOOD],
+		[Vector3(0, 0.28, 0.26), Vector3(0.52, 0.34, 0.14), Shapes.WOOD],
+		[Vector3(0, 0.98, 0), Vector3(0.24, 0.90, 0.24), Shapes.CREAM, Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(0, 0.40, 0.34), Vector3(0.12, 0.10, 0.04), Shapes.YELLOW]],
 	"ammo": [
 		[Vector3(0, 0.25, 0), Vector3(0.9, 0.5, 0.5), Shapes.LEAF],
 		[Vector3(-0.25, 0.65, 0), Vector3(0.16, 0.44, 0.16), Shapes.YELLOW, Shapes.ROD],

@@ -59,6 +59,8 @@ var paused: Dictionary[String, bool] = {}
 var jobs: Dictionary[String, Dictionary] = {}
 ## 后备箱里的垃圾，物件编号 -> 件数。
 var trunk: Dictionary[String, int] = {}
+## 玩家点名要先分解的那种，空的由机器自己挑。
+var urgent := ""
 ## 空着等下一张时是 {"wait": 秒数}。
 var orders: Array[Dictionary] = []
 var delivered := 0
@@ -311,6 +313,16 @@ func per_minute(key: String) -> int:
 
 # ---- 后备箱 ----
 
+## 让分解机下一件就处理它。
+func put_first(prop: String) -> void:
+	urgent = prop
+
+
+func throw_away(prop: String) -> void:
+	if trunk.has(prop):
+		_take_junk(prop)
+
+
 func trunk_count() -> int:
 	var total := 0
 	for prop in trunk:
@@ -328,6 +340,8 @@ func store(prop: String) -> bool:
 
 ## 下一件要分解的：哪样材料缺就先拆含它多的。
 func _next_junk() -> String:
+	if trunk.has(urgent):
+		return urgent
 	var best := ""
 	var best_worth := -1.0
 	for prop in trunk:

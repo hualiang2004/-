@@ -1,12 +1,15 @@
 class_name Forge
 extends Node3D
-## 合成武器：把部件点进去，当场变成一把像样的武器。样子由 Weapon 和 WeaponModels 决定，
-## 这里只管镜头、手指和武器架。
+## 合成武器：把部件丢进炉子，点一下随机出一把。种类、品质、词条都由 Weapon.roll 决定，玩家不能挑；
+## 出来以后能用晶体强化，或者拆掉收回一半部件。这里只管镜头、手指和武器架。
 
 signal changed
 signal closed
 
 const _STAGE := Vector3(0, 400, 0)
+## 出结果之前飞快换样子的时长。
+const _ROLL_SECONDS := 1.0
+const _ROLL_STEP := 0.08
 
 @export var car: Car
 @export var controls: TouchControls
@@ -19,14 +22,16 @@ var _camera := Camera3D.new()
 var _room := Node3D.new()
 var _bench := Node3D.new()
 var _index := 0
+## 丢进炉子、还没开始合成的部件，这时还算在包里。
+var _loaded: Array[String] = []
 var _model: MeshInstance3D
 var _yaw := 80.0
 var _pitch := -14.0
 var _zoom := 1.0
-## 按住的部件，松手才放进去；按着时先告诉玩家会变成什么。
-var _held := ""
 var _touching := false
-var _history: Array[Dictionary] = []
+var _roll_left := 0.0
+var _step_left := 0.0
+var _sparks := Node3D.new()
 ## 刚变了样子，弹一下。
 var _pop := 0.0
 
@@ -39,26 +44,25 @@ func _ready() -> void:
 	_room.position = _STAGE
 	_build_room()
 	_room.add_child(_bench)
+	_room.add_child(_sparks)
 	_room.visible = false
 	_panel = hud.forge_panel
 	_panel.closed.connect(closed.emit)
 	_panel.weapon_chosen.connect(_on_weapon)
 	_panel.slot_pressed.connect(_on_slot)
-	_panel.new_pressed.connect(_on_new)
+	_panel.forge_pressed.connect(_on_forge)
+	_panel.clear_pressed.connect(func() -> void:
+		_loaded.clear()
+		_refresh())
+	_panel.strengthen_pressed.connect(_on_strengthen)
 	_panel.equip_pressed.connect(_on_equip)
 	_panel.turret_pressed.connect(_on_turret)
 	_panel.scrap_pressed.connect(_on_scrap)
-	_panel.style_pressed.connect(_on_style)
-	_panel.random_pressed.connect(_on_random)
-	_panel.undo_pressed.connect(_on_undo)
 	_panel.gift_pressed.connect(func() -> void:
 		state.gift()
 		_changed())
 	controls.pointed.connect(_on_pointed)
-	controls.carried.connect(func(at: Vector2) -> void:
-		if is_open() and _held != "":
-			_panel.show_carry("part:" + _held, at))
-	controls.released.connect(_on_released)
+	controls.released.connect(func(_at: Vector2) -> void: _touching = false)
 	controls.pinched.connect(func(ratio: float) -> void:
 		if is_open():
 			_zoom = clampf(_zoom / ratio, 0.5, 1.6))
@@ -67,12 +71,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_open():
 		return
+	_run_roll(delta)
 	# 没人碰的时候自己慢慢转，看清每一面。
 	if not _touching:
-		_yaw += delta * 14.0
-	_pop = move_toward(_pop, 0.0, delta * 3.5)
+		_yaw += delta * (14.0 if _roll_left <= 0.0 else 260.0)
+	_pop = move_toward(_pop, 0.0, delta * 2.5)
 	if _model != null:
-		_model.scale = Vector3.ONE * (1.0 + sin(_pop * PI) * 0.16)
+		_model.scale = Vector3.ONE * (1.0 + sin(_pop * PI) * 0.25)
 	var box := _model.get_aabb() if _model != null and _model.mesh != null else AABB(Vector3(-0.1, -0.1, 0), Vector3(0.2, 0.2, 1.0))
 	_bench.position = -box.get_center()
 	BuildMode.orbit(_camera, _STAGE + Vector3(0, 0.05, 0), _yaw, _pitch, clampf(box.size.length() * 1.25, 0.9, 3.0) * _zoom,
@@ -83,20 +88,17 @@ func open() -> void:
 	_panel.visible = true
 	_room.visible = true
 	_index = clampi(state.equipped, 0, maxi(0, state.weapons.size() - 1))
-	if state.weapons.is_empty():
-		state.weapons.append(Weapon.new())
+	_loaded.clear()
+	_roll_left = 0.0
 	_yaw = 80.0
 	_zoom = 1.0
-	_history.clear()
 	_camera.make_current()
 	_refresh()
 	_process(0.0)
 
 
 func close() -> void:
-	_held = ""
-	_panel.show_carry("", Vector2.ZERO)
-	state.drop_empty_weapons()
+	_loaded.clear()
 	_panel.visible = false
 	_room.visible = false
 	if _model != null:
@@ -108,8 +110,13 @@ func is_open() -> bool:
 	return _panel.visible
 
 
+## 正在看的那一把，一把都没有时是空的。
 func weapon() -> Weapon:
-	return state.weapons[_index]
+	return state.weapons[_index] if _index < state.weapons.size() else null
+
+
+func is_rolling() -> bool:
+	return _roll_left > 0.0
 
 
 # ---- 显示 ----
@@ -117,48 +124,145 @@ func weapon() -> Weapon:
 func _refresh() -> void:
 	var tiles: Array[TileGrid.Tile] = []
 	for id in Components.ALL:
-		if state.parts.get(id, 0) > 0:
+		var left: int = state.parts.get(id, 0) - _loaded.count(id)
+		if left > 0:
 			var tile := TileGrid.Tile.new()
 			tile.key = "part:" + id
 			tile.title = Components.ALL[id]["name"]
-			tile.badge = "×%d" % state.parts[id]
-			tile.on_press = _hold.bind(id)
+			tile.badge = "×%d" % left
+			tile.on_press = _load_part.bind(id)
 			tiles.append(tile)
-	_panel.show_bag(tiles, "part:" + _held)
-	_panel.show_tools(not tiles.is_empty() and not weapon().is_full(), not _history.is_empty())
+	_panel.show_bag(tiles)
+	var problem := state.synthesize_problem(_loaded)
+	_panel.show_furnace(_loaded, problem, state.part_count())
 	var names: Array[String] = []
+	var colors: Array[Color] = []
 	for i in state.weapons.size():
 		var marks := ("  手上" if i == state.equipped else "") + ("  炮塔" if i == state.turret_weapon else "")
-		names.append(("还没放东西" if state.weapons[i].is_empty() else state.weapons[i].title()) + marks)
+		names.append(state.weapons[i].full_title() + marks)
+		colors.append(state.weapons[i].color())
+	_panel.show_weapons(names, colors, _index)
 	var turret := ""
-	if weapon().is_gun() and not state.build.slots_with("turret").is_empty():
+	if weapon() != null and weapon().is_gun() and not state.build.slots_with("turret").is_empty():
 		turret = "从炮塔取下" if _index == state.turret_weapon else "装到炮塔"
-	_panel.show_weapons(names, _index, state.weapons.size() < GameState.MAX_WEAPONS,
-		"" if weapon().is_empty() else ("已经拿在手上" if _index == state.equipped else "拿在手上"), turret)
-	_panel.show_weapon(weapon(), _hint())
+	_panel.show_weapon(weapon(), _index == state.equipped, turret, _strengthen_text(), weapon() != null and state.strengthen_problem(_index) == "")
+	_panel.show_crystals(state.hero)
+	_show_model(weapon())
+
+
+func _strengthen_text() -> String:
+	if weapon() == null:
+		return ""
+	var price := weapon().upgrade_cost()
+	if price.is_empty():
+		return "已强化到顶"
+	return "强化  %s %d" % [Hero.CRYSTALS[price[0]]["name"], price[1]]
+
+
+func _show_model(shown: Weapon) -> void:
 	if _model != null:
 		_model.queue_free()
-	_model = WeaponModels.build(weapon())
-	_bench.add_child(_model)
-
-
-## 按着一件时，先说放进去会变成什么、伤害差多少。
-func _hint() -> String:
-	if _held == "":
-		return weapon().advice()
-	var about := "%s：%s" % [Components.ALL[_held]["name"], Components.describe(_held)]
-	var trial := weapon().copy()
-	if not trial.add(_held):
-		return about + "\n已经放满了，先点下面的格子取出一件。"
-	var change := roundi(trial.gun_dps() - weapon().gun_dps()) if trial.is_gun() else roundi(trial.melee_damage() - weapon().melee_damage())
-	return "%s\n放进去变成：%s（伤害 %+d）" % [about, trial.title(), change]
+		_model = null
+	if shown != null:
+		_model = WeaponModels.build(shown)
+		_bench.add_child(_model)
 
 
 # ---- 操作 ----
 
-func _hold(id: String) -> void:
-	_held = id
+func _load_part(id: String) -> void:
+	if is_rolling():
+		return
+	if _loaded.size() >= Weapon.LIMIT:
+		_panel.show_hint("炉子满了，最多放 %d 件" % Weapon.LIMIT)
+		return
+	_loaded.append(id)
+	Sounds.play("clank", -8.0)
 	_refresh()
+	_panel.show_hint("%s：%s" % [Components.ALL[id]["name"], Components.describe(id)])
+
+
+## 点炉子里的一件，拿出来。
+func _on_slot(index: int) -> void:
+	if index < _loaded.size() and not is_rolling():
+		_loaded.remove_at(index)
+		Sounds.play("tap")
+		_refresh()
+
+
+func _on_forge() -> void:
+	if is_rolling():
+		return
+	var made := state.synthesize(_loaded)
+	if made == null:
+		_panel.show_hint(state.synthesize_problem(_loaded))
+		Sounds.play("tap")
+		return
+	_loaded.clear()
+	_index = state.weapons.size() - 1
+	_roll_left = _ROLL_SECONDS
+	_step_left = 0.0
+	Sounds.play("weld", -2.0)
+	_panel.show_rolling(true)
+	changed.emit()
+
+
+## 结果早就定了，先飞快地换几个样子吊一下胃口。
+func _run_roll(delta: float) -> void:
+	if _roll_left <= 0.0:
+		return
+	_roll_left -= delta
+	_step_left -= delta
+	if _roll_left <= 0.0:
+		_reveal()
+	elif _step_left <= 0.0:
+		_step_left = _ROLL_STEP
+		var fake := Weapon.new()
+		for i in randi_range(2, 5):
+			fake.add(Components.ALL.keys().pick_random())
+		fake.style = fake.options().pick_random()
+		_show_model(fake)
+		Sounds.play("tap", -10.0, 0.3)
+
+
+func _reveal() -> void:
+	_roll_left = 0.0
+	_panel.show_rolling(false)
+	_refresh()
+	_panel.show_hint("出了一把%s！" % weapon().full_title())
+	_celebrate(weapon().quality)
+
+
+## 品质越高动静越大。
+func _celebrate(quality: int) -> void:
+	_pop = 1.0
+	Sounds.play("win" if quality >= 2 else "pickup", -4.0)
+	Sounds.buzz(30 + quality * 40)
+	for i in 8 + quality * 10:
+		var spark := Shapes.add_mesh(_sparks, Shapes.model_mesh([[Vector3.ZERO, Vector3.ONE * 0.035, Shapes.WARM_GLOW, Shapes.BALL]]))
+		var tint := StandardMaterial3D.new()
+		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tint.albedo_color = Weapon.QUALITIES[quality]["color"]
+		spark.material_override = tint
+		var away := Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)).normalized() * randf_range(0.4, 0.9)
+		var tween := spark.create_tween()
+		tween.tween_property(spark, "position", away, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tween.parallel().tween_property(spark, "scale", Vector3.ONE * 0.05, 0.7).set_ease(Tween.EASE_IN)
+		tween.tween_callback(spark.queue_free)
+
+
+func _on_strengthen() -> void:
+	if weapon() == null or is_rolling():
+		return
+	var problem := state.strengthen_problem(_index)
+	if problem != "":
+		_panel.show_hint(problem)
+		return
+	var better := state.strengthen(_index)
+	_changed()
+	_panel.show_hint("运气爆了，品质升到%s！" % Weapon.QUALITIES[weapon().quality]["name"] if better else "强化成功，伤害更高了")
+	_celebrate(weapon().quality if better else 0)
+	Sounds.play("weld", -6.0)
 
 
 func _on_pointed(_at: Vector2, relative: Vector2) -> void:
@@ -169,110 +273,39 @@ func _on_pointed(_at: Vector2, relative: Vector2) -> void:
 	_pitch = clampf(_pitch - relative.y * 0.2, -80.0, 50.0)
 
 
-func _on_released(at: Vector2) -> void:
-	_touching = false
-	if not is_open() or _held == "":
-		return
-	var id := _held
-	_held = ""
-	_panel.show_carry("", at)
-	if weapon().is_full():
-		_refresh()
-		return
-	_remember()
-	if state.use_part(id):
-		_transform_weapon(func() -> void: weapon().add(id))
-
-
-## 做一次改动；样子变了就弹一下。
-func _transform_weapon(change: Callable) -> void:
-	var before := weapon().kind()
-	change.call()
-	_pop = 1.0
-	Sounds.play("weld" if weapon().kind() != before else "clank", -6.0)
-	Sounds.buzz(30 if weapon().kind() != before else 15)
-	_changed()
-
-
-## 点下面的格子，把那一件取出来。
-func _on_slot(index: int) -> void:
-	if index >= weapon().ids.size():
-		return
-	_remember()
-	_transform_weapon(func() -> void: state.gain_part(weapon().remove(index)))
-
-
-func _on_style() -> void:
-	_remember()
-	_transform_weapon(weapon().next_style)
-
-
-## 从包里随便抓三件放进去。
-func _on_random() -> void:
-	_remember()
-	_transform_weapon(func() -> void:
-		for i in 3:
-			if state.parts.is_empty() or weapon().is_full():
-				return
-			var id: String = state.parts.keys().pick_random()
-			state.use_part(id)
-			weapon().add(id))
-
-
-## 每次改动前记一笔，按“撤销”就能退回去。
-func _remember() -> void:
-	_history.append({"weapon": weapon().copy(), "parts": state.parts.duplicate()})
-	if _history.size() > 40:
-		_history.pop_front()
-
-
-func _on_undo() -> void:
-	if _history.is_empty():
-		return
-	var last: Dictionary = _history.pop_back()
-	_transform_weapon(func() -> void:
-		weapon().ids = last["weapon"].ids
-		weapon().style = last["weapon"].style
-		state.parts = last["parts"])
-
-
 func _on_weapon(index: int) -> void:
-	if index >= state.weapons.size():
-		return
-	_index = index
-	_history.clear()
-	_refresh()
-
-
-func _on_new() -> void:
-	if state.weapons.size() >= GameState.MAX_WEAPONS:
-		return
-	if not state.weapons[-1].is_empty():
-		state.weapons.append(Weapon.new())
-	_on_weapon(state.weapons.size() - 1)
+	if index < state.weapons.size() and not is_rolling():
+		_index = index
+		_refresh()
 
 
 func _on_equip() -> void:
+	if weapon() == null or is_rolling():
+		return
 	state.equipped = _index
 	Sounds.play("pickup", -6.0)
 	_changed()
 
 
 func _on_turret() -> void:
+	if is_rolling():
+		return
 	state.turret_weapon = -1 if _index == state.turret_weapon else _index
 	car.rebuild(state.build, state.turret_gun())
 	_changed()
 
 
 func _on_scrap() -> void:
-	_history.clear()
-	state.scrap_weapon(_index)
-	if state.weapons.is_empty():
-		state.weapons.append(Weapon.new())
-	_index = clampi(_index, 0, state.weapons.size() - 1)
+	if weapon() == null or is_rolling():
+		return
+	var names: Array[String] = []
+	for id in state.scrap_weapon(_index):
+		names.append(Components.ALL[id]["name"])
+	_index = clampi(_index, 0, maxi(0, state.weapons.size() - 1))
 	car.rebuild(state.build, state.turret_gun())
 	Sounds.play("break", -6.0)
 	_changed()
+	_panel.show_hint("拆掉了，收回：" + "、".join(names))
 
 
 func _changed() -> void:

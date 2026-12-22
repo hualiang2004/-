@@ -1,13 +1,11 @@
 class_name FrameStats
 extends RefCounted
-## 每 0.5 秒统计一次帧率和最慢一帧，并累计验收要看的数字。
+## 每 0.5 秒统计一次帧率和最慢一帧。
 
 const _WINDOW_SECONDS := 0.5
 
 var fps := 0.0
 var worst_ms := 0.0
-var car_switches := 0
-var cruise_seconds := 0.0
 
 var _last_ticks := Time.get_ticks_usec()
 var _time := 0.0
@@ -32,5 +30,4 @@ func tick() -> void:
 
 
 func summary() -> String:
-	return "%d fps  最慢 %d 毫秒\n进出车 %d 次  巡航 %.1f 分钟" % [
-		roundi(fps), roundi(worst_ms), car_switches, cruise_seconds / 60.0]
+	return "%d fps  最慢 %d 毫秒" % [roundi(fps), roundi(worst_ms)]

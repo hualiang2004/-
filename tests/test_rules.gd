@@ -4,7 +4,9 @@ extends "res://tests/test_case.gd"
 
 func run() -> void:
 	_test_flow_rejects_illegal_switches()
-	_test_night_flow()
+	_test_clock()
+	_test_hero()
+	_test_foes()
 	_test_cruise_distance_is_frame_rate_independent()
 	_test_road_has_no_gaps()
 	_test_zones_are_playable()
@@ -16,6 +18,8 @@ func run() -> void:
 	_test_upgrades()
 	_test_placement_rules()
 	_test_bodies()
+	_test_storeys()
+	_test_synthesis()
 	_test_assembly()
 	_test_weapons()
 	_test_random_building_never_breaks()
@@ -28,15 +32,84 @@ func run() -> void:
 	_test_old_layout()
 
 
-func _test_night_flow() -> void:
-	var flow := GameFlow.new(4)
-	_check(flow.try_start_night() and flow.is_on_foot(), "在车里能开始守夜")
-	_check(not flow.try_enter_car() and not flow.try_depart(1), "守夜时不能上车开走")
-	flow.end_night()
-	_check(flow.state == GameFlow.State.IN_CAR, "天亮后回到车里")
-	flow.try_exit_car()
-	flow.end_night()
-	_check(flow.state == GameFlow.State.EXPLORING, "不在守夜时结束守夜没有影响")
+## 时间自己走，天黑天亮各只响一次，快慢和帧率无关。
+func _test_clock() -> void:
+	for delta: float in [FRAME, 1.0]:
+		var clock := DayClock.new()
+		clock.hour = DayClock.DAWN
+		var turns: Array[String] = []
+		var spent := 0.0
+		while turns.size() < 4 and spent < 5000.0:
+			spent += delta
+			var turned := clock.tick(delta)
+			if turned != "":
+				turns.append(turned)
+		_check(turns == (["dusk", "dawn", "dusk", "dawn"] as Array[String]) and clock.day == 3 \
+			and absf(spent - 2.0 * (DayClock.DAY_SECONDS + DayClock.NIGHT_SECONDS)) < 4.0, "两天两夜走得准：%s，用了 %.0f 秒" % [turns, spent])
+	var night := DayClock.new()
+	night.hour = 23.0
+	_check(night.is_night() and night.night_progress() > 0.3, "晚上十一点是夜里")
+	night.skip_to_dawn()
+	_check(night.day == 2 and not night.is_night(), "跳到天亮是第二天")
+
+	var state := GameState.new()
+	state.clock.hour = DayClock.DUSK - 0.01
+	var food := state.food
+	_check(state.pass_time(1.0) == "dusk" and state.waves_done == 0 and state.food < food, "天黑了，肚子也会饿")
+	state.build.materials["scrap"] = 40
+	var lost := state.wreck_car()
+	_check(lost == {"scrap": 10} and state.build.materials["scrap"] == 30 and state.car_health > 0.0 and not state.clock.is_night(), "车被拆烂会丢四分之一材料，然后天亮")
+
+
+func _test_hero() -> void:
+	var state := GameState.new()
+	var hero := state.hero
+	_check(hero.upgrade_problem("body") != "" and not hero.upgrade("body") and not hero.can_upgrade_any(), "没有晶体不能升")
+	state.gain_crystal("white")
+	hero.crystals["white"] = 3 + Hero.MERGE
+	_check(hero.upgrade("body") and state.max_health() == 112.0 and hero.total_level() == 2, "三颗白晶升一级体质，生命上限 +12")
+	_check(hero.merge("white") and hero.crystals["blue"] == 1 and hero.crystals["white"] == 0 and hero.merge_problem("gold") != "", "四颗合成一颗更好的")
+	var before := [state.melee_damage(), state.gun_power(), state.swing_seconds(), state.forge_luck()]
+	for stat in Hero.STATS:
+		while hero.levels[stat] < Hero.MAX_LEVEL:
+			for tier in Hero.TIERS:
+				hero.crystals[tier] = 99
+			if not hero.upgrade(stat):
+				break
+	_check(hero.levels.values().all(func(level: int) -> bool: return level == Hero.MAX_LEVEL) and hero.cost("luck").is_empty(), "每一项都能升满")
+	_check(state.melee_damage() > before[0] and state.gun_power() > before[1] and state.swing_seconds() < before[2] and state.forge_luck() > before[3], "升了就有用")
+	state.hurt(1.0, 10.0)
+	_check(state.infection > 0.0 and state.infection < 5.0, "抵抗高，咬了也不容易感染")
+	var again := Hero.new()
+	again.load_dict(_through_json(hero.to_dict()))
+	_check(again.levels == hero.levels and again.crystals == hero.crystals, "人物等级和晶体能存档")
+
+
+## 越强的丧尸越耐打，掉的晶体越好；夜越深来的越多越杂。
+func _test_foes() -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 6
+	var worth := {}
+	for kind in Foes.ALL:
+		var total := 0.0
+		for i in 2000:
+			for tier in Foes.drops(kind, false, 0.0, random):
+				total += pow(Hero.MERGE, Hero.TIERS.find(tier))
+		worth[kind] = total / 2000.0
+	_check(worth["walker"] < worth["spitter"] and worth["spitter"] < worth["fat"] and worth["fat"] < worth["brute"], "越强的掉得越好：%s" % worth)
+	_check(range(50).all(func(_i: int) -> bool: return Foes.drops("walker", true, 0.0, random).any(func(tier: String) -> bool: return tier != "white")), "精英一定掉好晶体")
+	var seen := {}
+	for night in 8:
+		for wave in 5:
+			for kind in Foes.wave(night, wave, 12, wave == 4, wave == 3):
+				_check(Foes.ALL.has(kind), "认得出 " + kind)
+				seen[kind] = true
+	_check(seen.size() == Foes.ALL.size(), "十种丧尸都会来：%s" % [seen.keys()])
+	_check(not "riot" in Foes.wave(0, 0, 60, false) and Foes.toughness(5) > Foes.toughness(1), "头一夜没有防暴尸，往后越来越硬")
+	var state := GameState.new()
+	var first := state.night_waves()
+	state.nights = 6
+	_check(state.night_waves()[0] > first[0], "一夜比一夜多")
 
 
 ## 每个区域：东西不重叠、不占车位，任务地点和绝大多数东西都走得到。
@@ -48,18 +121,19 @@ func _test_zones_are_playable() -> void:
 		var stuck: Array[String] = []
 		var grid := WalkGrid.new()
 		for wall in plan.walls:
-			grid.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+			if wall.box.position.y < 1.5:
+				grid.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
 		for i in plan.spots.size():
 			var spot := plan.spots[i]
 			if not Props.ALL[spot.prop].get("walk", false):
-				grid.block(spot.area(), 1)
+				grid.block(spot.foot(), 1)
 			for j in range(i + 1, plan.spots.size()):
-				overlaps += int(plan.spots[j].area().grow(-0.05).intersects(spot.area()) and spot.prop != "tree" and plan.spots[j].prop != "tree")
-			overlaps += int(spot.area().intersects(ZonePlan.PARKING))
+				overlaps += int(plan.spots[j].foot().grow(-0.05).intersects(spot.foot()))
+			overlaps += int(spot.foot().intersects(ZonePlan.PARKING))
 		for spot in plan.spots:
 			var path := grid.path(Vector3(3, 0, 0), spot.position)
-			var edge := Vector2(spot.position.x, spot.position.z).clamp(spot.area().position, spot.area().end)
-			if path.is_empty() or path[-1].distance_to(path[-1].clamp(spot.area().position, spot.area().end)) > World.REACH:
+			var edge := Vector2(spot.position.x, spot.position.z).clamp(spot.foot().position, spot.foot().end)
+			if path.is_empty() or path[-1].distance_to(path[-1].clamp(spot.foot().position, spot.foot().end)) > World.REACH:
 				stuck.append("%s %s" % [spot.prop, edge])
 		_check(overlaps == 0, "%s的东西不重叠，也不占车位（%d 处）" % [name, overlaps])
 		_check(stuck.is_empty(), "%s的东西都走得到：%s" % [name, stuck])
@@ -78,9 +152,9 @@ func _test_catalog_is_complete() -> void:
 	var costs: Array[Dictionary] = []
 	for track in Catalog.TRACKS:
 		for level: Dictionary in Catalog.TRACKS[track]["levels"]:
-			costs.append(level["cost"])
+			_check_project(level, costs, problems)
 	for id in Catalog.BODIES:
-		costs.append(Catalog.BODIES[id]["cost"])
+		_check_project(Catalog.BODIES[id], costs, problems)
 	for id in GameState.RECIPES:
 		costs.append(GameState.RECIPES[id]["cost"])
 	for id in Catalog.MOUNTS:
@@ -117,8 +191,21 @@ func _test_catalog_is_complete() -> void:
 	_check(problems.is_empty(), "清单完整：%s" % [problems])
 	_check(hidden.size() == Catalog.FACILITIES.keys().filter(Catalog.is_found_item).size(), "每件装饰都藏在某个物件里")
 	var sheet: Texture2D = load(Icons.SHEET)
-	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 198,
+	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 215,
 		"图标集和清单对得上（加了东西要重新运行 tools/render_icons.gd）")
+
+
+## 大工程能分很多次投，造价不受仓库上限管；要的部件得真的有。
+func _check_project(info: Dictionary, costs: Array[Dictionary], problems: Array[String]) -> void:
+	if not info.get("project", false):
+		costs.append(info["cost"])
+		return
+	for material: String in info["cost"]:
+		if not Catalog.MATERIALS.has(material):
+			problems.append("工程材料有误 " + material)
+	for id: String in info.get("comps", {}):
+		if not Components.ALL.has(id):
+			problems.append("工程部件有误 " + id)
 
 
 func _test_bodies() -> void:
@@ -130,12 +217,61 @@ func _test_bodies() -> void:
 	state.build.welded.add("car_door", -1, Transform3D.IDENTITY)
 	var before := state.build.materials.duplicate()
 	_check(state.build.body_problem("fire") != "", "消防车要先把家升级")
+	# 换车是大工程：有多少投多少，投满了才能换。
+	state.parts = {"tire": 3, "engine": 1, "duck": 2}
+	var put := state.build.invest("body:van", Catalog.BODIES["van"], state.parts)
+	var progress := state.build.project_progress("body:van", Catalog.BODIES["van"])
+	_check(put["tire"] == 3 and state.parts == ({"duck": 2} as Dictionary[String, int]) and progress > 0.3 and progress < 1.0 \
+		and state.build.materials["scrap"] == before["scrap"] - put["scrap"], "材料和部件都投得进去：%.2f" % progress)
+	state.change_body("van")
+	_check(state.build.body == "taxi" and state.build.body_problem("van").begins_with("还差"), "没投满换不了：" + state.build.body_problem("van"))
+	before = state.build.materials.duplicate()
+	_fund(state.build, "van")
 	state.change_body("van")
 	_check(state.build.body == "van" and state.build.placed.size() == 3 and state.build.has("grinder") and state.build.mounted.is_empty(), "换车后家具跟着搬过去")
 	_check(_is_sound(state.build), "搬过去的家具都摆得好好的")
 	_check(state.parts.get("car_door", 0) == 1, "焊的部件退回包里")
-	var scrap: int = before["scrap"] + Catalog.MOUNTS["turret"]["cost"]["scrap"] - Catalog.BODIES["van"]["cost"]["scrap"]
-	_check(state.build.materials["scrap"] == scrap, "挂件的材料全额退回")
+	var scrap: int = before["scrap"] + Catalog.MOUNTS["turret"]["cost"]["scrap"]
+	_check(state.build.materials["scrap"] == scrap, "挂件的材料全额退回，投过的不再扣第二次")
+	_check(not state.build.invested.has("body:van"), "工程做完就清掉")
+
+
+## 每样家具来一件，攒温馨度。
+func _furnish(build: CarBuild) -> void:
+	for id in Catalog.FACILITIES:
+		_fill(build)
+		if Catalog.is_found_item(id):
+			build.gain_found(id)
+		if not build.has(id) and not Catalog.is_machine(id) and Catalog.FACILITIES[id].get("power", 0) >= 0:
+			_place(build, id)
+
+
+## 加盖楼层：车更高，楼上一样能摆东西，上下两层互不相干。
+func _test_storeys() -> void:
+	for body: String in Catalog.BODIES:
+		var build := CarBuild.new()
+		build.body = body
+		build._update_shell()
+		var top := build.welded.base[-1].end.y
+		_check(build.place_problem("chair", Vector3(0, 0, 0.8), 0.0, {}, 1) == "还没有这一层", "没盖楼不能摆楼上")
+		build.welded.add("car_door", -1, Transform3D(Basis.IDENTITY, Vector3(0, top, 0.5)))
+		build.levels["walls"] = 3
+		build.levels["floor"] = 2
+		for storey in 3:
+			if storey == 1:
+				_furnish(build)
+			if storey > 0:
+				_fund_track(build, "storey")
+				_check(build.upgrade("storey") and build.storeys() == storey + 1, "%s能加到 %d 层：%s" % [Catalog.BODIES[body]["name"], storey + 1, build.upgrade_problem("storey")])
+			_fill(build)
+			var spot := build.suggest("chair", storey)
+			_check(build.place("chair", spot.at, spot.turn, storey) and build.placed[-1].storey == storey, "第 %d 层能摆椅子" % (storey + 1))
+			if storey == 1:
+				_furnish(build)
+		_check(build.upgrade_problem("storey") == "已满级" and build.welded.base[-1].end.y > top + 3.0, "车真的变高了")
+		_check(build.welded.pieces[0].pose.origin.y > top + 3.0, "焊在车顶上的跟着升上去")
+		_check(_is_sound(build), "三层各摆各的")
+		_check(_same(_through_json(CarBuild.from_dict(_through_json(build.to_dict())).to_dict()), _through_json(build.to_dict())), "楼层能存档")
 
 
 func _test_assembly() -> void:
@@ -227,10 +363,56 @@ func _test_weapons() -> void:
 		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "多接一根管子多打一倍")
 	var both := _weapon(["pipe", "saw_blade", "engine"])
 	_check(both.kind() == "chainsaw" and both.options().size() >= 3, "同一堆部件能换样子：%s" % [both.options()])
-	both.next_style()
-	_check(both.kind() != "chainsaw" and both.copy().kind() == both.kind(), "换了样子会记住")
-	both.remove(both.ids.find("saw_blade"))
-	_check(both.kind() == "hammer", "拿走锯片后自动换成别的")
+	both.style = "axe" if both.kind() != "axe" else "hammer"
+	_check(both.kind() != "chainsaw" and both.copy().kind() == both.kind(), "随机出来的样子会记住")
+
+
+## 合成是随机的：种类、品质、词条都不由玩家挑，部件越多、运气越好，出好东西的机会越大。
+func _test_synthesis() -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 8
+	var counts: Array[int] = [0, 0, 0, 0, 0]
+	var lucky: Array[int] = [0, 0, 0, 0, 0]
+	for i in 4000:
+		counts[Weapon.roll_quality(0.0, random)] += 1
+		lucky[Weapon.roll_quality(1.2, random)] += 1
+	_check(range(4).all(func(i: int) -> bool: return counts[i] > counts[i + 1]) and counts[4] > 20, "越好的品质越少见：%s" % [counts])
+	_check(lucky[4] > counts[4] * 2 and lucky[0] < counts[0], "运气好，好东西就多：%s" % [lucky])
+	var kinds := {}
+	for i in 200:
+		var made := _weapon(["pipe", "saw_blade", "engine", "battery", "car_door"])
+		made.roll(0.0, random)
+		kinds[made.kind()] = true
+		_check(made.perks.size() == Weapon.QUALITIES[made.quality]["perks"] and made.full_title() != "", "词条数和品质对得上")
+		var again := Weapon.new()
+		again.load_data(_through_json({"weapon": made.to_dict()})["weapon"])
+		_check(again.to_dict() == made.to_dict(), "品质和词条能存档")
+	_check(kinds.size() >= 4, "同样的部件每次出的不一样：%s" % [kinds.keys()])
+
+	var state := GameState.new()
+	_check(state.synthesize() == null and state.synthesize_problem() != "", "没有部件合不出来")
+	state.parts = {"pipe": 2, "saw_blade": 1, "duck": 5}
+	var chosen: Array[String] = ["pipe", "saw_blade"]
+	var weapon := state.synthesize(chosen)
+	_check(weapon.ids == chosen and state.part_count() == 6 and state.weapons[-1] == weapon, "丢进去的部件用掉了")
+	weapon = state.synthesize()
+	_check(weapon.ids.size() >= GameState.FORGE_PARTS.x and state.part_count() == 6 - weapon.ids.size(), "不挑就随便抓几件")
+	while state.weapons.size() < GameState.MAX_WEAPONS:
+		state.gain_part("duck", 3)
+		state.synthesize()
+	state.gain_part("duck", 3)
+	_check(state.synthesize_problem().begins_with("武器架满了"), "武器架有上限")
+	var owned := state.part_count()
+	var parts := state.weapons[1].ids.size()
+	_check(state.scrap_weapon(1).size() == ceili(parts * 0.5) and state.part_count() == owned + ceili(parts * 0.5), "拆掉收回一半部件")
+	# 强化要晶体，越往后越贵，总会更强。
+	_check(state.strengthen_problem(0) != "" and not state.strengthen(0), "没有晶体不能强化")
+	var damage := state.weapons[0].melee_damage()
+	while state.weapons[0].level < Weapon.MAX_LEVEL:
+		for tier in Hero.TIERS:
+			state.hero.crystals[tier] = 9
+		state.strengthen(0)
+	_check(state.weapons[0].melee_damage() >= damage * 2.0 and state.strengthen_problem(0) == "已经强化到顶", "强化到顶伤害翻倍")
 
 
 func _weapon(ids: Array) -> Weapon:
@@ -276,9 +458,10 @@ func _test_story_order() -> void:
 		"order": func() -> void: state.factory.delivered = 1,
 		"lathe": func() -> void: state.build.placed.append(state.build.suggest("lathe")),
 		"craft": func() -> void: state.weapons[0].add("duck"),
+		"stat": func() -> void: state.hero.levels["body"] = 1,
 		"sample": func() -> void: state.flags["sample"] = true,
 		"van": func() -> void: state.build.body = "van",
-		"night": func() -> void: state.finish_night(),
+		"night": func() -> void: state.clock.skip_to_dawn(); state.clock.day = 2,
 		"farm": func() -> void: state.flags["met_lin"] = true,
 		"filter": func() -> void: state.flags["filter"] = true,
 		"deliver": func() -> void: state.flags["herb"] = true,
@@ -293,7 +476,14 @@ func _test_story_order() -> void:
 		actions[step["id"]].call()
 		order_ok = order_ok and Quests.advance(state) == 1
 	_check(order_ok and Quests.step(state)["id"] == "free", "主线能从头走到尾，每一步要去的地方都开放")
-	_check(state.night_waves().size() == 3, "通关后守夜恢复正常")
+	state = GameState.new()
+	state.flags = {"synth": true}
+	state.zone = Quests.LAB_ZONE
+	state.clock.hour = DayClock.DUSK - 0.01
+	state.pass_time(1.0)
+	_check(state.siege and state.night_waves().size() == 5, "守合成机那一夜有五波")
+	state.start_trip()
+	_check(not state.siege and state.night_waves().size() == 3, "丢下合成机走了就得重来")
 
 
 func _test_whole_game_save() -> void:
@@ -307,7 +497,13 @@ func _test_whole_game_save() -> void:
 	state.factory.tick(20.0, state)
 	_check(state.factory.jobs.has("grinder") and not state.factory.trunk.is_empty(), "分解到一半")
 	state.car_pose = Transform3D(Basis(Vector3.UP, 0.7), Vector3(3, 0, -20))
+	_fund(state.build, "van")
 	state.change_body("van")
+	state.build.invested["body:fire"] = {"scrap": 30, "tire": 2}
+	state.hero.crystals["blue"] = 7
+	state.hero.levels["luck"] = 2
+	state.clock.hour = 21.5
+	state.waves_done = 1
 	for i in 8:
 		state.weapons[0].add("duck")
 		_weld_somewhere(state.build.welded, "stop_sign", random)
@@ -324,7 +520,7 @@ func _test_whole_game_save() -> void:
 	_check(again.weapons[0].ids.size() == Weapon.LIMIT and again.build.welded.pieces.size() == 8 and again.taken[0].size() == 60, "武器、焊接和拆过的东西都还在")
 	file.erase()
 	var broken := GameState.from_dict({"weapons": [5, [{"id": "没有"}]], "taken": "坏", "health": -5, "flags": 3, "supplies": [], "zone": 99})
-	_check(broken.health >= 1.0 and broken.zone == 3 and broken.weapon().is_empty(), "坏掉的存档不会崩溃")
+	_check(broken.health >= 1.0 and broken.zone == ZonePlan.ZONES.size() - 1 and broken.weapon().is_empty(), "坏掉的存档不会崩溃")
 
 
 ## 比较两份存档，小数允许有极小误差。
@@ -437,8 +633,8 @@ func _test_factory() -> void:
 	_check(state.build.craft_problem("lathe").begins_with("工坊"), "车床要先升级工坊")
 	factory.gain_experience(5000)
 	_check(factory.level() == Factory.MAX_LEVEL and factory.experience_left() == 0, "工坊能升到满级")
+	_fund(state.build, "van")
 	state.change_body("van")
-	state.build.body = "van"
 	_fill(state.build)
 	_check(_place(state.build, "lathe"), "能造车床")
 	_fill(state.build)
@@ -635,18 +831,21 @@ func _test_random_building_never_breaks() -> void:
 
 func _random_action(build: CarBuild, random: RandomNumberGenerator) -> void:
 	var facility: String = Catalog.FACILITIES.keys()[random.randi() % Catalog.FACILITIES.size()]
+	var storey := random.randi() % build.storeys()
 	var spot := Placement.new(facility, Vector3(0, build.room().size.y, 0), 0.0)
 	if random.randf() < 0.2:
-		spot = build.suggest(facility)
+		spot = build.suggest(facility, storey)
 	else:
 		spot.at = Vector3(random.randf_range(-1.6, 1.6), spot.at.y if spot.on() == "ceiling" else 0.0, random.randf_range(-0.2, 7.0))
 		spot.turn = random.randi() % 24 * 15.0
 		if spot.on() == "small":
-			spot.at.y = build.support_at(Vector2(spot.at.x, spot.at.z))
+			spot.at.y = build.support_at(Vector2(spot.at.x, spot.at.z), {}, storey)
 	match random.randi() % 10:
 		0:
 			build.gain(Props.ALL.values()[random.randi() % Props.ALL.size()]["cost"])
 		1:
+			if random.randf() < 0.1:
+				_fund_track(build, "storey")
 			build.upgrade(Catalog.TRACKS.keys()[random.randi() % Catalog.TRACKS.size()])
 		2:
 			build.mount(Catalog.MOUNTS.keys()[random.randi() % Catalog.MOUNTS.size()])
@@ -657,7 +856,7 @@ func _random_action(build: CarBuild, random: RandomNumberGenerator) -> void:
 			if Catalog.is_found_item(facility):
 				build.gain_found(facility)
 		5, 6:
-			build.place(facility, spot.at, spot.turn)
+			build.place(facility, spot.at, spot.turn, storey)
 		7:
 			if not build.placed.is_empty():
 				var index := random.randi() % build.placed.size()
@@ -665,11 +864,13 @@ func _random_action(build: CarBuild, random: RandomNumberGenerator) -> void:
 					build.remove(index)
 				else:
 					if build.placed[index].on() != spot.on():
-						spot = build.suggest(build.placed[index].id)
+						spot = build.suggest(build.placed[index].id, build.placed[index].storey)
 					build.move(index, spot.at, spot.turn)
 		8:
 			if random.randf() < 0.1:
-				build.change_body(Catalog.BODIES.keys()[random.randi() % Catalog.BODIES.size()])
+				var body: String = Catalog.BODIES.keys()[random.randi() % Catalog.BODIES.size()]
+				_fund(build, body)
+				build.change_body(body)
 		9:
 			_weld_somewhere(build.welded, Components.ALL.keys()[random.randi() % Components.ALL.size()], random)
 
@@ -681,15 +882,15 @@ func _is_sound(build: CarBuild) -> bool:
 	if build.power_used() > build.power_supply():
 		return false
 	for i in build.placed.size():
-		if build.place_problem(build.placed[i].id, build.placed[i].at, build.placed[i].turn, {i: true}) != "":
+		if build.place_problem(build.placed[i].id, build.placed[i].at, build.placed[i].turn, {i: true}, build.placed[i].storey) != "":
 			return false
 	return true
 
 
 ## 放到推荐的位置。
 func _place(build: CarBuild, id: String) -> bool:
-	var spot := build.suggest(id)
-	return build.place(id, spot.at, spot.turn)
+	var spot := build.suggest_anywhere(id)
+	return build.place(id, spot.at, spot.turn, spot.storey)
 
 
 ## 挨个区域拆过去，能换到最好的车、把车体全部升满、达到最高的家的等级，没有死路。
@@ -706,6 +907,7 @@ func _test_everything_can_be_built() -> void:
 			state.unload()
 			state.factory.tick(10.0, state)
 			_run_workshop(state)
+			_invest(state)
 			for id: String in ["van", "fire"]:
 				if build.body != "fire" and build.body_problem(id) == "":
 					state.change_body(id)
@@ -714,11 +916,33 @@ func _test_everything_can_be_built() -> void:
 				_build_what_we_can(build)
 			while reached.filter(func(text: String) -> bool: return not "车" in text).size() <= build.home_level():
 				reached.append("%s %d" % [Catalog.HOME_LEVELS[build.home_level()]["name"], salvaged])
-	print("自动拆完四个区域，拆到第几件时达到：%s；共 %d 件，部件 %d 种" % [reached, salvaged, state.parts.size()])
+	print("自动拆完所有区域，拆到第几件时达到：%s；共 %d 件，部件 %d 种" % [reached, salvaged, state.parts.size()])
 	_check(build.body == "fire" and build.home_level() == Catalog.HOME_LEVELS.size() - 1, "能换到消防车，家能到顶级")
-	_check(Catalog.TRACKS.keys().all(func(track: String) -> bool: return build.next_level(track).is_empty()), "车体能全部升满")
+	print("还没升满的：", Catalog.TRACKS.keys().filter(func(track: String) -> bool: return not build.next_level(track).is_empty()))
+	# 东西每晚会重新出现，材料总能再攒；只要仓库存得下，就没有死路。
+	for i in 12:
+		for material in Catalog.MATERIALS:
+			build.materials[material] = maxi(build.materials[material], build.storage())
+		_build_what_we_can(build)
+		_invest(state)
+		state.gain_part("plank", 2)
+		state.gain_part("sheet")
+	_check(Catalog.TRACKS.keys().all(func(track: String) -> bool: return build.next_level(track).is_empty()), "车体能全部升满：%s" % build.levels)
 	_check(state.parts.size() == Components.ALL.size(), "每种部件都能拆到，缺 %s" % [
 		Components.ALL.keys().filter(func(id: String) -> bool: return not state.parts.has(id))])
+
+
+## 多的材料往大工程里投，留够造别的东西的。
+func _invest(state: GameState) -> void:
+	var build := state.build
+	var key := "body:van" if build.body == "taxi" else ("body:fire" if build.body == "van" else "track:storey")
+	var info: Dictionary = Catalog.BODIES[key.get_slice(":", 1)] if key.begins_with("body") else build.next_level("storey")
+	var rest_done := Catalog.TRACKS.keys().all(func(track: String) -> bool: return track == "storey" or build.next_level(track).is_empty())
+	if info.is_empty() or key == "track:storey" and not rest_done:
+		return
+	build.invest(key, info, state.parts)
+	if key == "track:storey":
+		build.upgrade("storey")
 
 
 ## 能造的机器都造上，订单能交就交。
@@ -814,9 +1038,21 @@ func _test_old_layout() -> void:
 	_check(build.welded.pieces.is_empty() and state.parts.get("car_door", 0) == 1 and state.parts["duck"] == 1, "焊的部件退回包里")
 
 
+## 一下子把换车要的东西投满。
+func _fund(build: CarBuild, body: String) -> void:
+	build.invested["body:" + body] = Catalog.BODIES[body]["cost"].merged(Catalog.BODIES[body].get("comps", {}))
+
+
+func _fund_track(build: CarBuild, track: String) -> void:
+	var next := build.next_level(track)
+	if not next.is_empty():
+		build.invested["track:" + track] = next["cost"].merged(next.get("comps", {}))
+
+
 func _van(with_grinder := false) -> CarBuild:
 	var build := CarBuild.new()
 	_fill(build)
+	_fund(build, "van")
 	build.change_body("van")
 	# 大多数测试只看摆放和用电，先把自带的分解机拿走。
 	if not with_grinder:

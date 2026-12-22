@@ -3,20 +3,24 @@ extends RefCounted
 ## 主线一步接一步，屏幕上永远告诉玩家下一步做什么、往哪走。
 ## 每一步写清楚目标、所在区域和要找的东西；是否完成由 _is_done 判断。
 
+## 合成机在哪个区域。
+const LAB_ZONE := 3
+
 const STEPS: Array[Dictionary] = [
 	{"id": "salvage", "text": "拆 6 样东西：走到东西旁边，按住攻击键砸开", "zone": 0},
 	{"id": "grind", "text": "回到车上点“工坊”，等分解机把垃圾变成材料"},
 	{"id": "order", "text": "在“工坊”里交掉第一张订单"},
-	{"id": "craft", "text": "回车上点“武器”，挑几件拆下的部件，合成一把武器"},
+	{"id": "craft", "text": "回车上点“武器”，把部件丢进炉子，随机合成一把"},
+	{"id": "stat", "text": "打丧尸捡晶体，点右上角的背包，升一级人物属性"},
 	{"id": "sample", "text": "去诊所，从冷柜里取出病毒样本", "zone": 0, "target": "sample"},
+	{"id": "night", "text": "天黑后丧尸又多又凶。守着车，撑到天亮"},
 	{"id": "lathe", "text": "工坊升到 2 级，造一台零件车床"},
-	{"id": "van", "text": "攒钢铁、塑料和零件，在“改造”里换成面包车"},
-	{"id": "night", "text": "回到车里点“过夜”，守住你的车"},
 	{"id": "farm", "text": "开车去农场，找林婶", "zone": 1, "target": "lin"},
 	{"id": "filter", "text": "去工地找净水滤芯，和林婶换草药", "zone": 2, "target": "filter"},
 	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "zone": 1, "target": "lin"},
+	{"id": "van", "text": "在“改造”里一点点投材料，把出租车换成面包车"},
 	{"id": "lab", "text": "开往研究所，把样本和草药放进合成机", "zone": 3, "target": "synth"},
-	{"id": "final", "text": "回到车里点“过夜”，守住合成机到天亮", "zone": 3},
+	{"id": "final", "text": "合成机要响一整夜。天黑后守在研究所，撑到天亮", "zone": 3},
 	{"id": "free", "text": "疫苗做好了，世界在恢复。继续把车养成你的家"},
 ]
 
@@ -56,10 +60,12 @@ static func index_of(id: String) -> int:
 
 ## 区域能不能去，不能时说明原因。
 static func zone_problem(state: GameState, zone: int) -> String:
-	if zone in [1, 2] and state.nights == 0:
-		return "先守过第一夜"
-	if zone == 3 and not state.flags.has("herb"):
+	if zone in [1, 2, 5] and state.clock.day < 2:
+		return "先撑过第一夜"
+	if zone == LAB_ZONE and not state.flags.has("herb"):
 		return "先拿到草药"
+	if zone == LAB_ZONE and state.build.body == "taxi":
+		return "路被废车堵死，出租车闯不过去"
 	return ""
 
 
@@ -82,12 +88,15 @@ static func _is_done(state: GameState, id: String) -> bool:
 			return state.build.has("lathe")
 		"craft":
 			return state.weapons.any(func(weapon: Weapon) -> bool: return weapon.ids.size() >= 2)
+		"stat":
+			return state.hero.total_level() > 1
 		"sample":
 			return state.flags.has("sample")
 		"van":
 			return state.build.body != "taxi"
 		"night":
-			return state.nights >= 1
+			# 车被拆烂也算熬过来了，不卡主线。
+			return state.clock.day >= 2
 		"farm":
 			return state.flags.has("met_lin")
 		"filter":

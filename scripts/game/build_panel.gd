@@ -10,6 +10,7 @@ signal gift_pressed
 signal closed
 signal rotate_pressed(degrees: float)
 signal view_pressed
+signal storey_pressed
 signal confirm_pressed
 signal remove_pressed
 signal cancel_pressed
@@ -23,6 +24,7 @@ class Offer:
 	var detail := ""
 	var action := "" ## 按钮文字，空表示没有按钮
 	var can_act := false
+	var progress := -1.0 ## 大工程投了几成，负数表示不是大工程
 	var on_action := Callable()
 	var undo := "" ## 第二个按钮，用来拆下
 	var can_undo := false
@@ -33,7 +35,7 @@ const TABS: Array[String] = ["车体", "车外", "墙地", "家具", "装饰", "
 ## 左右两栏占屏幕多宽，镜头要把车让到中间。
 const LEFT := TileGrid.WIDTH
 const RIGHT := 430.0
-const BOTTOM := 210.0
+const BOTTOM := 262.0
 
 const _BACK := Color(0.06, 0.08, 0.10, 0.88)
 const _WARNING := Color(1.0, 0.62, 0.30)
@@ -56,6 +58,9 @@ var _detail: Dictionary[String, Label] = {}
 var _place_text: Label
 var _hint: Label
 var _view: Label
+var _storey: Label
+var _progress: Panel
+var _progress_fill: Panel
 var _place_buttons: Dictionary[String, Label] = {}
 
 
@@ -70,6 +75,8 @@ func _ready() -> void:
 	_build_placing()
 	_view = _ui.add_button(self, Control.PRESET_CENTER_TOP, Rect2(-10, 20, 250, 84), view_pressed.emit, 34)
 	TouchUi.tint(_view.get_parent(), Color(0.12, 0.38, 0.56, 0.92))
+	_storey = _ui.add_button(self, Control.PRESET_CENTER_TOP, Rect2(-220, 20, 200, 84), storey_pressed.emit, 34)
+	TouchUi.tint(_storey.get_parent(), Color(0.25, 0.20, 0.48, 0.94))
 
 
 func press_at(at: Vector2) -> bool:
@@ -108,6 +115,8 @@ func show_offer(offer: Offer) -> void:
 	_detail["note"].text = offer.note
 	_detail["detail"].text = offer.detail
 	_detail["detail"].modulate = _COST if offer.can_act else _WARNING
+	_progress.visible = offer.progress >= 0.0
+	_progress_fill.size.x = maxf(4.0, (_progress.size.x - 6.0) * clampf(offer.progress, 0.0, 1.0))
 	_show_button(_detail["action"], offer.action, offer.can_act)
 	_show_button(_detail["undo"], offer.undo, offer.can_undo)
 
@@ -118,8 +127,10 @@ func show_hint(text: String) -> void:
 
 
 ## 换视角的按钮，空文字表示看的是车外，不需要。
-func show_view(text: String) -> void:
+## storey 是换楼层的按钮，只有一层时是空的。
+func show_view(text: String, storey := "") -> void:
 	TouchUi.set_button(_view, text)
+	TouchUi.set_button(_storey, storey)
 
 
 ## 摆放时的界面。
@@ -136,6 +147,8 @@ func show_placing(text: String, can_confirm: bool, can_remove: bool, can_turn: b
 func button(id: String) -> Label:
 	if id == "view":
 		return _view
+	if id == "storey":
+		return _storey
 	return _detail[id] if _detail.has(id) else _place_buttons[id]
 
 
@@ -202,12 +215,15 @@ func _build_detail() -> void:
 	var top := Control.PRESET_TOP_WIDE
 	_detail["title"] = TouchUi.add_text(_detail_box, top, Rect2(24, 10, -250, 50), 38)
 	_detail["note"] = TouchUi.add_text(_detail_box, top, Rect2(24, 62, -250, 70), 26)
-	_detail["detail"] = TouchUi.add_text(_detail_box, top, Rect2(24, 134, -250, 50), 26)
+	_detail["detail"] = TouchUi.add_text(_detail_box, top, Rect2(24, 134, -250, 76), 26)
 	for id: String in ["note", "detail"]:
 		_detail[id].autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_progress = TouchUi.add_panel(_detail_box, top, Rect2(24, 214, -250, 14), Color(0, 0, 0, 0.5), 6)
+	_progress.offset_bottom = 228.0
+	_progress_fill = TouchUi.add_panel(_progress, Control.PRESET_TOP_LEFT, Rect2(3, 2, 10, 10), Color(0.95, 0.72, 0.25), 5)
 	var corner := Control.PRESET_TOP_RIGHT
-	_detail["action"] = _ui.add_button(_detail_box, corner, Rect2(-210, 98, 190, 82), _press_offer.bind(false), 36)
-	_detail["undo"] = _ui.add_button(_detail_box, corner, Rect2(-210, 10, 190, 78), _press_offer.bind(true), 32)
+	_detail["action"] = _ui.add_button(_detail_box, corner, Rect2(-210, 120, 190, 92), _press_offer.bind(false), 36)
+	_detail["undo"] = _ui.add_button(_detail_box, corner, Rect2(-210, 18, 190, 84), _press_offer.bind(true), 32)
 	TouchUi.tint(_detail["action"].get_parent(), TouchUi.GOOD_COLOR)
 
 

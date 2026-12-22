@@ -1,10 +1,34 @@
 class_name Weapon
 extends RefCounted
-## 随便挑几件部件合成的武器。放什么都行，合出来自动变成一把像样的家伙：
-## 斧、锤、矛、枪……由 options() 按部件判断，外形在 WeaponModels 里。
-## 同一堆部件能变成好几种时，玩家可以换。属性都由部件和种类推算，不单独保存。
+## 部件扔进炉子合成的武器。变成哪一种、什么品质、带什么词条，全是随机的（见 roll）：
+## 能变成哪些种类由 options() 按部件判断，外形在 WeaponModels 里。
+## 伤害这些数值由部件、种类、品质、词条和强化等级推算，不单独保存。
 
 const LIMIT := 8
+
+## 品质。weight 出现的份量    power 伤害倍数    perks 带几条词条
+const QUALITIES: Array[Dictionary] = [
+	{"name": "普通", "weight": 50.0, "power": 1.0, "perks": 0, "color": Color(0.82, 0.84, 0.84)},
+	{"name": "精良", "weight": 28.0, "power": 1.2, "perks": 1, "color": Color(0.45, 0.88, 0.42)},
+	{"name": "稀有", "weight": 14.0, "power": 1.45, "perks": 1, "color": Color(0.36, 0.70, 1.00)},
+	{"name": "史诗", "weight": 6.0, "power": 1.75, "perks": 2, "color": Color(0.78, 0.45, 1.00)},
+	{"name": "传说", "weight": 2.0, "power": 2.2, "perks": 3, "color": Color(1.00, 0.70, 0.18)},
+]
+## 词条。能叠在任何武器上。
+const PERKS: Dictionary[String, Dictionary] = {
+	"leech": {"name": "吸血", "note": "打中回一点生命"},
+	"crit": {"name": "暴击", "note": "四分之一的机会伤害翻倍"},
+	"quick": {"name": "轻快", "note": "出手快两成"},
+	"long": {"name": "加长", "note": "够得更远，射得更远"},
+	"burn": {"name": "烈火", "note": "点着丧尸"},
+	"zap": {"name": "雷电", "note": "把丧尸电麻"},
+	"blast": {"name": "爆裂", "note": "打死的丧尸会炸开"},
+	"pierce": {"name": "破甲", "note": "无视护甲"},
+	"seeker": {"name": "寻晶", "note": "掉晶体的机会多一半"},
+}
+const MAX_LEVEL := 10
+## 每强化一级伤害加多少。
+const LEVEL_POWER := 0.1
 
 ## 适合当手柄的长条部件。
 const HANDLES: Array[String] = ["pipe", "plank", "table_leg", "mop", "sign_pole", "rebar", "hoe", "umbrella"]
@@ -47,8 +71,12 @@ class Muzzle:
 
 ## 放进去的部件，按放的先后排。
 var ids: Array[String] = []
-## 玩家选的种类；空的，或者部件变了做不成这种，就用最合适的那种。
+## 合成时随机出来的种类；空的，或者部件变了做不成这种，就用最合适的那种。
 var style := ""
+var quality := 0
+var perks: Array[String] = []
+## 强化到几级。
+var level := 0
 
 
 ## 赤手空拳。
@@ -85,7 +113,75 @@ func remove(index: int) -> String:
 func copy() -> Weapon:
 	var result := Weapon.of(ids)
 	result.style = style
+	result.quality = quality
+	result.perks = perks.duplicate()
+	result.level = level
 	return result
+
+
+# ---- 随机合成 ----
+
+## 部件放好以后掷骰子：种类、品质、词条全随机。luck 是运气，0.3 表示好品质的机会多三成；
+## 部件放得越多，机会也越大。
+func roll(luck: float, random: RandomNumberGenerator) -> void:
+	var all := options()
+	style = all[random.randi_range(0, all.size() - 1)]
+	quality = roll_quality(luck + maxi(0, ids.size() - 2) * 0.12, random)
+	_roll_perks(random)
+	level = 0
+
+
+static func roll_quality(luck: float, random: RandomNumberGenerator) -> int:
+	var weights: Array[float] = []
+	var total := 0.0
+	for i in QUALITIES.size():
+		# 越好的品质受运气影响越大。
+		weights.append(QUALITIES[i]["weight"] * (1.0 + luck * i))
+		total += weights[i]
+	var pick := random.randf() * total
+	for i in weights.size():
+		pick -= weights[i]
+		if pick <= 0.0:
+			return i
+	return 0
+
+
+func _roll_perks(random: RandomNumberGenerator) -> void:
+	while perks.size() > QUALITIES[quality]["perks"]:
+		perks.pop_back()
+	var left := PERKS.keys().filter(func(id: String) -> bool: return not id in perks)
+	while perks.size() < QUALITIES[quality]["perks"]:
+		perks.append(left.pop_at(random.randi_range(0, left.size() - 1)))
+
+
+## 强化要的晶体：[种类, 几颗]，满级是空的。
+func upgrade_cost() -> Array:
+	if level >= MAX_LEVEL:
+		return []
+	return [Hero.TIERS[mini(level / 3, 3)], 2 + level % 3 * 2]
+
+
+## 强化一级，运气好时品质也跟着升。返回品质升了没有。
+func upgrade(luck: float, random: RandomNumberGenerator) -> bool:
+	level += 1
+	if quality >= QUALITIES.size() - 1 or random.randf() > (0.30 - quality * 0.05) * (1.0 + luck):
+		return false
+	quality += 1
+	_roll_perks(random)
+	return true
+
+
+func has_perk(id: String) -> bool:
+	return id in perks
+
+
+## 品质和强化一共乘多少，近战和枪都算。
+func power() -> float:
+	return QUALITIES[quality]["power"] * (1.0 + level * LEVEL_POWER)
+
+
+func color() -> Color:
+	return QUALITIES[quality]["color"]
 
 
 # ---- 变成什么 ----
@@ -162,31 +258,6 @@ static func _guns(core: String, tubes: int) -> Array[String]:
 	return ["rifle", "pistol"]
 
 
-## 换成下一种能变的样子。
-func next_style() -> void:
-	var all := options()
-	style = all[(all.find(kind()) + 1) % all.size()]
-
-
-## 接下来放什么会变成什么，给合成界面用。
-func advice() -> String:
-	if is_empty():
-		return "想放什么放什么。长条的当手柄，发射机构加管子就是枪。"
-	if is_full():
-		return "放满 %d 件了。" % LIMIT
-	if is_gun():
-		return "再加管子一次打得更多，加望远镜打得更远。"
-	if not _with("core").is_empty():
-		return "再放一根管子就是枪：水管、排气管、花洒都行。"
-	if "saw_blade" in ids and not "engine" in ids:
-		return "再放一台发动机，就能变成链锯。"
-	if not ids.any(func(id: String) -> bool: return id in HANDLES):
-		return "再放一件长条的当手柄，能变的样子更多。"
-	if ids.size() == 1:
-		return "放锋利的变战斧、长矛，放沉的变战锤，放板子变巨剑。"
-	return "越重越锋利伤害越高。电瓶带电，煤气罐带火。"
-
-
 # ---- 数值 ----
 
 func sum(key: String) -> float:
@@ -202,7 +273,7 @@ func weight() -> float:
 
 ## 够得到多远。
 func reach() -> float:
-	return info()["reach"]
+	return info()["reach"] + (0.5 if has_perk("long") else 0.0)
 
 
 ## 最狠的一件算全额，后面每件依次打折，堆得多有用但不会无限变强。
@@ -217,12 +288,16 @@ func melee_damage() -> float:
 	for hit in hits:
 		total += hit * share
 		share *= _NEXT_SHARE
-	return total * info()["power"]
+	return total * info()["power"] * power()
 
 
 ## 挥一次要多少秒。越重越慢，弹簧能加快。
 func swing_seconds() -> float:
-	return clampf((0.40 + weight() * 0.06 - sum("speed")) * info()["pace"], 0.2, 1.5)
+	return clampf((0.40 + weight() * 0.06 - sum("speed")) * info()["pace"] * _pace(), 0.18, 1.5)
+
+
+func _pace() -> float:
+	return 0.8 if has_perk("quick") else 1.0
 
 
 ## 一下最多打几个。
@@ -232,15 +307,15 @@ func targets() -> int:
 
 ## 拆东西的速度倍数。
 func break_speed() -> float:
-	return (1.0 + clampf(melee_damage() / 60.0, 0.0, 1.2)) * info().get("break", 1.0)
+	return (1.0 + clampf(melee_damage() / 70.0, 0.0, 1.6)) * info().get("break", 1.0)
 
 
 func shock() -> float:
-	return sum("shock") + info().get("shock", 0.0)
+	return sum("shock") + info().get("shock", 0.0) + (8.0 if has_perk("zap") else 0.0)
 
 
 func fire() -> float:
-	return sum("fire")
+	return sum("fire") + (8.0 if has_perk("burn") else 0.0)
 
 
 func stun() -> float:
@@ -296,7 +371,7 @@ func fire_seconds() -> float:
 	var slowest := 0.0
 	for muzzle in muzzles():
 		slowest = maxf(slowest, Components.CORES[muzzle.core]["cooldown"])
-	return maxf(0.08, slowest * (1.0 - minf(0.5, sum("speed"))))
+	return maxf(0.08, slowest * (1.0 - minf(0.5, sum("speed"))) * _pace())
 
 
 func ammo_per_shot() -> float:
@@ -310,7 +385,7 @@ func fire_range() -> float:
 	var longest := 0.0
 	for muzzle in muzzles():
 		longest = maxf(longest, Components.CORES[muzzle.core]["range"])
-	return longest + sum("range") + (8.0 if kind() == "rifle" else 0.0)
+	return longest + sum("range") + (8.0 if kind() == "rifle" else 0.0) + (4.0 if has_perk("long") else 0.0)
 
 
 ## 全部打中时每秒的伤害，用来给玩家比较。
@@ -319,7 +394,7 @@ func gun_dps() -> float:
 	for muzzle in muzzles():
 		var core := Components.CORES[muzzle.core]
 		total += core["damage"] * core["shots"]
-	return total / fire_seconds() if total > 0.0 else 0.0
+	return total * power() / fire_seconds() if total > 0.0 else 0.0
 
 
 # ---- 名字和说明 ----
@@ -382,6 +457,21 @@ func handle_part() -> String:
 	return ""
 
 
+## 带品质和强化等级的全名，例如“精良 双管霰弹枪 +2”。
+func full_title() -> String:
+	if is_empty():
+		return "拳头"
+	return "%s %s%s" % [QUALITIES[quality]["name"], title(), " +%d" % level if level > 0 else ""]
+
+
+## 词条说明，一条一行。
+func perk_text() -> String:
+	var lines: Array[String] = []
+	for id in perks:
+		lines.append("%s：%s" % [PERKS[id]["name"], PERKS[id]["note"]])
+	return "\n".join(lines)
+
+
 ## 数值说明，给合成界面用。
 func summary() -> String:
 	var texts: Array[String] = [
@@ -405,7 +495,7 @@ func summary() -> String:
 # ---- 存档 ----
 
 func to_dict() -> Dictionary:
-	return {"ids": ids, "style": style}
+	return {"ids": ids, "style": style, "quality": quality, "perks": perks, "level": level}
 
 
 ## 0.4.0 及更早的存档里是一串带位置的部件，只取编号。返回装不下、要退给玩家的部件。
@@ -414,6 +504,12 @@ func load_data(data: Variant) -> Array[String]:
 	ids.clear()
 	if data is Dictionary:
 		style = str(data.get("style", ""))
+		quality = clampi(int(data.get("quality", 0)), 0, QUALITIES.size() - 1)
+		level = clampi(int(data.get("level", 0)), 0, MAX_LEVEL)
+		perks.clear()
+		for perk: Variant in data.get("perks") if data.get("perks") is Array else []:
+			if PERKS.has(str(perk)) and not str(perk) in perks and perks.size() < QUALITIES[quality]["perks"]:
+				perks.append(str(perk))
 		data = data.get("ids")
 	for item: Variant in data if data is Array else []:
 		var id := str(item.get("id")) if item is Dictionary else str(item)

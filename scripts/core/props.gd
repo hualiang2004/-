@@ -212,6 +212,36 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.10, 3.00, 0), Vector3(2.60, 1.80, 2.40), _S.DARK_LEAF, _S.BALL],
 			[Vector3(-0.60, 3.50, 0.40), Vector3(1.70, 1.30, 1.60), _S.LEAF, _S.BALL],
 			[Vector3(0.70, 3.70, -0.40), Vector3(1.50, 1.20, 1.50), _S.LEAF, _S.BALL]]},
+	"pine": {"name": "松树", "time": 2.2, "noise": 11, "cost": {"wood": 8}, "comps": ["plank", "plank"],
+		"parts": [[Vector3(0, 0.90, 0), Vector3(0.36, 1.80, 0.36), _S.DARK_WOOD, _S.ROD],
+			[Vector3(0, 2.30, 0), Vector3(2.70, 2.00, 2.70), _S.DARK_LEAF, _S.CONE],
+			[Vector3(0, 3.50, 0), Vector3(2.10, 1.90, 2.10), Color(0.29, 0.41, 0.25), _S.CONE],
+			[Vector3(0, 4.60, 0), Vector3(1.40, 1.80, 1.40), Color(0.33, 0.45, 0.30), _S.CONE]]},
+	"log_pile": {"name": "原木堆", "time": 1.6, "noise": 8, "cost": {"wood": 10}, "comps": ["plank", "hoe"],
+		"parts": [[Vector3(-0.42, 0.21, 0), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
+			[Vector3(0, 0.21, 0.05), Vector3(0.42, 1.90, 0.42), _S.DARK_WOOD, _S.ROD, Vector3(90, 0, 0)],
+			[Vector3(0.42, 0.21, -0.05), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
+			[Vector3(-0.21, 0.56, 0), Vector3(0.42, 1.90, 0.42), _S.DARK_WOOD, _S.ROD, Vector3(90, 0, 0)],
+			[Vector3(0.21, 0.56, 0), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
+			[Vector3(0, 0.90, 0), Vector3(0.42, 1.90, 0.42), Color(0.51, 0.35, 0.20), _S.ROD, Vector3(90, 0, 0)]]},
+	"backpack": {"name": "登山包", "time": 0.6, "noise": 3, "cost": {"cloth": 5}, "comps": ["knife"], "holds": ["medkit", "food", "ammo"], "walk": true,
+		"parts": [[Vector3(0, 0.30, 0), Vector3(0.46, 0.60, 0.32), _S.ORANGE],
+			[Vector3(0, 0.62, 0), Vector3(0.50, 0.14, 0.36), _S.DARK_STEEL],
+			[Vector3(0, 0.76, 0), Vector3(0.18, 0.52, 0.18), _S.CREAM, _S.ROD, Vector3(0, 0, 90)],
+			[Vector3(0, 0.24, 0.19), Vector3(0.32, 0.28, 0.10), _S.RUST]]},
+	"gas_pump": {"name": "加油机", "time": 2.6, "noise": 13, "cost": {"scrap": 5, "electronics": 3, "plastic": 2, "parts": 2}, "comps": ["pipe", "gas_can", "sheet"], "holds": ["fuel", "fuel"],
+		"parts": [[Vector3(0, 0.08, 0), Vector3(0.90, 0.16, 0.70), _S.CONCRETE],
+			[Vector3(0, 0.90, 0), Vector3(0.66, 1.50, 0.44), _S.RED],
+			[Vector3(0, 1.30, 0.23), Vector3(0.48, 0.34, 0.02), _S.WHITE],
+			[Vector3(0, 1.74, 0), Vector3(0.70, 0.20, 0.48), _S.WHITE],
+			[Vector3(0.38, 0.92, 0), Vector3(0.10, 0.34, 0.12), _S.BLACK],
+			[Vector3(0.40, 0.50, 0.06), Vector3(0.06, 0.60, 0.06), _S.BLACK, _S.ROD]]},
+	"ore": {"name": "矿石堆", "time": 2.4, "noise": 14, "cost": {"scrap": 8, "glass": 3}, "comps": ["brick"],
+		"parts": [[Vector3(-0.20, 0.36, 0), Vector3(1.00, 0.80, 0.90), _S.ROCK, _S.BALL],
+			[Vector3(0.40, 0.26, 0.16), Vector3(0.70, 0.60, 0.66), Color(0.40, 0.36, 0.33), _S.BALL],
+			[Vector3(-0.10, 0.60, 0.26), Vector3(0.22, 0.30, 0.22), _S.WATER, _S.CONE, Vector3(24, 0, 10)],
+			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
+			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
 	"bush": {"name": "灌木", "time": 0.6, "noise": 3, "cost": {"wood": 1}, "comps": [], "walk": true,
 		"parts": [[Vector3(0, 0.30, 0), Vector3(1.00, 0.70, 0.90), _S.DARK_LEAF, _S.BALL],
 			[Vector3(0.36, 0.24, 0.20), Vector3(0.60, 0.50, 0.60), _S.LEAF, _S.BALL]]},
@@ -315,7 +345,9 @@ const _AMOUNTS: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 1, "
 const _CHANCES: Dictionary[String, float] = {"food": 0.6, "medkit": 0.45, "serum": 0.5, "ammo": 0.55, "fuel": 0.7}
 
 ## 太重，开车撞不动，除非车头装了防撞刺。
-const HEAVY: Array[String] = ["sedan", "pickup", "tractor", "mixer", "generator", "tree"]
+const HEAVY: Array[String] = ["sedan", "pickup", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile"]
+## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
+const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 
 static var _bounds: Dictionary[String, AABB] = {}
 
