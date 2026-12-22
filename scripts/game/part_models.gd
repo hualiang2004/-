@@ -531,12 +531,6 @@ const MOUNTS: Dictionary[String, Array] = {
 		[Vector3(0, 1.45, 0), Vector3(0.45, 0.03, 0.03), Shapes.STEEL],
 		[Vector3(0, 1.62, 0), Vector3(0.07, 0.07, 0.07), Shapes.FIRE_GLOW, Shapes.BALL],
 	],
-	"turret": [
-		[Vector3(0, 0.10, 0), Vector3(0.80, 0.20, 0.80), Shapes.DARK_STEEL, Shapes.ROD],
-		[Vector3(0, 0.38, 0), Vector3(0.44, 0.40, 0.50), Shapes.STEEL],
-		[Vector3(0, 0.42, -0.65), Vector3(0.10, 0.90, 0.10), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
-		[Vector3(0.30, 0.34, 0), Vector3(0.18, 0.26, 0.34), Shapes.RUST],
-	],
 	"lights": [
 		[Vector3(0, 0.45, 0.06), Vector3(1.50, 0.08, 0.08), Shapes.DARK_STEEL],
 		[Vector3(-0.50, 0.45, 0.14), Vector3(0.26, 0.10, 0.26), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
@@ -566,6 +560,89 @@ const MOUNTS: Dictionary[String, Array] = {
 		[Vector3(0, 0.10, 0.18), Vector3(0.36, 0.14, 0.36), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
 	],
 }
+
+## 炮台的底座，不跟着转。
+const GUN_BASE: Array[Array] = [
+	[Vector3(0, 0.07, 0), Vector3(1.00, 0.14, 1.00), Shapes.DARK_STEEL, Shapes.ROD],
+	[Vector3(0, 0.18, 0), Vector3(0.78, 0.10, 0.78), Shapes.YELLOW, Shapes.ROD],
+	[Vector3(0, 0.30, 0), Vector3(0.34, 0.20, 0.34), Shapes.STEEL, Shapes.ROD],
+]
+## 炮头，枪口朝 -Z。muzzle 是火光冒出来的地方。
+const GUNS: Dictionary[String, Dictionary] = {
+	"turret": {"muzzle": Vector3(0, 0.66, -1.28), "head": [
+		[Vector3(0, 0.62, 0.04), Vector3(0.50, 0.46, 0.66), Shapes.ORANGE],
+		[Vector3(0, 0.88, 0.06), Vector3(0.40, 0.08, 0.50), Shapes.DARK_STEEL],
+		[Vector3(-0.09, 0.66, -0.72), Vector3(0.11, 0.96, 0.11), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.09, 0.66, -0.72), Vector3(0.11, 0.96, 0.11), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.66, -0.52), Vector3(0.34, 0.20, 0.30), Shapes.STEEL],
+		[Vector3(0, 0.66, -1.16), Vector3(0.32, 0.16, 0.10), Shapes.STEEL],
+		[Vector3(0.37, 0.58, 0.04), Vector3(0.26, 0.34, 0.44), Shapes.LEAF],
+		[Vector3(0.37, 0.76, -0.02), Vector3(0.12, 0.10, 0.30), Shapes.YELLOW]]},
+	"scatter": {"muzzle": Vector3(0, 0.68, -1.00), "head": [
+		[Vector3(0, 0.62, 0.08), Vector3(0.60, 0.48, 0.62), Shapes.RUST],
+		[Vector3(0, 0.90, 0.10), Vector3(0.44, 0.10, 0.44), Shapes.DARK_WOOD],
+		[Vector3(-0.17, 0.68, -0.52), Vector3(0.28, 0.82, 0.28), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.17, 0.68, -0.52), Vector3(0.28, 0.82, 0.28), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(-0.17, 0.68, -0.92), Vector3(0.34, 0.12, 0.34), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.17, 0.68, -0.92), Vector3(0.34, 0.12, 0.34), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.52, 0.48), Vector3(0.40, 0.30, 0.24), Shapes.RED]]},
+	"flamer": {"muzzle": Vector3(0, 0.70, -1.06), "head": [
+		[Vector3(0, 0.60, 0.02), Vector3(0.44, 0.40, 0.50), Shapes.DARK_STEEL],
+		[Vector3(-0.26, 0.74, 0.34), Vector3(0.32, 0.74, 0.32), Shapes.RED, Shapes.ROD],
+		[Vector3(0.26, 0.74, 0.34), Vector3(0.32, 0.74, 0.32), Shapes.RED, Shapes.ROD],
+		[Vector3(-0.26, 1.14, 0.34), Vector3(0.12, 0.10, 0.12), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0.26, 1.14, 0.34), Vector3(0.12, 0.10, 0.12), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0, 0.70, -0.52), Vector3(0.16, 0.76, 0.16), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.70, -0.94), Vector3(0.30, 0.22, 0.30), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.70, -1.05), Vector3(0.18, 0.05, 0.18), Shapes.FIRE_GLOW, Shapes.ROD, Vector3(90, 0, 0)]]},
+	"mortar": {"muzzle": Vector3(0, 1.32, -0.68), "head": [
+		[Vector3(0, 0.52, 0.06), Vector3(0.70, 0.30, 0.80), Shapes.LEAF],
+		[Vector3(-0.32, 0.76, 0), Vector3(0.12, 0.46, 0.46), Shapes.DARK_STEEL],
+		[Vector3(0.32, 0.76, 0), Vector3(0.12, 0.46, 0.46), Shapes.DARK_STEEL],
+		[Vector3(0, 0.98, -0.30), Vector3(0.42, 1.02, 0.42), Shapes.DARK_STEEL, Shapes.ROD, Vector3(-48, 0, 0)],
+		[Vector3(0, 1.28, -0.63), Vector3(0.52, 0.16, 0.52), Shapes.YELLOW, Shapes.ROD, Vector3(-48, 0, 0)],
+		[Vector3(-0.22, 0.76, 0.40), Vector3(0.16, 0.34, 0.16), Shapes.ORANGE, Shapes.ROD],
+		[Vector3(0.02, 0.76, 0.40), Vector3(0.16, 0.34, 0.16), Shapes.ORANGE, Shapes.ROD]]},
+	"tesla": {"muzzle": Vector3(0, 1.62, 0), "head": [
+		[Vector3(0, 0.56, 0), Vector3(0.56, 0.36, 0.56), Shapes.PANEL],
+		[Vector3(0, 1.02, 0), Vector3(0.20, 0.70, 0.20), Shapes.RUST, Shapes.ROD],
+		[Vector3(0, 0.84, 0), Vector3(0.50, 0.08, 0.50), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 1.04, 0), Vector3(0.42, 0.08, 0.42), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 1.24, 0), Vector3(0.34, 0.08, 0.34), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 1.56, 0), Vector3(0.42, 0.42, 0.42), Shapes.BLUE_GLOW, Shapes.BALL],
+		[Vector3(0, 0.56, -0.29), Vector3(0.34, 0.12, 0.03), Shapes.BLUE_GLOW]]},
+}
+## 炮台每升一级，炮头上多出来的东西，远远就看得出几级。
+const GUN_EXTRAS: Array[Array] = [
+	[],
+	[[Vector3(-0.44, 0.66, -0.24), Vector3(0.36, 0.62, 0.07), Shapes.STEEL, Shapes.BOX, Vector3(0, 22, 0)],
+		[Vector3(0.44, 0.66, -0.24), Vector3(0.36, 0.62, 0.07), Shapes.STEEL, Shapes.BOX, Vector3(0, -22, 0)]],
+	[[Vector3(-0.58, 0.60, 0.16), Vector3(0.10, 0.50, 0.62), Shapes.DARK_STEEL],
+		[Vector3(0.58, 0.60, 0.16), Vector3(0.10, 0.50, 0.62), Shapes.DARK_STEEL],
+		[Vector3(-0.64, 0.60, 0.16), Vector3(0.03, 0.14, 0.62), Shapes.YELLOW],
+		[Vector3(0.64, 0.60, 0.16), Vector3(0.03, 0.14, 0.62), Shapes.YELLOW]],
+	[[Vector3(-0.52, 1.02, -0.22), Vector3(0.10, 0.30, 0.10), Shapes.STEEL, Shapes.CONE],
+		[Vector3(0.52, 1.02, -0.22), Vector3(0.10, 0.30, 0.10), Shapes.STEEL, Shapes.CONE],
+		[Vector3(0, 0.50, 0.62), Vector3(0.86, 0.34, 0.12), Shapes.RED]],
+	[[Vector3(-0.66, 0.60, 0.16), Vector3(0.03, 0.05, 0.60), Shapes.BLUE_GLOW],
+		[Vector3(0.66, 0.60, 0.16), Vector3(0.03, 0.05, 0.60), Shapes.BLUE_GLOW],
+		[Vector3(-0.44, 0.98, -0.26), Vector3(0.30, 0.04, 0.05), Shapes.BLUE_GLOW, Shapes.BOX, Vector3(0, 22, 0)],
+		[Vector3(0.44, 0.98, -0.26), Vector3(0.30, 0.04, 0.05), Shapes.BLUE_GLOW, Shapes.BOX, Vector3(0, -22, 0)]],
+]
+
+
+## 炮头在某一级的全部零件。
+static func gun_head(id: String, level := 1) -> Array:
+	var parts: Array = GUNS[id]["head"].duplicate()
+	for extra in GUN_EXTRAS.slice(0, level):
+		parts.append_array(extra)
+	return parts
+
+
+## 一件车外挂件的全部零件，画图标和蓝光预览用。
+static func mount_parts(id: String, level := 1) -> Array:
+	return GUN_BASE + gun_head(id, level) if GUNS.has(id) else MOUNTS[id]
+
 
 static var _bounds: Dictionary[String, AABB] = {}
 

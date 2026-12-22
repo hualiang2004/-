@@ -8,6 +8,7 @@ enum State {
 	IN_CAR, ## 车停着，人在车内，第一人称
 	CRUISING, ## 在公路上，道路滚动；可以自己开，也可以自动巡航
 	DRIVING, ## 在区域里自己开车，第三人称
+	GUNNING, ## 车停着，人守在一座炮台后面，自己瞄准开火
 	BUILDING, ## 车停着，改造、布置或拼装，看不到人
 }
 
@@ -59,6 +60,20 @@ func try_start_driving() -> bool:
 ## 停好车，人还在车里。
 func try_park() -> bool:
 	if state != State.DRIVING:
+		return false
+	state = State.IN_CAR
+	return true
+
+
+func try_man_gun() -> bool:
+	if state != State.IN_CAR:
+		return false
+	state = State.GUNNING
+	return true
+
+
+func try_leave_gun() -> bool:
+	if state != State.GUNNING:
 		return false
 	state = State.IN_CAR
 	return true

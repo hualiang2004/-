@@ -61,6 +61,7 @@ func start(new_mode: Mode) -> void:
 	_view_yaw = car.rotation.y
 	battle.driving = mode == Mode.ZONE
 	if mode == Mode.ZONE:
+		car.camp.stow()
 		world.lift_car()
 	_camera.make_current()
 	_aim_camera(1.0)

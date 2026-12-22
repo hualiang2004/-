@@ -23,6 +23,8 @@ var hunting := false
 ## 多久以前挨过打，血条只在挨打后显示一会儿。
 var hurt_left := 0.0
 var stunned := 0.0
+## 正踩在地刺上，走不快。
+var spiked := false
 var burning := 0.0
 var radius := 0.35
 ## 一开始待在哪里。
@@ -43,6 +45,10 @@ var _windup := ""
 var _windup_left := 0.0
 var _aim := Vector3.ZERO
 var _aims_car := false
+## 正在啃第几片护栏，-1 不是护栏。
+var _aims_panel := -1
+## 刚被打断过，这段时间里打不断。
+var _poise := 0.0
 var _skill_left := randf_range(0.5, 3.0)
 var _leap := Vector3.ZERO
 var _leap_left := 0.0
@@ -90,6 +96,7 @@ func tick(delta: float) -> void:
 	_skill_left -= delta
 	hurt_left -= delta
 	_grudge -= delta
+	_poise -= delta
 	_push = _push.move_toward(Vector3.ZERO, delta * 14.0)
 	var before := position
 	if _push.length_squared() > 0.01:
@@ -115,10 +122,12 @@ func _think(delta: float) -> void:
 	var gap := _flat(player)
 	var car_gap := _battle.car.distance_to(position)
 	var sight := _SIGHT * (1.5 if night else 1.0)
-	var outside := _battle.player.is_outside() and not _battle.driving
+	# 站在升降架上的人够不着，只能去啃车和护栏。
+	var high := _battle.player.is_high()
+	var outside := _battle.player.is_outside() and not _battle.driving and not high
 	var sees_player := outside and (not _battle.state.is_zombie or _grudge > 0.0) and gap < (_GIVE_UP if hunting else sight)
 	# 开着车经过，或者夜里人躲在车里，附近的丧尸会朝车扑过来。
-	var sees_car := raider or not outside and (_battle.driving or night) and not _battle.state.is_zombie \
+	var sees_car := raider or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
 		and car_gap < (_GIVE_UP if hunting else sight + 4.0)
 	if not sees_player and not sees_car:
 		hunting = false
@@ -134,7 +143,10 @@ func _think(delta: float) -> void:
 	var wants_car := sees_car and (not sees_player or raider and gap > 5.0)
 	var target := _battle.car.nearest_point(position) if wants_car else player
 	var distance := _flat(target)
-	if _skill_ready(target, distance, wants_car):
+	if _battle.camp.separates(position, target):
+		_break_in(target, distance, wants_car, delta)
+		return
+	if _skill_ready(_battle.player.position if high and _info.get("skill", "") == "spit" else target, distance, wants_car and not high):
 		return
 	# 隔着墙或大件东西咬不到，得绕过去。
 	if distance < _reach(wants_car) and (wants_car or _battle.can_see(chest(), player + Vector3.UP * 0.9)):
@@ -143,6 +155,34 @@ func _think(delta: float) -> void:
 			_start_windup("bite", target, wants_car, _WINDUP)
 		return
 	_walk_to(target, distance, delta)
+
+
+## 护栏挡着：附近有口子就钻过去，没有就啃最近的一片。吐酸和尖叫隔着护栏照用。
+func _break_in(target: Vector3, distance: float, wants_car: bool, delta: float) -> void:
+	var camp := _battle.camp
+	var skill: String = _info.get("skill", "")
+	if skill in ["spit", "scream"] and _skill_ready(_battle.player.position if _battle.player.is_high() else target, distance, wants_car and not _battle.player.is_high()):
+		return
+	var gap: Variant = camp.gap_near(position)
+	if gap != null:
+		_walk_to(gap, _flat(gap), delta)
+		return
+	var index := camp.nearest_panel(position)
+	if index < 0:
+		_walk_to(target, distance, delta)
+		return
+	var edge := camp.panel_point(index, position)
+	var away := _flat(edge)
+	if skill in ["slam", "burst"] and _skill_ready(edge, away, true):
+		return
+	if away < _reach(true) + 0.1:
+		_face(edge, delta)
+		if _cooldown <= 0.0:
+			_start_windup("bite", edge, true, _WINDUP)
+			_aims_panel = index
+		return
+	# 走到护栏跟前，不往护栏里面找路。
+	_walk_to(edge + (position - edge).normalized() * 0.6, away, delta)
 
 
 func _flat(at: Vector3) -> float:
@@ -168,6 +208,7 @@ func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) 
 	_windup_left = seconds
 	_aim = target
 	_aims_car = at_car
+	_aims_panel = -1
 	_cooldown = _ATTACK_SECONDS + seconds
 	_model.swing(seconds * 2.0)
 
@@ -235,10 +276,12 @@ func _wind_up(delta: float) -> void:
 
 
 func _bite() -> void:
-	if _aims_car:
+	if _aims_panel >= 0:
+		_battle.fence_bitten(self, _aims_panel, damage())
+	elif _aims_car:
 		if _battle.car.distance_to(position) < _reach(true) + 0.3:
 			_battle.car_bitten(self, damage())
-	elif _battle.player.is_outside() and _flat(_battle.player.position) < _reach(false) + 0.35:
+	elif _battle.player.is_outside() and not _battle.player.is_high() and _flat(_battle.player.position) < _reach(false) + 0.35:
 		_battle.player_bitten(self, damage(), _info["bite"])
 
 
@@ -270,7 +313,7 @@ func damage() -> float:
 
 
 func speed() -> float:
-	return _info["speed"] * (Foes.NIGHT["speed"] if _battle.is_night() else 1.0)
+	return _info["speed"] * (Foes.NIGHT["speed"] if _battle.is_night() else 1.0) * (0.5 if spiked else 1.0)
 
 
 ## 身上的护甲挡掉一部分，最多六成。
@@ -285,11 +328,17 @@ func provoke() -> void:
 
 ## 打退。power 是冲量，胖的不容易动。
 func shove(direction: Vector3, power: float) -> void:
-	_push = Vector3(direction.x, 0, direction.z).normalized() * power * float(_info["push"])
-	_cooldown = maxf(_cooldown, 0.35)
-	# 打得够重就能打断抬手，大块头打不断。
-	if _windup == "bite" and _push.length() > 2.0:
-		_windup = ""
+	if power < 0.05:
+		return
+	# 站稳了以后打不断抬手，也推不远，不能一直把它顶在外面。
+	var steady := _poise > 0.0
+	_push = Vector3(direction.x, 0, direction.z).normalized() * power * float(_info["push"]) * (0.3 if steady else 1.0)
+	# 打得够重能打退一次，还能打断抬手；大块头一直打不断。
+	if _push.length() > 2.0 and not steady:
+		if _windup == "bite":
+			_windup = ""
+			_cooldown = maxf(_cooldown, 0.5)
+		_poise = Foes.POISE_NIGHT if _battle.is_night() else Foes.POISE_DAY
 
 
 func flash(color: Color) -> void:

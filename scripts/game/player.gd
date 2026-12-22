@@ -36,7 +36,7 @@ var _step_left := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | Camp.LAYER
 
 	_shape.height = HEIGHT
 	_shape.radius = _OUTSIDE_RADIUS
@@ -123,6 +123,11 @@ func is_outside() -> bool:
 	return not _inside
 
 
+## 站在升降架上，丧尸够不着。
+func is_high() -> bool:
+	return not _inside and position.y > 1.2
+
+
 func set_look(state: GameState) -> void:
 	model.set_look("zombie_hero" if state.is_zombie else "hero")
 	model.hold(null if state.is_zombie else state.weapon())
@@ -203,6 +208,6 @@ func _direction() -> Vector3:
 func _is_blocked(spot: Vector3) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _shape
-	query.collision_mask = 1
+	query.collision_mask = 1 | Camp.LAYER
 	query.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * (HEIGHT * 0.5 + 0.02))
 	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()

@@ -138,13 +138,13 @@ func _refresh() -> void:
 	var names: Array[String] = []
 	var colors: Array[Color] = []
 	for i in state.weapons.size():
-		var marks := ("  手上" if i == state.equipped else "") + ("  炮塔" if i == state.turret_weapon else "")
+		var marks := ("  手上" if i == state.equipped else "") + ("  炮台" if i == state.turret_weapon else "")
 		names.append(state.weapons[i].full_title() + marks)
 		colors.append(state.weapons[i].color())
 	_panel.show_weapons(names, colors, _index)
 	var turret := ""
 	if weapon() != null and weapon().is_gun() and not state.build.slots_with("turret").is_empty():
-		turret = "从炮塔取下" if _index == state.turret_weapon else "装到炮塔"
+		turret = "从炮台取下" if _index == state.turret_weapon else "装到炮台"
 	_panel.show_weapon(weapon(), _index == state.equipped, turret, _strengthen_text(), weapon() != null and state.strengthen_problem(_index) == "")
 	_panel.show_crystals(state.hero)
 	_show_model(weapon())

@@ -10,6 +10,8 @@ var _losses := 0
 var _faints := 0
 ## 正在守着车过夜。
 var _on_watch := false
+## 夜里怎么守：gun 上炮台，melee 站在车边抡武器。
+var _style := "gun"
 
 
 func run() -> void:
@@ -61,6 +63,22 @@ func _do_step(id: String) -> void:
 			await _salvage_until(func() -> bool: return main.state.build.has("lathe") or main.state.build.craft_problem("lathe") == "")
 			await _use_factory()
 			_check(main.state.build.has("lathe"), "能造车床")
+		"gun":
+			var build := main.state.build
+			await _salvage_until(func() -> bool: return build.gun_problem("gun1") == "")
+			await _go_inside()
+			await _menu("build")
+			_check(await _build_item(BuildMode.Tab.GUNS, "slot:gun1"), "能升级炮台")
+			await _tap(main.hud.build_panel._done)
+		"camp":
+			var build := main.state.build
+			await _salvage_until(func() -> bool: return build.levels["fence"] > 0 or build.upgrade_problem("fence") == "")
+			await _go_inside()
+			await _menu("build")
+			await _build_item(BuildMode.Tab.CAMP, "track:fence")
+			await _tap(main.hud.build_panel._done)
+			await _set_camp(true)
+			_check(main.car.camp.is_fenced(), "能展开护栏")
 		"craft":
 			await _salvage_until(func() -> bool: return _spare_parts().size() >= 3)
 			await _craft_weapon()
@@ -82,6 +100,15 @@ func _do_step(id: String) -> void:
 			if id == "filter":
 				await _recruit_can()
 		"final":
+			# 车没修好、弹药不够就先去别处攒，不硬上。
+			for i in 4:
+				var state := main.state
+				await _prepare(2)
+				if state.supplies["ammo"] >= 90 and state.car_health > state.build.durability() * 0.8:
+					break
+				await _go_elsewhere()
+				var goal := state.salvaged + 25
+				await _salvage_until(func() -> bool: return state.salvaged >= goal)
 			await _travel(Quests.LAB_ZONE)
 			await _prepare(2)
 			await _wait_for_night()
@@ -159,8 +186,21 @@ func _stay_alive() -> bool:
 	return true
 
 
+## 在车里把营地展开或者收起。
+func _set_camp(out: bool) -> void:
+	if not main.state.build.has_camp() or main.car.camp.is_out() == out:
+		return
+	await _frame()
+	await _tap(main.hud._camp)
+	_check(main.car.camp.is_out() == out, "营地能展开和收起")
+
+
 func _go_outside() -> void:
 	await _close_dialogs()
+	if main.flow.state == GameFlow.State.IN_CAR and not main.state.clock.is_night():
+		await _set_camp(false)
+	elif main.car.camp.is_out() and not main.state.clock.is_night() and main.hud._camp.is_visible_in_tree():
+		await _set_camp(false)
 	if main.flow.state == GameFlow.State.IN_CAR:
 		await _menu("exit")
 	_check(main.flow.state == GameFlow.State.EXPLORING, "能下车")
@@ -306,7 +346,7 @@ func _spare_parts() -> Array[String]:
 	return result
 
 
-## 把用不上的部件丢进炉子，出来的挑最好的拿着，最好的枪装到炮塔上。
+## 把用不上的部件丢进炉子，出来的挑最好的拿着，最好的枪装到炮台上。
 func _craft_weapon() -> void:
 	var state := main.state
 	if _spare_parts().size() < 3:
@@ -331,10 +371,10 @@ func _craft_weapon() -> void:
 	while state.strengthen_problem(state.equipped) == "" and state.hero.levels["power"] >= 2:
 		await _tap(panel.button("strengthen"))
 	var gun := _best_weapon(func(weapon: Weapon) -> float: return weapon.gun_dps())
-	if state.weapons[gun].is_gun() and not state.build.slots_with("turret").is_empty() and state.turret_weapon != gun and state.weapons[gun].gun_dps() > 34.0:
+	if state.weapons[gun].is_gun() and state.build.custom_slot() != "" and state.turret_weapon != gun and state.weapons[gun].gun_dps() > 34.0:
 		await _tap(panel.weapon_button(gun))
 		await _tap(panel.button("turret"))
-		_check(state.turret_gun() == state.weapons[gun], "能把合成的枪装到炮塔上")
+		_check(state.turret_gun() == state.weapons[gun], "能把合成的枪装到炮台上")
 	await _tap(panel._done)
 
 
@@ -385,19 +425,15 @@ func _wait_until(done: Callable, limit: float) -> void:
 ## 守夜前把车收拾好。level 越高准备得越多。
 func _prepare(level: int) -> void:
 	var build := main.state.build
-	await _salvage_until(func() -> bool:
-		return not build.slots_with("turret").is_empty() or build.mount_problem("turret") == "" \
-			or build.power_used() >= build.power_supply() and build.upgrade_problem("battery") == "")
 	await _craft_weapon()
 	await _spend_crystals()
 	await _go_inside()
 	await _menu("build")
 	if build.power_used() >= build.power_supply():
 		await _build_item(BuildMode.Tab.BODY, "track:battery")
-	if build.slots_with("turret").is_empty():
-		await _build_item(BuildMode.Tab.MOUNTS, "mount:turret")
+	await _arm()
 	if level > 1:
-		for id: String in ["ram", "turret", "wind"]:
+		for id: String in ["ram", "wind"]:
 			await _build_item(BuildMode.Tab.MOUNTS, "mount:" + id)
 		for track: String in ["armor", "walls"]:
 			await _build_item(BuildMode.Tab.BODY, "track:" + track)
@@ -405,11 +441,28 @@ func _prepare(level: int) -> void:
 		if not main.state.recipe_problem("repair") == "" or build.durability() - main.state.car_health < 20.0:
 			break
 		await _build_item(BuildMode.Tab.SUPPLIES, "supply:repair")
-	for id: String in ["medkit", "ammo", "ammo"]:
-		if main.state.supplies[id] < 30 and (id != "medkit" or main.state.supplies[id] < 2):
+	for id: String in ["medkit", "ammo", "ammo", "ammo", "ammo", "ammo", "ammo"]:
+		if main.state.supplies[id] < (2 if id == "medkit" else 120) and main.state.recipe_problem(id) == "":
 			await _build_item(BuildMode.Tab.SUPPLIES, "supply:" + id)
 	await _tap(main.hud.build_panel._done)
 	await _use_factory()
+
+
+## 在改造界面里：先把炮位装满，再挑级别最低的升，剩下的材料修营地。
+func _arm() -> void:
+	var build := main.state.build
+	for id: String in ["scatter", "flamer", "tesla", "mortar"]:
+		if build.slots_with(id).is_empty() and build.mount_problem(id) == "":
+			await _build_item(BuildMode.Tab.GUNS, "mount:" + id)
+	for i in 4:
+		var able := build.armed_slots().filter(func(slot: String) -> bool: return build.gun_problem(slot) == "")
+		if able.is_empty():
+			break
+		able.sort_custom(func(a: String, b: String) -> bool: return build.gun_levels[a] < build.gun_levels[b])
+		await _build_item(BuildMode.Tab.GUNS, "slot:" + able[0])
+	for track: String in ["fence", "spikes", "campfire", "lift"]:
+		if build.upgrade_problem(track) == "":
+			await _build_item(BuildMode.Tab.CAMP, "track:" + track)
 
 
 ## 白天剩下的时间接着拆东西。
@@ -423,7 +476,7 @@ func _wait_for_night() -> void:
 		await _seconds(minf(2.0, main.state.clock.seconds_left() + 0.1))
 
 
-## 守着车打一夜。伤重了就回车里，让炮塔和铁皮顶着。
+## 回车上展开营地，守在炮台后面打一夜。没子弹了或者 _style 是 melee 就下车抡武器，伤重了回车里躲着。
 func _spend_night() -> void:
 	if _on_watch or not main.state.clock.is_night():
 		return
@@ -439,8 +492,13 @@ func _spend_night() -> void:
 		await _close_dialogs()
 		var tired := state.health < state.max_health() * 0.35 and state.supplies["medkit"] == 0
 		if main.flow.state == GameFlow.State.IN_CAR:
+			if _style != "melee" and state.car_health > 0.0:
+				await _set_camp(true)
 			if state.car_health < state.build.durability() * 0.5 and state.recipe_problem("repair") == "" and state.car_health > 0.0:
 				await _repair(3)
+			elif _style == "gun" and state.car_health > 0.0 and state.supplies["ammo"] > 5 and not main.switching:
+				await _menu("gun")
+				await _man_gun()
 			elif state.health > state.max_health() * 0.6 and state.car_health > 0.0 and not main.switching:
 				await _menu("exit")
 			else:
@@ -448,7 +506,7 @@ func _spend_night() -> void:
 			continue
 		if not await _stay_alive():
 			continue
-		if tired:
+		if tired or _style == "gun" and state.supplies["ammo"] > 25 and main._near_car():
 			_hold_attack(false)
 			await _go_inside()
 			continue
@@ -457,7 +515,7 @@ func _spend_night() -> void:
 		var foe := main.battle.nearest(player, 30.0, false)
 		var ready := foe != null and foe.position.distance_to(player) < state.weapon().reach() + foe.radius + 0.2
 		_hold_attack(foe != null and (ready or state.weapon().is_gun() and main.battle.locked_target() != null))
-		var goal := foe.position if foe != null and foe.position.distance_to(main.car.position) < 14.0 else main.car.to_global(Vector3(3.5, 0, 0))
+		var goal := foe.position if foe != null and foe.position.distance_to(main.car.position) < 14.0 and not main.car.camp.separates(player, foe.position) else main.car.to_global(Vector3(3.5, 0, 0))
 		if ready or goal.distance_to(player) < 1.5:
 			_push_stick(Vector3.ZERO)
 		else:
@@ -473,6 +531,27 @@ func _spend_night() -> void:
 		clock - began, state.kills - kills, before, state.car_health, lowest])
 	_on_watch = false
 	await _repair(8)
+
+
+## 守在炮台后面，挑最近的打，直到天亮、没子弹或者车快不行了。
+func _man_gun() -> void:
+	var state := main.state
+	while main.flow.state == GameFlow.State.GUNNING and state.clock.is_night():
+		if main.hud.is_dialog_open():
+			await _close_dialogs()
+		if state.supplies["ammo"] <= 0 or state.car_health < state.build.durability() * 0.5 and state.recipe_problem("repair") == "":
+			break
+		var foe := main.battle.nearest(main.car.position, 34.0, false)
+		if foe != null:
+			main.gunner.look_at_point(foe.chest())
+		_hold_attack(foe != null)
+		await _frame()
+	_hold_attack(false)
+	await _until_ready()
+	await _close_dialogs()
+	if main.flow.state == GameFlow.State.GUNNING:
+		await _frame()
+		await _tap(main.hud._context)
 
 
 func _repair(times: int) -> void:
@@ -512,7 +591,7 @@ func _travel(zone: int) -> void:
 func _visit(target: String) -> void:
 	if main.state.is_zombie and World.LANDMARKS[target].has("look"):
 		await _cure()
-	for attempt in 6:
+	for attempt in 12:
 		await _go_outside()
 		var reached := await _walk_to(main.world.plan.landmarks[target], func() -> bool:
 			return main.world.nearest_landmark(main.player.position) == target)

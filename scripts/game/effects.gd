@@ -78,6 +78,17 @@ func lob(from: Vector3, to: Vector3, color: Color, seconds: float, landed: Calla
 	tween.tween_callback(blob.queue_free)
 
 
+## 枪口一闪。
+func flash(at: Vector3, size: float) -> void:
+	var spark := _spawn(Shapes.WARM_GLOW, at, Vector3.ONE * size)
+	if spark == null:
+		return
+	spark.rotation = Vector3(_random.randf(), _random.randf(), _random.randf()) * TAU
+	var tween := spark.create_tween()
+	tween.tween_property(spark, "scale", Vector3.ONE * 0.01, 0.07)
+	tween.tween_callback(spark.queue_free)
+
+
 func tracer(from: Vector3, to: Vector3, color: Color, width := 0.035) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:

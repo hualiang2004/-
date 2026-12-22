@@ -4,6 +4,9 @@ extends Node3D
 ## 名字带 local 的函数用车自己的坐标，摆家具用车厢坐标（见 Placement），其余用世界坐标。
 ## 进出车只切换“外壳”和“车内”两套模型。改造后整套重建，不做局部修补。
 
+## 整辆车重建过了，挂在车上的营地跟着重摆。
+signal rebuilt
+
 const ENTER_DISTANCE := 2.0
 
 const _WALL := 0.08
@@ -23,6 +26,9 @@ const _FLOOR_LOOKS: Array[Dictionary] = [
 const _MAX_LIGHTS := 5
 const _LIGHT_COLORS: Array[Color] = [
 	Shapes.WARM_GLOW, Shapes.PINK_GLOW, Shapes.BLUE_GLOW, Shapes.FIRE_GLOW]
+
+## 焊在车上的折叠营地。
+@onready var camp: Camp = $Camp
 
 var _build: CarBuild
 var _info: Dictionary
@@ -63,6 +69,7 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 	_build_interior()
 	refresh_welds()
 	show_interior(_inside)
+	rebuilt.emit()
 
 
 func show_interior(inside: bool) -> void:
@@ -302,16 +309,50 @@ func distance_to(point: Vector3) -> float:
 	return Vector2(point.x - edge.x, point.z - edge.z).length()
 
 
-## 炮塔的可转动部分。换了武器时下面有名为 Gun 的节点。
+## 炮台能转的那一截，枪口朝它自己的 -Z。换了武器时下面有名为 Gun 的节点。
+## 落地炮架只有营地展开时才有。
 func turret(slot: String) -> Node3D:
-	return _mounts.get(slot)
+	if not _mounts.has(slot) or not _mounts[slot].visible:
+		return null
+	return _mounts[slot].get_node("Head")
+
+
+## 营地展开或收起时，炮架上的炮台跟着出现或收走。
+func show_posts(out: bool) -> void:
+	for slot in _mounts:
+		if Catalog.slot_kind(slot) == "post":
+			_mounts[slot].visible = out
+			_mounts[slot].transform = slot_transform(slot, _build.mounted[slot])
+
+
+## 打一发，炮头往后一顿。
+func kick(slot: String, amount: float) -> void:
+	var head := turret(slot)
+	if head == null:
+		return
+	head.position = head.basis.z * amount
+	var tween := head.create_tween()
+	tween.tween_property(head, "position", Vector3.ZERO, 0.12)
 
 
 ## 每个挂载位的位置和朝向，约定见 PartModels.MOUNTS。
 func slot_transform(slot: String, id: String) -> Transform3D:
 	var half := half_width()
 	var middle_y := (_boxes[0].position.y + _boxes[0].end.y) * 0.5 + 0.2
+	# 只有一层时，车顶最前面留给顶灯。
+	var front := _boxes[-1].position.z + (1.45 if _boxes.size() <= 2 else 0.75)
+	var top := _boxes[-1].end.y
 	match slot:
+		"gun1":
+			return Transform3D(Basis.IDENTITY, Vector3(0, top, front))
+		"gun2":
+			return Transform3D(Basis.IDENTITY, Vector3(0, top, _boxes[-1].end.z - 0.62))
+		"gun3", "gun4":
+			# 车身两侧伸出去的小平台。
+			var out := -1.0 if slot == "gun3" else 1.0
+			return Transform3D(Basis.IDENTITY, Vector3(out * (half + 0.55), _boxes[0].end.y + 0.1, outer_front() + 2.2))
+		"post1", "post2":
+			return Transform3D(Basis.IDENTITY, Camp.post_spot(outline_box(), _build.levels["lift"] > 0, int(slot.trim_prefix("post")) - 1) + Vector3.UP * Camp.POST_HEIGHT)
 		"nose":
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(0, middle_y - 0.25, outer_front()))
 		"rear":
@@ -322,10 +363,9 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(-half - 0.05, middle_y, outer_back() - 1.8))
 		"right":
 			return Transform3D(Basis.IDENTITY, Vector3(half + 0.05, middle_y, outer_back() - 1.8))
-	# 车顶位从前往后每隔 1.2 米一个，加长车厢后往后多出来。
-	var order := int(slot.trim_prefix("roof")) - 1
-	var start := _boxes[1].position.z + 1.5
-	return Transform3D(Basis.IDENTITY, Vector3(0, _boxes[-1].end.y, start + order * 1.2))
+	# 车顶位在前后两座炮台之间，每隔 1.05 米一个，加长车厢后往后多出来。
+	var order := int(slot.trim_prefix("roof"))
+	return Transform3D(Basis.IDENTITY, Vector3(0, top, front + order * 1.05))
 
 
 # ---- 外壳 ----
@@ -345,32 +385,43 @@ func _build_exterior(turret_gun: Weapon) -> void:
 	Shapes.add_mesh(_exterior, Shapes.merge(shell_parts(_build)))
 
 	_mounts.clear()
-	var first_turret := true
+	var custom_slot := _build.custom_slot()
 	for slot in _build.mounted:
 		var id := _build.mounted[slot]
-		var gun := turret_gun if id == "turret" and first_turret else null
-		if id == "turret":
-			first_turret = false
-		var model := make_mount(id, gun)
+		var model := make_mount(id, _build.gun_levels.get(slot, 1), turret_gun if slot == custom_slot else null)
 		model.transform = slot_transform(slot, id)
+		if slot in ["gun3", "gun4"]:
+			var inward := 1.0 if slot == "gun3" else -1.0
+			model.add_child(Shapes.model([
+				[Vector3(inward * 0.12, -0.05, 0), Vector3(1.10, 0.10, 1.10), Shapes.STEEL],
+				[Vector3(inward * 0.30, -0.36, 0), Vector3(0.09, 0.80, 0.09), Shapes.DARK_STEEL, Shapes.BOX, Vector3(0, 0, inward * -48.0)]]))
 		_exterior.add_child(model)
 		_mounts[slot] = model
+	show_posts(false)
 
 
-static func make_mount(id: String, gun: Weapon = null) -> Node3D:
+## 一件车外挂件。炮台分成不动的底座和名为 Head 的炮头；gun 是换上去的武器。
+static func make_mount(id: String, level := 1, gun: Weapon = null) -> Node3D:
 	var root := Node3D.new()
-	if gun == null:
+	if not Catalog.is_gun(id):
 		root.add_child(Shapes.model(PartModels.MOUNTS[id]))
 		return root
-	# 只留底座，上面架玩家拼的武器，枪口朝前。
-	root.add_child(Shapes.model(PartModels.MOUNTS[id].slice(0, 2)))
+	root.add_child(Shapes.model(PartModels.GUN_BASE))
+	var head := Node3D.new()
+	head.name = "Head"
+	root.add_child(head)
+	if gun == null:
+		head.add_child(Shapes.model(PartModels.gun_head(id, level)))
+		return root
+	# 换上玩家合成的武器，枪口朝前；护板那些照旧。
+	head.add_child(Shapes.model([[Vector3(0, 0.50, 0.04), Vector3(0.40, 0.30, 0.50), Shapes.ORANGE]] + PartModels.gun_head(id, level).slice(PartModels.GUNS[id]["head"].size())))
 	var holder := Node3D.new()
 	holder.name = "Gun"
-	holder.position = Vector3(0, 0.62, 0.1)
+	holder.position = Vector3(0, 0.74, 0.1)
 	holder.rotation.y = PI
 	holder.scale = Vector3.ONE * 1.4
 	holder.add_child(WeaponModels.build(gun))
-	root.add_child(holder)
+	head.add_child(holder)
 	return root
 
 

@@ -74,7 +74,7 @@ static func parts_of(key: String) -> Array:
 			build.paint = Catalog.BODIES[id]["paint"]
 			return Car.shell_parts(build)
 		"mount":
-			return PartModels.MOUNTS[id]
+			return PartModels.mount_parts(id)
 		"facility":
 			return PartModels.FACILITIES[id]
 		"part":
@@ -94,7 +94,7 @@ static func parts_of(key: String) -> Array:
 			return _MATERIAL_ICONS[id]
 		"junk":
 			return Props.ALL[id]["parts"]
-	return _TRACK_ICONS[id]
+	return _CAMP_ICONS[id] if _CAMP_ICONS.has(id) else _TRACK_ICONS[id]
 
 
 const _TRACK_ICONS: Dictionary[String, Array] = {
@@ -141,6 +141,47 @@ const _TRACK_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.4, 0), Vector3(0.8, 0.34, 0.8), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0.4, 0.14), Vector3(0.4, 0.14, 0.4), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0.6, 0.6, 0), Vector3(0.12, 0.9, 0.12), Shapes.YELLOW, Shapes.ROD]],
+}
+
+const _CAMP_ICONS: Dictionary[String, Array] = {
+	"fence": [
+		[Vector3(-0.45, 0.45, 0), Vector3(0.12, 0.90, 0.10), Shapes.WOOD],
+		[Vector3(-0.15, 0.50, 0), Vector3(0.12, 1.00, 0.10), Shapes.WOOD],
+		[Vector3(0.15, 0.45, 0), Vector3(0.12, 0.90, 0.10), Shapes.WOOD],
+		[Vector3(0.45, 0.50, 0), Vector3(0.12, 1.00, 0.10), Shapes.WOOD],
+		[Vector3(0, 0.30, 0.07), Vector3(1.20, 0.10, 0.06), Shapes.STEEL],
+		[Vector3(0, 0.66, 0.07), Vector3(1.20, 0.10, 0.06), Shapes.STEEL]],
+	"spikes": [
+		[Vector3(0, 0.05, 0), Vector3(1.10, 0.10, 0.60), Shapes.DARK_WOOD],
+		[Vector3(-0.36, 0.40, 0.08), Vector3(0.20, 0.70, 0.20), Shapes.STEEL, Shapes.CONE, Vector3(18, 0, 10)],
+		[Vector3(0, 0.46, -0.10), Vector3(0.20, 0.82, 0.20), Shapes.STEEL, Shapes.CONE, Vector3(18, 0, 0)],
+		[Vector3(0.36, 0.40, 0.08), Vector3(0.20, 0.70, 0.20), Shapes.STEEL, Shapes.CONE, Vector3(18, 0, -10)]],
+	"lift": [
+		[Vector3(0, 0.05, 0), Vector3(1.00, 0.10, 0.70), Shapes.DARK_STEEL],
+		[Vector3(0, 0.50, 0.20), Vector3(0.10, 1.10, 0.08), Shapes.YELLOW, Shapes.BOX, Vector3(0, 0, 42)],
+		[Vector3(0, 0.50, 0.20), Vector3(0.10, 1.10, 0.08), Shapes.YELLOW, Shapes.BOX, Vector3(0, 0, -42)],
+		[Vector3(0, 0.94, 0), Vector3(1.10, 0.10, 0.80), Shapes.ORANGE],
+		[Vector3(0, 1.26, 0.36), Vector3(1.10, 0.07, 0.07), Shapes.STEEL],
+		[Vector3(-0.50, 1.12, 0.36), Vector3(0.07, 0.34, 0.07), Shapes.STEEL],
+		[Vector3(0.50, 1.12, 0.36), Vector3(0.07, 0.34, 0.07), Shapes.STEEL]],
+	"posts": [
+		[Vector3(0, 0.45, 0), Vector3(0.18, 0.90, 0.18), Shapes.STEEL, Shapes.ROD],
+		[Vector3(-0.24, 0.24, 0.14), Vector3(0.10, 0.66, 0.10), Shapes.DARK_STEEL, Shapes.ROD, Vector3(-20, 0, -36)],
+		[Vector3(0.24, 0.24, 0.14), Vector3(0.10, 0.66, 0.10), Shapes.DARK_STEEL, Shapes.ROD, Vector3(-20, 0, 36)],
+		[Vector3(0, 0.94, 0), Vector3(0.70, 0.10, 0.70), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0, 1.18, 0), Vector3(0.40, 0.34, 0.40), Shapes.ORANGE],
+		[Vector3(0.40, 1.20, 0), Vector3(0.10, 0.60, 0.10), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)]],
+	"beacon": [
+		[Vector3(0, 0.45, 0), Vector3(0.09, 0.90, 0.09), Shapes.DARK_STEEL, Shapes.ROD],
+		[Vector3(0, 0.98, 0), Vector3(0.60, 0.40, 0.14), Shapes.DARK_STEEL],
+		[Vector3(-0.15, 0.98, 0.08), Vector3(0.24, 0.05, 0.24), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.15, 0.98, 0.08), Vector3(0.24, 0.05, 0.24), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.04, 0), Vector3(0.50, 0.08, 0.50), Shapes.DARK_STEEL, Shapes.ROD]],
+	"campfire": [
+		[Vector3(0, 0.12, 0), Vector3(0.18, 0.90, 0.18), Shapes.DARK_WOOD, Shapes.ROD, Vector3(90, 40, 0)],
+		[Vector3(0, 0.18, 0), Vector3(0.18, 0.90, 0.18), Shapes.WOOD, Shapes.ROD, Vector3(90, -40, 0)],
+		[Vector3(0, 0.50, 0), Vector3(0.50, 0.70, 0.50), Shapes.FIRE_GLOW, Shapes.CONE],
+		[Vector3(0.08, 0.42, 0.10), Vector3(0.28, 0.44, 0.28), Shapes.WARM_GLOW, Shapes.CONE]],
 }
 
 const _STAT_ICONS: Dictionary[String, Array] = {

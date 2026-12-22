@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
@@ -15,6 +15,8 @@
 [ext_resource type="Script" path="res://scripts/game/sounds.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/game/driver.gd" id="14"]
 [ext_resource type="Script" path="res://scripts/game/forge.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/game/camp.gd" id="16"]
+[ext_resource type="Script" path="res://scripts/game/gunner.gd" id="17"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -35,6 +37,11 @@ far = 230.0
 
 [node name="Car" type="Node3D" parent="."]
 script = ExtResource("2")
+
+[node name="Camp" type="Node3D" parent="Car" node_paths=PackedStringArray("car", "world")]
+script = ExtResource("16")
+car = NodePath("..")
+world = NodePath("../../World")
 
 [node name="Road" type="Node3D" parent="."]
 script = ExtResource("3")
@@ -91,3 +98,10 @@ world = NodePath("../World")
 road = NodePath("../Road")
 battle = NodePath("../Battle")
 effects = NodePath("../Effects")
+
+[node name="Gunner" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "battle")]
+script = ExtResource("17")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+battle = NodePath("../Battle")

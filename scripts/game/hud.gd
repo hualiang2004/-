@@ -56,6 +56,12 @@ var _holds: Dictionary[String, int] = {}
 var _hold_panels: Dictionary[String, Panel] = {}
 ## 站在车边时直接开走。
 var _drive: Label
+## 展开或收起营地，天黑了还没展开就一亮一亮。
+var _camp: Label
+var _camp_urgent := false
+var _time := 0.0
+## 守着炮台时屏幕中间的准星。
+var _cross: Control
 ## 开车时的界面。
 var _driving := Control.new()
 var _speed: Label
@@ -135,6 +141,8 @@ func _process(delta: float) -> void:
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
+	_time += delta
+	_camp.get_parent().modulate = Color.WHITE * (1.0 + 0.45 * absf(sin(_time * 4.0))) if _camp_urgent else Color.WHITE
 	_alert_left -= delta
 	_alert.visible = _alert_left > 0.0
 	_alert.modulate.a = clampf(_alert_left * 1.5, 0.0, 1.0)
@@ -274,6 +282,19 @@ func set_mode(on_foot: bool, context: String, menu: Dictionary, near_car := fals
 	TouchUi.set_button(_drive, "开车" if near_car else "")
 	for id in _menu:
 		TouchUi.set_button(_menu[id], menu.get(id, ""))
+
+
+## 展开营地的按钮，空文字表示没有营地或者离车太远。
+func set_camp(text: String, urgent: bool) -> void:
+	TouchUi.set_button(_camp, text)
+	_camp_urgent = urgent
+	TouchUi.tint(_camp.get_parent(), TouchUi.ACTIVE_COLOR if urgent else _PANEL)
+
+
+## 守着炮台时的准星，瞄准了变红。
+func set_cross(on: bool, locked := false) -> void:
+	_cross.visible = on
+	_cross.modulate = Color(1.0, 0.35, 0.2) if locked else Color(1, 1, 1, 0.8)
 
 
 ## 攻击键会砸到的东西和已经砸了多少，0 时不显示进度条。
@@ -447,10 +468,23 @@ func _build_corner() -> void:
 	_bag_mark = TouchUi.add_text(label.get_parent(), Control.PRESET_TOP_RIGHT, Rect2(-150, 34, 140, 40), 24)
 	_bag_mark.text = "可升级"
 	_bag_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_bag_mark.position.x = -130
+	_bag_mark.position = Vector2(-28, 114)
 	_bag_mark.modulate = Color(1.0, 0.82, 0.35)
 	TouchUi.outline(_bag_mark)
 	_quick["bag"] = label
+
+	_camp = _ui.add_button(_walking, corner, Rect2(-_EDGE - 290, 136, 164, 112), action_pressed.emit.bind("camp"), 28)
+	_camp.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	TouchUi.outline(_camp)
+	TouchUi.add_icon(_camp.get_parent(), Rect2(42, 0, 80, 80)).texture = Icons.icon("track:fence")
+	_camp.move_to_front()
+
+	_cross = Control.new()
+	_walking.add_child(_cross)
+	_cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	for bar: Rect2 in [Rect2(-30, -2, 20, 4), Rect2(10, -2, 20, 4), Rect2(-2, -30, 4, 20), Rect2(-2, 10, 4, 20), Rect2(-3, -3, 6, 6)]:
+		TouchUi.add_panel(_cross, Control.PRESET_TOP_LEFT, bar, Color.WHITE, 2)
+	_cross.visible = false
 
 
 func _add_center_text(y: float, font_size: int) -> Label:
@@ -524,16 +558,16 @@ func _add_hold(id: String, parent: Control, preset: Control.LayoutPreset, area: 
 
 
 func _build_menu() -> void:
-	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "up": Vector2(2, 1), "down": Vector2(2, 2),
+	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "gun": Vector2(0, 3), "up": Vector2(2, 1), "down": Vector2(2, 2),
 		"factory": Vector2(1, 0), "build": Vector2(1, 1), "weapon": Vector2(1, 2), "decorate": Vector2(1, 3), "use": Vector2(2, 0), "pick": Vector2(0, 1), "skip": Vector2(0, 2)}
 	const BUTTON := Vector2(270, 116)
 	for id: String in items:
 		var place: Vector2 = items[id]
 		_menu[id] = _ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
 			Rect2(Vector2(-_EDGE - BUTTON.x - place.x * 290, -70 - BUTTON.y - place.y * 134), BUTTON), action_pressed.emit.bind(id), 42)
-		if id in ["up", "down", "pick", "drive", "use"]:
+		if id in ["up", "down", "pick", "drive", "use", "gun"]:
 			TouchUi.tint(_menu[id].get_parent(), {"up": Color(0.25, 0.20, 0.48, 0.94), "down": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR,
-				"drive": TouchUi.GOOD_COLOR, "use": Color(0.12, 0.38, 0.56, 0.92)}[id])
+				"drive": TouchUi.GOOD_COLOR, "use": Color(0.12, 0.38, 0.56, 0.92), "gun": Color(0.62, 0.20, 0.12, 0.90)}[id])
 
 
 func _build_marker() -> void:

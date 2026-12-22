@@ -300,9 +300,9 @@ func _pace() -> float:
 	return 0.8 if has_perk("quick") else 1.0
 
 
-## 一下最多打几个。
+## 一下最多打几个。没合成过的单件只打得到一个，被围住就得靠合成的武器和炮台。
 func targets() -> int:
-	return info().get("targets", 3)
+	return info().get("targets", 3) if ids.size() > 1 else 1
 
 
 ## 拆东西的速度倍数。

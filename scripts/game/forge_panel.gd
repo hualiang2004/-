@@ -65,7 +65,7 @@ func _ready() -> void:
 	_add("strengthen", "", right, Rect2(20, 722, RIGHT - 40, 80), strengthen_pressed, 32)
 	_add("equip", "拿在手上", right, Rect2(20, 812, 185, 80), equip_pressed, 32)
 	_add("scrap", "拆掉", right, Rect2(RIGHT - 205, 812, 185, 80), scrap_pressed, 32)
-	_add("turret", "装到炮塔", right, Rect2(20, 902, RIGHT - 40, 72), turret_pressed, 30)
+	_add("turret", "装到炮台", right, Rect2(20, 902, RIGHT - 40, 72), turret_pressed, 30)
 	TouchUi.tint(_buttons["equip"].get_parent(), TouchUi.GOOD_COLOR)
 	TouchUi.tint(_buttons["strengthen"].get_parent(), Color(0.36, 0.24, 0.60, 0.95))
 

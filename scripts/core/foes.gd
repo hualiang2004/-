@@ -8,25 +8,25 @@ extends RefCounted
 ## crystal 掉晶体的机会，种类见 Hero
 
 const ALL: Dictionary[String, Dictionary] = {
-	"walker": {"name": "游荡者", "health": 70.0, "speed": 1.9, "damage": 8.0, "bite": 12.0, "push": 1.0, "scale": 1.0,
+	"walker": {"name": "游荡者", "health": 105.0, "speed": 1.9, "damage": 9.0, "bite": 12.0, "push": 1.0, "scale": 1.0,
 		"crystal": {"white": 0.40}},
-	"worker": {"name": "安全帽", "health": 115.0, "speed": 1.9, "damage": 10.0, "bite": 10.0, "push": 0.7, "scale": 1.03, "armor": 3.0,
+	"worker": {"name": "安全帽", "health": 140.0, "speed": 1.9, "damage": 12.0, "bite": 10.0, "push": 0.7, "scale": 1.03, "armor": 6.0,
 		"crystal": {"white": 0.55, "blue": 0.04}},
-	"runner": {"name": "跑者", "health": 55.0, "speed": 3.6, "damage": 7.0, "bite": 12.0, "push": 1.2, "scale": 0.92, "skill": "leap",
+	"runner": {"name": "跑者", "health": 85.0, "speed": 3.6, "damage": 9.0, "bite": 12.0, "push": 1.2, "scale": 0.92, "skill": "leap",
 		"crystal": {"white": 0.55, "blue": 0.05}},
-	"wolf": {"name": "变异狼", "health": 60.0, "speed": 4.3, "damage": 8.0, "bite": 8.0, "push": 1.1, "scale": 1.0, "skill": "leap", "pack": true,
+	"wolf": {"name": "变异狼", "health": 90.0, "speed": 4.3, "damage": 10.0, "bite": 8.0, "push": 1.1, "scale": 1.0, "skill": "leap", "pack": true,
 		"crystal": {"white": 0.60, "blue": 0.08}},
-	"spitter": {"name": "吐酸者", "health": 85.0, "speed": 1.7, "damage": 11.0, "bite": 8.0, "push": 0.9, "scale": 1.05, "skill": "spit",
+	"spitter": {"name": "吐酸者", "health": 130.0, "speed": 1.7, "damage": 14.0, "bite": 8.0, "push": 0.9, "scale": 1.05, "skill": "spit",
 		"crystal": {"white": 0.70, "blue": 0.12}},
-	"screamer": {"name": "尖啸者", "health": 65.0, "speed": 2.4, "damage": 6.0, "bite": 10.0, "push": 1.1, "scale": 0.98, "skill": "scream",
+	"screamer": {"name": "尖啸者", "health": 100.0, "speed": 2.4, "damage": 8.0, "bite": 10.0, "push": 1.1, "scale": 0.98, "skill": "scream",
 		"crystal": {"white": 0.80, "blue": 0.15}},
-	"bomber": {"name": "爆尸", "health": 100.0, "speed": 2.3, "damage": 10.0, "bite": 10.0, "push": 0.6, "scale": 1.12, "skill": "burst",
+	"bomber": {"name": "爆尸", "health": 150.0, "speed": 2.3, "damage": 12.0, "bite": 10.0, "push": 0.6, "scale": 1.12, "skill": "burst",
 		"crystal": {"white": 0.80, "blue": 0.15}},
-	"riot": {"name": "防暴尸", "health": 190.0, "speed": 1.7, "damage": 14.0, "bite": 10.0, "push": 0.3, "scale": 1.12, "armor": 12.0,
+	"riot": {"name": "防暴尸", "health": 300.0, "speed": 1.7, "damage": 18.0, "bite": 10.0, "push": 0.3, "scale": 1.12, "armor": 18.0,
 		"crystal": {"white": 1.0, "blue": 0.30, "purple": 0.03}},
-	"fat": {"name": "胖子", "health": 280.0, "speed": 1.3, "damage": 18.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "skill": "slam",
+	"fat": {"name": "胖子", "health": 460.0, "speed": 1.3, "damage": 24.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "skill": "slam",
 		"crystal": {"white": 1.0, "blue": 0.35, "purple": 0.04}},
-	"brute": {"name": "巨尸", "health": 1100.0, "speed": 1.6, "damage": 28.0, "bite": 20.0, "push": 0.05, "scale": 1.9, "armor": 5.0, "skill": "slam",
+	"brute": {"name": "巨尸", "health": 2200.0, "speed": 1.6, "damage": 38.0, "bite": 20.0, "push": 0.05, "scale": 1.9, "armor": 10.0, "skill": "slam",
 		"crystal": {"blue": 1.0, "purple": 1.0, "gold": 0.35}},
 }
 
@@ -35,7 +35,11 @@ const ELITE := {"health": 2.3, "damage": 1.35, "scale": 1.2}
 const ELITE_DAY := 0.04
 const ELITE_NIGHT := 0.11
 ## 天黑以后的倍数。health 只算夜里新来的。
-const NIGHT := {"health": 1.25, "damage": 1.25, "speed": 1.15, "crystal": 1.3}
+const NIGHT := {"health": 1.6, "damage": 1.35, "speed": 1.2, "crystal": 1.3}
+
+## 被打断一次以后，多久之内再挨打也照咬不误。夜里更短，光靠挥棍子拦不住。
+const POISE_DAY := 2.4
+const POISE_NIGHT := 4.0
 
 ## 爆炸和砸地伤到多远。
 const BURST_REACH := 2.6
@@ -49,7 +53,7 @@ const _POOL: Array[Array] = [
 
 ## 每守过一夜，后来的丧尸都更耐打一点。
 static func toughness(nights: int) -> float:
-	return 1.0 + 0.12 * mini(nights, 12)
+	return 1.0 + 0.15 * mini(nights, 12)
 
 
 ## 随便来一只。wild 是在荒野和山林，狼多。

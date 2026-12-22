@@ -8,7 +8,7 @@ signal changed
 signal closed
 signal weld_requested
 
-enum Tab { BODY, MOUNTS, ROOM, FACILITIES, DECOR, MACHINES, SUPPLIES }
+enum Tab { BODY, GUNS, CAMP, MOUNTS, ROOM, FACILITIES, DECOR, MACHINES, SUPPLIES }
 
 const TAN_HALF_FOV := 0.4142 # 45° 视角的一半
 const _NOTHING := -1
@@ -124,6 +124,7 @@ func close() -> void:
 	car.visible = true
 	car.cut_away()
 	car.hide_furniture([])
+	car.camp.preview(false)
 
 
 func is_open() -> bool:
@@ -136,6 +137,8 @@ func _refresh() -> void:
 	var build := state.build
 	var inside := _shows_room()
 	car.show_interior(inside)
+	car.camp.preview(_tab == Tab.CAMP)
+	car.show_posts(_tab in [Tab.CAMP, Tab.GUNS] or car.camp.is_out())
 	car.hide_furniture(_carried_along())
 	_clear_preview()
 	_panel.show_view("" if not inside else ("从上面看" if _standing else "站进去看"),
@@ -188,11 +191,30 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 	match _tab:
 		Tab.BODY:
 			for track in Catalog.TRACKS:
+				if Catalog.is_camp(track):
+					continue
 				tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
 					"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
 			tiles.append(_tile("body:" + build.body, "换颜色", Catalog.PAINTS[build.paint]["name"], true))
+		Tab.GUNS:
+			# 先列已经装上的，点开就能升级；后面是能新装的种类。
+			for slot in build.armed_slots():
+				var gun := _tile("slot:" + slot, Catalog.SLOTS[slot], "%d 级" % build.gun_levels[slot], build.gun_problem(slot) in ["", "已满级"])
+				gun.icon = "mount:" + build.mounted[slot]
+				gun.color = Color(1.0, 0.82, 0.45)
+				tiles.append(gun)
+			for id in Catalog.MOUNTS:
+				if Catalog.is_gun(id):
+					tiles.append(_tile("mount:" + id, "装" + Catalog.MOUNTS[id]["name"], "", build.mount_problem(id) == ""))
+		Tab.CAMP:
+			for track in Catalog.TRACKS:
+				if Catalog.is_camp(track):
+					tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
+						"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
 		Tab.MOUNTS:
 			for id in Catalog.MOUNTS:
+				if Catalog.is_gun(id):
+					continue
 				tiles.append(_tile("mount:" + id, Catalog.MOUNTS[id]["name"],
 					_count(build.slots_with(id).size()), build.mount_problem(id) == ""))
 		Tab.ROOM:
@@ -266,6 +288,8 @@ func _make_offer() -> BuildPanel.Offer:
 			return _body_offer(id)
 		"mount":
 			return _mount_offer(id)
+		"slot":
+			return _gun_offer(id)
 		"facility":
 			return _facility_offer(id)
 		"wall", "ground":
@@ -305,7 +329,7 @@ func _body_offer(id: String) -> BuildPanel.Offer:
 			state.build.next_paint()
 			_apply()
 		return offer
-	offer.note = "%s。车厢 %.1f×%.1f 米，耐久 %d。家具会一起搬过去，车外挂件退成材料。" % [
+	offer.note = "%s。车厢 %.1f×%.1f 米，耐久 %d。家具、炮台和营地会一起搬过去，车外挂件退成材料。" % [
 		info["note"], info["columns"] * Catalog.CELL, info["rows"] * Catalog.CELL, info["durability"]]
 	var act := func() -> void:
 		state.change_body(id)
@@ -324,17 +348,54 @@ func _mount_offer(id: String) -> BuildPanel.Offer:
 	var used := build.slots_with(id)
 	var offer := BuildPanel.Offer.new()
 	offer.title = info["name"] + ("  已装 %d" % used.size() if not used.is_empty() else "")
-	offer.note = "%s（%s）" % [_describe(info), _fits_text(info["fits"])]
+	offer.note = "%s（%s）" % [_describe(info), _fits_text(info["fits"])] if not info.has("gun") else "%s。%s\n炮位用了 %d / %d，%s" % [
+		_describe(info), _gun_text(info["gun"], 1), build.armed_slots().size(), build.gun_slots().size(),
+		"换大车、造落地炮架会多出炮位" if build.free_slot(id) == "" else "装在" + Catalog.SLOTS[build.free_slot(id)]]
 	_price(offer, "安装", info, build.mount_problem(id), func() -> void:
 		build.mount(id)
 		_apply())
-	if not used.is_empty():
+	if not used.is_empty() and not info.has("gun"):
 		offer.undo = "拆下"
 		offer.can_undo = build.unmount_problem(used[-1]) == ""
 		offer.on_undo = func() -> void:
 			build.unmount(used[-1])
 			_apply()
 	return offer
+
+
+## 已经装上的一座炮台：升级或者拆下。
+func _gun_offer(slot: String) -> BuildPanel.Offer:
+	var build := state.build
+	if not build.mounted.has(slot):
+		return null
+	var info := Catalog.MOUNTS[build.mounted[slot]]
+	var level := build.gun_levels[slot]
+	var offer := BuildPanel.Offer.new()
+	offer.title = "%s（%s）  %d / %d 级" % [info["name"], Catalog.SLOTS[slot], level, Catalog.GUN_POWER.size()]
+	offer.note = _gun_text(info["gun"], level)
+	if level < Catalog.GUN_POWER.size():
+		offer.note += "\n下一级：每秒伤害 %d" % roundi(_gun_dps(info["gun"], level + 1))
+		_price(offer, "升级", {"cost": build.gun_cost(slot)}, build.gun_problem(slot), func() -> void:
+			build.upgrade_gun(slot)
+			_apply())
+	else:
+		offer.detail = "已经满级"
+	offer.undo = "拆下"
+	offer.can_undo = build.unmount_problem(slot) == ""
+	offer.on_undo = func() -> void:
+		build.unmount(slot)
+		_chosen = ""
+		_apply()
+	return offer
+
+
+static func _gun_dps(gun: Dictionary, level: int) -> float:
+	return gun["damage"] * Catalog.GUN_POWER[level - 1] * gun.get("shots", 1) / gun["seconds"]
+
+
+static func _gun_text(gun: Dictionary, level: int) -> String:
+	return "每秒伤害 %d%s，射程 %d 米，%s" % [roundi(_gun_dps(gun, level)), "（一圈都受伤）" if gun.has("blast") else ("（跳 %d 只）" % gun["chain"] if gun.has("chain") else ""),
+		roundi(gun["range"]), "不费弹药" if gun["ammo"] == 0.0 else "每秒耗弹 %s" % str(snappedf(gun["ammo"] / gun["seconds"], 0.1))]
 
 
 func _facility_offer(id: String) -> BuildPanel.Offer:
@@ -445,7 +506,12 @@ func _show_preview() -> void:
 		"mount":
 			var slot := build.free_slot(id)
 			if slot != "":
-				_add_preview(Shapes.model(PartModels.MOUNTS[id]), car.slot_transform(slot, id))
+				_add_preview(Shapes.model(PartModels.mount_parts(id)), car.slot_transform(slot, id))
+		"slot":
+			if build.mounted.has(id) and build.gun_levels[id] < Catalog.GUN_POWER.size():
+				var bigger := car.slot_transform(id, build.mounted[id])
+				bigger.basis = bigger.basis.scaled(Vector3.ONE * 1.03)
+				_add_preview(Shapes.model(PartModels.mount_parts(build.mounted[id], build.gun_levels[id] + 1)), bigger)
 		"body":
 			if id != build.body:
 				var other := CarBuild.new()
@@ -457,7 +523,8 @@ func _show_preview() -> void:
 				car.visible = false
 		"track":
 			if not build.next_level(id).is_empty():
-				var parts := Car.upgrade_parts(build, id)
+				var parts := Car.upgrade_parts(build, id) if not Catalog.is_camp(id) \
+					else Camp.track_parts(id, build.levels[id] + 1, car.outline_box(), build.levels["lift"] > 0)
 				if not parts.is_empty():
 					_add_preview(Shapes.add_mesh(null, Shapes.merge(parts, false)), Transform3D.IDENTITY)
 	car.visible = _preview == null or not _chosen.begins_with("body:")
@@ -848,6 +915,14 @@ static func _slide(value: float, low: float, high: float) -> float:
 # ---- 镜头 ----
 
 func _aim_camera() -> void:
+	if _tab == Tab.CAMP:
+		# 营地比车大一圈，站远一点、从高处看。
+		var space := car.camp.area()
+		var middle := space.get_center()
+		_camera.fov = 45.0
+		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * _zoom,
+			get_viewport().get_visible_rect().size, BuildPanel.LEFT, BuildPanel.RIGHT, BuildPanel.BOTTOM)
+		return
 	var view := get_viewport().get_visible_rect().size
 	if not _shows_room():
 		_camera.fov = 45.0

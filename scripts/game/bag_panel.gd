@@ -24,7 +24,7 @@ const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"food": "吃掉恢复 30 点饱食和一点生命。",
 	"medkit": "包扎伤口，恢复生命。",
 	"serum": "清掉全部感染，变成丧尸也能变回来。",
-	"ammo": "枪和车顶炮塔都要用。开枪自动消耗，在“改造”的补给页能做。",
+	"ammo": "枪和车顶炮台都要用。开枪自动消耗，在“改造”的补给页能做。",
 }
 const _MATERIAL_NOTES: Dictionary[String, String] = {
 	"scrap": "拆汽车、货架、柜子，再交给分解机。造车壳、装甲和机器都要用。",
@@ -32,8 +32,8 @@ const _MATERIAL_NOTES: Dictionary[String, String] = {
 	"plastic": "拆垃圾桶、马桶、玩具一类的东西。",
 	"cloth": "拆沙发、床和衣柜。做软装和床要用。",
 	"glass": "拆窗户、电视、玻璃柜。做灯和窗要用。",
-	"electronics": "拆电视、电脑、机房。机器、炮塔和灯都离不开它。",
-	"parts": "拆发动机和机器，或者用零件车床做。换车和装炮塔最费零件。",
+	"electronics": "拆电视、电脑、机房。机器、炮台和灯都离不开它。",
+	"parts": "拆发动机和机器，或者用零件车床做。换车和装炮台最费零件。",
 }
 
 var state: GameState
@@ -163,7 +163,7 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
-		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "手上" if i == state.equipped else ("炮塔" if i == state.turret_weapon else ""))
+		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "手上" if i == state.equipped else ("炮台" if i == state.turret_weapon else ""))
 		tile.icon = "part:" + weapon.main_part()
 		tile.color = weapon.color()
 		tiles.append(tile)

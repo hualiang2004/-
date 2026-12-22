@@ -12,6 +12,8 @@ const MEDKIT_HEAL := 50.0
 const FOOD_VALUE := 30.0
 ## 背包能背几件垃圾，走到车边会自动倒进后备箱。
 const BAG_SIZE := 14
+## 修一次车，每片护栏顺带补多少。
+const FENCE_MEND := 80.0
 ## 关掉游戏后，工坊最多替你干多久。
 const MAX_AWAY := 4.0 * 3600.0
 ## 炉子一次最少、最多自动放几件部件。
@@ -21,12 +23,12 @@ const REGROW := 0.4
 
 ## 不用拼装就能做的补给。
 const RECIPES: Dictionary[String, Dictionary] = {
-	"ammo": {"name": "弹药 ×15", "note": "枪和机枪塔用", "gives": 15, "cost": {"scrap": 5, "parts": 1}},
+	"ammo": {"name": "弹药 ×15", "note": "枪和车上的炮台都要用", "gives": 15, "cost": {"scrap": 5, "parts": 1}},
 	"medkit": {"name": "急救包", "note": "恢复 50 点生命", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
 	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
 		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
 	"fuel": {"name": "土制燃油 ×10", "note": "开去下一个区域用", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
-	"repair": {"name": "修车", "note": "车体耐久 +40", "gives": 40, "cost": {"scrap": 6}},
+	"repair": {"name": "修车", "note": "车体耐久 +40，每片护栏也补 80", "gives": 40, "cost": {"scrap": 6}},
 }
 
 var build := CarBuild.new()
@@ -44,7 +46,7 @@ var saved_at := 0.0
 var parts: Dictionary[String, int] = {}
 var weapons: Array[Weapon] = []
 var equipped := -1
-## 装到炮塔上的武器，-1 用自带的机枪。
+## 装到炮台上的武器，-1 用自带的机枪。
 var turret_weapon := -1
 
 var health := 100.0
@@ -53,12 +55,18 @@ var infection := 0.0
 var is_zombie := false
 var fuel := 30.0
 var car_health := 100.0
-var supplies: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 0, "ammo": 20}
+var supplies: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 0, "ammo": 40}
+## 车外营地展开着。
+var camp_out := false
+## 被啃过的护栏还剩多少：第几片 -> 耐久，没写的是完好的。
+var fence: Dictionary[int, float] = {}
 
 var zone := 0
 var step := 0
 var flags: Dictionary[String, bool] = {}
 var nights := 0
+## 连着几夜没守住。下一夜来的丧尸会少一些，免得越输越起不来。
+var beaten := 0
 var kills := 0
 var salvaged := 0
 ## 今晚的尸潮来过几波。
@@ -88,7 +96,7 @@ func weapon() -> Weapon:
 	return weapons[equipped]
 
 
-## 装到炮塔上的武器，没有就是 null。
+## 装到炮台上的武器，没有就是 null。
 func turret_gun() -> Weapon:
 	return weapons[turret_weapon] if turret_weapon >= 0 and turret_weapon < weapons.size() else null
 
@@ -212,7 +220,7 @@ func melee_damage() -> float:
 	return (40.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
 
 
-## 枪的伤害倍数，车顶的炮塔不算人的枪法。
+## 枪的伤害倍数，车顶的炮台不算人的枪法。
 func gun_power() -> float:
 	return 1.0 + hero.bonus("aim")
 
@@ -317,7 +325,7 @@ static func describe_supplies(amounts: Dictionary) -> String:
 # ---- 做补给 ----
 
 func recipe_problem(id: String) -> String:
-	if id == "repair" and car_health >= build.durability():
+	if id == "repair" and car_health >= build.durability() and fence.is_empty():
 		return "车没有损坏"
 	if id == "fuel" and fuel >= build.tank():
 		return "油箱满了"
@@ -331,9 +339,18 @@ func make(id: String) -> bool:
 	var gives: int = RECIPES[id]["gives"]
 	if id == "repair":
 		car_health = minf(build.durability(), car_health + gives)
+		mend_fence(FENCE_MEND)
 	else:
 		gain_supplies({id: gives})
 	return true
+
+
+## 每片护栏补一点，补满的从名单里去掉。
+func mend_fence(amount: float) -> void:
+	for index: int in fence.keys():
+		fence[index] += amount
+		if fence[index] >= build.camp_value("fence", "health"):
+			fence.erase(index)
 
 
 # ---- 身体 ----
@@ -393,6 +410,7 @@ func start_trip() -> void:
 		car_health = maxf(10.0, car_health - 20.0)
 	fuel = maxf(0.0, fuel - TRIP_FUEL)
 	siege = false
+	camp_out = false
 	car_pose = Transform3D.IDENTITY
 
 
@@ -411,6 +429,7 @@ func pass_time(delta: float) -> String:
 func finish_night(in_car := true) -> Array[String]:
 	var lines: Array[String] = []
 	nights += 1
+	beaten = 0
 	if _regrow() > 0:
 		lines.append("夜里的风又吹来一些废品")
 	var kitchen := _has("kitchen") or _has("water")
@@ -428,6 +447,9 @@ func finish_night(in_car := true) -> Array[String]:
 	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
 		infection = maxf(0.0, infection - 20.0)
 		lines.append("好好休息，感染 -20")
+	if not fence.is_empty():
+		fence.clear()
+		lines.append("趁天亮把护栏修好了")
 	if flags.has("can_joined"):
 		car_health = minf(build.durability(), car_health + 60.0)
 		lines.append("阿灿修了车，耐久 +60")
@@ -443,6 +465,7 @@ func wreck_car() -> Dictionary:
 			lost[material] = amount
 			build.materials[material] -= amount
 	car_health = build.durability() * 0.35
+	beaten = mini(beaten + 1, 3)
 	siege = false
 	clock.skip_to_dawn()
 	return lost
@@ -450,11 +473,10 @@ func wreck_car() -> Dictionary:
 
 ## 夜里有几波尸潮，每波几只。越往后越难，随车的级别变强。
 func night_waves() -> Array[int]:
-	var strength := 2 + mini(nights, 10) * 2 + (2 if build.body == "fire" else 0)
+	var strength := maxi(4, 4 + floori(mini(nights, 12) * 1.6) + (2 if build.body == "fire" else 0) - beaten * 2)
 	if siege:
-		strength += 1
-		return [strength, strength + 1, strength + 2, strength + 3, strength + 4]
-	return [strength, strength + 1, strength + 3]
+		return [strength, strength, strength + 1, strength + 2, strength + 4]
+	return [strength, strength + 2, strength + 4]
 
 
 func _has(id: String) -> bool:
@@ -486,8 +508,9 @@ func to_dict() -> Dictionary:
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
 		"factory": factory.to_dict(), "bag": bag, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
-		"zone": zone, "step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "kills": kills,
+		"zone": zone, "step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
+		"camp": camp_out, "fence": fence,
 		"taken": taken.map(func(ids: Dictionary) -> Array: return ids.keys()),
 	}
 
@@ -531,6 +554,11 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
 	state.waves_done = maxi(0, int(data.get("waves", 0)))
 	state.siege = data.get("siege", false) == true
+	state.camp_out = data.get("camp", false) == true
+	var worn: Variant = data.get("fence")
+	if worn is Dictionary:
+		for index: Variant in worn:
+			state.fence[int(str(index))] = maxf(0.0, float(worn[index]))
 	state.is_zombie = data.get("zombie", false) == true
 	state.food = clampf(float(data.get("food", 80)), 0, 100)
 	state.health = clampf(float(data.get("health", 100)), 1, state.max_health())
@@ -547,6 +575,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	for flag: Variant in _list(data, "flags"):
 		state.flags[str(flag)] = true
 	state.nights = maxi(0, int(data.get("nights", 0)))
+	state.beaten = clampi(int(data.get("beaten", 0)), 0, 3)
 	state.kills = maxi(0, int(data.get("kills", 0)))
 	state.salvaged = maxi(0, int(data.get("salvaged", 0)))
 	var saved := _list(data, "taken")

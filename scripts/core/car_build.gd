@@ -21,6 +21,8 @@ var wallpaper := 0
 var flooring := 0
 ## 挂载位 -> 挂件编号，空位不出现在里面。
 var mounted: Dictionary[String, String] = {}
+## 炮位 -> 炮台几级，从 1 开始。
+var gun_levels: Dictionary[String, int] = {}
 var placed: Array[Placement] = []
 ## 工坊等级，由 Factory 按经验算出，决定能造哪些机器和仓库多大。
 var workshop := 1
@@ -40,6 +42,8 @@ func _init() -> void:
 	welded.limit = 30
 	_update_shell()
 	ensure_grinder()
+	# 出租车顶上本来就焊着一座机枪塔，不会用也看得见。
+	_fit("gun1", "turret")
 
 
 # ---- 推算出来的数值，不写进存档 ----
@@ -139,7 +143,37 @@ func slots() -> Array[String]:
 	result.assign(Catalog.BODIES[body]["slots"])
 	for i in levels["length"]:
 		result.append("roof%d" % (i + 3))
+	for i in levels["posts"]:
+		result.append("post%d" % (i + 1))
 	return result
+
+
+## 装炮台的位置，营地里的炮架也算。
+func gun_slots() -> Array[String]:
+	return slots().filter(func(slot: String) -> bool: return Catalog.slot_kind(slot) in ["gun", "post"])
+
+
+## 已经装了炮台的炮位。
+func armed_slots() -> Array[String]:
+	return gun_slots().filter(func(slot: String) -> bool: return mounted.has(slot))
+
+
+## 能换上合成武器的那座：车上第一座机枪塔，没有是空的。
+func custom_slot() -> String:
+	for slot in armed_slots():
+		if mounted[slot] == "turret" and Catalog.slot_kind(slot) == "gun":
+			return slot
+	return ""
+
+
+## 有没有能展开的营地。护栏、灯这些有一样就算。
+func has_camp() -> bool:
+	return levels.keys().any(func(track: String) -> bool: return levels[track] > 0 and Catalog.is_camp(track))
+
+
+## 营地里某一样现在的数值，还没装时是 0。
+func camp_value(track: String, key: String) -> float:
+	return Catalog.TRACKS[track]["levels"][levels[track] - 1][key] if levels[track] > 0 else 0.0
 
 
 # ---- 材料 ----
@@ -210,9 +244,11 @@ func change_body(id: String) -> Array[String]:
 	if body_problem(id) != "":
 		return returned
 	_pay(Catalog.BODIES[id], "body:" + id)
-	for slot in mounted:
-		_refund(Catalog.MOUNTS[mounted[slot]])
-	mounted.clear()
+	# 炮台直接搬到新车上，其他挂件退成材料。
+	for slot: String in mounted.keys():
+		if not Catalog.is_gun(mounted[slot]):
+			_refund(Catalog.MOUNTS[mounted[slot]])
+			mounted.erase(slot)
 	for piece in welded.pieces:
 		returned.append(piece.id)
 	welded.pieces.clear()
@@ -331,8 +367,46 @@ func mount(id: String) -> bool:
 	if mount_problem(id) != "":
 		return false
 	_pay(Catalog.MOUNTS[id])
-	mounted[free_slot(id)] = id
+	_fit(free_slot(id), id)
 	return true
+
+
+func _fit(slot: String, id: String) -> void:
+	mounted[slot] = id
+	if Catalog.is_gun(id):
+		gun_levels[slot] = 1
+
+
+# ---- 炮台 ----
+
+## 升下一级的造价，满级是空的。
+func gun_cost(slot: String) -> Dictionary:
+	var level := gun_levels[slot]
+	if level > Catalog.GUN_COSTS.size():
+		return {}
+	var cost := {}
+	var base: Dictionary = Catalog.MOUNTS[mounted[slot]]["cost"]
+	for material: String in base:
+		cost[material] = ceili(base[material] * Catalog.GUN_COSTS[level - 1])
+	return cost
+
+
+func gun_problem(slot: String) -> String:
+	var cost := gun_cost(slot)
+	return "已满级" if cost.is_empty() else cost_problem(cost)
+
+
+func upgrade_gun(slot: String) -> bool:
+	if gun_problem(slot) != "":
+		return false
+	pay(gun_cost(slot))
+	gun_levels[slot] += 1
+	return true
+
+
+## 这座炮台每发的伤害。
+func gun_damage(slot: String) -> float:
+	return Catalog.MOUNTS[mounted[slot]]["gun"]["damage"] * Catalog.GUN_POWER[gun_levels[slot] - 1]
 
 
 func unmount_problem(slot: String) -> String:
@@ -343,7 +417,12 @@ func unmount(slot: String) -> bool:
 	if not mounted.has(slot) or unmount_problem(slot) != "":
 		return false
 	_refund(Catalog.MOUNTS[mounted[slot]])
+	# 升级花掉的材料也还。
+	for level in range(1, gun_levels.get(slot, 1)):
+		gun_levels[slot] = level
+		_refund({"cost": gun_cost(slot)})
 	mounted.erase(slot)
+	gun_levels.erase(slot)
 	return true
 
 
@@ -632,7 +711,7 @@ func to_dict() -> Dictionary:
 			"turn": snappedf(item.turn, 0.01), "off": item.off, "storey": item.storey})
 	return {"body": body, "welded": welded.to_array(), "materials": materials, "found": found, "levels": levels, "paint": paint,
 		"wallpaper": wallpaper, "flooring": flooring, "invested": invested,
-		"mounted": mounted, "placed": items}
+		"mounted": mounted, "guns": gun_levels, "placed": items}
 
 
 ## JSON 里的数字都是小数，这里转回整数。认不出的编号跳过；
@@ -670,11 +749,25 @@ static func from_dict(data: Dictionary) -> CarBuild:
 	for id: String in stock:
 		if Catalog.FACILITIES.has(id) and int(stock[id]) > 0:
 			build.found[id] = int(stock[id])
+	build.mounted.clear()
+	build.gun_levels.clear()
 	var fitted := _section(data, "mounted")
 	for slot in build.slots():
 		var id: String = str(fitted.get(slot, ""))
 		if Catalog.MOUNTS.has(id) and Catalog.slot_kind(slot) in Catalog.MOUNTS[id]["fits"]:
 			build.mounted[slot] = id
+			if Catalog.is_gun(id):
+				build.gun_levels[slot] = clampi(int(_section(data, "guns").get(slot, 1)), 1, Catalog.GUN_POWER.size())
+	if not data.has("guns"):
+		# 0.6.0 及更早没有专门的炮位，机枪塔占着车顶。搬到炮位上，搬不下的退成材料；一座都没有的送一座。
+		for old_slot: String in fitted:
+			if str(fitted[old_slot]) == "turret":
+				if build.free_slot("turret") != "":
+					build._fit(build.free_slot("turret"), "turret")
+				else:
+					build._refund(Catalog.MOUNTS["turret"])
+		if build.armed_slots().is_empty():
+			build._fit("gun1", "turret")
 
 	var items: Variant = data.get("placed")
 	var old: Array[Placement] = []

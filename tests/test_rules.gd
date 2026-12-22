@@ -18,6 +18,8 @@ func run() -> void:
 	_test_upgrades()
 	_test_placement_rules()
 	_test_bodies()
+	_test_guns()
+	_test_camp()
 	_test_storeys()
 	_test_synthesis()
 	_test_assembly()
@@ -109,7 +111,10 @@ func _test_foes() -> void:
 	var state := GameState.new()
 	var first := state.night_waves()
 	state.nights = 6
-	_check(state.night_waves()[0] > first[0], "一夜比一夜多")
+	var later := state.night_waves()
+	_check(later[0] > first[0], "一夜比一夜多")
+	state.wreck_car()
+	_check(state.night_waves()[0] < later[0] and state.beaten == 1, "没守住的话，下一夜会少来一些")
 
 
 ## 每个区域：东西不重叠、不占车位，任务地点和绝大多数东西都走得到。
@@ -159,7 +164,7 @@ func _test_catalog_is_complete() -> void:
 		costs.append(GameState.RECIPES[id]["cost"])
 	for id in Catalog.MOUNTS:
 		costs.append(Catalog.MOUNTS[id]["cost"])
-		if not PartModels.MOUNTS.has(id):
+		if PartModels.mount_parts(id).is_empty():
 			problems.append("挂件没有外形 " + id)
 	for id in Catalog.FACILITIES:
 		if not PartModels.FACILITIES.has(id):
@@ -191,7 +196,7 @@ func _test_catalog_is_complete() -> void:
 	_check(problems.is_empty(), "清单完整：%s" % [problems])
 	_check(hidden.size() == Catalog.FACILITIES.keys().filter(Catalog.is_found_item).size(), "每件装饰都藏在某个物件里")
 	var sheet: Texture2D = load(Icons.SHEET)
-	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 215,
+	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 225,
 		"图标集和清单对得上（加了东西要重新运行 tools/render_icons.gd）")
 
 
@@ -213,7 +218,10 @@ func _test_bodies() -> void:
 	_fill(state.build)
 	_check(_place(state.build, "sofa") and _place(state.build, "locker"), "出租车里也能摆家具，高的矮的都行")
 	_fill(state.build)
-	state.build.mount("turret")
+	state.build.mount("roof_box")
+	state.build.mount("scatter")
+	_fill(state.build)
+	state.build.upgrade_gun("gun1")
 	state.build.welded.add("car_door", -1, Transform3D.IDENTITY)
 	var before := state.build.materials.duplicate()
 	_check(state.build.body_problem("fire") != "", "消防车要先把家升级")
@@ -228,12 +236,99 @@ func _test_bodies() -> void:
 	before = state.build.materials.duplicate()
 	_fund(state.build, "van")
 	state.change_body("van")
-	_check(state.build.body == "van" and state.build.placed.size() == 3 and state.build.has("grinder") and state.build.mounted.is_empty(), "换车后家具跟着搬过去")
+	_check(state.build.body == "van" and state.build.placed.size() == 3 and state.build.has("grinder") and state.build.mounted == ({"gun1": "turret", "gun2": "scatter"} as Dictionary[String, String]) \
+		and state.build.gun_levels["gun1"] == 2, "换车后家具和炮台跟着搬过去")
 	_check(_is_sound(state.build), "搬过去的家具都摆得好好的")
 	_check(state.parts.get("car_door", 0) == 1, "焊的部件退回包里")
-	var scrap: int = before["scrap"] + Catalog.MOUNTS["turret"]["cost"]["scrap"]
+	var scrap: int = before["scrap"] + Catalog.MOUNTS["roof_box"]["cost"]["scrap"]
 	_check(state.build.materials["scrap"] == scrap, "挂件的材料全额退回，投过的不再扣第二次")
 	_check(not state.build.invested.has("body:van"), "工程做完就清掉")
+
+
+## 炮台有专门的炮位，开局就送一座，能一级级升，拆下全额退。
+func _test_guns() -> void:
+	var build := CarBuild.new()
+	_check(build.mounted == ({"gun1": "turret"} as Dictionary[String, String]) and build.gun_levels["gun1"] == 1, "开局车顶就有机枪塔")
+	_fill(build)
+	_check(build.mount("roof_box") and build.mounted["roof1"] == "roof_box", "炮台不和行李抢车顶")
+	var before := build.materials.duplicate()
+	var weak := build.gun_damage("gun1")
+	while build.gun_problem("gun1") != "已满级":
+		for material in Catalog.MATERIALS:
+			build.materials[material] = 999
+		_check(build.upgrade_gun("gun1"), "能升级炮台")
+	_check(build.gun_levels["gun1"] == 5 and build.gun_damage("gun1") > weak * 4.0, "满级比一级狠得多")
+	for material in Catalog.MATERIALS:
+		build.materials[material] = 0
+	_check(build.unmount("gun1") and build.materials["scrap"] == 24 + 20 + 34 + 48 + 68, "拆下退回升级用的材料")
+	build.materials = before
+	_check(build.armed_slots().is_empty() and build.custom_slot() == "", "拆下以后炮位空出来")
+	_fill(build)
+	build.mount("scatter")
+	_fill(build)
+	build.mount("turret")
+	_fill(build)
+	_check(build.mount_problem("flamer").begins_with("没有空位") and build.custom_slot() == "gun2", "出租车只有两个炮位")
+	build.upgrade("posts")
+	_fill(build)
+	_check(build.mount("flamer") and build.mounted["post1"] == "flamer", "落地炮架多一个炮位")
+	_fill(build)
+	build.upgrade_gun("gun2")
+	var again := CarBuild.from_dict(JSON.parse_string(JSON.stringify(build.to_dict())))
+	_check(again.mounted == build.mounted and again.gun_levels == build.gun_levels, "炮台存得住")
+	# 0.6.0 的存档里机枪塔占着车顶。
+	var old := build.to_dict()
+	old.erase("guns")
+	old["mounted"] = {"roof1": "turret", "nose": "ram"}
+	again = CarBuild.from_dict(JSON.parse_string(JSON.stringify(old)))
+	_check(again.mounted == ({"gun1": "turret", "nose": "ram"} as Dictionary[String, String]), "老存档的机枪塔搬到炮位上")
+	old["mounted"] = {}
+	_check(CarBuild.from_dict(old).armed_slots() == (["gun1"] as Array[String]), "老存档没有炮台就送一座")
+
+
+## 车外营地：护栏围成一圈不留缝，啃坏了能修，天亮全好。
+func _test_camp() -> void:
+	var state := GameState.new()
+	_check(not state.build.has_camp(), "开局没有营地")
+	_fill(state.build)
+	_check(state.build.upgrade("fence") and state.build.has_camp() and state.build.camp_value("fence", "health") > 100.0, "能造护栏")
+	for body in Catalog.BODIES:
+		for lifted: bool in [false, true]:
+			var boxes := Catalog.body_boxes(body, Catalog.BODIES[body]["rows"])
+			var box: AABB = boxes.reduce(func(all: AABB, one: AABB) -> AABB: return all.merge(one))
+			var space := Camp.area_for(box, lifted)
+			var panels := Camp.lay_out(space)
+			var total := 0.0
+			var gates := 0
+			for panel in panels:
+				total += panel.length
+				gates += int(panel.gate)
+				_check(not space.has_point(Vector2(panel.at.x, panel.at.z) + Vector2(panel.outward.x, panel.outward.z) * 0.1), "护栏外侧朝外")
+			_check(absf(total - (space.size.x + space.size.y) * 2.0) < 0.01 and gates == 2, "%s的护栏首尾相接，两扇门" % body)
+			# 一圈护栏真的把里外隔开，斜着停也一样。
+			for yaw: float in [0.0, 0.4, 0.785]:
+				var grid := WalkGrid.new()
+				var pose := Transform3D(Basis(Vector3.UP, yaw), Vector3(0.2, 0, 0.3))
+				for panel in panels:
+					var size := panel.along.abs() * panel.length + panel.outward.abs() * Camp.THICK + Vector3.UP
+					grid.block_box(pose, AABB(panel.at - size * 0.5, size), 1)
+				grid.block_box(pose, box, 1)
+				var inside := pose * Vector3(box.end.x + 1.2, 0, 0)
+				var path := grid.path(pose * Vector3(0, 0, -20), inside)
+				_check(grid.is_free(inside) and path[-1].distance_to(Vector2(inside.x, inside.z)) > 1.0, "%s斜 %.1f 停，丧尸钻不进来" % [body, yaw])
+			_check(space.has_point(Vector2(Camp.lift_spot(box).x, Camp.lift_spot(box).z)) or not lifted, "升降架在护栏里")
+	state.fence = {2: 10.0, 3: 0.0}
+	state.car_health = state.build.durability()
+	_fill(state.build)
+	_check(state.make("repair") and state.fence[3] == GameState.FENCE_MEND, "修车时护栏也补一点")
+	var again := GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict())))
+	_check(again.fence == state.fence and not again.camp_out, "护栏的伤存得住")
+	state.camp_out = true
+	_check(GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict()))).camp_out, "营地开着也存得住")
+	state.finish_night()
+	_check(state.fence.is_empty(), "天亮护栏修好")
+	state.start_trip()
+	_check(not state.camp_out, "上路前营地收起来")
 
 
 ## 每样家具来一件，攒温馨度。
@@ -457,6 +552,8 @@ func _test_story_order() -> void:
 		"grind": func() -> void: state.factory.ground = 4,
 		"order": func() -> void: state.factory.delivered = 1,
 		"lathe": func() -> void: state.build.placed.append(state.build.suggest("lathe")),
+		"gun": func() -> void: state.build.gun_levels["gun1"] = 2,
+		"camp": func() -> void: state.flags["camp"] = true,
 		"craft": func() -> void: state.weapons[0].add("duck"),
 		"stat": func() -> void: state.hero.levels["body"] = 1,
 		"sample": func() -> void: state.flags["sample"] = true,
@@ -743,9 +840,8 @@ func _test_upgrades() -> void:
 	_fill(build)
 	_check(build.upgrade_problem("length").begins_with("先升到"), "家的等级不够不能加长车厢")
 
-	_check(build.mount("turret") and build.mounted["roof1"] == "turret", "挂件装到第一个空位")
+	_check(build.mount("roof_box") and build.mounted["roof1"] == "roof_box", "挂件装到第一个空位")
 	_fill(build)
-	build.mount("roof_box")
 	build.mount("roof_box")
 	build.mount("roof_box")
 	_check(build.storage() == Catalog.BASE_STORAGE + 30, "三个储物箱上限加 30")
@@ -937,7 +1033,7 @@ func _invest(state: GameState) -> void:
 	var build := state.build
 	var key := "body:van" if build.body == "taxi" else ("body:fire" if build.body == "van" else "track:storey")
 	var info: Dictionary = Catalog.BODIES[key.get_slice(":", 1)] if key.begins_with("body") else build.next_level("storey")
-	var rest_done := Catalog.TRACKS.keys().all(func(track: String) -> bool: return track == "storey" or build.next_level(track).is_empty())
+	var rest_done := Catalog.TRACKS.keys().all(func(track: String) -> bool: return Catalog.TRACKS[track]["levels"].any(func(level: Dictionary) -> bool: return level.get("project", false)) or build.next_level(track).is_empty())
 	if info.is_empty() or key == "track:storey" and not rest_done:
 		return
 	build.invest(key, info, state.parts)
@@ -963,7 +1059,10 @@ func _run_workshop(state: GameState) -> void:
 
 
 func _build_what_we_can(build: CarBuild) -> void:
-	for track: String in ["length", "walls", "floor", "battery", "engine", "suspension", "armor"]:
+	for track: String in ["length", "walls", "floor", "battery", "engine", "suspension", "armor", "fence", "campfire", "spikes", "lift", "posts", "beacon"]:
+		var next := build.next_level(track)
+		if next.get("project", false):
+			build.invest("track:" + track, next, {})
 		build.upgrade(track)
 	for id: String in ["awning", "antenna", "barrel", "solar", "lights"]:
 		if build.slots_with(id).is_empty():
@@ -1016,7 +1115,7 @@ func _test_damaged_saves() -> void:
 		"mounted": {"nose": "solar", "roof1": "不存在", "roof4": "solar", "roof2": "turret"},
 		"placed": [{"id": "不存在"}, 5, {"id": "table", "x": 0, "y": 0}, {"id": "sofa", "x": 0, "y": 0}],
 	})
-	_check(build.levels["armor"] == 3 and build.mounted == {"roof2": "turret"}, "认不出的内容跳过，不影响其他部分")
+	_check(build.levels["armor"] == 3 and build.mounted == ({"gun1": "turret"} as Dictionary[String, String]) and build.gun_levels == ({"gun1": 1} as Dictionary[String, int]), "认不出的内容跳过，不影响其他部分")
 	_check(build.placed.size() == 3 and build.has("grinder") and _is_sound(build), "老存档里叠在一起的家具会自己挪开")
 	build = CarBuild.from_dict({"body": "taxi", "wallpaper": 0, "placed": [
 		{"id": "sofa", "at": [0, 0, 1], "turn": 0}, {"id": "table", "at": [0, 0, 1], "turn": 0}, {"id": "bed", "at": "坏"}]})

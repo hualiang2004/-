@@ -56,6 +56,7 @@ var _full_warned := false
 @onready var effects: Effects = $Effects
 @onready var sky: SkyLight = $SkyLight
 @onready var driver: Driver = $Driver
+@onready var gunner: Gunner = $Gunner
 
 
 func _ready() -> void:
@@ -96,6 +97,8 @@ func _ready() -> void:
 			_turret_shown = state.turret_gun()
 			car.rebuild(state.build, _turret_shown))
 	hud.bag_panel.use_pressed.connect(_on_action)
+	car.rebuilt.connect(car.camp.refresh)
+	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子"))
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
@@ -116,6 +119,9 @@ func _use_state(new_state: GameState) -> void:
 	forge.state = state
 	battle.state = state
 	driver.state = state
+	gunner.state = state
+	gunner.stop()
+	car.camp.state = state
 	driver.mode = Driver.Mode.OFF
 	hud.factory_panel.close()
 	hud.bag_panel.close()
@@ -159,6 +165,11 @@ func _process(delta: float) -> void:
 	elif flow.state == GameFlow.State.DRIVING and not switching and not hud.is_blocking():
 		battle.tick(delta)
 		driver.tick_zone(delta)
+	elif flow.state == GameFlow.State.GUNNING and _is_time_running():
+		battle.tick(delta)
+		# 车可能就在这一下被拆烂，人已经不在炮台后面了。
+		if flow.state == GameFlow.State.GUNNING:
+			gunner.tick(_is_attacking())
 	elif _is_under_siege() and _is_time_running():
 		battle.tick(delta)
 	_run_time(delta)
@@ -213,6 +224,10 @@ func _on_action(id: String) -> void:
 			_climb(1)
 		"down":
 			_climb(-1)
+		"gun":
+			_man_gun()
+		"camp":
+			_toggle_camp()
 		"map":
 			hud.show_map(state, flow.zone_index)
 		"build":
@@ -230,7 +245,10 @@ func _on_action(id: String) -> void:
 		"context":
 			_on_context()
 		"swap":
-			if state.is_zombie:
+			if flow.state == GameFlow.State.GUNNING:
+				gunner.next()
+				hud.show_toast(gunner.title())
+			elif state.is_zombie:
 				hud.show_toast("丧尸只会用爪子")
 			else:
 				state.next_weapon()
@@ -265,7 +283,82 @@ func _use(done: bool, good: String, bad: String) -> bool:
 	return done
 
 
+# ---- 炮台和营地 ----
+
+## 从车里爬到炮台后面，自己瞄准开火。
+func _man_gun() -> void:
+	if gunner.guns().is_empty():
+		hud.show_toast("车上还没有炮台，去“改造”的炮台页装一座")
+		return
+	if not flow.try_man_gun():
+		return
+	_switch(func() -> void:
+		player.get_up()
+		_hide_player()
+		battle.visible = true
+		gunner.start(gunner.guns()[0])
+		hud.show_toast("%s\n拖动瞄准，按住攻击键开火。换武器键换下一座" % gunner.title()))
+
+
+func _leave_gun() -> void:
+	if not flow.try_leave_gun():
+		return
+	gunner.stop()
+
+
+## 一键展开、一键收起。护栏上有丧尸趴着也照样收。
+func _toggle_camp() -> void:
+	if not state.build.has_camp() or not _can_camp():
+		return
+	Sounds.play("weld", -6.0)
+	Sounds.play("clank", -4.0)
+	Sounds.buzz(40)
+	if car.camp.is_out():
+		if player.is_high():
+			player.teleport(car.camp.lift_foot(), rad_to_deg(player.view_yaw()), -10.0)
+		car.camp.stow()
+		hud.show_toast("营地收好了，随时能开走")
+	else:
+		car.camp.deploy()
+		state.flags["camp"] = true
+		player.shake(0.2)
+		hud.show_alert("营地展开")
+		hud.show_toast("开车时会自动收起来")
+		_push_out_of_things()
+	_save()
+
+
+## 展开的那一刻人正好站在架子或者护栏的位置上，挪到旁边。
+func _push_out_of_things() -> void:
+	if player.is_outside() and player._is_blocked(player.position):
+		player.position = car.exit_spots()[0]
+
+
+## 停着车，人在车里或者车附近，才能展开和收起。
+func _can_camp() -> bool:
+	match flow.state:
+		GameFlow.State.IN_CAR, GameFlow.State.GUNNING:
+			return true
+		GameFlow.State.EXPLORING:
+			return car.camp.covers(player.position, 2.0)
+	return false
+
+
 func _on_context() -> void:
+	if flow.state == GameFlow.State.GUNNING:
+		_switch(func() -> void:
+			_leave_gun()
+			_sit_inside())
+		return
+	if player.is_high():
+		player.teleport(car.camp.lift_foot(), rad_to_deg(player.view_yaw()), -10.0)
+		return
+	if car.camp.near_lift(player.position):
+		player.teleport(car.camp.lift_top(), rad_to_deg(player.view_yaw()), -22.0)
+		Sounds.play("clank", -6.0)
+		if not state.weapon().is_gun() and not state.is_zombie:
+			hud.show_toast("手里没有枪，在上面只能放哨")
+		return
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		_use_landmark(landmark)
@@ -312,7 +405,7 @@ func _hide_player() -> void:
 
 
 func _near_car() -> bool:
-	return car.distance_to(player.position) < Car.ENTER_DISTANCE
+	return not player.is_high() and car.distance_to(player.position) < Car.ENTER_DISTANCE
 
 
 # ---- 拆东西 ----
@@ -614,6 +707,8 @@ func _on_dusk() -> void:
 	hud.show_toast("丧尸变多了，也更凶了。今晚会有 %d 波尸潮冲着车来" % state.night_waves().size())
 	_play_ambience()
 	if flow.state != GameFlow.State.CRUISING:
+		if state.build.has_camp() and not car.camp.is_out():
+			hud.show_toast("今晚会有 %d 波尸潮冲着车来\n点右上角“展开营地”，把护栏竖起来" % state.night_waves().size())
 		battle.start_night()
 		battle.visible = true
 
@@ -631,7 +726,12 @@ func _on_dawn() -> void:
 			battle.calm()
 			battle.visible = false
 		var lines := state.finish_night(not player.is_outside())
-		var box := car.transform * car.outline_box()
+		car.camp.refresh()
+		var ground := car.outline_box()
+		if car.camp.is_out():
+			var space := car.camp.area().grow(0.5)
+			ground = AABB(Vector3(space.position.x, 0, space.position.y), Vector3(space.size.x, 1, space.size.y))
+		var box := car.transform * ground
 		world.refresh_spots(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 		battle.repopulate(world.plan)
 		hud.show_alert("天亮了")
@@ -647,6 +747,7 @@ func _on_dawn() -> void:
 func _on_car_wrecked() -> void:
 	if switching:
 		return
+	_leave_gun()
 	if flow.try_park():
 		driver.stop()
 	flow.try_enter_car()
@@ -659,7 +760,7 @@ func _on_car_wrecked() -> void:
 		battle.populate(world.plan)
 		_play_ambience()
 		_sit_inside()
-		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n给车焊上铁皮和尖刺，车顶多装几座机枪塔，天黑前记得修车。" % [
+		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n天黑前把营地展开，护栏和炮台升上去，记得修车。" % [
 			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else "没什么值钱的可抢。",
 			"\n合成机停了，下一个夜晚会重新响起来。" if retry else ""], [["继续", func() -> void: pass]])
 		_save())
@@ -796,6 +897,7 @@ func _depart(index: int) -> void:
 		hud.show_toast("油不够，硬开过去，车体耐久 -20")
 	if state.siege:
 		hud.show_toast("你丢下合成机走了，得再守一夜才行")
+	car.camp.stow()
 	state.start_trip()
 	roadside = Roadside.new(state.build.roadside_count(), randi())
 	state.plan = null
@@ -989,8 +1091,12 @@ func _ladder_text(step: int) -> String:
 	return "上楼" if step > 0 else "下楼"
 
 
-## 坐着躺着慢慢回血。
+## 坐着躺着慢慢回血，站在篝火边也回。
 func _rest(delta: float) -> void:
+	if flow.is_on_foot() and _is_time_running():
+		var heat := car.camp.warmth(player.position)
+		if heat > 0.0 and state.health > 0.0:
+			state.health = minf(state.max_health(), state.health + delta * heat)
 	if player.is_resting():
 		state.health = minf(state.max_health(), state.health + delta * 1.0)
 
@@ -1115,9 +1221,11 @@ func _switch(swap: Callable) -> void:
 func _show_zone() -> void:
 	_salvaging = -1
 	_cracks.clear()
+	car.camp.forget_ground()
 	world.load_zone(flow.zone_index, state)
 	state.plan = world.plan
 	world.park_car(car.transform, car.outline_box())
+	car.camp.refresh()
 	battle.populate(world.plan)
 	_outside_sounds()
 
@@ -1140,7 +1248,7 @@ func _refresh_hud() -> void:
 	match flow.state:
 		GameFlow.State.IN_CAR:
 			hud.set_objective(objective, side)
-			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器", "decorate": "装修", "use": _use_text(),
+			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器", "decorate": "装修", "gun": "上炮台", "use": _use_text(),
 				"up": _ladder_text(1), "down": _ladder_text(-1)})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.CRUISING:
@@ -1155,12 +1263,21 @@ func _refresh_hud() -> void:
 			hud.set_mode(true, _context_text(), {}, _near_car())
 			_show_target()
 			_mark_target(player.position)
+		GameFlow.State.GUNNING:
+			hud.set_objective(gunner.title() if gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
+			hud.set_mode(true, "离开炮台", {})
+			hud.set_target("", -1.0)
+			hud.set_marker(null, null, 0.0)
 		GameFlow.State.DRIVING:
 			hud.set_objective(objective, side)
 			hud.set_mode(false, "", {})
 			_mark_target(car.position)
 		_:
 			hud.set_mode(false, "", {})
+	var gunning := flow.state == GameFlow.State.GUNNING and gunner.slot != ""
+	hud.set_cross(gunning, gunning and gunner.aimed_at() != null)
+	var out := car.camp.is_out()
+	hud.set_camp("" if not state.build.has_camp() or not _can_camp() else ("收起营地" if out else "展开营地"), state.clock.is_night() and not out)
 	var on_road := flow.state == GameFlow.State.CRUISING and _manual
 	hud.set_driving(on_road or flow.state == GameFlow.State.DRIVING, driver.speed,
 		{"auto": "自动巡航"} if on_road else {"exit": "下车", "park": "进车里"})
@@ -1186,4 +1303,8 @@ func _context_text() -> String:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]
+	if player.is_high():
+		return "下来"
+	if car.camp.near_lift(player.position):
+		return "上高台"
 	return "上车" if _near_car() else ""

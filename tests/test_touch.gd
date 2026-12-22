@@ -5,7 +5,7 @@ extends "res://tests/game_test.gd"
 func run() -> void:
 	SaveFile.new(TEST_SAVE).erase()
 	await _start_game()
-	for test: Callable in [_test_first_steps, _test_two_fingers, _test_change_body, _test_place_furniture, _test_live_inside, _test_factory,
+	for test: Callable in [_test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_welding, _test_storeys, _test_zones, _test_map_limits,
 			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
@@ -128,7 +128,9 @@ func _test_change_body() -> void:
 	await _tap(panel._cards["van"])
 	await _tap(panel.button("action"))
 	_check(main.state.build.body == "van", "投满了换成面包车")
-	_check(await _build_item(BuildMode.Tab.MOUNTS, "mount:turret"), "能装机枪塔")
+	_check(await _build_item(BuildMode.Tab.GUNS, "mount:scatter") and main.car.turret("gun2") != null, "能装霰弹炮")
+	main.state.gift()
+	_check(await _build_item(BuildMode.Tab.GUNS, "slot:gun1") and main.state.build.gun_levels["gun1"] == 2, "能升级车顶的机枪塔")
 	main.state.gift()
 	_check(await _build_item(BuildMode.Tab.BODY, "track:armor"), "能升级车体：" + main.state.build.upgrade_problem("armor"))
 	var paint := main.state.build.paint
@@ -379,7 +381,138 @@ func _test_walk_inside_van() -> void:
 	_check(farthest > 0.5, "能走到车厢后面：%s %s" % [farthest, main.state.build.placed.map(func(item: Placement) -> String: return "%s%s" % [item.id, item.at])])
 
 
-## 合成武器：丢部件进炉子，出什么全看运气；出来以后能强化、装炮塔、拆掉。
+## 爬到炮台后面自己打，打得中、换得了、下得来。
+func _test_gunner() -> void:
+	main.battle.clear()
+	await _menu("gun")
+	_check(main.flow.state == GameFlow.State.GUNNING and main.gunner.slot == "gun1", "上了车顶的炮台")
+	var foe := main.battle._spawn("fat", main.car.to_global(Vector3(2, 0, -14)))
+	foe.stunned = 60.0
+	var yaw := main.gunner._yaw
+	await _swipe(Vector2(1200, 500), Vector2(1300, 500))
+	_check(absf(main.gunner._yaw - yaw) > 5.0, "拖动能转炮口")
+	main.gunner.look_at_point(foe.chest())
+	await _frame()
+	_check(main.gunner.aimed_at() == foe, "瞄得准")
+	var ammo := main.state.supplies["ammo"]
+	_hold_attack(true)
+	await _seconds(2.0)
+	_hold_attack(false)
+	_check(foe.health < foe.max_health and main.state.supplies["ammo"] < ammo, "按住攻击键开火：%d / %d" % [foe.health, foe.max_health])
+	await _tap(main.hud._quick["swap"])
+	_check(main.gunner.slot == "gun2", "换到下一座")
+	await _tap(main.hud._context)
+	_check(main.flow.state == GameFlow.State.IN_CAR and main.battle.manned_slot == "", "离开炮台回到车里")
+	# 每一种都打一次，不出错。
+	for id: String in ["turret", "scatter", "flamer", "mortar", "tesla"]:
+		main.state.build.mounted["gun1"] = id
+		main.car.rebuild(main.state.build)
+		main.battle.clear()
+		foe = main.battle._spawn("fat", main.car.to_global(Vector3(0, 0, -11 if id != "flamer" else -8)))
+		foe.stunned = 60.0
+		main.battle.visible = true
+		main.battle.fire_gun("gun1", foe, foe.chest(), 1.0)
+		await _seconds(1.2)
+		_check(foe.health < foe.max_health, "%s打得中" % Catalog.MOUNTS[id]["name"])
+	main.state.build.mounted["gun1"] = "turret"
+	main.car.rebuild(main.state.build)
+	main.battle.clear()
+
+
+## 一键展开营地：护栏挡得住丧尸，啃得开口子，高台上咬不着，开车自动收。
+func _test_camp() -> void:
+	var state := main.state
+	var camp := main.car.camp
+	_check(not main.hud._camp.is_visible_in_tree(), "没造营地时没有按钮")
+	await _menu("build")
+	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
+		for i in 2:
+			state.gift()
+		_check(await _build_item(BuildMode.Tab.CAMP, "track:" + track), "能造" + Catalog.TRACKS[track]["name"])
+	state.gift()
+	_check(await _build_item(BuildMode.Tab.GUNS, "mount:flamer") and not state.build.mounted.has("post1"), "车上的炮位先用")
+	state.build.unmount("gun3")
+	await _tap(main.hud.build_panel._done)
+	_check(not camp.is_out(), "看完改造界面，营地还是收着的")
+	await _menu("exit")
+	main.battle.clear()
+	await _tap(main.hud._camp)
+	_check(camp.is_out() and state.flags.has("camp"), "一键展开")
+	await _seconds(1.5)
+	# 走路撞上护栏，走门能出去。
+	main.player.teleport(main.car.to_global(Vector3(3.2, 0.05, -2.5)), 0.0, -10.0)
+	_push_stick(-main.car.global_basis.z)
+	await _seconds(2.0)
+	_push_stick(Vector3.ZERO)
+	_check(camp.covers(main.player.position), "护栏挡人")
+	var gate: Camp.Section = camp._panels.filter(func(panel: Camp.Section) -> bool: return panel.gate and panel.at.x > 0.0)[0]
+	main.player.teleport(main.car.transform * (gate.at - gate.outward + Vector3.UP * 0.05), 0.0, -10.0)
+	_push_stick(main.car.global_basis * gate.outward)
+	await _seconds(1.2)
+	_push_stick(Vector3.ZERO)
+	_check(not camp.covers(main.player.position), "门给自己人开")
+	# 丧尸进不来，只能啃护栏。炮台先不开火。
+	main.player.teleport(main.car.exit_spots()[0], 0.0, -10.0)
+	var guns := state.build.mounted.duplicate()
+	state.build.mounted.clear()
+	state.build.levels["spikes"] = 0
+	var foe := main.battle._spawn("walker", main.car.to_global(Vector3(3.0, 0, -9)))
+	foe.alert()
+	var bitten := false
+	for i in 14:
+		await _seconds(0.5)
+		_check(not camp.covers(foe.position, -0.3), "丧尸在护栏外面")
+		bitten = bitten or not state.fence.is_empty()
+	_check(bitten and state.health == state.max_health(), "丧尸在啃护栏，咬不到人")
+	var index := camp.nearest_panel(foe.position)
+	camp.hit_panel(index, 99999.0)
+	_check(not camp._panels[index].solid and main.hud._alert_left > 0.0, "啃穿了会提醒")
+	for i in 20:
+		await _seconds(0.5)
+		if camp.covers(foe.position):
+			break
+	_check(camp.covers(foe.position), "丧尸从口子钻进来")
+	# 站上高台。
+	main.player.teleport(camp.lift_foot(), 0.0, 0.0)
+	await _seconds(0.2)
+	await _tap(main.hud._context)
+	await _seconds(0.5)
+	_check(main.player.is_high(), "上了高台")
+	var health := state.health
+	await _seconds(5.0)
+	_check(state.health >= health and main.player.is_high(), "在高台上咬不着")
+	await _tap(main.hud._context)
+	_check(not main.player.is_high(), "能下来")
+	main.battle.clear()
+	state.health = 50.0
+	main.player.teleport(main.car.transform * (Camp.fire_spot(main.car.outline_box()) + Vector3(0, 0.05, 1.2)), 0.0, 0.0)
+	await _seconds(2.0)
+	_check(state.health > 52.0, "火堆边慢慢回血")
+	# 踩上地刺掉血。
+	state.build.levels["spikes"] = 1
+	foe = main.battle._spawn("fat", main.car.to_global(Vector3(0, 0, camp.area().position.y - 0.7)))
+	foe.stunned = 9.0
+	await _seconds(1.2)
+	_check(foe.spiked and foe.health < foe.max_health, "地刺扎得到")
+	main.battle.clear()
+	state.build.mounted = guns
+	await _tap(main.hud._camp)
+	_check(not camp.is_out() and main.world.grid.is_free(main.car.to_global(Vector3(0, 0, camp.area().position.y))), "一键收起，路又通了")
+	await _tap(main.hud._camp)
+	_check(camp.is_out(), "又展开")
+	main.player.teleport(main.car.exit_spots()[0], 0.0, 0.0)
+	await _seconds(0.2)
+	await _tap(main.hud._drive)
+	_check(main.flow.state == GameFlow.State.DRIVING and not camp.is_out(), "开车时自动收起来")
+	await _tap(main.hud._drive_menu["park"])
+	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
+		state.build.levels[track] = 0
+	state.fence.clear()
+	state.health = state.max_health()
+	main.car.rebuild(state.build)
+
+
+## 合成武器：丢部件进炉子，出什么全看运气；出来以后能强化、装炮台、拆掉。
 func _test_forge() -> void:
 	await _menu("weapon")
 	var panel := main.hud.forge_panel
@@ -413,7 +546,7 @@ func _test_forge() -> void:
 	await _tap(panel.button("equip"))
 	_check(state.weapon() == gun, "拿在手上")
 	await _tap(panel.button("turret"))
-	_check(state.turret_gun() == gun and main.car.turret("roof1").has_node("Gun"), "装到炮塔")
+	_check(state.turret_gun() == gun and main.car.turret("gun1").has_node("Gun"), "装到炮台")
 	# 什么都不放，随便抓几件。
 	for i in 2:
 		var made := await _forge()
@@ -421,7 +554,7 @@ func _test_forge() -> void:
 	await _tap(panel.weapon_button(state.weapons.find(gun)))
 	count = state.weapons.size()
 	await _tap(panel.button("scrap"))
-	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆掉后炮塔恢复原样")
+	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆掉后炮台恢复原样")
 	await _tap(panel.button("equip"))
 	await _tap(panel._done)
 	_check(not state.weapon().is_empty(), "手上还有武器")
@@ -639,7 +772,7 @@ func _test_night() -> void:
 	await _menu("exit")
 	var by_day := main.battle.foes.size()
 	await _wait_dusk()
-	# 炮塔没了弹药，丧尸才走得到跟前。
+	# 炮台没了弹药，丧尸才走得到跟前。
 	main.state.supplies["ammo"] = 0
 	var nearest := INF
 	var raiders := 0
@@ -754,6 +887,9 @@ func _test_infection() -> void:
 func _test_foe_skills() -> void:
 	await _menu("exit")
 	main.battle.clear()
+	# 车上的炮台先歇着，不然丧尸还没走近就没了。
+	var guns := main.state.build.mounted.duplicate()
+	main.state.build.mounted.clear()
 	for kind in Foes.ALL:
 		var foe := main.battle._spawn(kind, main.player.position + Vector3(0, 0, 5.0))
 		foe.alert()
@@ -771,6 +907,7 @@ func _test_foe_skills() -> void:
 		main.battle.damage(foe, 99999.0, Vector3.ZERO)
 		await _seconds(1.0)
 		main.battle.clear()
+	main.state.build.mounted = guns
 	main.state.health = main.state.max_health()
 	main.state.infection = 0.0
 	await _close_dialogs()
