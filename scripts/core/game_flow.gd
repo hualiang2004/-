@@ -7,8 +7,10 @@ enum State {
 	EXPLORING, ## 在区域里步行，第三人称
 	IN_CAR, ## 车停着，人在车内，第一人称
 	CRUISING, ## 自动巡航，人在车内，道路滚动
+	BUILDING, ## 车停着，改造和布置，看不到人
 }
 
+## 没改装发动机时的巡航时长。
 const CRUISE_SECONDS := 75.0
 const CRUISE_SPEED := 15.0
 const RAMP_SECONDS := 2.0
@@ -17,6 +19,8 @@ var state := State.IN_CAR
 var zone_index := 0
 var destination := 0
 var cruise_elapsed := 0.0
+## 这一趟的时长，出发时定下。
+var cruise_seconds := CRUISE_SECONDS
 var zone_count: int
 
 
@@ -38,13 +42,28 @@ func try_enter_car() -> bool:
 	return true
 
 
-func try_depart(target: int) -> bool:
+func try_start_building() -> bool:
+	if state != State.IN_CAR:
+		return false
+	state = State.BUILDING
+	return true
+
+
+func try_finish_building() -> bool:
+	if state != State.BUILDING:
+		return false
+	state = State.IN_CAR
+	return true
+
+
+func try_depart(target: int, seconds := CRUISE_SECONDS) -> bool:
 	if state != State.IN_CAR:
 		return false
 	if target < 0 or target >= zone_count or target == zone_index:
 		return false
 	destination = target
 	cruise_elapsed = 0.0
+	cruise_seconds = seconds
 	state = State.CRUISING
 	return true
 
@@ -54,18 +73,18 @@ func tick_cruise(delta: float) -> float:
 	if state != State.CRUISING or delta <= 0.0:
 		return 0.0
 	var before := cruise_elapsed
-	cruise_elapsed = minf(CRUISE_SECONDS, cruise_elapsed + delta)
-	return speed_at((before + cruise_elapsed) * 0.5) * (cruise_elapsed - before)
+	cruise_elapsed = minf(cruise_seconds, cruise_elapsed + delta)
+	return _speed_at((before + cruise_elapsed) * 0.5) * (cruise_elapsed - before)
 
 
 ## 调试用：直接跳到减速阶段。
 func skip_to_arrival() -> void:
 	if state == State.CRUISING:
-		cruise_elapsed = maxf(cruise_elapsed, CRUISE_SECONDS - RAMP_SECONDS)
+		cruise_elapsed = maxf(cruise_elapsed, cruise_seconds - RAMP_SECONDS)
 
 
 func has_arrived() -> bool:
-	return state == State.CRUISING and cruise_elapsed >= CRUISE_SECONDS
+	return state == State.CRUISING and cruise_elapsed >= cruise_seconds
 
 
 func try_arrive() -> bool:
@@ -77,11 +96,16 @@ func try_arrive() -> bool:
 
 
 func cruise_remaining() -> float:
-	return CRUISE_SECONDS - cruise_elapsed if state == State.CRUISING else 0.0
+	return cruise_seconds - cruise_elapsed if state == State.CRUISING else 0.0
+
+
+## 当前车速占全速的比例。
+func speed_ratio() -> float:
+	return _speed_at(cruise_elapsed) / CRUISE_SPEED if state == State.CRUISING else 0.0
 
 
 ## 起步和停车各用 RAMP_SECONDS 秒线性变速。
-static func speed_at(elapsed: float) -> float:
-	if elapsed <= 0.0 or elapsed >= CRUISE_SECONDS:
+func _speed_at(elapsed: float) -> float:
+	if elapsed <= 0.0 or elapsed >= cruise_seconds:
 		return 0.0
-	return CRUISE_SPEED * minf(1.0, minf(elapsed, CRUISE_SECONDS - elapsed) / RAMP_SECONDS)
+	return CRUISE_SPEED * minf(1.0, minf(elapsed, cruise_seconds - elapsed) / RAMP_SECONDS)

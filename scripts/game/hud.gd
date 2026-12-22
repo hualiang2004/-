@@ -1,56 +1,76 @@
 class_name Hud
 extends CanvasLayer
-## 灰盒界面：状态文字、按钮、摇杆和黑屏，全部用代码生成。
-## 按钮不用 Godot 自带的 Button，因为它只认第一根手指，边走边按会失灵。
+## 走动时的界面：状态文字、按钮、摇杆、地图和黑屏。改造界面单独在 BuildPanel 里。
 
 signal primary_pressed
 signal secondary_pressed
+signal tertiary_pressed
 signal zone_chosen(index: int)
 
 const _EDGE := 110.0
 const _BUTTON := Vector2(330, 130)
-const _WIDE_BUTTON := Vector2(620, 130)
+const _WIDE_BUTTON := Vector2(760, 150)
+const _TOAST_SECONDS := 4.0
 
 @export var controls: TouchControls
 
+var build_panel: BuildPanel
+
+var _ui := TouchUi.new()
 var _root := Control.new()
-var _status := Label.new()
-var _stats := Label.new()
-var _primary: Label
-var _secondary: Label
+## 走动时才显示的部分；打开地图或改造界面时整体隐藏。
+var _walking := Control.new()
 var _map := ColorRect.new()
 var _fade := ColorRect.new()
+var _status: Label
+var _stats: Label
+var _toast: Label
+var _toast_left := 0.0
+## 从下往上三个按钮。
+var _buttons: Array[Label] = []
+var _zone_labels: Array[Label] = []
 var _stick_base: Panel
 var _stick_knob: Panel
-## 可按的面板 -> 按下时调用的函数。
-var _actions: Dictionary[Control, Callable] = {}
 
 
 func _ready() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_walking)
+	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_stick_base = _add_circle(TouchControls.STICK_RADIUS)
 	_stick_knob = _add_circle(TouchControls.STICK_RADIUS * 0.4)
 
-	_add_text(_status, 40, Control.PRESET_TOP_LEFT, Vector2(_EDGE, 40))
-	_add_text(_stats, 30, Control.PRESET_TOP_RIGHT, Vector2(-_EDGE, 40))
+	_status = TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, 40, 0, 0), 40)
+	_stats = TouchUi.add_text(_walking, Control.PRESET_TOP_RIGHT, Rect2(-_EDGE, 40, 0, 0), 30)
 	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_stats.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toast = TouchUi.add_text(_walking, Control.PRESET_CENTER_TOP, Rect2(0, 210, 0, 0), 38)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	for label: Label in [_status, _stats, _toast]:
+		TouchUi.outline(label)
 
-	_primary = _add_button(_root, Control.PRESET_BOTTOM_RIGHT,
-		Vector2(-_EDGE - _BUTTON.x, -90 - _BUTTON.y), _BUTTON, primary_pressed.emit)
-	_secondary = _add_button(_root, Control.PRESET_BOTTOM_RIGHT,
-		Vector2(-_EDGE - _BUTTON.x, -250 - _BUTTON.y), _BUTTON, secondary_pressed.emit)
+	var signals: Array[Signal] = [primary_pressed, secondary_pressed, tertiary_pressed]
+	for i in signals.size():
+		_buttons.append(_ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
+			Rect2(Vector2(-_EDGE - _BUTTON.x, -90 - _BUTTON.y - i * 160), _BUTTON), signals[i].emit))
 
 	_build_map()
+	build_panel = BuildPanel.new()
+	_root.add_child(build_panel)
 
 	_root.add_child(_fade)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	set_fade(0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_walking.visible = not _map.visible and not build_panel.visible
+	_toast_left -= delta
+	_toast.visible = _toast_left > 0.0
+
 	var active := controls.is_stick_active()
 	_stick_base.visible = active
 	_stick_knob.visible = active
@@ -65,13 +85,7 @@ func _process(_delta: float) -> void:
 func press_at(at: Vector2) -> bool:
 	if _fade.visible:
 		return false
-	for panel in _actions:
-		if panel.is_visible_in_tree() and panel.get_global_rect().has_point(at):
-			if _map.visible and not _map.is_ancestor_of(panel):
-				continue
-			_actions[panel].call()
-			return true
-	return false
+	return _ui.press_at(at) or build_panel.press_at(at)
 
 
 func set_fade(alpha: float) -> void:
@@ -84,16 +98,24 @@ func set_texts(status: String, stats: String) -> void:
 	_stats.text = stats
 
 
-## 文字为空时隐藏按钮。
-func set_buttons(primary: String, secondary: String) -> void:
-	_set_button(_primary, primary)
-	_set_button(_secondary, secondary)
+## 屏幕上方显示几秒钟的提示，例如搜到了什么。
+func show_toast(text: String) -> void:
+	_toast.text = text
+	_toast_left = _TOAST_SECONDS
+
+
+## 从下往上三个按钮的文字，空字符串表示隐藏。
+func set_buttons(primary: String, secondary := "", tertiary := "") -> void:
+	TouchUi.set_button(_buttons[0], primary)
+	TouchUi.set_button(_buttons[1], secondary)
+	TouchUi.set_button(_buttons[2], tertiary)
 
 
 func show_map(current_zone: int) -> void:
 	for i in Zone.ZONES.size():
-		var label: Label = _map.get_node("Zone%d/Label" % i)
-		label.text = Zone.ZONES[i]["name"] + ("（在这里）" if i == current_zone else "")
+		var info := Zone.ZONES[i]
+		_zone_labels[i].text = "%s%s\n%s" % [
+			info["name"], "（在这里）" if i == current_zone else "", info["yields"]]
 	_map.visible = true
 
 
@@ -111,72 +133,20 @@ func _build_map() -> void:
 	_map.color = Color(0, 0, 0, 0.75)
 	_map.visible = false
 
-	var title := _add_button(_map, Control.PRESET_CENTER, Vector2(-310, -330), _WIDE_BUTTON, Callable())
+	var title := TouchUi.add_text(_map, Control.PRESET_CENTER, Rect2(-380, -330, 760, 100), 54)
 	title.text = "去哪里？"
-	title.add_theme_font_size_override("font_size", 54)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var zone_total := Zone.ZONES.size()
 	for i in zone_total:
-		var label := _add_button(_map, Control.PRESET_CENTER,
-			Vector2(-310, -170 + i * 160), _WIDE_BUTTON, zone_chosen.emit.bind(i))
-		label.get_parent().name = "Zone%d" % i
-	var back := _add_button(_map, Control.PRESET_CENTER,
-		Vector2(-310, -170 + zone_total * 160), _WIDE_BUTTON, hide_map)
+		_zone_labels.append(_ui.add_button(_map, Control.PRESET_CENTER,
+			Rect2(Vector2(-380, -200 + i * 175), _WIDE_BUTTON), zone_chosen.emit.bind(i), 40))
+	var back := _ui.add_button(_map, Control.PRESET_CENTER,
+		Rect2(Vector2(-380, -200 + zone_total * 175), _WIDE_BUTTON), hide_map)
 	back.text = "返回"
 
 
-func _set_button(label: Label, text: String) -> void:
-	label.text = text
-	label.get_parent().visible = text != ""
-
-
-## action 为空时只显示文字，不能按。
-func _add_button(
-		parent: Control, preset: Control.LayoutPreset, offset: Vector2, size: Vector2,
-		action: Callable) -> Label:
-	var panel := Panel.new()
-	parent.add_child(panel)
-	_anchor(panel, preset, Rect2(offset, size))
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.12, 0.11, 0.85)
-	style.set_corner_radius_all(16)
-	panel.add_theme_stylebox_override("panel", style if action.is_valid() else StyleBoxEmpty.new())
-
-	var label := Label.new()
-	label.name = "Label"
-	panel.add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 44)
-	if action.is_valid():
-		_actions[panel] = action
-	return label
-
-
-func _add_text(label: Label, font_size: int, preset: Control.LayoutPreset, offset: Vector2) -> void:
-	_root.add_child(label)
-	_anchor(label, preset, Rect2(offset, Vector2.ZERO))
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_constant_override("outline_size", 10)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-
-
-## area 是相对锚点的位置和大小，锚点随屏幕比例移动。
-func _anchor(control: Control, preset: Control.LayoutPreset, area: Rect2) -> void:
-	control.set_anchors_preset(preset)
-	control.offset_left = area.position.x
-	control.offset_top = area.position.y
-	control.offset_right = area.end.x
-	control.offset_bottom = area.end.y
-
-
 func _add_circle(radius: float) -> Panel:
-	var circle := Panel.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(1, 1, 1, 0.25)
-	style.set_corner_radius_all(int(radius))
-	circle.add_theme_stylebox_override("panel", style)
-	circle.size = Vector2.ONE * radius * 2.0
+	var circle := TouchUi.add_panel(_walking, Control.PRESET_TOP_LEFT,
+		Rect2(Vector2.ZERO, Vector2.ONE * radius * 2.0), Color(1, 1, 1, 0.25), int(radius))
 	circle.visible = false
-	_root.add_child(circle)
 	return circle

@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/game/player.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/game/touch_controls.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/game/hud.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/game/build_mode.gd" id="8"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -38,3 +39,9 @@ controls = NodePath("../TouchControls")
 [node name="Hud" type="CanvasLayer" parent="." node_paths=PackedStringArray("controls")]
 script = ExtResource("7")
 controls = NodePath("../TouchControls")
+
+[node name="BuildMode" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+script = ExtResource("8")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")

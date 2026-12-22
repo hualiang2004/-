@@ -1,0 +1,413 @@
+class_name CarBuild
+extends RefCounted
+## 这辆车的全部改造状态和规则：材料、车体等级、车外挂件、车内摆放。不碰画面。
+## 名字以 _problem 结尾的函数返回“为什么不行”，可以时返回空字符串；
+## 对应的操作函数会先检查，不行就什么都不改并返回 false。
+
+
+class Placement:
+	var id: String
+	var cell: Vector2i ## 左前角的格子；x 从左到右，y 从车头到车尾
+	var turns: int ## 顺时针转了几个 90°
+
+	func _init(facility: String, corner: Vector2i, quarter_turns: int) -> void:
+		id = facility
+		cell = corner
+		turns = quarter_turns
+
+	func area() -> Rect2i:
+		return Rect2i(cell, Catalog.footprint(id, turns))
+
+
+const _STEPS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+
+var materials: Dictionary[String, int] = {}
+## 捡到但还没摆出来的装饰。
+var found: Dictionary[String, int] = {}
+var levels: Dictionary[String, int] = {}
+var paint := 0
+## 挂载位 -> 挂件编号，空位不出现在里面。
+var mounted: Dictionary[String, String] = {}
+var placed: Array[Placement] = []
+
+
+func _init() -> void:
+	for material in Catalog.MATERIALS:
+		materials[material] = 0
+	for track in Catalog.TRACKS:
+		levels[track] = 0
+
+
+# ---- 推算出来的数值，不写进存档 ----
+
+func rows() -> int:
+	return Catalog.BASE_ROWS + _total("rows")
+
+
+func storage() -> int:
+	return Catalog.BASE_STORAGE + _total("storage")
+
+
+func durability() -> int:
+	return Catalog.BASE_DURABILITY + _total("durability")
+
+
+## 同样的东西只算一次，鼓励把家布置得丰富，而不是堆十个暖炉。
+func comfort() -> int:
+	var total := 0
+	for track in levels:
+		for i in levels[track]:
+			total += Catalog.TRACKS[track]["levels"][i].get("comfort", 0)
+	var kinds := {}
+	for id: String in mounted.values():
+		kinds[id] = Catalog.MOUNTS[id]
+	for item in placed:
+		kinds[item.id] = Catalog.FACILITIES[item.id]
+	for id: String in kinds:
+		total += kinds[id].get("comfort", 0)
+	return total
+
+
+func power_supply() -> int:
+	return Catalog.BASE_POWER + _sum(func(info: Dictionary) -> int: return maxi(0, info.get("power", 0)))
+
+
+func power_used() -> int:
+	return _sum(func(info: Dictionary) -> int: return maxi(0, -info.get("power", 0)))
+
+
+func roadside_count() -> int:
+	return Catalog.BASE_ROADSIDE + _total("roadside")
+
+
+func extra_salvage() -> int:
+	return _total("salvage")
+
+
+func cruise_seconds() -> float:
+	return GameFlow.CRUISE_SECONDS - _total("seconds")
+
+
+func sway() -> float:
+	return Catalog.SWAY[levels["suspension"]]
+
+
+func home_level() -> int:
+	var level := 0
+	for i in Catalog.HOME_LEVELS.size():
+		if comfort() >= Catalog.HOME_LEVELS[i]["comfort"]:
+			level = i
+	return level
+
+
+func slots() -> Array[String]:
+	var result: Array[String] = []
+	for slot in Catalog.SLOTS:
+		if slot == "roof3" and levels["length"] < 1 or slot == "roof4" and levels["length"] < 2:
+			continue
+		result.append(slot)
+	return result
+
+
+# ---- 材料 ----
+
+## 收下材料，返回因为超过上限没带走的部分。
+func gain(amounts: Dictionary) -> Dictionary:
+	var lost := {}
+	for material: String in amounts:
+		var room := maxi(0, storage() - materials[material])
+		var taken := mini(room, amounts[material])
+		materials[material] += taken
+		if taken < amounts[material]:
+			lost[material] = amounts[material] - taken
+	return lost
+
+
+func gain_found(id: String) -> void:
+	found[id] = found.get(id, 0) + 1
+
+
+# ---- 车体 ----
+
+func next_level(track: String) -> Dictionary:
+	var all: Array = Catalog.TRACKS[track]["levels"]
+	return all[levels[track]] if levels[track] < all.size() else {}
+
+
+func upgrade_problem(track: String) -> String:
+	var next := next_level(track)
+	return "已满级" if next.is_empty() else _build_problem(next)
+
+
+func upgrade(track: String) -> bool:
+	if upgrade_problem(track) != "":
+		return false
+	_pay(next_level(track))
+	levels[track] += 1
+	return true
+
+
+func next_paint() -> void:
+	paint = (paint + 1) % Catalog.PAINTS.size()
+
+
+# ---- 车外挂件 ----
+
+func mount_problem(id: String) -> String:
+	if _free_slot(id) == "":
+		return "没有空位，先拆下一件"
+	return _build_problem(Catalog.MOUNTS[id])
+
+
+func mount(id: String) -> bool:
+	if mount_problem(id) != "":
+		return false
+	_pay(Catalog.MOUNTS[id])
+	mounted[_free_slot(id)] = id
+	return true
+
+
+func unmount_problem(slot: String) -> String:
+	return _removal_problem(Catalog.MOUNTS[mounted[slot]])
+
+
+func unmount(slot: String) -> bool:
+	if not mounted.has(slot) or unmount_problem(slot) != "":
+		return false
+	_refund(Catalog.MOUNTS[mounted[slot]])
+	mounted.erase(slot)
+	return true
+
+
+## 这种挂件装在哪些位置上。
+func slots_with(id: String) -> Array[String]:
+	return slots().filter(func(slot: String) -> bool: return mounted.get(slot, "") == id)
+
+
+# ---- 车内摆放 ----
+
+## 只看造不造得起，不看位置。
+func craft_problem(id: String) -> String:
+	if Catalog.is_found_item(id):
+		return "" if found.get(id, 0) > 0 else "还没捡到"
+	return _build_problem(Catalog.FACILITIES[id])
+
+
+## 只看位置。ignore 是正在搬动的那一件，不和自己冲突。
+func place_problem(id: String, cell: Vector2i, turns: int, ignore := -1) -> String:
+	var area := Rect2i(cell, Catalog.footprint(id, turns))
+	if not Rect2i(0, 0, Catalog.COLUMNS, rows()).encloses(area):
+		return "放不下，超出车厢了"
+	var areas: Array[Rect2i] = [area]
+	for i in placed.size():
+		if i == ignore:
+			continue
+		if placed[i].area().intersects(area):
+			return "和%s重叠了" % Catalog.FACILITIES[placed[i].id]["name"]
+		areas.append(placed[i].area())
+	return "" if _all_reachable(areas) else "会堵住过道，有东西走不到"
+
+
+func place(id: String, cell: Vector2i, turns: int) -> bool:
+	if craft_problem(id) != "" or place_problem(id, cell, turns) != "":
+		return false
+	if Catalog.is_found_item(id):
+		found[id] -= 1
+		if found[id] == 0:
+			found.erase(id)
+	else:
+		_pay(Catalog.FACILITIES[id])
+	placed.append(Placement.new(id, cell, turns))
+	return true
+
+
+func move(index: int, cell: Vector2i, turns: int) -> bool:
+	if place_problem(placed[index].id, cell, turns, index) != "":
+		return false
+	placed[index].cell = cell
+	placed[index].turns = turns
+	return true
+
+
+func remove_problem(index: int) -> String:
+	return _removal_problem(Catalog.FACILITIES[placed[index].id])
+
+
+func remove(index: int) -> bool:
+	if remove_problem(index) != "":
+		return false
+	var id := placed[index].id
+	placed.remove_at(index)
+	if Catalog.is_found_item(id):
+		gain_found(id)
+	else:
+		_refund(Catalog.FACILITIES[id])
+	return true
+
+
+## 这一格上是第几件设施，没有返回 -1。
+func placement_at(cell: Vector2i) -> int:
+	for i in placed.size():
+		if placed[i].area().has_point(cell):
+			return i
+	return -1
+
+
+## 推荐一个放得下的位置：从车尾往前，先靠两边墙，把中间留作过道。
+## 找不到就返回靠车尾的一格，交给玩家自己挪。
+func suggest_cell(id: String, turns: int) -> Vector2i:
+	for columns: Array in [[0, Catalog.COLUMNS - 1], range(Catalog.COLUMNS)]:
+		for row in range(rows() - 1, -1, -1):
+			for column: int in columns:
+				if place_problem(id, Vector2i(column, row), turns) == "":
+					return Vector2i(column, row)
+	return Vector2i(0, rows() - Catalog.footprint(id, turns).y)
+
+
+# ---- 存档 ----
+
+func to_dict() -> Dictionary:
+	var items: Array[Dictionary] = []
+	for item in placed:
+		items.append({"id": item.id, "x": item.cell.x, "y": item.cell.y, "rot": item.turns})
+	return {"materials": materials, "found": found, "levels": levels, "paint": paint,
+		"mounted": mounted, "placed": items}
+
+
+## JSON 里的数字都是小数，这里转回整数。认不出的编号跳过；
+## 放不下的设施退回材料，不让一条坏数据毁掉整个存档。
+static func from_dict(data: Dictionary) -> CarBuild:
+	var build := CarBuild.new()
+	for material in Catalog.MATERIALS:
+		build.materials[material] = maxi(0, int(_section(data, "materials").get(material, 0)))
+	for track in Catalog.TRACKS:
+		build.levels[track] = clampi(int(_section(data, "levels").get(track, 0)),
+			0, Catalog.TRACKS[track]["levels"].size())
+	build.paint = posmod(int(data.get("paint", 0)), Catalog.PAINTS.size())
+
+	var stock := _section(data, "found")
+	for id: String in stock:
+		if Catalog.FACILITIES.has(id) and int(stock[id]) > 0:
+			build.found[id] = int(stock[id])
+	var fitted := _section(data, "mounted")
+	for slot in build.slots():
+		var id: String = str(fitted.get(slot, ""))
+		if Catalog.MOUNTS.has(id) and Catalog.slot_kind(slot) in Catalog.MOUNTS[id]["fits"]:
+			build.mounted[slot] = id
+
+	var items: Variant = data.get("placed")
+	for item: Variant in items if items is Array else []:
+		if not item is Dictionary or not Catalog.FACILITIES.has(str(item.get("id"))):
+			continue
+		var id := str(item["id"])
+		var spot := Placement.new(id, Vector2i(int(item.get("x", 0)), int(item.get("y", 0))),
+			posmod(int(item.get("rot", 0)), 4))
+		if build._fits(spot):
+			build.placed.append(spot)
+		elif Catalog.is_found_item(id):
+			build.gain_found(id)
+		else:
+			build._refund(Catalog.FACILITIES[id])
+	return build
+
+
+static func _section(data: Dictionary, key: String) -> Dictionary:
+	var value: Variant = data.get(key)
+	return value if value is Dictionary else {}
+
+
+# ---- 内部 ----
+
+## 读档时逐件放回，这时还没放完，所以不检查过道。
+func _fits(spot: Placement) -> bool:
+	return Rect2i(0, 0, Catalog.COLUMNS, rows()).encloses(spot.area()) \
+		and not placed.any(func(other: Placement) -> bool: return other.area().intersects(spot.area()))
+
+
+func _total(key: String) -> int:
+	return _sum(func(info: Dictionary) -> int: return info.get(key, 0))
+
+
+## 对车上每一样改造求和。
+func _sum(value: Callable) -> int:
+	var total := 0
+	for track in levels:
+		for i in levels[track]:
+			total += value.call(Catalog.TRACKS[track]["levels"][i])
+	for slot in mounted:
+		total += value.call(Catalog.MOUNTS[mounted[slot]])
+	for item in placed:
+		total += value.call(Catalog.FACILITIES[item.id])
+	return total
+
+
+func _build_problem(info: Dictionary) -> String:
+	var needed: int = info.get("home", 0)
+	if home_level() < needed:
+		return "先升到“%s”" % Catalog.HOME_LEVELS[needed]["name"]
+	var missing := {}
+	var cost: Dictionary = info.get("cost", {})
+	for material: String in cost:
+		missing[material] = cost[material] - materials[material]
+	var text := Catalog.describe(missing)
+	if text != "":
+		return "还缺" + text
+	if power_used() - mini(0, info.get("power", 0)) > power_supply():
+		return "供电不够"
+	return ""
+
+
+func _removal_problem(info: Dictionary) -> String:
+	if power_used() > power_supply() - maxi(0, info.get("power", 0)):
+		return "先拆掉用电的东西"
+	return ""
+
+
+func _pay(info: Dictionary) -> void:
+	var cost: Dictionary = info["cost"]
+	for material: String in cost:
+		materials[material] -= cost[material]
+
+
+## 拆除全额返还，允许暂时超过上限，不会让玩家吃亏。
+func _refund(info: Dictionary) -> void:
+	var cost: Dictionary = info["cost"]
+	for material: String in cost:
+		materials[material] += cost[material]
+
+
+func _free_slot(id: String) -> String:
+	for slot in slots():
+		if not mounted.has(slot) and Catalog.slot_kind(slot) in Catalog.MOUNTS[id]["fits"]:
+			return slot
+	return ""
+
+
+## 从驾驶座往后走，每件设施旁边都必须站得到人。
+func _all_reachable(areas: Array[Rect2i]) -> bool:
+	var blocked := {}
+	for i in areas.size():
+		for x in areas[i].size.x:
+			for y in areas[i].size.y:
+				blocked[areas[i].position + Vector2i(x, y)] = i
+
+	var touched := {}
+	var queue: Array[Vector2i] = []
+	var seen := {}
+	# 第 -1 排是驾驶座后面的空地，永远能站人。
+	for column in Catalog.COLUMNS:
+		queue.append(Vector2i(column, -1))
+		seen[Vector2i(column, -1)] = true
+	var bounds := Rect2i(0, 0, Catalog.COLUMNS, rows())
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for step in _STEPS:
+			var next := here + step
+			if seen.has(next) or not bounds.has_point(next):
+				continue
+			if blocked.has(next):
+				touched[blocked[next]] = true
+				continue
+			seen[next] = true
+			queue.append(next)
+	return touched.size() == areas.size()

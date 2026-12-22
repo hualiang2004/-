@@ -28,10 +28,12 @@ var _random := RandomNumberGenerator.new()
 var _occupied: Array[Rect2] = [PARKING]
 
 
-func _init(map_seed: int, building_count: int, rock_count: int, crate_count: int) -> void:
+## crate_sizes 是每个搜刮点的长宽高，crates 按同样的顺序排列。
+func _init(map_seed: int, building_count: int, rock_count: int, crate_sizes: Array[Vector3]) -> void:
 	_random.seed = map_seed
 	_scatter(buildings, building_count, Vector3(8, 3, 8), Vector3(18, 9, 18))
-	_scatter(crates, crate_count, Vector3(1, 0.8, 1), Vector3(1, 0.8, 1))
+	for size in crate_sizes:
+		_scatter(crates, 1, size, size)
 	_scatter(rocks, rock_count, Vector3(1, 0.6, 1), Vector3(3, 2, 3))
 
 

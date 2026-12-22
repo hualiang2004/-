@@ -10,6 +10,8 @@ var loop := RoadLoop.new()
 
 var _chunks: Array[Node3D] = []
 var _props: Array[Array] = []
+var _roadside: Roadside
+var _piles: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -18,12 +20,36 @@ func _ready() -> void:
 	_refresh()
 
 
+## 开始新的一趟，沿途放好可以捡的物资。
+func start_trip(roadside: Roadside) -> void:
+	for pile in _piles:
+		pile.free()
+	_piles.clear()
+	_roadside = roadside
+	for i in roadside.spots.size():
+		var pile := Node3D.new()
+		add_child(pile)
+		_piles.append(pile)
+		# 左右交替，紧挨路边，从车窗里看得清。
+		var x := 4.0 if i % 2 == 0 else -4.0
+		Greybox.add_cube(pile, Vector3(x, 0.5, 0), Vector3(1.4, 1.0, 1.4), Greybox.LOOT)
+		Greybox.add_cube(pile, Vector3(x, 1.3, 0.2), Vector3(0.8, 0.6, 0.8), Greybox.LOOT)
+		Greybox.add_cube(pile, Vector3(x, 0.3, 1.3), Vector3(0.9, 0.6, 0.9), Greybox.WOOD)
+	_refresh()
+
+
 func advance(meters: float) -> void:
 	loop.advance(meters)
+	if _roadside != null:
+		_roadside.travelled += meters
 	_refresh()
 
 
 func _refresh() -> void:
+	for i in _piles.size():
+		var z := _roadside.offset(i)
+		_piles[i].position.z = z
+		_piles[i].visible = not _roadside.taken[i] and z > -160.0 and z < RoadLoop.CHUNK_LENGTH
 	for slot in RoadLoop.COUNT:
 		_chunks[slot].position.z = loop.center_z(slot)
 		# 编号乘 5 再取余，让相邻几块不总按同一顺序出现。

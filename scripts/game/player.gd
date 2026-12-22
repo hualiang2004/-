@@ -58,6 +58,7 @@ func _ready() -> void:
 
 func enter_car() -> void:
 	_inside = true
+	_camera.make_current()
 	_shape.radius = _INSIDE_RADIUS
 	_camera.near = 0.05
 	_camera.fov = 65.0

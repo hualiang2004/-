@@ -1,8 +1,18 @@
 class_name TouchControls
 extends Node
-## 左半屏拖动是移动摇杆，右半屏拖动是转视角，按在按钮上的手指归按钮。
+## 走动时：左半屏拖动是移动摇杆，右半屏拖动是转视角，按在按钮上的手指归按钮。
 ## 每根手指单独跟踪，所以能一边走一边转视角、按按钮。
+## 改造时：按钮以外的触摸通过 pointed 信号交给 BuildMode。
 ## 电脑上鼠标当作一根手指用，另外支持 WASD 移动。
+
+## 改造时手指按下或拖动。relative 是移动的像素，刚按下时为零。
+signal pointed(at: Vector2, relative: Vector2)
+
+enum Mode {
+	OFF, ## 黑屏或打开地图，只有按钮有反应
+	WALK,
+	POINT, ## 改造界面
+}
 
 const STICK_RADIUS := 130.0
 
@@ -11,12 +21,11 @@ const _DEGREES_PER_PIXEL := 0.18
 
 @export var hud: Hud
 
-## 黑屏或打开地图时关掉，松开所有手指。
-var enabled := true:
+var mode := Mode.WALK:
 	set(value):
-		enabled = value
-		if not value:
+		if mode != value:
 			_release_all()
+		mode = value
 
 var stick_center := Vector2.ZERO
 
@@ -24,6 +33,7 @@ var _stick := Vector2.ZERO
 var _look := Vector2.ZERO
 var _move_finger := _NO_FINGER
 var _look_finger := _NO_FINGER
+var _point_finger := _NO_FINGER
 
 
 func _input(event: InputEvent) -> void:
@@ -42,7 +52,7 @@ func is_stick_active() -> bool:
 
 ## 移动方向，x 向右、y 向前，长度不超过 1。
 func get_move() -> Vector2:
-	if not enabled:
+	if mode != Mode.WALK:
 		return Vector2.ZERO
 	if is_stick_active():
 		return _stick
@@ -59,8 +69,13 @@ func take_look() -> Vector2:
 
 
 func _press(finger: int, at: Vector2) -> void:
-	# 按钮在黑屏时由 Hud 自己屏蔽，地图打开时仍然要能点。
-	if hud.press_at(at) or not enabled:
+	# 按钮在黑屏时由 Hud 自己屏蔽，地图和改造界面里仍然要能点。
+	if hud.press_at(at) or mode == Mode.OFF:
+		return
+	if mode == Mode.POINT:
+		if _point_finger == _NO_FINGER:
+			_point_finger = finger
+			pointed.emit(at, Vector2.ZERO)
 		return
 	var left_half := at.x < get_viewport().get_visible_rect().size.x * 0.5
 	if left_half and _move_finger == _NO_FINGER:
@@ -77,6 +92,8 @@ func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
 		_stick = Vector2(offset.x, -offset.y).limit_length()
 	elif finger == _look_finger:
 		_look += relative * _DEGREES_PER_PIXEL
+	elif finger == _point_finger:
+		pointed.emit(at, relative)
 
 
 func _release(finger: int) -> void:
@@ -85,10 +102,13 @@ func _release(finger: int) -> void:
 		_stick = Vector2.ZERO
 	elif finger == _look_finger:
 		_look_finger = _NO_FINGER
+	elif finger == _point_finger:
+		_point_finger = _NO_FINGER
 
 
 func _release_all() -> void:
 	_move_finger = _NO_FINGER
 	_look_finger = _NO_FINGER
+	_point_finger = _NO_FINGER
 	_stick = Vector2.ZERO
 	_look = Vector2.ZERO
