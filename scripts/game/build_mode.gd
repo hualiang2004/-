@@ -8,9 +8,11 @@ signal changed
 signal closed
 signal weld_requested
 
-enum Tab { BODY, GUNS, CAMP, MOUNTS, ROOM, FACILITIES, DECOR, MACHINES, SUPPLIES }
+## 顺序和 BuildPanel.TABS 一致。一页里可以既有车里的也有车外的，选中哪件就看哪边。
+enum Tab { SURVIVE, POWER, DEFENSE, STORAGE, BODY, ROOM, DECOR, MACHINES, SUPPLIES }
 
 const TAN_HALF_FOV := 0.4142 # 45° 视角的一半
+const _ROOF_SPACE := 1.1
 const _NOTHING := -1
 ## 手指挪动不到这么多像素，算点一下。
 const _TAP := 16.0
@@ -41,7 +43,7 @@ var _held: Placement
 var _held_index := _NOTHING
 ## 玩家自己转过角度，就不再自动朝向车厢里。
 var _turned := false
-## 手指正拖着家具走，两边的栏还留着；松手就放下。
+## 手指正拖着家具走，选择栏还留着；松手就放下。
 var _dragging := false
 ## 从格子上按下、还没拖进车里的设施编号。
 var _carrying := ""
@@ -73,7 +75,6 @@ func _ready() -> void:
 	_panel = hud.build_panel
 	_panel.closed.connect(closed.emit)
 	_panel.tab_chosen.connect(_on_tab)
-	_panel.body_chosen.connect(func(id: String) -> void: _choose("body:" + id))
 	_panel.weld_pressed.connect(weld_requested.emit)
 	_panel.gift_pressed.connect(_on_gift)
 	_panel.rotate_pressed.connect(_on_rotate)
@@ -112,7 +113,6 @@ func open(tab := Tab.BODY, eye: Variant = null) -> void:
 	_eye_pitch = -12.0
 	_drop()
 	_chosen = ""
-	_panel.grid.first_page()
 	_camera.make_current()
 	_refresh()
 
@@ -137,8 +137,8 @@ func _refresh() -> void:
 	var build := state.build
 	var inside := _shows_room()
 	car.show_interior(inside)
-	car.camp.preview(_tab == Tab.CAMP)
-	car.show_posts(_tab in [Tab.CAMP, Tab.GUNS] or car.camp.is_out())
+	car.camp.preview(_shows_camp())
+	car.show_posts(_tab == Tab.DEFENSE and not inside or car.camp.is_out())
 	car.hide_furniture(_carried_along())
 	_clear_preview()
 	_panel.show_view("" if not inside else ("从上面看" if _standing else "站进去看"),
@@ -151,13 +151,6 @@ func _refresh() -> void:
 		_panel.show_hint("松手就放下" if problem == "" else problem)
 	else:
 		_panel.show_items(_tab, _make_tiles(), _chosen, _status_text())
-		var notes := {}
-		for id in Catalog.BODIES:
-			var problem := build.body_problem(id)
-			notes[id] = "可以换" if problem == "" else problem
-			if problem.begins_with("还差"):
-				notes[id] = "材料投了 %d%%" % floori(build.project_progress("body:" + id, Catalog.BODIES[id]) * 100.0)
-		_panel.show_bodies(build.body, _chosen.trim_prefix("body:"), notes)
 		_panel.show_offer(_make_offer())
 		_panel.show_hint("" if not inside else ("拖动转头看，点地板走过去，按住家具拖走" if _standing else "拖动空白处转着看，按住家具直接拖走"))
 		_show_preview()
@@ -165,7 +158,16 @@ func _refresh() -> void:
 
 
 func _shows_room() -> bool:
-	return _placing or _tab in [Tab.ROOM, Tab.FACILITIES, Tab.DECOR, Tab.MACHINES]
+	if _placing:
+		return true
+	if _chosen != "":
+		return _chosen.get_slice(":", 0) in ["facility", "wall", "ground"]
+	return _tab in [Tab.SURVIVE, Tab.STORAGE, Tab.ROOM, Tab.DECOR, Tab.MACHINES]
+
+
+## 正在看车外营地的一项，镜头要站远一点。
+func _shows_camp() -> bool:
+	return not _placing and _chosen.begins_with("track:") and Catalog.is_camp(_chosen.get_slice(":", 1))
 
 
 func _status_text() -> String:
@@ -188,56 +190,78 @@ func _status_text() -> String:
 func _make_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
 	var build := state.build
-	match _tab:
-		Tab.BODY:
-			for track in Catalog.TRACKS:
-				if Catalog.is_camp(track):
-					continue
-				tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
-					"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
-			tiles.append(_tile("body:" + build.body, "换颜色", Catalog.PAINTS[build.paint]["name"], true))
-		Tab.GUNS:
-			# 先列已经装上的，点开就能升级；后面是能新装的种类。
-			for slot in build.armed_slots():
-				var gun := _tile("slot:" + slot, Catalog.SLOTS[slot], "%d 级" % build.gun_levels[slot], build.gun_problem(slot) in ["", "已满级"])
-				gun.icon = "mount:" + build.mounted[slot]
-				gun.color = Color(1.0, 0.82, 0.45)
-				tiles.append(gun)
-			for id in Catalog.MOUNTS:
-				if Catalog.is_gun(id):
-					tiles.append(_tile("mount:" + id, "装" + Catalog.MOUNTS[id]["name"], "", build.mount_problem(id) == ""))
-		Tab.CAMP:
-			for track in Catalog.TRACKS:
-				if Catalog.is_camp(track):
-					tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
-						"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
-		Tab.MOUNTS:
-			for id in Catalog.MOUNTS:
-				if Catalog.is_gun(id):
-					continue
-				tiles.append(_tile("mount:" + id, Catalog.MOUNTS[id]["name"],
-					_count(build.slots_with(id).size()), build.mount_problem(id) == ""))
-		Tab.ROOM:
-			for i in Catalog.WALLPAPERS.size():
-				tiles.append(_tile("wall:%d" % i, "墙：" + Catalog.WALLPAPERS[i]["name"], "在用" if i == build.wallpaper else "", true))
-			for i in Catalog.FLOORINGS.size():
-				tiles.append(_tile("ground:%d" % i, "地：" + Catalog.FLOORINGS[i]["name"], "在用" if i == build.flooring else "", true))
-		Tab.MACHINES, Tab.FACILITIES, Tab.DECOR:
-			for id in Catalog.FACILITIES:
-				if _tab_of(id) == _tab:
-					tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"],
-						_count(_placed_count(id)), build.craft_problem(id) == ""))
-		Tab.SUPPLIES:
-			for id in GameState.RECIPES:
-				var owned := "" if not state.supplies.has(id) else str(state.supplies[id])
-				tiles.append(_tile("supply:" + id, GameState.RECIPES[id]["name"], owned, state.recipe_problem(id) == ""))
+	if _tab == Tab.DEFENSE:
+		# 先列已经装上的炮台，点开就能升级；后面是能新装的种类。
+		for slot in build.armed_slots():
+			var gun := _tile("slot:" + slot, Catalog.SLOTS[slot], "%d 级" % build.gun_levels[slot], build.gun_problem(slot) in ["", "已满级"])
+			gun.icon = "mount:" + build.mounted[slot]
+			gun.color = Color(1.0, 0.82, 0.45)
+			tiles.append(gun)
+	if _tab == Tab.BODY:
+		for id in Catalog.BODIES:
+			tiles.append(_body_tile(id))
+	for track in Catalog.TRACKS:
+		if tab_of("track:" + track) == _tab:
+			tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
+				"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
+	for id in Catalog.MOUNTS:
+		if tab_of("mount:" + id) == _tab:
+			tiles.append(_tile("mount:" + id, ("装" if Catalog.is_gun(id) else "") + Catalog.MOUNTS[id]["name"],
+				"" if Catalog.is_gun(id) else _count(build.slots_with(id).size()), build.mount_problem(id) == ""))
+	for id in Catalog.FACILITIES:
+		if tab_of("facility:" + id) == _tab:
+			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], _count(_placed_count(id)), build.craft_problem(id) == ""))
+	if _tab == Tab.ROOM:
+		for i in Catalog.WALLPAPERS.size():
+			tiles.append(_tile("wall:%d" % i, "墙：" + Catalog.WALLPAPERS[i]["name"], "在用" if i == build.wallpaper else "", true))
+		for i in Catalog.FLOORINGS.size():
+			tiles.append(_tile("ground:%d" % i, "地：" + Catalog.FLOORINGS[i]["name"], "在用" if i == build.flooring else "", true))
+	if _tab == Tab.SUPPLIES:
+		for id in GameState.RECIPES:
+			var owned := "" if not state.supplies.has(id) else str(state.supplies[id])
+			tiles.append(_tile("supply:" + id, GameState.RECIPES[id]["name"], owned, state.recipe_problem(id) == ""))
 	return tiles
 
 
-static func _tab_of(facility: String) -> Tab:
-	if Catalog.is_machine(facility):
-		return Tab.MACHINES
-	return Tab.DECOR if Catalog.is_decor(facility) else Tab.FACILITIES
+## 现在这辆用来换颜色，别的写着材料投了几成。
+func _body_tile(id: String) -> TileGrid.Tile:
+	var build := state.build
+	if id == build.body:
+		return _tile("body:" + id, "换颜色", Catalog.PAINTS[build.paint]["name"], true)
+	var problem := build.body_problem(id)
+	var progress := floori(build.project_progress("body:" + id, Catalog.BODIES[id]) * 100.0)
+	return _tile("body:" + id, Catalog.BODIES[id]["name"], "可换" if problem == "" else "%d%%" % progress, problem == "")
+
+
+## 每一项归在哪一页，key 是图标编号。
+static func tab_of(key: String) -> Tab:
+	var id := key.get_slice(":", 1)
+	match key.get_slice(":", 0):
+		"slot":
+			return Tab.DEFENSE
+		"wall", "ground":
+			return Tab.ROOM
+		"supply":
+			return Tab.SUPPLIES
+		"track":
+			if Catalog.is_camp(id) or id == "armor":
+				return Tab.DEFENSE
+			return Tab.POWER if id == "battery" else Tab.BODY
+		"mount":
+			if Catalog.is_gun(id) or id in ["ram", "spare"]:
+				return Tab.DEFENSE
+			if Catalog.MOUNTS[id].get("power", 0) > 0:
+				return Tab.POWER
+			return Tab.STORAGE if Catalog.MOUNTS[id].has("storage") else Tab.BODY
+		"facility":
+			if Catalog.is_machine(id):
+				return Tab.MACHINES
+			if Catalog.is_decor(id):
+				return Tab.DECOR
+			if id == "ammo":
+				return Tab.DEFENSE
+			return Tab.STORAGE if Catalog.FACILITIES[id].get("use") == "storage" else Tab.SURVIVE
+	return Tab.BODY
 
 
 func _tile(key: String, title: String, badge: String, bright: bool) -> TileGrid.Tile:
@@ -322,7 +346,7 @@ func _body_offer(id: String) -> BuildPanel.Offer:
 	offer.title = info["name"]
 	if id == state.build.body:
 		offer.note = "车身颜色：%s。共 %d 种颜色，随时可换。" % [Catalog.PAINTS[state.build.paint]["name"], Catalog.PAINTS.size()]
-		offer.detail = "免费"
+		offer.cost = "免费"
 		offer.action = "换颜色"
 		offer.can_act = true
 		offer.on_action = func() -> void:
@@ -379,7 +403,7 @@ func _gun_offer(slot: String) -> BuildPanel.Offer:
 			build.upgrade_gun(slot)
 			_apply())
 	else:
-		offer.detail = "已经满级"
+		offer.cost = "已经满级"
 	offer.undo = "拆下"
 	offer.can_undo = build.unmount_problem(slot) == ""
 	offer.on_undo = func() -> void:
@@ -408,7 +432,7 @@ func _facility_offer(id: String) -> BuildPanel.Offer:
 	var is_found := Catalog.is_found_item(id)
 	_price(offer, "摆放" if is_found else "制作", info, state.build.craft_problem(id), _hold_new.bind(id))
 	if is_found and offer.can_act:
-		offer.detail = "手上有 %d 件" % state.build.found[id]
+		offer.cost = "手上有 %d 件" % state.build.found[id]
 	return offer
 
 
@@ -419,9 +443,9 @@ func _project(offer: BuildPanel.Offer, key: String, action: String, info: Dictio
 	offer.progress = build.project_progress(key, info)
 	if left.is_empty():
 		_price(offer, action, info, problem, act)
-		offer.detail = "材料齐了，可以动工" if offer.can_act else problem
+		offer.cost = "材料齐了，可以动工" if offer.can_act else problem
 		return
-	offer.detail = "投了 %d%%，还差%s" % [floori(offer.progress * 100.0), Catalog.describe(left)]
+	offer.cost = "投了 %d%%，还差%s" % [floori(offer.progress * 100.0), Catalog.describe(left)]
 	offer.action = "投入材料"
 	offer.can_act = left.keys().any(func(id: String) -> bool:
 		return (build.materials if Catalog.MATERIALS.has(id) else state.parts).get(id, 0) > 0)
@@ -445,7 +469,7 @@ func _supply_offer(id: String) -> BuildPanel.Offer:
 func _price(offer: BuildPanel.Offer, action: String, info: Dictionary, problem: String, act: Callable) -> void:
 	offer.action = action
 	offer.can_act = problem == ""
-	offer.detail = "需要 " + Catalog.describe(info.get("cost", {})) if offer.can_act else problem
+	offer.cost = "需要 " + Catalog.describe(info.get("cost", {})) if offer.can_act else problem
 	offer.on_action = act
 
 
@@ -478,7 +502,6 @@ func _apply() -> void:
 func _on_tab(index: int) -> void:
 	_tab = index as Tab
 	_chosen = ""
-	_panel.grid.first_page()
 	_refresh()
 
 
@@ -611,7 +634,7 @@ func _show_placing() -> void:
 		if reason != "":
 			text += "（%s）" % (reason if reason.begins_with("车上") else "收起前" + reason)
 	text += "\n" + ("拖它挪位置，拖空白处转视角" if problem == "" else problem)
-	_panel.show_placing(text, problem == "", can_remove, _held.on() != "wall")
+	_panel.show_placing(text, problem == "", _held_index != _NOTHING, can_remove, _held.on() != "wall")
 
 
 ## 手上的东西和它背后的绿框、红框。
@@ -748,7 +771,7 @@ func _on_carried(at: Vector2) -> void:
 	if not is_open() or _carrying == "" and not _dragging:
 		return
 	if not _dragging:
-		if at.x < BuildPanel.LEFT:
+		if at.y > get_viewport().get_visible_rect().size.y - BuildPanel.BOTTOM:
 			return
 		_start_new(_carrying)
 		_dragging = true
@@ -915,21 +938,25 @@ static func _slide(value: float, low: float, high: float) -> float:
 # ---- 镜头 ----
 
 func _aim_camera() -> void:
-	if _tab == Tab.CAMP:
+	if _shows_camp():
 		# 营地比车大一圈，站远一点、从高处看。
 		var space := car.camp.area()
 		var middle := space.get_center()
 		_camera.fov = 45.0
 		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * _zoom,
-			get_viewport().get_visible_rect().size, BuildPanel.LEFT, BuildPanel.RIGHT, BuildPanel.BOTTOM)
+			get_viewport().get_visible_rect().size, 0.0, BuildPanel.RIGHT, BuildPanel.BOTTOM)
 		return
 	var view := get_viewport().get_visible_rect().size
 	if not _shows_room():
 		_camera.fov = 45.0
 		# 预览别的车身时按那辆车的大小来取景。
 		var id := _chosen.trim_prefix("body:") if _chosen.begins_with("body:") else state.build.body
-		orbit_car(_camera, Catalog.body_boxes(id, state.build.rows() if id == state.build.body else Catalog.BODIES[id]["rows"], state.build.storeys()),
-			_yaw, _pitch, view, BuildPanel.BOTTOM, _zoom)
+		var boxes := Catalog.body_boxes(id, state.build.rows() if id == state.build.body else Catalog.BODIES[id]["rows"], state.build.storeys())
+		# 车顶上面留出炮台的高度，不然炮台会伸到画面外。
+		var top: float = boxes.map(func(box: AABB) -> float: return box.end.y).max()
+		boxes.append(AABB(Vector3(0, top, 0), Vector3(0, _ROOF_SPACE, 0)))
+		orbit_car(_camera, boxes,
+			_yaw, _pitch, view, 0.0, BuildPanel.RIGHT, BuildPanel.BOTTOM, _zoom)
 		return
 	if _standing:
 		_camera.fov = 72.0
@@ -949,18 +976,17 @@ func _aim_camera() -> void:
 	var turned := deg_to_rad(_room_yaw)
 	var wide := absf(sin(turned)) * length + absf(cos(turned)) * space.size.x + 0.2
 	var tall := absf(cos(turned)) * length * absf(sin(deg_to_rad(_room_pitch))) + space.size.y * 0.9 + space.size.x * 0.7
-	var left := 0.0 if alone else BuildPanel.LEFT
-	var right := 0.0 if alone else BuildPanel.RIGHT
-	var bottom := 170.0 if alone else BuildPanel.BOTTOM * 0.8
-	wide = maxf(wide, tall * (view.x - left - right) / (view.y - bottom - 120.0))
-	orbit(_camera, center, _room_yaw, _room_pitch, wide * _room_zoom, view, left, right, bottom)
+	var right := 220.0 if alone else BuildPanel.RIGHT
+	var bottom := 40.0 if alone else BuildPanel.BOTTOM * 0.8
+	wide = maxf(wide, tall * (view.x - right) / (view.y - bottom - 120.0))
+	orbit(_camera, center, _room_yaw, _room_pitch, wide * _room_zoom, view, 0.0, right, bottom)
 	car.cut_away(_camera.global_position)
 
 
-static func orbit_car(camera: Camera3D, boxes: Array[AABB], yaw: float, pitch: float, view: Vector2, bottom: float, zoom := 1.0) -> void:
+static func orbit_car(camera: Camera3D, boxes: Array[AABB], yaw: float, pitch: float, view: Vector2, left: float, right: float, bottom: float, zoom := 1.0) -> void:
 	var shell: AABB = boxes.reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
 	orbit(camera, shell.get_center() + Vector3.UP * 0.1, yaw, pitch,
-		(maxf(shell.size.z * 0.95, shell.size.y * 2.2) + 1.8) * zoom, view, BuildPanel.LEFT, BuildPanel.RIGHT, bottom)
+		(maxf(shell.size.z * 0.95, shell.size.y * 2.2) + 1.8) * zoom, view, left, right, bottom)
 
 
 ## 绕着一点看，让宽 wide 米的东西落在左右两栏之间。拼装界面也用。

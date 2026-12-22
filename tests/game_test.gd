@@ -71,11 +71,12 @@ func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
 
 
 ## 点一下按钮；看不见时算失败。
-func _tap(label: Label, finger := 5) -> void:
-	if label == null or not label.is_visible_in_tree():
-		_check(false, "按钮看得见：%s" % ("没有这个按钮" if label == null else label.text))
+func _tap(target: Control, finger := 5) -> void:
+	if target == null or not target.is_visible_in_tree():
+		_check(false, "按钮看得见：%s" % ("没有这个按钮" if target == null else str(target.get("text"))))
 		return
-	await _tap_at(label.get_parent().get_global_rect().get_center(), finger)
+	var box: Control = target.get_parent() if target is Label else target
+	await _tap_at(box.get_global_rect().get_center(), finger)
 
 
 func _tap_at(at: Vector2, finger := 5) -> void:
@@ -88,11 +89,11 @@ func _tap_at(at: Vector2, finger := 5) -> void:
 func _menu(id: String) -> void:
 	# 按钮在下一帧才跟着状态更新。
 	await _frame()
-	await _tap(main.hud._menu[id])
+	await _tap(main.hud.button(id))
 
 
 func _dialog(index := 0) -> void:
-	await _tap(main.hud._dialog_buttons[index])
+	await _tap(main.hud.dialog_button(index))
 
 
 func _close_dialogs() -> void:
@@ -115,18 +116,33 @@ func _push_stick(direction: Vector3) -> void:
 
 func _hold_attack(on: bool) -> void:
 	if on and not main.hud.is_attacking():
-		_press(1, main.hud._attack.get_global_rect().get_center())
+		_press(1, main.hud.button("attack").get_global_rect().get_center())
 	elif not on:
 		_lift(1)
 
 
 # ---- 改造和拼装 ----
 
-## 在改造界面里选一项并执行，返回有没有成功按下。
-func _build_item(tab: BuildMode.Tab, key: String) -> bool:
+## 自动巡航时，路边正好有够得着的东西。
+func _can_pick() -> bool:
+	var button := main.hud.button("pick")
+	return button != null and button.is_visible_in_tree() and not button.disabled
+
+
+## 在改造界面里翻到那一页，点一下那一格。
+func _pick(key: String) -> void:
 	var panel := main.hud.build_panel
-	await _tap(panel.tab_button(tab))
-	await _tap(panel.grid.button(key))
+	await _tap(panel.tab_button(BuildMode.tab_of(key)))
+	var at := panel.item_at(key)
+	_check(at != Vector2.INF, "改造界面里有 " + key)
+	if at != Vector2.INF:
+		await _tap_at(at)
+
+
+## 在改造界面里选一项并执行，返回有没有成功按下。
+func _build_item(key: String) -> bool:
+	var panel := main.hud.build_panel
+	await _pick(key)
 	var able := panel._offer != null and panel._offer.can_act
 	if able:
 		await _tap(panel.button("action"))
@@ -135,8 +151,7 @@ func _build_item(tab: BuildMode.Tab, key: String) -> bool:
 
 ## 摆放界面里用自动推荐的位置放下。
 func _build_facility(id: String) -> bool:
-	var tab := BuildMode._tab_of(id)
-	if not await _build_item(tab, "facility:" + id):
+	if not await _build_item("facility:" + id):
 		return false
 	var before := main.state.build.placed.size()
 	await _tap(main.hud.build_panel.button("confirm"))

@@ -1,0 +1,51 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/ui/game_ui.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/mock_game_data.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="sand"]
+albedo_color = Color(0.62, 0.5, 0.34, 1)
+
+[sub_resource type="PlaneMesh" id="ground"]
+material = SubResource("sand")
+size = Vector2(80, 80)
+
+[sub_resource type="StandardMaterial3D" id="paint"]
+albedo_color = Color(0.85, 0.58, 0.14, 1)
+
+[sub_resource type="BoxMesh" id="car"]
+material = SubResource("paint")
+size = Vector3(2, 1.8, 4)
+
+[node name="UiDemo" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, 35, 0)
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 3, 8)
+rotation_degrees = Vector3(-14, 0, 0)
+fov = 55.0
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("ground")
+
+[node name="Car" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.9, 0)
+mesh = SubResource("car")
+
+[node name="Layer" type="CanvasLayer" parent="."]
+
+[node name="GameUI" parent="Layer" instance=ExtResource("1")]
+layout_mode = 3
+
+[node name="MockGameData" type="Control" parent="Layer" node_paths=PackedStringArray("ui", "car")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2")
+ui = NodePath("../GameUI")
+car = NodePath("../../Car")

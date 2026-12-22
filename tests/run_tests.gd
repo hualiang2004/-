@@ -1,9 +1,10 @@
 extends SceneTree
 ## 自动测试。运行：godot --headless --path . --script res://tests/run_tests.gd
-## 后面加 -- rules、-- touch 或 -- story 只跑其中一组，三组可以同时运行。
+## 后面加 -- rules、-- ui、-- touch 或 -- story 只跑其中一组，几组可以同时运行。
 
 const _GROUPS: Dictionary[String, String] = {
 	"rules": "res://tests/test_rules.gd",
+	"ui": "res://tests/test_ui.gd",
 	"touch": "res://tests/test_touch.gd",
 	"story": "res://tests/test_story.gd",
 }

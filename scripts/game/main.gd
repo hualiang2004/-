@@ -9,6 +9,9 @@ const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
 const _SLEEP_SPEED := 10.0
 
+## 背包对倒时的分类，按垃圾里最多的那种材料算。
+const _JUNK_KINDS: Array[Array] = [["metal", "金属"], ["wood", "木头"], ["plastic", "塑料"], ["other", "其他"]]
+
 @export var save_path := "user://save.json"
 ## 测试时跳过标题画面。
 @export var show_title := true
@@ -40,6 +43,8 @@ var _save_left := 0.0
 var _manual := true
 ## 切到后台的时刻，回来时把工坊的活补上。
 var _left_at := 0.0
+## 玩家自己整理过背包，走远以前不再自动倒进后备箱。
+var _keep_bag := false
 ## 后备箱满的提醒不要刷屏。
 var _full_warned := false
 
@@ -63,6 +68,21 @@ func _ready() -> void:
 	DisplayServer.screen_set_keep_on(true)
 	hud.action_pressed.connect(_on_action)
 	hud.zone_chosen.connect(_on_zone_chosen)
+	hud.flashlight_toggled.connect(func(on: bool) -> void:
+		Sounds.play("tap")
+		player.set_flashlight(on))
+	hud.transfer_requested.connect(func(prop: String, to_vehicle: bool) -> void:
+		if to_vehicle:
+			state.store_junk(prop)
+		else:
+			state.take_back(prop)
+		_show_transfer())
+	hud.store_all_requested.connect(func(category: String) -> void:
+		for prop: String in state.bag.duplicate():
+			if category in [InventoryTransferPopup.ALL, _junk_kind(prop)]:
+				state.store_junk(prop)
+		_show_transfer())
+	hud.ui.inventory_popup.closed.connect(_save)
 	build_mode.changed.connect(_save)
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
@@ -97,6 +117,11 @@ func _ready() -> void:
 			_turret_shown = state.turret_gun()
 			car.rebuild(state.build, _turret_shown))
 	hud.bag_panel.use_pressed.connect(_on_action)
+	hud.bag_panel.transfer_pressed.connect(func() -> void:
+		hud.bag_panel.close()
+		_keep_bag = true
+		hud.ui.inventory_popup.open(_JUNK_KINDS)
+		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
 	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子"))
 	battle.player_down.connect(_on_player_down)
@@ -288,7 +313,7 @@ func _use(done: bool, good: String, bad: String) -> bool:
 ## 从车里爬到炮台后面，自己瞄准开火。
 func _man_gun() -> void:
 	if gunner.guns().is_empty():
-		hud.show_toast("车上还没有炮台，去“改造”的炮台页装一座")
+		hud.show_toast("车上还没有炮台，去“改造”的防御页装一座")
 		return
 	if not flow.try_man_gun():
 		return
@@ -503,7 +528,9 @@ func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, recei
 
 ## 走到车边，背着的垃圾一件件飞进后备箱。
 func _unload_bag() -> void:
-	if state.bag.is_empty() or car.distance_to(player.position) > 3.0 and flow.is_on_foot():
+	if car.distance_to(player.position) > 3.0 and flow.is_on_foot():
+		_keep_bag = false
+	if _keep_bag or state.bag.is_empty() or car.distance_to(player.position) > 3.0 and flow.is_on_foot():
 		return
 	var moved := state.unload()
 	for i in mini(moved.size(), 8):
@@ -515,6 +542,32 @@ func _unload_bag() -> void:
 	if not state.bag.is_empty() and not _full_warned:
 		_full_warned = true
 		hud.show_toast("后备箱满了，等分解机腾出地方")
+
+
+func _show_transfer() -> void:
+	var counts: Dictionary[String, int] = {}
+	for prop in state.bag:
+		counts[prop] = counts.get(prop, 0) + 1
+	hud.ui.inventory_popup.show_stock(_junk_items(counts), _junk_items(state.factory.trunk),
+		"%d / %d" % [state.bag.size(), GameState.BAG_SIZE], "%d / %d" % [state.factory.trunk_count(), state.build.trunk()])
+
+
+static func _junk_items(counts: Dictionary[String, int]) -> Array[UiItem]:
+	var items: Array[UiItem] = []
+	for prop in counts:
+		var item := UiItem.make(prop, Props.ALL[prop]["name"], _junk_kind(prop), "×%d" % counts[prop])
+		item.icon = Icons.icon("junk:" + prop)
+		items.append(item)
+	return items
+
+
+static func _junk_kind(prop: String) -> String:
+	var cost: Dictionary = Props.ALL[prop]["cost"]
+	var most := ""
+	for id: String in cost:
+		if most == "" or cost[id] > cost[most]:
+			most = id
+	return {"scrap": "metal", "parts": "metal", "electronics": "metal", "wood": "wood", "plastic": "plastic"}.get(most, "other")
 
 
 ## 开车撞到的东西。区域里只捡垃圾，公路上连部件一起捡。
@@ -859,14 +912,12 @@ func _talk_to_can() -> void:
 		_save()], ["再等等", func() -> void: pass]])
 
 
-## 目标的位置。不在这个区域时指向车。
+## 目标的位置，不在这个区域时是 null。回车的方向另有箭头。
 func _target_position() -> Variant:
 	var step := Quests.step(state)
 	if step.has("zone") and step["zone"] == flow.zone_index and step.has("target"):
 		return world.plan.landmarks[step["target"]] + Vector3.UP * 1.6
-	if step["id"] in ["salvage", "free"]:
-		return null
-	return car.position + Vector3.UP * 2.2
+	return null
 
 
 # ---- 开车 ----
@@ -933,7 +984,7 @@ func _cruise(delta: float) -> void:
 	if _manual:
 		driver.tick_road(delta, flow, roadside)
 	else:
-		road.advance(flow.tick_cruise(delta))
+		road.advance(flow.tick_cruise(delta, hud.cruise_pace()))
 	if flow.has_arrived():
 		_switch(func() -> void:
 			flow.try_arrive()
@@ -969,7 +1020,7 @@ func _open_garage(weapon_mode: bool, decorating := false) -> void:
 		if weapon_mode:
 			forge.open()
 		elif decorating:
-			build_mode.open(BuildMode.Tab.FACILITIES)
+			build_mode.open(BuildMode.Tab.SURVIVE)
 		else:
 			build_mode.open())
 
@@ -1243,60 +1294,93 @@ func _sway() -> Vector2:
 func _refresh_hud() -> void:
 	hud.show_foes(get_viewport().get_camera_3d(), battle.foes if battle.visible else ([] as Array[Zombie]))
 	hud.show_status(state, stats.summary() if OS.is_debug_build() else "")
-	var objective: String = Quests.step(state)["text"]
-	var side := Quests.side_text(state)
+	hud.set_threat(UiData.ThreatLevel.ZOMBIE if battle.visible and battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
+	hud.set_camp("" if not state.build.has_camp() or not _can_camp() else ("收营地" if car.camp.is_out() else "展开营地"),
+		state.clock.is_night() and not car.camp.is_out())
+	hud.set_objective(Quests.step(state)["text"], Quests.side_text(state))
+	hud.set_marker(null, null, 0.0)
 	match flow.state:
 		GameFlow.State.IN_CAR:
-			hud.set_objective(objective, side)
-			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器", "decorate": "装修", "gun": "上炮台", "use": _use_text(),
-				"up": _ladder_text(1), "down": _ladder_text(-1)})
-			hud.set_marker(null, null, 0.0)
+			hud.show_cabin(_use_text(), _ladder_text(1), _ladder_text(-1))
 		GameFlow.State.CRUISING:
-			var near := roadside.reachable()
 			hud.set_objective("开往%s，还有 %d 秒" % [ZonePlan.ZONES[flow.destination]["name"], ceili(flow.cruise_remaining())],
-				"撞上发蓝光的东西就能捡走，躲开报废车" if _manual else "路边发蓝光的东西可以顺手捡走")
-			hud.set_mode(false, "", {} if _manual else {"drive": "自己开", "use": _use_text(), "up": _ladder_text(1), "down": _ladder_text(-1),
-				"pick": "捡" + Props.ALL[roadside.things[near].prop]["name"] if near >= 0 else "", "skip": "快进"})
-			hud.set_marker(null, null, 0.0)
+				"撞上发蓝光的东西就能捡走，躲开报废车" if _manual else "")
+			_show_route()
+			if _manual:
+				hud.show_ride(true, ["", ""], ["auto", "自动巡航"], {})
+			else:
+				var near := roadside.reachable()
+				hud.show_ride(false, ["pick", "搜刮" + Props.ALL[roadside.things[near].prop]["name"] if near >= 0 else "路边没东西"], ["", ""],
+					{"up": _ladder_text(1), "down": _ladder_text(-1), "use": _use_text(), "skip": "快进", "drive": "自己开"}, near >= 0)
+		GameFlow.State.DRIVING:
+			hud.show_ride(true, ["exit", "停车搜刮"], ["park", "车内管理"], {})
+			_show_zone_goal()
 		GameFlow.State.EXPLORING:
-			hud.set_objective(objective, side)
-			hud.set_mode(true, _context_text(), {}, _near_car())
-			_show_target()
-			_mark_target(player.position)
+			_show_walk()
 		GameFlow.State.GUNNING:
 			hud.set_objective(gunner.title() if gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
-			hud.set_mode(true, "离开炮台", {})
-			hud.set_target("", -1.0)
-			hud.set_marker(null, null, 0.0)
-		GameFlow.State.DRIVING:
-			hud.set_objective(objective, side)
-			hud.set_mode(false, "", {})
-			_mark_target(car.position)
-		_:
-			hud.set_mode(false, "", {})
-	var gunning := flow.state == GameFlow.State.GUNNING and gunner.slot != ""
-	hud.set_cross(gunning, gunning and gunner.aimed_at() != null)
-	var out := car.camp.is_out()
-	hud.set_camp("" if not state.build.has_camp() or not _can_camp() else ("收起营地" if out else "展开营地"), state.clock.is_night() and not out)
-	var on_road := flow.state == GameFlow.State.CRUISING and _manual
-	hud.set_driving(on_road or flow.state == GameFlow.State.DRIVING, driver.speed,
-		{"auto": "自动巡航"} if on_road else {"exit": "下车", "park": "进车里"})
+			hud.show_walk("离开炮台", "", 0.0, false)
+			hud.set_way_back(0.0, -1.0)
+			hud.set_cross(gunner.slot != "", gunner.slot != "" and gunner.aimed_at() != null)
 
 
-## 攻击键旁边写着会砸到什么，砸了多少。
-func _show_target() -> void:
-	var near := _target_spot()
-	if near < 0:
-		hud.set_target("", -1.0)
+## 公路上：走了几成，前面是什么。自动巡航只看路边能捡的，自己开还要提醒报废车和丧尸。
+func _show_route() -> void:
+	const AHEAD := 160.0
+	var next := -1
+	for i in roadside.things.size():
+		var thing := roadside.things[i]
+		if thing.taken or roadside.offset(i) > 0.0 or roadside.offset(i) < -AHEAD or not _manual and thing.kind != Roadside.Kind.SIDE:
+			continue
+		if next < 0 or roadside.offset(i) > roadside.offset(next):
+			next = i
+	var progress := flow.travelled / GameFlow.ROUTE
+	var speed := flow.speed
+	if next < 0:
+		hud.set_route(progress, UiData.Poi.PLACE, ZonePlan.ZONES[flow.destination]["name"], GameFlow.ROUTE - flow.travelled, speed)
 		return
-	var info := Props.ALL[world.plan.spots[near].prop]
-	hud.set_target(("按住攻击键拆" if state.salvaged < 12 else "拆") + info["name"], _cracks.get(near, 0.0) / float(info["time"]))
+	var found := roadside.things[next]
+	var kind: UiData.Poi = {Roadside.Kind.WRECK: UiData.Poi.WRECK, Roadside.Kind.FOE: UiData.Poi.ZOMBIE}.get(found.kind, UiData.Poi.LOOT)
+	var title: String = Foes.ALL[found.prop]["name"] if found.kind == Roadside.Kind.FOE else Props.ALL[found.prop]["name"]
+	hud.set_route(progress, kind, title, -roadside.offset(next), speed)
 
 
-func _mark_target(from: Vector3) -> void:
+## 在区域里开车没有固定路线，只显示目标有多远。
+func _show_zone_goal() -> void:
 	var target: Variant = _target_position()
-	var gap := 0.0 if target == null else Vector2(target.x - from.x, target.z - from.z).length()
-	hud.set_marker(get_viewport().get_camera_3d(), target, gap)
+	if target == null:
+		hud.set_route(-1.0, UiData.Poi.NONE, "", 0.0, driver.speed)
+		return
+	hud.set_route(-1.0, UiData.Poi.PLACE, "目标", _flat_distance(target, car.position), driver.speed)
+	hud.set_marker(get_viewport().get_camera_3d(), target, _flat_distance(target, car.position))
+
+
+## 准星落在攻击键会打到或砸到的东西上；没有目标就不显示，免得挡着人。
+func _show_walk() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var near := _target_spot()
+	var foe := battle.locked_target()
+	var title := ""
+	var ratio := 0.0
+	var aim: Variant = null
+	if near >= 0:
+		var spot := world.plan.spots[near]
+		title = Props.ALL[spot.prop]["name"]
+		ratio = _cracks.get(near, 0.0) / float(Props.ALL[spot.prop]["time"])
+		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
+	if foe != null:
+		aim = foe.chest()
+	hud.show_walk(_context_text(), title, ratio, _near_car())
+	var seen: bool = aim != null and not camera.is_position_behind(aim)
+	hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
+	var back := (car.position - player.position).rotated(Vector3.UP, -player.view_yaw())
+	hud.set_way_back(rad_to_deg(atan2(back.x, -back.z)), car.distance_to(player.position))
+	var target: Variant = _target_position()
+	hud.set_marker(camera, target, 0.0 if target == null else _flat_distance(target, player.position))
+
+
+static func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 func _context_text() -> String:

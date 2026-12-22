@@ -286,6 +286,25 @@ func crush_part(id: String) -> Dictionary:
 	return made
 
 
+## 把背包里的一种垃圾存进后备箱，装不下的留在背包。返回存了几件。
+func store_junk(prop: String) -> int:
+	var moved := 0
+	while bag.has(prop) and factory.store(prop):
+		bag.erase(prop)
+		moved += 1
+	return moved
+
+
+## 从后备箱拿回背包，背不下的留在车上。返回拿了几件。
+func take_back(prop: String) -> int:
+	var moved := 0
+	while factory.trunk.has(prop) and bag.size() < BAG_SIZE:
+		factory.throw_away(prop)
+		bag.append(prop)
+		moved += 1
+	return moved
+
+
 ## 把背包倒进后备箱，返回倒进去的垃圾。
 func unload() -> Array[String]:
 	var moved: Array[String] = []

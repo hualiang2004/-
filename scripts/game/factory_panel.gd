@@ -39,7 +39,7 @@ var _close: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	var back := TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(), _BACK, 0)
+	var back := TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(-300, 0, 600, 0), _BACK, 0)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
 	var width := _LEFT + _MIDDLE + _RIGHT + _GAP * 2.0

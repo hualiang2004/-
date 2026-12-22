@@ -1,0 +1,105 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://scenes/ui/wasteland_theme.tres" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/event_popup.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/ui_glyph.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/ui/touch_button.gd" id="4"]
+
+[sub_resource type="StyleBoxFlat" id="dim"]
+bg_color = Color(0, 0, 0, 0.5)
+
+[node name="EventPopup" type="PanelContainer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2")
+theme = ExtResource("1")
+theme_override_styles/panel = SubResource("dim")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Center"]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(860, 0)
+theme_type_variation = &"Card"
+
+[node name="Column" type="VBoxContainer" parent="Center/Card"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="Head" type="HBoxContainer" parent="Center/Card/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Glyph" type="Control" parent="Center/Card/Column/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3")
+custom_minimum_size = Vector2(56, 56)
+glyph = "wreck"
+color = Color(0.961, 0.62, 0.043, 1)
+
+[node name="Title" type="Label" parent="Center/Card/Column/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 44
+text = "前方路障"
+
+[node name="Text" type="Label" parent="Center/Card/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 30
+custom_minimum_size = Vector2(800, 0)
+autowrap_mode = 1
+text = "简短描述"
+
+[node name="Options" type="GridContainer" parent="Center/Card/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+columns = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+
+[node name="Option1" type="PanelContainer" parent="Center/Card/Column/Options"]
+layout_mode = 2
+script = ExtResource("4")
+custom_minimum_size = Vector2(393, 104)
+text = "选项 1"
+look = 1
+font_size = 32
+size_flags_horizontal = 3
+
+[node name="Option2" type="PanelContainer" parent="Center/Card/Column/Options"]
+layout_mode = 2
+script = ExtResource("4")
+custom_minimum_size = Vector2(393, 104)
+text = "选项 2"
+font_size = 32
+size_flags_horizontal = 3
+
+[node name="Option3" type="PanelContainer" parent="Center/Card/Column/Options"]
+layout_mode = 2
+script = ExtResource("4")
+custom_minimum_size = Vector2(393, 104)
+text = "选项 3"
+font_size = 32
+size_flags_horizontal = 3
+
+[node name="Option4" type="PanelContainer" parent="Center/Card/Column/Options"]
+layout_mode = 2
+script = ExtResource("4")
+custom_minimum_size = Vector2(393, 104)
+text = "选项 4"
+font_size = 32
+size_flags_horizontal = 3

@@ -32,6 +32,8 @@ var _camera := Camera3D.new()
 var _shake := 0.0
 var _facing_left := 0.0
 var _step_left := 0.0
+## 手电筒挂在人身上，进了车跟着人一起藏起来。
+var _torch := SpotLight3D.new()
 
 
 func _ready() -> void:
@@ -46,6 +48,14 @@ func _ready() -> void:
 
 	model = ActorModel.new("hero")
 	add_child(model)
+	_torch.position = Vector3(0, 1.35, -0.35)
+	_torch.rotation_degrees.x = -8.0
+	_torch.spot_range = 16.0
+	_torch.spot_angle = 32.0
+	_torch.light_energy = 5.0
+	_torch.light_color = Color(1.0, 0.95, 0.82)
+	_torch.visible = false
+	model.add_child(_torch)
 
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
@@ -131,6 +141,10 @@ func is_high() -> bool:
 func set_look(state: GameState) -> void:
 	model.set_look("zombie_hero" if state.is_zombie else "hero")
 	model.hold(null if state.is_zombie else state.weapon())
+
+
+func set_flashlight(on: bool) -> void:
+	_torch.visible = on
 
 
 func swing(seconds: float) -> void:

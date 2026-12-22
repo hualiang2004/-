@@ -189,7 +189,8 @@ func _show_ghost() -> void:
 
 
 func _place_camera() -> void:
-	BuildMode.orbit_car(_camera, state.build.welded.base, _yaw, _pitch, get_viewport().get_visible_rect().size, 160.0, _zoom)
+	BuildMode.orbit_car(_camera, state.build.welded.base, _yaw, _pitch, get_viewport().get_visible_rect().size,
+		WorkshopPanel.LEFT, WorkshopPanel.RIGHT, 160.0, _zoom)
 
 
 # ---- 操作 ----

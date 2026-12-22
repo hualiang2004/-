@@ -7,6 +7,8 @@ signal changed
 signal closed
 ## 吃药、吃东西、打血清，交给外面处理。
 signal use_pressed(id: String)
+## 打开背包和后备箱对倒的弹窗。
+signal transfer_pressed
 
 enum Tab { BAG, STORAGE, HERO }
 
@@ -55,12 +57,13 @@ var _actions: Array[Label] = []
 var _calls: Array[Callable] = []
 var _hero: Label
 var _close: Label
+var _transfer: Label
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(), _BACK, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(-300, 0, 600, 0), _BACK, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var body := Control.new()
 	add_child(body)
 	var width := _GRID + _GAP + _DETAIL
@@ -89,6 +92,8 @@ func _ready() -> void:
 	_hero.modulate = Color(0.80, 0.90, 0.80)
 	_close = _ui.add_button(body, corner, Rect2(width - 220, 30, 220, 92), closed.emit, 40)
 	_close.text = "关闭"
+	_transfer = _ui.add_button(body, corner, Rect2(width - 500, 30, 264, 92), transfer_pressed.emit, 36)
+	_transfer.text = "和后备箱对倒"
 
 
 func press_at(at: Vector2) -> bool:
@@ -102,6 +107,7 @@ func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
 	state = new_state
 	_near_car = near_car
 	visible = true
+	_transfer.get_parent().visible = near_car
 	_on_tab(tab)
 
 
@@ -119,6 +125,10 @@ func action_button(index: int) -> Label:
 
 func close_button() -> Label:
 	return _close
+
+
+func transfer_button() -> Label:
+	return _transfer
 
 
 func grid() -> TileGrid:

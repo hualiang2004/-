@@ -68,15 +68,15 @@ func _do_step(id: String) -> void:
 			await _salvage_until(func() -> bool: return build.gun_problem("gun1") == "")
 			await _go_inside()
 			await _menu("build")
-			_check(await _build_item(BuildMode.Tab.GUNS, "slot:gun1"), "能升级炮台")
-			await _tap(main.hud.build_panel._done)
+			_check(await _build_item("slot:gun1"), "能升级炮台")
+			await _tap(main.hud.build_panel.button("done"))
 		"camp":
 			var build := main.state.build
 			await _salvage_until(func() -> bool: return build.levels["fence"] > 0 or build.upgrade_problem("fence") == "")
 			await _go_inside()
 			await _menu("build")
-			await _build_item(BuildMode.Tab.CAMP, "track:fence")
-			await _tap(main.hud.build_panel._done)
+			await _build_item("track:fence")
+			await _tap(main.hud.build_panel.button("done"))
 			await _set_camp(true)
 			_check(main.car.camp.is_fenced(), "能展开护栏")
 		"craft":
@@ -180,9 +180,9 @@ func _stay_alive() -> bool:
 		await _spend_night()
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
-		await _tap(main.hud._quick["medkit"])
+		await _tap(main.hud.button("medkit"))
 	if state.food < 40.0 and state.supplies["food"] > 0:
-		await _tap(main.hud._quick["food"])
+		await _tap(main.hud.button("food"))
 	return true
 
 
@@ -191,15 +191,16 @@ func _set_camp(out: bool) -> void:
 	if not main.state.build.has_camp() or main.car.camp.is_out() == out:
 		return
 	await _frame()
-	await _tap(main.hud._camp)
-	_check(main.car.camp.is_out() == out, "营地能展开和收起")
+	await _tap(main.hud.button("camp"))
+	_check(main.car.camp.is_out() == out, "营地能展开和收起（%s，弹窗 %s，切换中 %s）" % [
+		GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open(), main.switching])
 
 
 func _go_outside() -> void:
 	await _close_dialogs()
 	if main.flow.state == GameFlow.State.IN_CAR and not main.state.clock.is_night():
 		await _set_camp(false)
-	elif main.car.camp.is_out() and not main.state.clock.is_night() and main.hud._camp.is_visible_in_tree():
+	elif main.car.camp.is_out() and not main.state.clock.is_night() and main.hud.button("camp") != null:
 		await _set_camp(false)
 	if main.flow.state == GameFlow.State.IN_CAR:
 		await _menu("exit")
@@ -215,7 +216,7 @@ func _go_inside() -> void:
 			return main._near_car() and main._context_text() == "上车")
 		if reached and main.flow.state == GameFlow.State.EXPLORING:
 			await _frame()
-			await _tap(main.hud._context)
+			await _tap(main.hud.button("context"))
 		await _close_dialogs()
 		if main.flow.state == GameFlow.State.IN_CAR:
 			return
@@ -304,7 +305,7 @@ func _spend_crystals() -> void:
 		return
 	await _go_inside()
 	await _frame()
-	await _tap(main.hud._quick["bag"])
+	await _tap(main.hud.button("bag"))
 	var panel := main.hud.bag_panel
 	await _tap(panel.tab_button(BagPanel.Tab.HERO))
 	while true:
@@ -326,12 +327,12 @@ func _change_car(body: String) -> void:
 		await _go_inside()
 		await _use_factory()
 		await _menu("build")
-		await _tap(main.hud.build_panel._cards[body])
+		await _pick("body:" + body)
 		if main.hud.build_panel._offer.can_act:
 			await _tap(main.hud.build_panel.button("action"))
 		if build.body != body and build.body_problem(body) == "":
 			await _tap(main.hud.build_panel.button("action"))
-		await _tap(main.hud.build_panel._done)
+		await _tap(main.hud.build_panel.button("done"))
 		if build.body == body:
 			return
 		var goal := main.state.salvaged + 14
@@ -430,21 +431,21 @@ func _prepare(level: int) -> void:
 	await _go_inside()
 	await _menu("build")
 	if build.power_used() >= build.power_supply():
-		await _build_item(BuildMode.Tab.BODY, "track:battery")
+		await _build_item("track:battery")
 	await _arm()
 	if level > 1:
 		for id: String in ["ram", "wind"]:
-			await _build_item(BuildMode.Tab.MOUNTS, "mount:" + id)
+			await _build_item("mount:" + id)
 		for track: String in ["armor", "walls"]:
-			await _build_item(BuildMode.Tab.BODY, "track:" + track)
+			await _build_item("track:" + track)
 	for i in 8:
 		if not main.state.recipe_problem("repair") == "" or build.durability() - main.state.car_health < 20.0:
 			break
-		await _build_item(BuildMode.Tab.SUPPLIES, "supply:repair")
+		await _build_item("supply:repair")
 	for id: String in ["medkit", "ammo", "ammo", "ammo", "ammo", "ammo", "ammo"]:
 		if main.state.supplies[id] < (2 if id == "medkit" else 120) and main.state.recipe_problem(id) == "":
-			await _build_item(BuildMode.Tab.SUPPLIES, "supply:" + id)
-	await _tap(main.hud.build_panel._done)
+			await _build_item("supply:" + id)
+	await _tap(main.hud.build_panel.button("done"))
 	await _use_factory()
 
 
@@ -453,16 +454,16 @@ func _arm() -> void:
 	var build := main.state.build
 	for id: String in ["scatter", "flamer", "tesla", "mortar"]:
 		if build.slots_with(id).is_empty() and build.mount_problem(id) == "":
-			await _build_item(BuildMode.Tab.GUNS, "mount:" + id)
+			await _build_item("mount:" + id)
 	for i in 4:
 		var able := build.armed_slots().filter(func(slot: String) -> bool: return build.gun_problem(slot) == "")
 		if able.is_empty():
 			break
 		able.sort_custom(func(a: String, b: String) -> bool: return build.gun_levels[a] < build.gun_levels[b])
-		await _build_item(BuildMode.Tab.GUNS, "slot:" + able[0])
+		await _build_item("slot:" + able[0])
 	for track: String in ["fence", "spikes", "campfire", "lift"]:
 		if build.upgrade_problem(track) == "":
-			await _build_item(BuildMode.Tab.CAMP, "track:" + track)
+			await _build_item("track:" + track)
 
 
 ## 白天剩下的时间接着拆东西。
@@ -551,7 +552,7 @@ func _man_gun() -> void:
 	await _close_dialogs()
 	if main.flow.state == GameFlow.State.GUNNING:
 		await _frame()
-		await _tap(main.hud._context)
+		await _tap(main.hud.button("context"))
 
 
 func _repair(times: int) -> void:
@@ -564,8 +565,8 @@ func _repair(times: int) -> void:
 	for i in times:
 		if main.state.recipe_problem("repair") != "" or main.state.build.durability() - main.state.car_health < 20.0:
 			break
-		await _build_item(BuildMode.Tab.SUPPLIES, "supply:repair")
-	await _tap(main.hud.build_panel._done)
+		await _build_item("supply:repair")
+	await _tap(main.hud.build_panel.button("done"))
 
 
 func _travel(zone: int) -> void:
@@ -577,12 +578,12 @@ func _travel(zone: int) -> void:
 	await _tap(main.hud._zone_buttons[zone])
 	_check(main.flow.state == GameFlow.State.CRUISING, "能开去%s" % ZonePlan.ZONES[zone]["name"])
 	if main._manual:
-		await _tap(main.hud._drive_menu["auto"])
+		await _tap(main.hud.button("auto"))
 	var end := clock + 120.0
 	while main.flow.state == GameFlow.State.CRUISING and clock < end:
 		await _frame()
-		if main.hud._menu["pick"].is_visible_in_tree():
-			await _tap(main.hud._menu["pick"])
+		if _can_pick():
+			await _tap(main.hud.button("pick"))
 	await _until_ready()
 	_check(main.flow.zone_index == zone, "能开到%s" % ZonePlan.ZONES[zone]["name"])
 
@@ -597,7 +598,7 @@ func _visit(target: String) -> void:
 			return main.world.nearest_landmark(main.player.position) == target)
 		if reached:
 			await _frame()
-			await _tap(main.hud._context)
+			await _tap(main.hud.button("context"))
 			await _close_dialogs()
 			await _frame()
 			return
@@ -614,7 +615,7 @@ func _recruit_can() -> void:
 		await _go_inside()
 		await _menu("build")
 		await _build_facility("bed")
-		await _tap(main.hud.build_panel._done)
+		await _tap(main.hud.build_panel.button("done"))
 	_check(main.state.build.has("bed"), "能放一张床")
 	await _salvage_until(func() -> bool: return main.state.build.cost_problem(Quests.CAN_COST) == "")
 	await _visit("can")
@@ -626,8 +627,8 @@ func _cure() -> void:
 	if main.state.supplies["serum"] == 0:
 		await _go_inside()
 		await _menu("build")
-		await _build_item(BuildMode.Tab.SUPPLIES, "supply:serum")
-		await _tap(main.hud.build_panel._done)
+		await _build_item("supply:serum")
+		await _tap(main.hud.build_panel.button("done"))
 	await _go_outside()
-	await _tap(main.hud._quick["serum"])
+	await _tap(main.hud.button("serum"))
 	_check(not main.state.is_zombie, "血清能变回人")

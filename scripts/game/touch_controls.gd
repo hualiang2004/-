@@ -110,6 +110,7 @@ func _press(finger: int, at: Vector2) -> void:
 
 
 func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
+	hud.drag(finger, at, relative)
 	if finger == _move_finger:
 		var offset := (at - stick_center) / STICK_RADIUS
 		_stick = Vector2(offset.x, -offset.y).limit_length()

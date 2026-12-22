@@ -3,7 +3,7 @@ extends RefCounted
 ## 生成界面控件，并把手指位置翻译成按钮点击。
 ## 不用 Godot 自带的 Button，因为它只认第一根手指，边走边按会失灵。
 
-const BUTTON_COLOR := Color(0.21, 0.20, 0.18, 0.9)
+const BUTTON_COLOR := Color(0.16, 0.18, 0.20, 0.92)
 const ACTIVE_COLOR := Color(0.72, 0.38, 0.10, 0.95)
 const GOOD_COLOR := Color(0.20, 0.42, 0.26, 0.95)
 const DIM_TEXT := Color(0.62, 0.60, 0.56)
@@ -45,7 +45,11 @@ static func add_panel(
 	anchor(panel, preset, area)
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.set_corner_radius_all(corner)
+	# 圆角和细边框全游戏统一，细条和整屏底板除外。
+	style.set_corner_radius_all(mini(corner, UiTheme.CORNER))
+	if corner >= 10 and color.a > 0.0:
+		style.border_color = UiTheme.BORDER
+		style.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
