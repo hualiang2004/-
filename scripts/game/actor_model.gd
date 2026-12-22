@@ -1,117 +1,35 @@
 class_name ActorModel
 extends Node3D
-## 大头小身子的人物，主角、同伴和丧尸共用。由六块拼成，动作全部用代码算。
-## 正面朝 -Z，原点在脚底。
+## 大头小身子的人物，主角、同伴和丧尸共用。每人十块网格：头、身体，上臂、前臂、大腿、小腿各一对，
+## 模型在 assets/models，动作全部用代码算。正面朝 -Z，原点在脚底。
 
-const HEAD_Y := 1.24
-const _HIP_Y := 0.44
-const _SHOULDER := Vector3(0.31, 0.88, 0)
-const _ARM := 0.40
+const _HIP_Y := 0.52
+const _HEAD := Vector3(0, 0.75, 0) ## 头的中心，从胯算起
+const _SHOULDER := Vector3(0.175, 0.41, 0)
+const _LEG_X := 0.085
+const _ELBOW := Vector3(0, -0.17, 0)
+const _KNEE := Vector3(0, -0.19, 0)
+const _PALM := Vector3(0, -0.21, -0.03)
+const _BEAST_Y := 0.40
+const _BEAST_HEAD := Vector3(0, 0.26, -0.46)
 
-## 各个角色的样子。head / body 是额外的零件，加在光头和短上衣上。
+## 各个角色的样子。models 是模型名字的后缀，有几个就随机挑一个；shoulder 是胖子把肩膀撑宽多少；
+## beast 是四条腿的。
 const LOOKS: Dictionary[String, Dictionary] = {
-	"hero": {"skin": Shapes.SKIN, "top": Shapes.DENIM, "pants": Shapes.DARK_WOOD, "shoes": Shapes.BLACK, "eyes": Shapes.BLACK,
-		"head": [
-			[Vector3(0, 0.12, 0.05), Vector3(0.66, 0.50, 0.62), Shapes.HAIR, Shapes.BALL],
-			[Vector3(-0.16, 0.36, -0.10), Vector3(0.20, 0.26, 0.20), Shapes.HAIR, Shapes.CONE, Vector3(20, 0, 22)],
-			[Vector3(0.06, 0.40, -0.04), Vector3(0.24, 0.30, 0.24), Shapes.HAIR, Shapes.CONE, Vector3(10, 0, -12)],
-			[Vector3(0.22, 0.30, 0.04), Vector3(0.20, 0.24, 0.20), Shapes.HAIR, Shapes.CONE, Vector3(0, 0, -38)],
-			[Vector3(0, 0.17, -0.22), Vector3(0.56, 0.05, 0.16), Shapes.DARK_WOOD],
-			[Vector3(-0.12, 0.19, -0.29), Vector3(0.17, 0.09, 0.17), Shapes.YELLOW, Shapes.ROD, Vector3(78, 0, 0)],
-			[Vector3(0.12, 0.19, -0.29), Vector3(0.17, 0.09, 0.17), Shapes.YELLOW, Shapes.ROD, Vector3(78, 0, 0)]],
-		"body": [
-			[Vector3(0, 0.44, 0), Vector3(0.44, 0.14, 0.38), Shapes.RED, Shapes.BALL],
-			[Vector3(0.12, 0.30, -0.20), Vector3(0.10, 0.26, 0.05), Shapes.RED],
-			[Vector3(0, 0.24, 0.24), Vector3(0.40, 0.40, 0.20), Shapes.RUST],
-			[Vector3(0, 0.50, 0.24), Vector3(0.16, 0.46, 0.16), Shapes.CREAM, Shapes.ROD, Vector3(0, 0, 90)],
-			[Vector3(0, 0.03, 0), Vector3(0.48, 0.07, 0.36), Shapes.YELLOW]],
-		"arm": [[Vector3(0, -0.02, 0), Vector3(0.24, 0.18, 0.26), Shapes.STEEL, Shapes.BALL]]},
-	"zombie_hero": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.DENIM, "pants": Shapes.DARK_WOOD, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.12, 0.05), Vector3(0.66, 0.50, 0.62), Shapes.HAIR, Shapes.BALL],
-			[Vector3(-0.16, 0.36, -0.10), Vector3(0.20, 0.26, 0.20), Shapes.HAIR, Shapes.CONE, Vector3(20, 0, 22)],
-			[Vector3(0.22, 0.30, 0.04), Vector3(0.20, 0.24, 0.20), Shapes.HAIR, Shapes.CONE, Vector3(0, 0, -38)],
-			[Vector3(0, 0.17, -0.22), Vector3(0.56, 0.05, 0.16), Shapes.DARK_WOOD],
-			[Vector3(0.12, 0.19, -0.29), Vector3(0.17, 0.09, 0.17), Shapes.YELLOW, Shapes.ROD, Vector3(78, 0, 0)]],
-		"body": [
-			[Vector3(0, 0.44, 0), Vector3(0.44, 0.14, 0.38), Shapes.RED, Shapes.BALL],
-			[Vector3(0, 0.24, 0.24), Vector3(0.40, 0.40, 0.20), Shapes.RUST]],
-		"arm": []},
-	"lin": {"skin": Shapes.SKIN, "top": Shapes.LEAF, "pants": Shapes.DENIM, "shoes": Shapes.DARK_WOOD, "eyes": Shapes.BLACK,
-		"head": [
-			[Vector3(0, 0.10, 0.06), Vector3(0.66, 0.52, 0.62), Shapes.STEEL, Shapes.BALL],
-			[Vector3(0, 0.24, 0), Vector3(1.00, 0.05, 1.00), Shapes.YELLOW, Shapes.ROD],
-			[Vector3(0, 0.36, 0), Vector3(0.52, 0.26, 0.52), Shapes.YELLOW, Shapes.ROD],
-			[Vector3(0, 0.27, 0), Vector3(0.54, 0.06, 0.54), Shapes.RED, Shapes.ROD]],
-		"body": [[Vector3(0, 0.16, -0.17), Vector3(0.38, 0.40, 0.05), Shapes.CREAM]],
-		"arm": []},
-	"can": {"skin": Shapes.SKIN, "top": Shapes.ORANGE, "pants": Shapes.DARK_STEEL, "shoes": Shapes.BLACK, "eyes": Shapes.BLACK,
-		"head": [
-			[Vector3(0, 0.13, 0.05), Vector3(0.66, 0.48, 0.62), Shapes.DARK_WOOD, Shapes.BALL],
-			[Vector3(0, 0.20, -0.06), Vector3(0.68, 0.10, 0.66), Shapes.BLUE],
-			[Vector3(0, 0.17, -0.42), Vector3(0.44, 0.04, 0.24), Shapes.BLUE]],
-		"body": [[Vector3(0, 0.12, -0.17), Vector3(0.36, 0.30, 0.05), Shapes.BLUE],
-			[Vector3(-0.24, 0.05, 0), Vector3(0.12, 0.18, 0.22), Shapes.RUST]],
-		"arm": []},
-	"walker": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.CLOTH, "pants": Shapes.ASPHALT, "shoes": Shapes.DARK_WOOD, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.16, 0.08), Vector3(0.62, 0.40, 0.54), Shapes.DARK_WOOD, Shapes.BALL],
-			[Vector3(0, -0.18, -0.24), Vector3(0.22, 0.10, 0.08), Shapes.BLACK]],
-		"body": [[Vector3(0.10, 0.22, -0.17), Vector3(0.16, 0.20, 0.03), Shapes.ZOMBIE_SKIN]], "arm": []},
-	"worker": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.DENIM, "pants": Shapes.DARK_STEEL, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.18, 0.02), Vector3(0.70, 0.44, 0.68), Shapes.ORANGE, Shapes.BALL],
-			[Vector3(0, 0.16, -0.06), Vector3(0.80, 0.05, 0.86), Shapes.ORANGE, Shapes.ROD],
-			[Vector3(0, 0.36, 0.02), Vector3(0.12, 0.12, 0.56), Shapes.YELLOW],
-			[Vector3(0, -0.18, -0.24), Vector3(0.24, 0.10, 0.08), Shapes.BLACK]],
-		"body": [[Vector3(-0.13, 0.24, 0), Vector3(0.09, 0.46, 0.36), Shapes.YELLOW],
-			[Vector3(0.13, 0.24, 0), Vector3(0.09, 0.46, 0.36), Shapes.YELLOW]], "arm": []},
-	"runner": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.PURPLE, "pants": Shapes.STEEL, "shoes": Shapes.RED, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.12, 0.10), Vector3(0.70, 0.60, 0.62), Shapes.PURPLE, Shapes.BALL],
-			[Vector3(0, -0.18, -0.25), Vector3(0.26, 0.12, 0.08), Shapes.BLACK]],
-		"body": [[Vector3(0, 0.44, 0.06), Vector3(0.44, 0.16, 0.40), Shapes.PURPLE, Shapes.BALL]], "arm": []},
-	"spitter": {"skin": Shapes.LEAF, "top": Shapes.CLOTH, "pants": Shapes.DARK_WOOD, "shoes": Shapes.BLACK, "eyes": Shapes.GOOD_GLOW,
-		"head": [
-			[Vector3(0, -0.16, -0.24), Vector3(0.34, 0.26, 0.24), Shapes.GOOD_GLOW, Shapes.BALL],
-			[Vector3(-0.20, 0.20, 0.10), Vector3(0.18, 0.18, 0.18), Shapes.GOOD_GLOW, Shapes.BALL],
-			[Vector3(0.16, 0.26, -0.02), Vector3(0.12, 0.12, 0.12), Shapes.GOOD_GLOW, Shapes.BALL]],
-		"body": [[Vector3(0, 0.40, -0.06), Vector3(0.40, 0.30, 0.36), Shapes.LEAF, Shapes.BALL],
-			[Vector3(0.08, 0.12, -0.17), Vector3(0.14, 0.14, 0.08), Shapes.GOOD_GLOW, Shapes.BALL]], "arm": []},
-	"screamer": {"skin": Shapes.CREAM, "top": Shapes.WHITE, "pants": Shapes.WHITE, "shoes": Shapes.ZOMBIE_SKIN, "eyes": Shapes.BAD_GLOW,
-		"head": [
-			[Vector3(0, 0.06, 0.10), Vector3(0.68, 0.66, 0.56), Shapes.BLACK, Shapes.BALL],
-			[Vector3(-0.24, -0.22, 0.06), Vector3(0.16, 0.56, 0.20), Shapes.BLACK, Shapes.BALL],
-			[Vector3(0.24, -0.22, 0.06), Vector3(0.16, 0.56, 0.20), Shapes.BLACK, Shapes.BALL],
-			[Vector3(0, -0.17, -0.25), Vector3(0.20, 0.26, 0.10), Shapes.BLACK, Shapes.BALL]],
-		"body": [[Vector3(0, -0.02, 0), Vector3(0.54, 0.40, 0.44), Shapes.WHITE, Shapes.CONE]], "arm": []},
-	"bomber": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.RED, "pants": Shapes.ASPHALT, "shoes": Shapes.BLACK, "eyes": Shapes.FIRE_GLOW,
-		"head": [[Vector3(0, -0.18, -0.24), Vector3(0.26, 0.10, 0.08), Shapes.BLACK]],
-		"body": [[Vector3(0, 0.20, -0.04), Vector3(0.70, 0.62, 0.64), Shapes.RED, Shapes.BALL],
-			[Vector3(-0.16, 0.30, -0.28), Vector3(0.18, 0.18, 0.12), Shapes.FIRE_GLOW, Shapes.BALL],
-			[Vector3(0.14, 0.12, -0.32), Vector3(0.22, 0.22, 0.12), Shapes.FIRE_GLOW, Shapes.BALL],
-			[Vector3(0.05, 0.42, 0.24), Vector3(0.20, 0.20, 0.16), Shapes.FIRE_GLOW, Shapes.BALL]], "arm": []},
-	"riot": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.DARK_STEEL, "pants": Shapes.BLACK, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.12, 0.03), Vector3(0.72, 0.58, 0.68), Shapes.DARK_STEEL, Shapes.BALL],
-			[Vector3(0, 0.02, -0.30), Vector3(0.54, 0.34, 0.05), Shapes.WATER, Shapes.BOX, Vector3(8, 0, 0)]],
-		"body": [[Vector3(0, 0.26, -0.04), Vector3(0.56, 0.48, 0.44), Shapes.DARK_STEEL],
-			[Vector3(0, 0.30, -0.27), Vector3(0.30, 0.10, 0.02), Shapes.WHITE]],
-		"arm": [[Vector3(0, -0.04, 0), Vector3(0.28, 0.24, 0.28), Shapes.BLACK, Shapes.BALL]]},
-	"wolf": {"beast": true, "skin": Shapes.STEEL, "top": Shapes.ROCK, "pants": Shapes.ROCK, "shoes": Shapes.BLACK, "eyes": Shapes.BAD_GLOW},
-	"fat": {"skin": Shapes.ZOMBIE_SKIN, "top": Shapes.CREAM, "pants": Shapes.DENIM, "shoes": Shapes.BLACK, "eyes": Shapes.EYE_GLOW,
-		"head": [
-			[Vector3(0, 0.24, 0.02), Vector3(0.44, 0.12, 0.40), Shapes.HAIR, Shapes.BALL],
-			[Vector3(0, -0.18, -0.24), Vector3(0.30, 0.13, 0.08), Shapes.BLACK]],
-		"body": [[Vector3(0, 0.18, -0.06), Vector3(0.80, 0.60, 0.72), Shapes.CREAM, Shapes.BALL],
-			[Vector3(0, 0.06, -0.30), Vector3(0.40, 0.18, 0.24), Shapes.ZOMBIE_SKIN, Shapes.BALL]], "arm": []},
-	"brute": {"skin": Shapes.RUST, "top": Shapes.YELLOW, "pants": Shapes.YELLOW, "shoes": Shapes.BLACK, "eyes": Shapes.BAD_GLOW,
-		"head": [
-			[Vector3(0, 0.04, 0.05), Vector3(0.74, 0.70, 0.66), Shapes.YELLOW, Shapes.BALL],
-			[Vector3(0, -0.20, -0.26), Vector3(0.26, 0.20, 0.20), Shapes.BLACK, Shapes.ROD, Vector3(80, 0, 0)]],
-		"body": [[Vector3(0, 0.26, 0.02), Vector3(0.74, 0.60, 0.52), Shapes.YELLOW, Shapes.BALL],
-			[Vector3(0, 0.30, 0.32), Vector3(0.40, 0.50, 0.26), Shapes.STEEL, Shapes.ROD]],
-		"arm": [[Vector3(0, -0.08, 0), Vector3(0.36, 0.40, 0.36), Shapes.YELLOW, Shapes.BALL]]},
+	"hero": {"models": ["hero"]},
+	"zombie_hero": {"models": ["zombie_hero"]},
+	"lin": {"models": ["lin"]},
+	"can": {"models": ["can"]},
+	"walker": {"models": ["walker", "walker_b"]},
+	"worker": {"models": ["worker"]},
+	"runner": {"models": ["runner"]},
+	"spitter": {"models": ["spitter"]},
+	"screamer": {"models": ["screamer"]},
+	"bomber": {"models": ["bomber"], "shoulder": 0.04},
+	"riot": {"models": ["riot"], "shoulder": 0.03},
+	"fat": {"models": ["fat"], "shoulder": 0.08},
+	"brute": {"models": ["brute"], "shoulder": 0.13},
+	"wolf": {"models": ["wolf"], "beast": true},
 }
 
 enum Pose { NORMAL, REACH, AIM }
@@ -122,8 +40,11 @@ var hand := Node3D.new()
 
 var _hips := Node3D.new()
 var _head := Node3D.new()
+## 左右各一条，0 是左。
 var _legs: Array[Node3D] = []
+var _shins: Array[Node3D] = []
 var _arms: Array[Node3D] = []
+var _forearms: Array[Node3D] = []
 var _meshes: Array[MeshInstance3D] = []
 var _walk := 0.0
 var _swing_left := 0.0
@@ -136,7 +57,6 @@ var _beast := false
 var _aura: StandardMaterial3D
 
 static var _flash_material: StandardMaterial3D
-static var _shared: Dictionary[String, ArrayMesh] = {}
 
 
 func _init(look := "hero") -> void:
@@ -144,23 +64,21 @@ func _init(look := "hero") -> void:
 	add_child(_hips)
 	_hips.position.y = _HIP_Y
 	_hips.add_child(_head)
-	_head.position.y = HEAD_Y - _HIP_Y
+	_head.position = _HEAD
+	var shoulder: float = _SHOULDER.x + LOOKS[look].get("shoulder", 0.0)
 	for side: float in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.12, _HIP_Y, 0)
-		add_child(leg)
-		_legs.append(leg)
-		var arm := Node3D.new()
-		arm.position = _SHOULDER * Vector3(side, 1, 1) - Vector3(0, _HIP_Y, 0)
-		_hips.add_child(arm)
-		_arms.append(arm)
+		_legs.append(_joint(self, Vector3(side * _LEG_X, _HIP_Y - 0.02, 0)))
+		_shins.append(_joint(_legs[-1], _KNEE))
+		_arms.append(_joint(_hips, Vector3(side * shoulder, _SHOULDER.y, 0)))
+		_forearms.append(_joint(_arms[-1], _ELBOW))
 	if _beast:
-		_head.position = Vector3(0, 0.24, -0.50)
+		_hips.position.y = _BEAST_Y
+		_head.position = _BEAST_HEAD
 		for i in 2:
-			_legs[i].position = Vector3(i * 0.28 - 0.14, _HIP_Y, 0.34)
-			_arms[i].position = Vector3(i * 0.28 - 0.14, 0, -0.30)
-	_arms[1].add_child(hand)
-	hand.position = Vector3(0, -_ARM, 0)
+			_legs[i].position = Vector3(i * 0.24 - 0.12, _BEAST_Y, 0.30)
+			_arms[i].position = Vector3(i * 0.26 - 0.13, 0, -0.28)
+	_forearms[1].add_child(hand)
+	hand.position = _PALM
 	set_look(look)
 	Shapes.add_blob_shadow(self, 0.42)
 
@@ -169,55 +87,15 @@ func set_look(look: String) -> void:
 	for mesh in _meshes:
 		mesh.free()
 	_meshes.clear()
-	var info := LOOKS[look]
-	if _beast:
-		_build_beast(look, info)
-		return
-	var skin: Color = info["skin"]
-	var head: Array = [
-		[Vector3.ZERO, Vector3(0.62, 0.60, 0.56), skin, Shapes.BALL],
-		[Vector3(-0.13, 0.00, -0.265), Vector3(0.11, 0.14, 0.05), info["eyes"], Shapes.BALL],
-		[Vector3(0.13, 0.00, -0.265), Vector3(0.11, 0.14, 0.05), info["eyes"], Shapes.BALL],
-		[Vector3(-0.31, -0.02, 0), Vector3(0.08, 0.14, 0.12), skin, Shapes.BALL],
-		[Vector3(0.31, -0.02, 0), Vector3(0.08, 0.14, 0.12), skin, Shapes.BALL]]
-	var body: Array = [
-		[Vector3(0, 0.24, 0), Vector3(0.44, 0.50, 0.32), info["top"]],
-		[Vector3(0, 0.02, 0), Vector3(0.42, 0.14, 0.32), info["pants"]]]
-	var arm: Array = [
-		[Vector3(0, -0.13, 0), Vector3(0.17, 0.30, 0.17), info["top"], Shapes.ROD],
-		[Vector3(0, -0.32, 0), Vector3(0.14, 0.16, 0.14), skin, Shapes.ROD],
-		[Vector3(0, -_ARM, 0), Vector3(0.18, 0.16, 0.18), skin, Shapes.BALL]]
-	var leg: Array = [
-		[Vector3(0, -0.17, 0), Vector3(0.19, 0.34, 0.20), info["pants"], Shapes.ROD],
-		[Vector3(0, -0.38, -0.04), Vector3(0.20, 0.12, 0.30), info["shoes"]]]
-	_add(_head, look + "head", head + info["head"])
-	_add(_hips, look + "body", body + info["body"])
+	var models: Array = LOOKS[look]["models"]
+	var title: String = models[randi() % models.size()]
+	_add(_head, "head_" + title)
+	_add(_hips, "body_" + title)
 	for i in 2:
-		_add(_arms[i], look + "arm", arm + info["arm"])
-		_add(_legs[i], look + "leg", leg)
-
-
-func _build_beast(look: String, info: Dictionary) -> void:
-	var fur: Color = info["top"]
-	var pale: Color = info["skin"]
-	_add(_head, look + "head", [
-		[Vector3(0, 0, 0), Vector3(0.36, 0.34, 0.36), fur, Shapes.BALL],
-		[Vector3(0, -0.06, -0.24), Vector3(0.18, 0.16, 0.30), pale],
-		[Vector3(0, -0.03, -0.40), Vector3(0.09, 0.08, 0.06), Shapes.BLACK, Shapes.BALL],
-		[Vector3(0, -0.13, -0.30), Vector3(0.14, 0.03, 0.18), Shapes.CREAM],
-		[Vector3(-0.12, 0.20, 0.04), Vector3(0.12, 0.20, 0.10), fur, Shapes.CONE],
-		[Vector3(0.12, 0.20, 0.04), Vector3(0.12, 0.20, 0.10), fur, Shapes.CONE],
-		[Vector3(-0.10, 0.05, -0.16), Vector3(0.08, 0.07, 0.05), info["eyes"], Shapes.BALL],
-		[Vector3(0.10, 0.05, -0.16), Vector3(0.08, 0.07, 0.05), info["eyes"], Shapes.BALL]])
-	_add(_hips, look + "body", [
-		[Vector3(0, 0.08, 0.02), Vector3(0.38, 0.38, 0.88), fur, Shapes.BALL],
-		[Vector3(0, 0.14, -0.26), Vector3(0.42, 0.44, 0.44), pale, Shapes.BALL],
-		[Vector3(0.10, 0.16, 0.12), Vector3(0.16, 0.10, 0.22), Shapes.RED, Shapes.BALL],
-		[Vector3(0, 0.20, 0.52), Vector3(0.12, 0.44, 0.12), pale, Shapes.CONE, Vector3(115, 0, 0)]])
-	for limb: Node3D in _arms + _legs:
-		_add(limb, look + "leg", [
-			[Vector3(0, -0.16, 0), Vector3(0.13, 0.36, 0.15), fur, Shapes.ROD],
-			[Vector3(0, -0.40, -0.03), Vector3(0.13, 0.08, 0.18), Shapes.BLACK]])
+		_add(_legs[i], "leg_" + title)
+		_add(_shins[i], "foot_" + title)
+		_add(_arms[i], ("leg_" if _beast else "arm_") + title)
+		_add(_forearms[i], ("foot_" if _beast else "hand_") + title)
 
 
 ## 一直发光，精英丧尸用。
@@ -240,58 +118,72 @@ func hold(weapon: Weapon) -> void:
 func animate(delta: float, speed: float) -> void:
 	_walk += delta * minf(speed, 6.0) * 2.6
 	var stride := clampf(speed / 3.0, 0.0, 1.0)
-	var step := sin(_walk * 1.6) * 0.75 * stride
-	_legs[0].rotation.x = step
-	_legs[1].rotation.x = -step
-	_hips.position.y = _HIP_Y + absf(cos(_walk * 1.6)) * 0.05 * stride + sin(Time.get_ticks_msec() * 0.003) * 0.006
+	var phase := _walk * 1.6
+	var step := sin(phase) * 0.72 * stride
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		_legs[i].rotation.x = step * side
+		# 腿往前摆的时候膝盖弯起来，落地时伸直。
+		_shins[i].rotation.x = -maxf(0.0, cos(phase) * side) * 1.05 * stride - 0.06
+	var breath := sin(Time.get_ticks_msec() * 0.003)
+	_hips.position.y = (_BEAST_Y if _beast else _HIP_Y) + absf(cos(phase)) * 0.05 * stride + breath * 0.005
 	_head.rotation.z = sin(_walk * 0.8) * 0.05 * stride
 
 	if _beast:
 		_animate_beast(delta, step)
 		return
 
-	var left := -step * 0.8
-	var right := step * 0.8
+	# 上臂抬多高、前臂弯多少，左右各一个。
+	var lift := Vector2(-step, step) * 0.85
+	var bend := Vector2.ONE * (0.25 + 0.75 * stride)
+	var spread := Vector2(-0.12, 0.12)
 	var twist := 0.0
-	var hand_turn := Basis.from_euler(Vector3(-0.5, PI, 0))
+	var lean := -0.10 * stride
+	var grip := Basis.from_euler(Vector3(-0.5, PI, 0))
 	match pose:
 		Pose.REACH:
-			left = 1.35 + sin(_walk * 1.1) * 0.12
-			right = 1.45 - sin(_walk * 1.3) * 0.12
+			lift = Vector2(1.25 + sin(_walk * 1.1) * 0.14, 1.38 - sin(_walk * 1.3) * 0.14)
+			bend = Vector2(0.30, 0.18 + sin(_walk * 0.7) * 0.12)
+			lean = -0.14
 			_head.rotation.z = sin(_walk * 0.6) * 0.16
-			_head.rotation.x = -0.10
+			_head.rotation.x = 0.06
 		Pose.AIM:
-			left = 1.15
-			right = PI * 0.5
-			hand_turn = Basis.from_euler(Vector3(PI * 0.5, 0, 0)) * Basis.from_euler(Vector3(0, 0, PI))
+			lift = Vector2(1.10, 0.62)
+			bend = Vector2(0.42, 0.95)
+			spread = Vector2(0.52, 0.20)
 	if _swing_left > 0.0:
 		_swing_left -= delta
 		# 前三分之一举起，后面快速砸下。
 		var t := 1.0 - maxf(_swing_left, 0.0) / _swing_total
-		var lift := smoothstep(0.0, 0.32, t)
+		var raised := smoothstep(0.0, 0.32, t)
 		var fall := smoothstep(0.32, 0.62, t)
 		var recover := smoothstep(0.70, 1.0, t)
-		right = lerpf(lerpf(lerpf(right, 2.9, lift), 0.35, fall), right, recover)
-		left = lerpf(left, 1.0, lift * (1.0 - recover))
-		twist = (0.55 * lift - 1.1 * fall) * (1.0 - recover) * _swing_side
-	_arms[0].rotation.x = left
-	_arms[1].rotation.x = right
-	_arms[0].rotation.z = -0.10 if pose != Pose.AIM else 0.35
-	_arms[1].rotation.z = 0.10
-	_hips.rotation.y = twist
-	hand.basis = hand_turn
+		lift.y = lerpf(lerpf(lerpf(lift.y, 2.6, raised), 0.55, fall), lift.y, recover)
+		bend.y = lerpf(lerpf(lerpf(bend.y, 1.0, raised), 0.15, fall), bend.y, recover)
+		lift.x = lerpf(lift.x, 1.0, raised * (1.0 - recover))
+		twist = (0.55 * raised - 1.1 * fall) * (1.0 - recover) * _swing_side
+		lean -= 0.22 * fall * (1.0 - recover)
+	for i in 2:
+		_arms[i].rotation = Vector3(lift[i], 0, spread[i])
+		_forearms[i].rotation.x = bend[i]
+	_hips.rotation = Vector3(lean, twist, 0)
+	if pose == Pose.AIM and _swing_left <= 0.0:
+		# 不管胳膊怎么弯，枪口都朝正前方。
+		grip = (_hips.basis * _arms[1].basis * _forearms[1].basis).inverse() * Basis(Vector3.UP, PI)
+	hand.basis = grip
 	_fade_flash(delta)
 
 
 ## 四条腿对角迈步；咬人时头往前一探。
 func _animate_beast(delta: float, step: float) -> void:
-	_arms[0].rotation.x = -step
-	_arms[1].rotation.x = step
+	for i in 2:
+		_arms[i].rotation.x = -_legs[i].rotation.x
+		_forearms[i].rotation.x = -absf(step) * 0.5
 	var bite := 0.0
 	if _swing_left > 0.0:
 		_swing_left -= delta
 		bite = sin((1.0 - maxf(_swing_left, 0.0) / _swing_total) * PI)
-	_head.position = Vector3(0, 0.24 - bite * 0.10, -0.50 - bite * 0.18)
+	_head.position = _BEAST_HEAD + Vector3(0, -0.10, -0.18) * bite
 	_head.rotation.x = bite * 0.5
 	_fade_flash(delta)
 
@@ -333,7 +225,12 @@ func _set_overlay(material: Material) -> void:
 		mesh.material_overlay = material if material != null else _aura
 
 
-func _add(parent: Node3D, key: String, parts: Array) -> void:
-	if not _shared.has(key):
-		_shared[key] = Shapes.merge(parts, false)
-	_meshes.append(Shapes.add_mesh(parent, _shared[key]))
+func _add(parent: Node3D, title: String) -> void:
+	_meshes.append(Shapes.add_mesh(parent, Sculpts.mesh(title)))
+
+
+static func _joint(parent: Node3D, at: Vector3) -> Node3D:
+	var joint := Node3D.new()
+	parent.add_child(joint)
+	joint.position = at
+	return joint

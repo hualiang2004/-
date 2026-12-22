@@ -11,19 +11,14 @@ const _S := preload("res://scripts/game/shapes.gd")
 const ALL: Dictionary[String, Dictionary] = {
 	# ---- 屋里 ----
 	"toilet": {"name": "马桶", "time": 2.0, "noise": 10, "cost": {"scrap": 1, "plastic": 1}, "comps": ["toilet_seat", "tank_lid", "pipe"],
-		"parts": [[Vector3(0, 0.20, 0.05), Vector3(0.30, 0.40, 0.36), _S.WHITE, _S.ROD],
-			[Vector3(0, 0.42, 0.08), Vector3(0.42, 0.07, 0.50), _S.WHITE, _S.BALL],
-			[Vector3(0, 0.62, -0.24), Vector3(0.46, 0.42, 0.18), _S.WHITE],
-			[Vector3(0, 0.85, -0.24), Vector3(0.50, 0.05, 0.22), _S.TILE]]},
+		"parts": [[Vector3(0.000, 0.447, -0.026), Vector3(0.460, 0.895, 0.648), Color.WHITE, "toilet"]]},
 	"sink": {"name": "洗手池", "time": 1.6, "noise": 8, "cost": {"glass": 2}, "comps": ["sink", "pipe"],
 		"parts": [[Vector3(0, 0.38, -0.05), Vector3(0.18, 0.76, 0.18), _S.WHITE, _S.ROD],
 			[Vector3(0, 0.80, 0), Vector3(0.60, 0.18, 0.46), _S.WHITE],
 			[Vector3(0, 0.96, -0.16), Vector3(0.05, 0.16, 0.05), _S.STEEL, _S.ROD],
 			[Vector3(0, 1.45, -0.21), Vector3(0.50, 0.60, 0.03), _S.WATER]]},
 	"bathtub": {"name": "浴缸", "time": 2.6, "noise": 12, "cost": {"scrap": 4, "plastic": 2}, "comps": ["shower", "pipe", "duck"],
-		"parts": [[Vector3(0, 0.30, 0), Vector3(1.60, 0.56, 0.76), _S.WHITE],
-			[Vector3(0, 0.57, 0), Vector3(1.36, 0.04, 0.54), _S.WATER],
-			[Vector3(-0.70, 1.10, -0.32), Vector3(0.04, 1.10, 0.04), _S.STEEL, _S.ROD]]},
+		"parts": [[Vector3(0.000, 0.862, 0.000), Vector3(1.600, 1.753, 0.800), Color.WHITE, "bathtub"]]},
 	"cabinet": {"name": "柜子", "time": 1.4, "noise": 7, "cost": {"wood": 3}, "comps": ["cabinet_door"], "holds": ["food", "ammo"],
 		"parts": [[Vector3(0, 0.48, 0), Vector3(1.00, 0.90, 0.46), _S.WOOD],
 			[Vector3(0, 0.95, 0), Vector3(1.06, 0.06, 0.52), _S.DARK_WOOD],
@@ -141,26 +136,10 @@ const ALL: Dictionary[String, Dictionary] = {
 	# ---- 街上 ----
 	"sedan": {"name": "报废轿车", "time": 4.0, "noise": 16, "cost": {"scrap": 6, "glass": 3, "parts": 2, "plastic": 2}, "holds": ["fuel"],
 		"comps": ["car_door", "hood", "steering", "exhaust", "tire", "headlight", "engine"],
-		"parts": [[Vector3(0, 0.52, 0), Vector3(1.80, 0.52, 4.20), _S.DENIM],
-			[Vector3(0, 1.02, -0.20), Vector3(1.56, 0.56, 2.10), _S.DENIM],
-			[Vector3(0, 1.03, 0.86), Vector3(1.40, 0.42, 0.06), _S.GLASS, _S.BOX, Vector3(-28, 0, 0)],
-			[Vector3(0, 1.03, -1.26), Vector3(1.40, 0.40, 0.06), _S.GLASS, _S.BOX, Vector3(24, 0, 0)],
-			[Vector3(0, 1.04, -0.20), Vector3(1.60, 0.36, 1.70), _S.GLASS],
-			[Vector3(-0.62, 0.56, 2.10), Vector3(0.30, 0.16, 0.06), _S.CREAM], [Vector3(0.62, 0.56, 2.10), Vector3(0.30, 0.16, 0.06), _S.CREAM],
-			[Vector3(0, 0.34, 2.12), Vector3(1.84, 0.16, 0.14), _S.DARK_STEEL], [Vector3(0, 0.34, -2.12), Vector3(1.84, 0.16, 0.14), _S.DARK_STEEL],
-			[Vector3(-0.84, 0.30, 1.30), Vector3(0.60, 0.24, 0.60), _S.BLACK, _S.ROD, Vector3(0, 0, 90)], [Vector3(0.84, 0.30, 1.30), Vector3(0.60, 0.24, 0.60), _S.BLACK, _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(-0.84, 0.30, -1.30), Vector3(0.60, 0.24, 0.60), _S.BLACK, _S.ROD, Vector3(0, 0, 90)], [Vector3(0.84, 0.30, -1.30), Vector3(0.60, 0.24, 0.60), _S.BLACK, _S.ROD, Vector3(0, 0, 90)]]},
+		"parts": [[Vector3(0.000, 0.673, 0.000), Vector3(2.080, 1.480, 4.470), _S.CAR_BODY, "sedan"]]},
 	"pickup": {"name": "报废皮卡", "time": 4.0, "noise": 16, "cost": {"scrap": 8, "glass": 2, "parts": 3, "plastic": 2}, "holds": ["fuel", "fuel"],
 		"comps": ["car_door", "battery", "exhaust", "tire", "tire", "horn", "spring"],
-		"parts": [[Vector3(0, 0.66, 0), Vector3(1.90, 0.56, 4.80), _S.RUST],
-			[Vector3(0, 1.26, 0.40), Vector3(1.70, 0.70, 1.50), _S.RUST],
-			[Vector3(0, 1.30, 0.40), Vector3(1.74, 0.40, 1.20), _S.GLASS],
-			[Vector3(0, 1.28, 1.17), Vector3(1.48, 0.46, 0.06), _S.GLASS, _S.BOX, Vector3(-18, 0, 0)],
-			[Vector3(0, 0.96, -1.40), Vector3(1.60, 0.04, 1.90), _S.DARK_STEEL],
-			[Vector3(-0.90, 1.08, -1.40), Vector3(0.10, 0.30, 2.00), _S.RUST], [Vector3(0.90, 1.08, -1.40), Vector3(0.10, 0.30, 2.00), _S.RUST],
-			[Vector3(-0.66, 0.72, 2.41), Vector3(0.30, 0.20, 0.06), _S.CREAM], [Vector3(0.66, 0.72, 2.41), Vector3(0.30, 0.20, 0.06), _S.CREAM],
-			[Vector3(-0.88, 0.38, 1.50), Vector3(0.76, 0.28, 0.76), _S.BLACK, _S.ROD, Vector3(0, 0, 90)], [Vector3(0.88, 0.38, 1.50), Vector3(0.76, 0.28, 0.76), _S.BLACK, _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(-0.88, 0.38, -1.50), Vector3(0.76, 0.28, 0.76), _S.BLACK, _S.ROD, Vector3(0, 0, 90)], [Vector3(0.88, 0.38, -1.50), Vector3(0.76, 0.28, 0.76), _S.BLACK, _S.ROD, Vector3(0, 0, 90)]]},
+		"parts": [[Vector3(0.000, 0.774, 0.005), Vector3(2.080, 1.682, 4.920), Color(0.62, 0.24, 0.17), "pickup"]]},
 	"trash": {"name": "垃圾桶", "time": 0.8, "noise": 7, "cost": {"scrap": 1, "cloth": 1, "plastic": 3}, "comps": ["bucket"],
 		"parts": [[Vector3(0, 0.42, 0), Vector3(0.52, 0.84, 0.52), _S.DARK_STEEL, _S.ROD],
 			[Vector3(0, 0.87, 0), Vector3(0.58, 0.08, 0.58), _S.STEEL, _S.ROD],
@@ -179,10 +158,7 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0, 5.14, 0.60), Vector3(0.10, 0.10, 1.30), _S.DARK_STEEL],
 			[Vector3(0, 5.08, 1.20), Vector3(0.26, 0.14, 0.50), _S.CREAM]]},
 	"hydrant": {"name": "消防栓", "time": 1.6, "noise": 10, "cost": {"scrap": 2}, "comps": ["hydrant_cap", "pipe"],
-		"parts": [[Vector3(0, 0.34, 0), Vector3(0.28, 0.68, 0.28), _S.RED, _S.ROD],
-			[Vector3(0, 0.74, 0), Vector3(0.32, 0.20, 0.32), _S.RED, _S.BALL],
-			[Vector3(0, 0.48, 0), Vector3(0.14, 0.50, 0.14), _S.YELLOW, _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(0, 0.04, 0), Vector3(0.40, 0.08, 0.40), _S.DARK_STEEL, _S.ROD]]},
+		"parts": [[Vector3(0.000, 0.385, 0.030), Vector3(0.520, 0.770, 0.440), _S.RED, "hydrant"]]},
 	"bench": {"name": "长椅", "time": 1.2, "noise": 6, "cost": {"wood": 3}, "comps": ["plank", "plank"],
 		"parts": [[Vector3(0, 0.45, 0.02), Vector3(1.60, 0.06, 0.44), _S.WOOD],
 			[Vector3(0, 0.80, -0.22), Vector3(1.60, 0.36, 0.05), _S.WOOD],
@@ -203,20 +179,14 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0, 0.38, 0), Vector3(0.32, 0.68, 0.32), _S.ORANGE, _S.CONE],
 			[Vector3(0, 0.38, 0), Vector3(0.22, 0.12, 0.22), _S.WHITE, _S.ROD]]},
 	"tires": {"name": "轮胎堆", "time": 0.8, "noise": 4, "cost": {"plastic": 3}, "comps": ["tire", "tire"],
-		"parts": [[Vector3(0, 0.12, 0), Vector3(0.68, 0.23, 0.68), _S.BLACK, _S.ROD],
-			[Vector3(0.05, 0.35, 0.02), Vector3(0.68, 0.23, 0.68), _S.BLACK, _S.ROD],
-			[Vector3(-0.02, 0.58, -0.03), Vector3(0.68, 0.23, 0.68), _S.BLACK, _S.ROD],
-			[Vector3(-0.02, 0.70, -0.03), Vector3(0.36, 0.02, 0.36), _S.DARK_STEEL, _S.ROD]]},
-	"tree": {"name": "枯树", "time": 2.0, "noise": 10, "cost": {"wood": 6}, "comps": ["plank"],
-		"parts": [[Vector3(0, 1.20, 0), Vector3(0.34, 2.40, 0.34), _S.DARK_WOOD, _S.ROD],
-			[Vector3(0.10, 3.00, 0), Vector3(2.60, 1.80, 2.40), _S.DARK_LEAF, _S.BALL],
-			[Vector3(-0.60, 3.50, 0.40), Vector3(1.70, 1.30, 1.60), _S.LEAF, _S.BALL],
-			[Vector3(0.70, 3.70, -0.40), Vector3(1.50, 1.20, 1.50), _S.LEAF, _S.BALL]]},
+		"parts": [[Vector3(0, 0.11, 0), Vector3(0.70, 0.22, 0.70), Color.WHITE, "tire"],
+			[Vector3(0.05, 0.32, 0.03), Vector3(0.68, 0.21, 0.68), Color.WHITE, "tire"],
+			[Vector3(-0.03, 0.53, 0.0), Vector3(0.69, 0.21, 0.69), Color.WHITE, "tire"],
+			[Vector3(0.46, 0.33, 0.16), Vector3(0.66, 0.21, 0.66), Color.WHITE, "tire", Vector3(0, 25, 72)]]},
+	"tree": {"name": "大树", "time": 2.0, "noise": 10, "cost": {"wood": 6}, "comps": ["plank"],
+		"parts": [[Vector3(-0.077, 3.260, -0.053), Vector3(3.671, 7.006, 4.220), Color.WHITE, "tree_b"]]},
 	"pine": {"name": "松树", "time": 2.2, "noise": 11, "cost": {"wood": 8}, "comps": ["plank", "plank"],
-		"parts": [[Vector3(0, 0.90, 0), Vector3(0.36, 1.80, 0.36), _S.DARK_WOOD, _S.ROD],
-			[Vector3(0, 2.30, 0), Vector3(2.70, 2.00, 2.70), _S.DARK_LEAF, _S.CONE],
-			[Vector3(0, 3.50, 0), Vector3(2.10, 1.90, 2.10), Color(0.29, 0.41, 0.25), _S.CONE],
-			[Vector3(0, 4.60, 0), Vector3(1.40, 1.80, 1.40), Color(0.33, 0.45, 0.30), _S.CONE]]},
+		"parts": [[Vector3(0.024, 3.423, -0.208), Vector3(4.945, 7.317, 4.538), Color.WHITE, "pine_a"]]},
 	"log_pile": {"name": "原木堆", "time": 1.6, "noise": 8, "cost": {"wood": 10}, "comps": ["plank", "hoe"],
 		"parts": [[Vector3(-0.42, 0.21, 0), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
 			[Vector3(0, 0.21, 0.05), Vector3(0.42, 1.90, 0.42), _S.DARK_WOOD, _S.ROD, Vector3(90, 0, 0)],
@@ -225,10 +195,7 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.21, 0.56, 0), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
 			[Vector3(0, 0.90, 0), Vector3(0.42, 1.90, 0.42), Color(0.51, 0.35, 0.20), _S.ROD, Vector3(90, 0, 0)]]},
 	"backpack": {"name": "登山包", "time": 0.6, "noise": 3, "cost": {"cloth": 5}, "comps": ["knife"], "holds": ["medkit", "food", "ammo"], "walk": true,
-		"parts": [[Vector3(0, 0.30, 0), Vector3(0.46, 0.60, 0.32), _S.ORANGE],
-			[Vector3(0, 0.62, 0), Vector3(0.50, 0.14, 0.36), _S.DARK_STEEL],
-			[Vector3(0, 0.76, 0), Vector3(0.18, 0.52, 0.18), _S.CREAM, _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(0, 0.24, 0.19), Vector3(0.32, 0.28, 0.10), _S.RUST]]},
+		"parts": [[Vector3(0.000, 0.383, 0.030), Vector3(0.500, 0.687, 0.320), Color(0.36, 0.44, 0.30), "backpack"]]},
 	"gas_pump": {"name": "加油机", "time": 2.6, "noise": 13, "cost": {"scrap": 5, "electronics": 3, "plastic": 2, "parts": 2}, "comps": ["pipe", "gas_can", "sheet"], "holds": ["fuel", "fuel"],
 		"parts": [[Vector3(0, 0.08, 0), Vector3(0.90, 0.16, 0.70), _S.CONCRETE],
 			[Vector3(0, 0.90, 0), Vector3(0.66, 1.50, 0.44), _S.RED],
@@ -243,8 +210,7 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
 			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
 	"bush": {"name": "灌木", "time": 0.6, "noise": 3, "cost": {"wood": 1}, "comps": [], "walk": true,
-		"parts": [[Vector3(0, 0.30, 0), Vector3(1.00, 0.70, 0.90), _S.DARK_LEAF, _S.BALL],
-			[Vector3(0.36, 0.24, 0.20), Vector3(0.60, 0.50, 0.60), _S.LEAF, _S.BALL]]},
+		"parts": [[Vector3(0.027, 0.445, 0.007), Vector3(1.532, 1.265, 1.572), Color.WHITE, "bush_a"]]},
 	"suitcase": {"name": "行李箱", "time": 0.6, "noise": 3, "cost": {"cloth": 3, "plastic": 2}, "comps": ["umbrella"], "holds": ["medkit"], "walk": true,
 		"parts": [[Vector3(0, 0.22, 0), Vector3(0.74, 0.44, 0.28), _S.WOOD],
 			[Vector3(0, 0.47, 0), Vector3(0.24, 0.06, 0.05), _S.DARK_WOOD],
@@ -274,8 +240,7 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(-0.40, 0.45, 0.39), Vector3(0.28, 0.40, 0.02), _S.BLACK], [Vector3(0.20, 0.55, 0.39), Vector3(0.40, 0.22, 0.02), _S.STEEL],
 			[Vector3(0.46, 1.00, -0.20), Vector3(0.10, 0.36, 0.10), _S.STEEL, _S.ROD]]},
 	"barrel": {"name": "油桶", "time": 1.0, "noise": 9, "cost": {"scrap": 3, "plastic": 1}, "comps": ["gas_can"], "holds": ["fuel"],
-		"parts": [[Vector3(0, 0.45, 0), Vector3(0.60, 0.90, 0.60), _S.BLUE, _S.ROD],
-			[Vector3(0, 0.30, 0), Vector3(0.63, 0.04, 0.63), _S.DARK_STEEL, _S.ROD], [Vector3(0, 0.62, 0), Vector3(0.63, 0.04, 0.63), _S.DARK_STEEL, _S.ROD]]},
+		"parts": [[Vector3(0.000, 0.457, 0.000), Vector3(0.608, 0.915, 0.608), Color(0.62, 0.20, 0.15), "barrel"]]},
 	"pallet": {"name": "木托盘", "time": 0.8, "noise": 5, "cost": {"wood": 4}, "comps": ["plank", "nails"],
 		"parts": [[Vector3(0, 0.05, 0), Vector3(1.20, 0.10, 0.14), _S.DARK_WOOD], [Vector3(0, 0.05, 0.42), Vector3(1.20, 0.10, 0.14), _S.DARK_WOOD], [Vector3(0, 0.05, -0.42), Vector3(1.20, 0.10, 0.14), _S.DARK_WOOD],
 			[Vector3(-0.48, 0.13, 0), Vector3(0.18, 0.05, 1.00), _S.WOOD], [Vector3(-0.16, 0.13, 0), Vector3(0.18, 0.05, 1.00), _S.WOOD], [Vector3(0.16, 0.13, 0), Vector3(0.18, 0.05, 1.00), _S.WOOD], [Vector3(0.48, 0.13, 0), Vector3(0.18, 0.05, 1.00), _S.WOOD],
@@ -349,7 +314,25 @@ const HEAVY: Array[String] = ["sedan", "pickup", "tractor", "mixer", "generator"
 ## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
 const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 
+## 这几样东西每件漆色不同，免得满街一个颜色。
+const _PAINTS: Dictionary[String, Array] = {
+	"sedan": [Color(0.30, 0.42, 0.43), Color(0.62, 0.22, 0.16), Color(0.72, 0.70, 0.62), Color(0.55, 0.47, 0.28), Color(0.24, 0.32, 0.46)],
+	"pickup": [Color(0.62, 0.24, 0.17), Color(0.34, 0.42, 0.30), Color(0.70, 0.66, 0.56), Color(0.24, 0.38, 0.50)],
+	"barrel": [Color(0.62, 0.20, 0.15), Color(0.36, 0.44, 0.27), Color(0.24, 0.38, 0.56)],
+	"backpack": [Color(0.36, 0.44, 0.30), Color(0.56, 0.32, 0.18), Color(0.26, 0.38, 0.52)],
+}
+
 static var _bounds: Dictionary[String, AABB] = {}
+
+
+## 第 lot 件这种东西的外形，漆色轮着换。
+static func painted(id: String, lot: int) -> Array:
+	var parts: Array = ALL[id]["parts"]
+	if not _PAINTS.has(id):
+		return parts
+	var body: Array = parts[0].duplicate()
+	body[2] = _PAINTS[id][lot % _PAINTS[id].size()]
+	return [body]
 
 
 static func bounds(id: String) -> AABB:

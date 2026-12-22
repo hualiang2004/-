@@ -8,6 +8,12 @@ const LANDMARK_REACH := 2.2
 
 const _SHOW_DISTANCE := 62.0
 const _TALL_DISTANCE := 95.0
+## 同一种树有两个样子，按编号轮着用。
+const _TREES: Dictionary[String, Array] = {
+	"pine": ["pine_a", "pine_c"],
+	"tree": ["tree_b", "tree_a"],
+	"bush": ["bush_a", "bush_b"],
+}
 
 ## 任务地点的样子和按钮文字。look 表示站着一个人。
 const LANDMARKS: Dictionary[String, Dictionary] = {
@@ -70,13 +76,11 @@ func load_zone(index: int, state: GameState) -> void:
 	_body.name = "Ground"
 	add_child(_body)
 
-	var ground: Color = ZonePlan.ZONES[index]["ground"]
 	Shapes.add_blocker(_body, Vector3(0, -0.5, 0), Vector3(400, 1, 400))
-	Shapes.add_cube(_body, Vector3(0, -0.5, 0), Vector3(420, 1, 420), ground)
 	for side: float in [-1.0, 1.0]:
 		Shapes.add_blocker(_body, Vector3(side * ZonePlan.HALF_X, 5, 0), Vector3(1, 12, ZonePlan.HALF_Z * 2))
 		Shapes.add_blocker(_body, Vector3(0, 5, side * ZonePlan.HALF_Z), Vector3(ZonePlan.HALF_X * 2, 12, 1))
-	_add_scenery(ground)
+	_add_scenery()
 	for spot in plan.spots:
 		if not state.taken[index].has(spot.id):
 			_add_spot(spot)
@@ -132,7 +136,7 @@ func highlight(id: int) -> void:
 		_models[_highlighted].material_overlay = null
 	_highlighted = id
 	if _models.has(id):
-		_models[id].material_overlay = Shapes.hologram()
+		_models[id].material_overlay = Shapes.highlight()
 
 
 ## 拆的时候晃一晃，amount 为 0 时摆正。
@@ -254,10 +258,15 @@ func _add_landmark(id: String) -> void:
 
 func _add_spot(spot: ZonePlan.Spot) -> void:
 	var info := Props.ALL[spot.prop]
-	var model := Shapes.model(info["parts"])
+	var model: MeshInstance3D
+	if not _TREES.has(spot.prop):
+		model = Shapes.model(Props.painted(spot.prop, spot.id))
+		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
+	else:
+		var title: String = _TREES[spot.prop][spot.id % 2]
+		model = _tree(title) if title in Landscape.FAR_TREES else Shapes.add_mesh(null, Sculpts.mesh(title))
 	model.position = spot.position
 	model.rotation_degrees.y = spot.yaw
-	model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
 	_body.add_child(model)
 	_models[spot.id] = model
 	if info.get("walk", false):
@@ -276,7 +285,7 @@ func _add_spot(spot: ZonePlan.Spot) -> void:
 
 
 ## 墙、地板和远景合成几个大网格，一次画完。
-func _add_scenery(ground: Color) -> void:
+func _add_scenery() -> void:
 	var walls: Array = []
 	for wall in plan.walls:
 		walls.append([wall.box.get_center(), wall.box.size, wall.color, wall.shape])
@@ -295,41 +304,91 @@ func _add_scenery(ground: Color) -> void:
 		_roofs.append(model)
 
 	var info := ZonePlan.ZONES[plan.index]
-	var road: Color = info.get("road", Shapes.ASPHALT)
 	var wild: bool = info.get("wild", false)
-	var flat: Array = [[Vector3(0, 0.005, 0), Vector3(ZonePlan.ROAD_HALF * 2 - 1, 0.03, 400), road, Shapes.SLAB]]
-	for side: float in [-1.0, 1.0]:
-		if wild:
-			# 野外没有人行道，只有路边的碎石。
-			flat.append([Vector3(side * 4.9, 0.012, 0), Vector3(1.0, 0.03, 400), ground.darkened(0.25), Shapes.SLAB])
-			continue
-		flat.append([Vector3(side * 5.0, 0.03, 0), Vector3(1.2, 0.10, ZonePlan.HALF_Z * 2), Shapes.CONCRETE, Shapes.SLAB])
-		flat.append([Vector3(side * 28.4, 0.004, 0), Vector3(3.4, 0.02, ZonePlan.HALF_Z * 2), ground.darkened(0.18), Shapes.SLAB])
-	for i in 24 if road == Shapes.ASPHALT else 0:
-		flat.append([Vector3(0, 0.025, -92 + i * 8.0), Vector3(0.18, 0.02, 3.2), Shapes.LINE, Shapes.SLAB])
+	var look := Landscape.ZONES[plan.index]
+	var ground := Landscape.add_ground(_body, look, Vector2(420, 420), info.get("road", Shapes.ASPHALT) == Shapes.ASPHALT)
+	ground.position.y = 0.02
+
+	var flat: Array = []
+	if not wild:
+		for side: float in [-1.0, 1.0]:
+			# 一块块的人行道砖，每隔几米有道缝。
+			for i in ceili(ZonePlan.HALF_Z * 2 / 3.0):
+				flat.append([Vector3(side * 5.35, 0.05, -ZonePlan.HALF_Z + 1.5 + i * 3.0), Vector3(1.3, 0.12, 2.96), Shapes.CONCRETE])
 	for block in plan.decor:
 		flat.append([block.box.get_center(), block.box.size, block.color, block.shape if block.shape != Shapes.BOX or block.box.size.y >= 0.1 else Shapes.SLAB])
-	_add_details(flat, ground)
-	Shapes.add_mesh(_body, Shapes.merge(flat, false)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-
-
-## 草丛、裂缝和天边的楼影，只是好看。
-func _add_details(parts: Array, ground: Color) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 900 + plan.index
-	for i in 150:
-		var at := Vector2(random.randf_range(-52, 52), random.randf_range(-70, 70))
-		if absf(at.x) < 5.8:
-			parts.append([Vector3(at.x * 0.8, 0.022, at.y), Vector3(random.randf_range(0.3, 1.6), 0.02, random.randf_range(0.2, 0.9)),
-				Shapes.ASPHALT.darkened(0.25), Shapes.SLAB])
-		elif i % 3 == 0:
-			for j in 3:
-				parts.append([Vector3(at.x + j * 0.12, 0.14, at.y + j % 2 * 0.1), Vector3(0.10, 0.36, 0.10),
-					Shapes.GRASS.darkened(0.1 * j), Shapes.CONE, Vector3(random.randf_range(-18, 18), 0, random.randf_range(-18, 18))])
-		else:
-			parts.append([Vector3(at.x, 0.006, at.y), Vector3(random.randf_range(0.8, 3.0), 0.02, random.randf_range(0.8, 2.4)),
-				ground.darkened(random.randf_range(0.05, 0.14)), Shapes.SLAB])
-	_add_skyline(parts, random)
+	_add_skyline(flat, random)
+	Shapes.add_mesh(_body, Shapes.merge(flat, false))
+	var bare := _bare_ground()
+	_add_woods(look, random, bare)
+	var verge := 5.0 if wild else 6.2
+	Landscape.add_grass(_body, look, Rect2(-ZonePlan.HALF_X - 8, -ZonePlan.HALF_Z - 6, ZonePlan.HALF_X * 2 + 16, ZonePlan.HALF_Z * 2 + 12), random,
+		func(at: Vector2) -> bool: return absf(at.x) > verge and not bare.has(Vector2i(at.floor())))
+
+
+## 一棵树，走远了换成画片。
+static func _tree(title: String) -> MeshInstance3D:
+	var tree := Shapes.add_mesh(null, Sculpts.mesh(title))
+	tree.visibility_range_end = Landscape.NEAR
+	var far := Shapes.add_mesh(tree, Landscape.far_tree(title))
+	far.visibility_range_begin = Landscape.NEAR
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return tree
+
+
+## 边界外面围一圈树：靠里的是真的树，会投影子；靠外的是画片。
+func _add_woods(look: Dictionary, random: RandomNumberGenerator, bare: Dictionary[Vector2i, bool]) -> void:
+	var kinds: Array = look["woods"]
+	# 区域里面房前屋后的树，树干挡路，但是拆不了。
+	for i in look["inside"]:
+		var at := Vector2(random.randf_range(8.5, ZonePlan.HALF_X - 1.0) * signf(random.randf() - 0.5), random.randf_range(-ZonePlan.HALF_Z + 1.0, ZonePlan.HALF_Z - 1.0))
+		var room := Rect2(at - Vector2.ONE * 1.6, Vector2.ONE * 3.2)
+		if range(-2, 3).any(func(x: int) -> bool: return range(-2, 3).any(func(z: int) -> bool: return bare.has(Vector2i(at.floor()) + Vector2i(x, z)))) \
+				or plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return room.intersects(spot.area())) \
+				or plan.landmarks.values().any(func(mark: Vector3) -> bool: return Vector2(mark.x, mark.z).distance_to(at) < 5.0):
+			continue
+		var tree := _tree(kinds[random.randi() % kinds.size()])
+		_body.add_child(tree)
+		tree.position = Vector3(at.x, 0, at.y)
+		tree.rotation.y = random.randf() * TAU
+		tree.scale = Vector3.ONE * random.randf_range(0.7, 1.05)
+		Shapes.add_blocker(_body, Vector3(at.x, 1.2, at.y), Vector3(0.5, 2.4, 0.5))
+		grid.block(Rect2(at - Vector2.ONE * 0.25, Vector2.ONE * 0.5), 1)
+	var far: Dictionary[String, Array] = {}
+	for i in look["count"]:
+		var title: String = kinds[random.randi() % kinds.size()]
+		var out := pow(random.randf(), 1.4) * 34.0
+		var along := random.randf_range(-1.0, 1.0)
+		var at := Vector3(signf(random.randf() - 0.5) * (ZonePlan.HALF_X + 2.0 + out), 0, along * (ZonePlan.HALF_Z + 30.0))
+		if random.randf() < 0.38:
+			at = Vector3(along * (ZonePlan.HALF_X + 24.0), 0, signf(random.randf() - 0.5) * (ZonePlan.HALF_Z + 2.0 + out))
+			if absf(at.x) < 9.0:
+				at.x = 9.0 * signf(at.x + 0.01) + at.x
+		var pose := Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.85, 1.35)), at)
+		if out < 9.0:
+			var tree := _tree(title)
+			_body.add_child(tree)
+			tree.transform = pose
+			continue
+		if not far.has(title):
+			far[title] = []
+		far[title].append(pose)
+	for title in far:
+		var places: Array[Transform3D] = []
+		places.assign(far[title])
+		Landscape.add_far_woods(_body, title, places)
+
+
+## 有房子、地板的格子，一米一格，不长草也不长树。
+func _bare_ground() -> Dictionary[Vector2i, bool]:
+	var bare: Dictionary[Vector2i, bool] = {}
+	for block in plan.walls + plan.decor:
+		for x in range(floori(block.box.position.x), ceili(block.box.end.x)):
+			for z in range(floori(block.box.position.z), ceili(block.box.end.z)):
+				bare[Vector2i(x, z)] = true
+	return bare
 
 
 ## 天边的影子：城里是楼，乡下是矮坡，荒野是平顶山，山林是雪山。
@@ -356,13 +415,3 @@ func _add_skyline(parts: Array, random: RandomNumberGenerator) -> void:
 				var base := at * 1.12
 				parts.append([base + Vector3.UP * tall * 0.5, Vector3(tall * 1.3, tall, tall * 1.3), Shapes.DARK_LEAF.lerp(Shapes.ROCK, 0.5), Shapes.CONE])
 				parts.append([base + Vector3.UP * tall * 0.86, Vector3(tall * 0.38, tall * 0.30, tall * 0.38), Shapes.WHITE, Shapes.CONE])
-	if kind != "mountains":
-		return
-	# 山林边上再密密围一圈松树，看不到边。
-	for i in 110:
-		var angle := random.randf() * TAU
-		var at := Vector3(cos(angle) * random.randf_range(58, 76), 0, sin(angle) * random.randf_range(76, 92))
-		if absf(at.x) < 8.0:
-			continue
-		var tall := random.randf_range(5, 9)
-		parts.append([at + Vector3.UP * tall * 0.5, Vector3(tall * 0.5, tall, tall * 0.5), Shapes.DARK_LEAF.darkened(random.randf_range(0, 0.2)), Shapes.CONE])

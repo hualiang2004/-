@@ -434,37 +434,41 @@ static func shell_parts(build: CarBuild) -> Array:
 	var half: float = Catalog.BODIES[build.body]["half"]
 	var front := low.position.z
 	var back := low.end.z
+	# 车头是雕好的模型，后面接多长的车厢都行；seam 是接缝在哪里。
+	var cab := Sculpts.part("cab_" + build.body, paint)
+	var seam: float = cab[0].z + cab[1].z * 0.5
+	var length := back - seam
 	var parts: Array = [
-		[low.get_center(), low.size, paint],
-		[high.get_center(), high.size, paint if build.body != "taxi" else Shapes.WOOD],
-		# 底盘和前后保险杠。
-		[Vector3(0, low.position.y + 0.02, (front + back) * 0.5), Vector3(half * 2 - 0.1, 0.22, back - front - 0.1), Shapes.DARK_STEEL],
-		[Vector3(0, low.position.y + 0.12, front - 0.06), Vector3(half * 2 + 0.06, 0.20, 0.18), Shapes.STEEL],
-		[Vector3(0, low.position.y + 0.12, back + 0.06), Vector3(half * 2 + 0.06, 0.20, 0.18), Shapes.STEEL],
+		cab,
+		# 底盘和后保险杠。
+		[Vector3(0, low.position.y + 0.06, (seam + back) * 0.5), Vector3(half * 2 - 0.3, 0.22, length), Shapes.DARK_STEEL],
+		[Vector3(0, low.position.y + 0.12, back + 0.08), Vector3(half * 2 + 0.08, 0.20, 0.18), Shapes.STEEL],
 	]
 	var lamp_y := low.position.y + low.size.y * 0.55
 	for side in _SIDES:
-		parts.append([Vector3(side * half * 0.72, lamp_y, front - 0.02), Vector3(0.28, 0.12, 0.28), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)])
-		parts.append([Vector3(side * half * 0.72, lamp_y, front - 0.06), Vector3(0.22, 0.10, 0.22), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)])
-		parts.append([Vector3(side * half * 0.82, lamp_y, back + 0.02), Vector3(0.16, 0.24, 0.08), Shapes.BAD_GLOW])
+		parts.append([Vector3(side * half * 0.86, lamp_y, back + 0.03), Vector3(0.20, 0.30, 0.08), Shapes.DARK_STEEL])
+		parts.append([Vector3(side * half * 0.86, lamp_y + 0.05, back + 0.06), Vector3(0.13, 0.14, 0.06), Shapes.BAD_GLOW])
+		parts.append([Vector3(side * half * 0.86, lamp_y - 0.09, back + 0.06), Vector3(0.13, 0.07, 0.06), Shapes.WARM_GLOW])
 	match build.body:
 		"taxi":
-			_taxi_details(parts, low, high, half, paint)
+			_taxi_details(parts, low, high, half, seam)
 		"van":
-			_van_details(parts, low, high, half)
+			_van_details(parts, low, high, half, paint, seam)
 		"fire":
-			_fire_details(parts, low, high, half)
-	var radius: float = {"taxi": 0.36, "van": 0.42, "fire": 0.54}[build.body]
+			_fire_details(parts, low, high, half, paint, seam)
+	var radius: float = {"taxi": 0.38, "van": 0.44, "fire": 0.56}[build.body]
 	if build.levels["suspension"] > 0:
-		radius += 0.09
-	var rear_axles: Array[float] = [back - 0.85]
+		radius += 0.07
+	var axles: Array[float] = [front + 0.85, back - 0.85]
 	if build.body == "fire":
-		rear_axles.append(back - 1.95)
-	for z: float in [front + 0.85] + rear_axles:
+		axles.append(back - 2.05)
+	for z in axles:
 		for side in _SIDES:
-			parts.append([Vector3(side * (half - 0.05), radius, z), Vector3(radius * 2, 0.30, radius * 2), Shapes.BLACK, Shapes.ROD, Vector3(0, 0, 90)])
-			parts.append([Vector3(side * (half + 0.07), radius, z), Vector3(radius, 0.10, radius), Shapes.STEEL, Shapes.ROD, Vector3(0, 0, 90)])
-			parts.append([Vector3(side * (half + 0.01), radius * 1.9 + 0.06, z), Vector3(0.10, 0.10, radius * 2.3), Shapes.DARK_STEEL])
+			parts.append([Vector3(side * (half - 0.08), radius, z), Vector3(0.32, radius * 2, radius * 2), Color.WHITE, "wheel", Vector3(0, 0.0 if side > 0.0 else 180.0, 0)])
+			if z > front + 1.0:
+				# 后轮的挡泥板，三段拼成拱形。
+				for piece: Array in [[0.0, 1.0, 0.0], [-0.80, 0.70, 42.0], [0.80, 0.70, -42.0]]:
+					parts.append([Vector3(side * (half + 0.03), radius * (1.0 + piece[1] * 1.22), z + piece[0] * radius * 1.12), Vector3(0.20, 0.06, radius * 1.05), Shapes.DARK_STEEL, Shapes.BOX, Vector3(-piece[2], 0, 0)])
 	_add_armor(parts, build.levels["armor"], low, high, half)
 	_add_machinery(parts, build.levels, low, half)
 	for i in range(2, boxes.size()):
@@ -496,18 +500,14 @@ static func upgrade_parts(build: CarBuild, track: String) -> Array:
 
 ## 加盖的一层：木板墙、一排小窗、四角立柱，最上面一层有屋檐和烟囱。
 static func _storey_details(parts: Array, box: AABB, half: float, is_top: bool, paint: Color) -> void:
-	parts.append([box.get_center(), box.size - Vector3(0.04, 0, 0.04), Shapes.WOOD])
+	parts.append([box.get_center(), box.size - Vector3(0.06, 0, 0.06), Shapes.DARK_WOOD])
 	# 两层之间压一圈车漆色的腰线。
-	parts.append([Vector3(0, box.position.y + 0.06, box.get_center().z), Vector3(half * 2 + 0.10, 0.14, box.size.z + 0.10), paint])
-	var planks := floori((box.size.y - 0.2) / 0.27)
+	parts.append([Vector3(0, box.position.y + 0.06, box.get_center().z), Vector3(half * 2 + 0.12, 0.14, box.size.z + 0.12), paint])
+	_plank_walls(parts, half, box.position.y + 0.14, box.size.y - 0.14, box.position.z, box.end.z)
 	for side in _SIDES:
-		for i in planks:
-			parts.append([Vector3(side * (half + 0.005), box.position.y + 0.28 + i * 0.27, box.get_center().z), Vector3(0.03, 0.23, box.size.z - 0.06), Shapes.WOOD if i % 2 == 0 else Shapes.WOOD.darkened(0.12)])
-		for z: float in [box.position.z + 0.03, box.end.z - 0.03]:
-			parts.append([Vector3(side * (half + 0.01), box.get_center().y, z), Vector3(0.10, box.size.y, 0.12), Shapes.DARK_WOOD])
 		var count := maxi(2, floori(box.size.z / 1.5))
 		for i in count:
-			_cabin_window(parts, Vector3(side * (half + 0.03), box.position.y + 1.24, box.position.z + box.size.z * (i + 0.5) / count), side)
+			_cabin_window(parts, Vector3(side * (half + 0.05), box.position.y + 1.24, box.position.z + box.size.z * (i + 0.5) / count), side)
 	# 前后各一扇窗，后面挂一把检修梯。
 	for z: float in [box.position.z - 0.01, box.end.z + 0.01]:
 		parts.append([Vector3(0, box.position.y + 1.24, z), Vector3(1.10, 0.72, 0.06), Shapes.CREAM])
@@ -517,101 +517,142 @@ static func _storey_details(parts: Array, box: AABB, half: float, is_top: bool, 
 	for x: float in [-0.2, 0.2]:
 		parts.append([Vector3(half - 0.32 + x, box.get_center().y, box.end.z + 0.09), Vector3(0.05, box.size.y, 0.05), Shapes.STEEL])
 	if is_top:
-		parts.append([Vector3(0, box.end.y + 0.02, box.get_center().z), Vector3(half * 2 + 0.24, 0.08, box.size.z + 0.24), Shapes.DARK_WOOD])
-		parts.append([Vector3(-half + 0.30, box.end.y + 0.36, box.end.z - 0.34), Vector3(0.16, 0.66, 0.16), Shapes.DARK_STEEL, Shapes.ROD])
-		parts.append([Vector3(-half + 0.30, box.end.y + 0.72, box.end.z - 0.34), Vector3(0.28, 0.10, 0.28), Shapes.DARK_STEEL, Shapes.CONE])
+		_tin_roof(parts, half, box.end.y, box.position.z, box.end.z)
+		_chimney(parts, Vector3(-half + 0.32, box.end.y, box.end.z - 0.40))
 
 
 ## 出租车头后面接一间木头小屋。
-static func _taxi_details(parts: Array, low: AABB, high: AABB, half: float, paint: Color) -> void:
-	var seam := high.position.z + 1.45
-	# 车头这一截还是出租车的漆。
-	parts.append([Vector3(0, high.get_center().y - 0.02, (high.position.z + seam) * 0.5 - 0.02), Vector3(high.size.x + 0.02, high.size.y, seam - high.position.z + 0.04), paint])
-	parts.append([Vector3(0, high.position.y + 0.72, high.position.z - 0.05), Vector3(high.size.x - 0.22, 0.96, 0.08), Shapes.GLASS])
-	parts.append([Vector3(0, high.end.y + 0.12, high.position.z + 0.42), Vector3(0.62, 0.20, 0.20), Shapes.WARM_GLOW])
-	parts.append([Vector3(0, high.end.y + 0.02, high.position.z + 0.42), Vector3(0.72, 0.06, 0.26), Shapes.BLACK])
-	for i in 4:
-		parts.append([Vector3(0, low.position.y + 0.26 + i * 0.07, low.position.z - 0.02), Vector3(half * 0.86, 0.03, 0.06), Shapes.DARK_STEEL])
-	parts.append([Vector3(0, low.end.y + 0.02, low.position.z + 0.36), Vector3(half * 1.4, 0.04, 0.50), paint.darkened(0.12)])
-	# 小屋的木板、屋檐、前后山墙的立柱。
-	var length := high.end.z - seam
+static func _taxi_details(parts: Array, low: AABB, high: AABB, half: float, seam: float) -> void:
+	parts.append([Vector3(0, high.end.y + 0.16, seam - 0.62), Vector3(0.66, 0.20, 0.22), Shapes.WARM_GLOW])
+	parts.append([Vector3(0, high.end.y + 0.05, seam - 0.62), Vector3(0.76, 0.06, 0.30), Shapes.BLACK])
+	var from := low.position.y + 0.30
+	var tall := high.end.y - from
+	var back := high.end.z
+	var length := back - seam
+	var middle := (seam + back) * 0.5
+	parts.append([Vector3(0, from + tall * 0.5, middle), Vector3(half * 2 - 0.06, tall, length), Shapes.DARK_WOOD])
+	parts.append([Vector3(0, from + 0.02, middle), Vector3(half * 2 + 0.14, 0.14, length + 0.10), Shapes.DARK_WOOD])
+	_plank_walls(parts, half, from + 0.10, tall - 0.10, seam, back)
 	for side in _SIDES:
-		for i in 6:
-			parts.append([Vector3(side * (half + 0.012), high.position.y + 0.14 + i * 0.27, seam + length * 0.5), Vector3(0.03, 0.23, length - 0.10), Shapes.WOOD if i % 2 == 0 else Shapes.WOOD.darkened(0.12)])
-		for z: float in [seam + 0.04, high.end.z - 0.04]:
-			parts.append([Vector3(side * (half + 0.02), high.get_center().y, z), Vector3(0.08, high.size.y, 0.12), Shapes.DARK_WOOD])
-		# 车头的侧窗和棋盘格饰条。
-		parts.append([Vector3(side * (half + 0.012), high.position.y + 0.72, high.position.z + 0.76), Vector3(0.04, 0.66, 0.96), Shapes.GLASS])
-		for i in 18:
-			parts.append([Vector3(side * (low.end.x + 0.008), low.end.y - 0.16 - 0.08 * (i % 2), lerpf(low.position.z + 1.35, low.end.z - 1.35, i / 17.0)),
-				Vector3(0.02, 0.08, 0.13), Shapes.BLACK, Shapes.SLAB])
-		parts.append([Vector3(side * (half + 0.12), high.position.y + 0.30, high.position.z + 0.10), Vector3(0.18, 0.18, 0.08), Shapes.BLACK])
 		# 带窗台花箱的小窗。
 		var count := maxi(1, floori(length / 1.6))
 		for i in count:
 			var z := seam + length * (i + 0.5) / count
-			_cabin_window(parts, Vector3(side * (half + 0.03), high.position.y + 0.90, z), side)
-	parts.append([Vector3(0, high.end.y + 0.03, seam + length * 0.5 + 0.05), Vector3(high.size.x + 0.22, 0.08, length + 0.20), Shapes.DARK_WOOD])
+			_cabin_window(parts, Vector3(side * (half + 0.05), high.position.y + 0.90, z), side)
+		# 挂在侧面的工具箱和油桶。
+		parts.append([Vector3(side * (half - 0.05), low.position.y + 0.12, middle - 0.25), Vector3(0.26, 0.34, 0.80), Shapes.DARK_STEEL])
+		parts.append([Vector3(side * (half + 0.09), low.position.y + 0.18, middle - 0.25), Vector3(0.03, 0.05, 0.14), Shapes.STEEL])
+	_tin_roof(parts, half, high.end.y, seam, back)
 	# 车尾的木门和烟囱。
-	parts.append([Vector3(0.0, high.position.y + 0.66, high.end.z + 0.02), Vector3(0.74, 1.36, 0.05), Shapes.DARK_WOOD])
-	parts.append([Vector3(0.0, high.position.y + 0.92, high.end.z + 0.05), Vector3(0.34, 0.40, 0.03), Shapes.WARM_GLOW])
-	parts.append([Vector3(0.28, high.position.y + 0.60, high.end.z + 0.07), Vector3(0.07, 0.07, 0.07), Shapes.YELLOW, Shapes.BALL])
-	parts.append([Vector3(-half + 0.30, high.end.y + 0.36, high.end.z - 0.34), Vector3(0.16, 0.66, 0.16), Shapes.DARK_STEEL, Shapes.ROD])
-	parts.append([Vector3(-half + 0.30, high.end.y + 0.72, high.end.z - 0.34), Vector3(0.28, 0.10, 0.28), Shapes.DARK_STEEL, Shapes.CONE])
+	parts.append([Vector3(0.0, high.position.y + 0.60, back + 0.05), Vector3(0.80, 1.40, 0.06), Shapes.CREAM])
+	parts.append([Vector3(0.0, high.position.y + 0.60, back + 0.07), Vector3(0.68, 1.28, 0.06), Shapes.RUST.lerp(Shapes.WOOD, 0.5)])
+	parts.append([Vector3(0.0, high.position.y + 0.92, back + 0.10), Vector3(0.34, 0.40, 0.03), Shapes.WARM_GLOW])
+	parts.append([Vector3(0.28, high.position.y + 0.60, back + 0.13), Vector3(0.07, 0.07, 0.07), Shapes.YELLOW, Shapes.BALL])
+	_chimney(parts, Vector3(-half + 0.32, high.end.y, back - 0.40))
+
+
+## 四面横铺的木板墙，每块板深浅和厚薄都差一点，四角有立柱。
+static func _plank_walls(parts: Array, half: float, from: float, tall: float, start: float, back: float) -> void:
+	var count := maxi(1, roundi(tall / 0.27))
+	var step := tall / count
+	var length := back - start
+	for i in count:
+		var y := from + step * (i + 0.5)
+		var tone := Shapes.WOOD.darkened([0.0, 0.10, 0.04, 0.14][i % 4])
+		for side in _SIDES:
+			parts.append([Vector3(side * (half - 0.01), y, (start + back) * 0.5), Vector3(0.06 + 0.012 * (i * 7 % 3), step - 0.012, length - 0.04), tone])
+		parts.append([Vector3(0, y, back - 0.01), Vector3(half * 2 - 0.06, step - 0.012, 0.06 + 0.012 * (i * 5 % 3)), tone])
+	for side in _SIDES:
+		for z: float in [start + 0.03, back]:
+			parts.append([Vector3(side * half, from + tall * 0.5, z), Vector3(0.13, tall + 0.04, 0.13), Shapes.DARK_WOOD])
+
+
+## 出檐的铁皮顶，中间低低地压一条脊；顶是平的，好装炮台。
+static func _tin_roof(parts: Array, half: float, y: float, start: float, back: float) -> void:
+	var count := maxi(2, roundi((back - start + 0.3) / 0.55))
+	var step := (back - start + 0.34) / count
+	parts.append([Vector3(0, y + 0.005, (start + back) * 0.5 + 0.04), Vector3(half * 2 + 0.20, 0.07, back - start + 0.24), Shapes.DARK_WOOD])
+	for i in count:
+		var z := start - 0.10 + step * (i + 0.5)
+		parts.append([Vector3(0, y + 0.055 + 0.008 * (i % 2), z), Vector3(half * 2 + 0.34, 0.045, step + 0.05), Shapes.RUST.darkened(0.06 * (i * 5 % 3))])
+
+
+static func _chimney(parts: Array, at: Vector3) -> void:
+	parts.append([at + Vector3.UP * 0.36, Vector3(0.17, 0.66, 0.17), Shapes.STEEL, Shapes.ROD])
+	parts.append([at + Vector3.UP * 0.07, Vector3(0.28, 0.08, 0.28), Shapes.DARK_STEEL, Shapes.ROD])
+	parts.append([at + Vector3.UP * 0.74, Vector3(0.30, 0.13, 0.30), Shapes.DARK_STEEL, Shapes.CONE])
 
 
 static func _cabin_window(parts: Array, at: Vector3, side: float) -> void:
 	parts.append([at, Vector3(0.05, 0.70, 0.82), Shapes.CREAM])
-	parts.append([at + Vector3(side * 0.02, 0, 0), Vector3(0.05, 0.56, 0.68), Shapes.GLASS])
+	parts.append([at + Vector3(side * 0.02, 0, 0), Vector3(0.05, 0.56, 0.68), Color(0.93, 0.66, 0.30)])
 	parts.append([at + Vector3(side * 0.035, 0, 0), Vector3(0.04, 0.56, 0.05), Shapes.CREAM])
 	parts.append([at + Vector3(side * 0.035, 0, 0), Vector3(0.04, 0.05, 0.68), Shapes.CREAM])
-	parts.append([at + Vector3(side * 0.09, -0.42, 0), Vector3(0.16, 0.14, 0.78), Shapes.RUST])
+	parts.append([at + Vector3(side * 0.09, -0.42, 0), Vector3(0.16, 0.14, 0.78), Shapes.DARK_WOOD])
 	for i in 4:
 		parts.append([at + Vector3(side * 0.09, -0.31, -0.28 + i * 0.19), Vector3(0.14, 0.14, 0.16), Shapes.LEAF, Shapes.BALL])
 		parts.append([at + Vector3(side * 0.13, -0.24, -0.28 + i * 0.19), Vector3(0.06, 0.06, 0.06), Shapes.PINK_GLOW if i % 2 == 0 else Shapes.YELLOW, Shapes.BALL])
 
 
-static func _van_details(parts: Array, low: AABB, high: AABB, half: float) -> void:
-	var glass_y := high.get_center().y - 0.03
-	parts.append([Vector3(0, glass_y - 0.02, high.position.z - 0.10), Vector3(high.size.x - 0.14, high.size.y * 0.92, 0.06), Shapes.GLASS, Shapes.BOX, Vector3(-24, 0, 0)])
-	parts.append([Vector3(0, glass_y, high.end.z + 0.01), Vector3(high.size.x - 0.5, high.size.y * 0.5, 0.04), Shapes.GLASS])
+static func _van_details(parts: Array, low: AABB, high: AABB, half: float, paint: Color, seam: float) -> void:
+	var back := low.end.z
+	var length := back - seam + 0.12
+	var middle := back - length * 0.5
+	var glass_y := high.get_center().y + 0.02
+	parts.append([Vector3(0, low.get_center().y, middle), Vector3(half * 2, low.size.y, length), paint, Shapes.ROUND])
+	parts.append([Vector3(0, high.get_center().y - 0.06, middle), Vector3(half * 2 - 0.05, high.size.y + 0.14, length), paint, Shapes.ROUND])
+	parts.append([Vector3(0, low.end.y - 0.02, middle), Vector3(half * 2 - 0.02, 0.36, length - 0.06), paint])
+	parts.append([Vector3(0, high.end.y - 0.02, middle), Vector3(half * 2 - 0.22, 0.10, length - 0.16), Shapes.CREAM])
+	parts.append([Vector3(0, glass_y, back - 0.02), Vector3(half * 2 - 0.62, high.size.y * 0.56, 0.07), Shapes.BLACK])
+	parts.append([Vector3(0, glass_y, back), Vector3(half * 2 - 0.72, high.size.y * 0.46, 0.07), Shapes.GLASS])
+	parts.append([Vector3(0, low.get_center().y + 0.24, back + 0.03), Vector3(0.40, 0.05, 0.04), Shapes.STEEL])
 	for side in _SIDES:
-		var count := floori(high.size.z / 0.95)
+		var count := maxi(1, floori((length - 0.3) / 0.98))
+		var step := (length - 0.3) / count
 		for i in count:
-			parts.append([Vector3(side * (high.end.x + 0.005), glass_y, high.position.z + 0.52 + i * 0.95), Vector3(0.04, high.size.y * 0.56, 0.74), Shapes.GLASS])
-		parts.append([Vector3(side * (half + 0.01), low.get_center().y + 0.05, -0.55), Vector3(0.03, low.size.y * 0.80, 0.95), Shapes.RUST])
-		parts.append([Vector3(side * (half + 0.04), low.get_center().y + 0.18, -0.24), Vector3(0.04, 0.05, 0.18), Shapes.STEEL])
-		parts.append([Vector3(side * (half + 0.01), low.end.y - 0.10, low.get_center().z), Vector3(0.03, 0.08, low.size.z - 0.3), Shapes.CREAM])
-		parts.append([Vector3(side * (half + 0.12), low.end.y + 0.12, low.position.z + 0.45), Vector3(0.18, 0.24, 0.08), Shapes.BLACK])
-		parts.append([Vector3(side * (half - 0.16), high.end.y + 0.05, high.get_center().z), Vector3(0.06, 0.08, high.size.z - 0.3), Shapes.DARK_STEEL])
-	for i in 4:
-		parts.append([Vector3(0, low.position.y + 0.36 + i * 0.09, low.position.z - 0.02), Vector3(half * 0.86, 0.04, 0.06), Shapes.DARK_STEEL])
+			var z := seam + 0.12 + step * (i + 0.5)
+			parts.append([Vector3(side * (half - 0.025), glass_y, z), Vector3(0.06, high.size.y * 0.62, step - 0.12), Shapes.BLACK])
+			parts.append([Vector3(side * (half - 0.012), glass_y, z), Vector3(0.06, high.size.y * 0.52, step - 0.22), Shapes.GLASS])
+		parts.append([Vector3(side * (half + 0.005), low.end.y - 0.29, middle), Vector3(0.03, 0.10, length - 0.1), Shapes.CREAM])
+		# 拉门的缝、把手和一块生锈的补丁。
+		parts.append([Vector3(side * (half + 0.002), low.get_center().y, seam + 1.15), Vector3(0.02, low.size.y * 0.8, 0.02), Shapes.BLACK, Shapes.SLAB])
+		parts.append([Vector3(side * (half + 0.02), low.get_center().y + 0.18, seam + 1.0), Vector3(0.04, 0.05, 0.18), Shapes.STEEL])
+		parts.append([Vector3(side * (half + 0.005), low.position.y + 0.42, seam + 0.55), Vector3(0.03, 0.36, 0.52), Shapes.RUST])
+		parts.append([Vector3(side * (half - 0.16), high.end.y + 0.09, middle), Vector3(0.05, 0.06, length - 0.3), Shapes.DARK_STEEL])
 
 
-static func _fire_details(parts: Array, low: AABB, high: AABB, half: float) -> void:
+static func _fire_details(parts: Array, low: AABB, high: AABB, half: float, paint: Color, seam: float) -> void:
+	var back := low.end.z
+	var length := back - seam + 0.04
+	var middle := back - length * 0.5
 	var glass_y := high.get_center().y
-	parts.append([Vector3(0, glass_y - 0.02, high.position.z - 0.06), Vector3(high.size.x - 0.16, high.size.y * 0.90, 0.06), Shapes.GLASS, Shapes.BOX, Vector3(-14, 0, 0)])
+	var tall := high.end.y - low.position.y
+	parts.append([Vector3(0, low.position.y + tall * 0.5, middle), Vector3(half * 2 - 0.06, tall, length), paint])
+	parts.append([Vector3(0, high.end.y - 0.02, middle), Vector3(half * 2 + 0.04, 0.12, length + 0.02), Shapes.STEEL])
+	parts.append([Vector3(0, low.position.y + 0.12, middle), Vector3(half * 2 + 0.02, 0.16, length), Shapes.STEEL])
 	for side in _SIDES:
-		parts.append([Vector3(side * (high.end.x + 0.005), glass_y, high.position.z + 0.75), Vector3(0.04, high.size.y * 0.62, 0.90), Shapes.GLASS])
-		parts.append([Vector3(side * (half + 0.01), low.end.y - 0.06, low.get_center().z), Vector3(0.03, 0.14, low.size.z - 0.1), Shapes.WHITE])
+		parts.append([Vector3(side * (half - 0.01), low.end.y - 0.08, middle), Vector3(0.06, 0.18, length - 0.04), Shapes.WHITE])
 		# 器材舱的卷帘门。
-		var start := high.position.z + 1.7
-		var count := floori((low.end.z - start - 0.2) / 1.05)
+		var count := maxi(1, floori((length - 0.2) / 1.1))
+		var step := (length - 0.2) / count
 		for i in count:
-			var z := start + 0.5 + i * 1.05
-			for j in 5:
-				parts.append([Vector3(side * (half + 0.012), low.position.y + 0.42 + j * 0.12, z), Vector3(0.03, 0.10, 0.90), Shapes.STEEL])
-			parts.append([Vector3(side * (high.end.x + 0.01), glass_y, z), Vector3(0.03, high.size.y * 0.5, 0.86), Shapes.GLASS])
+			var z := seam + 0.12 + step * (i + 0.5)
+			parts.append([Vector3(side * (half - 0.03), low.position.y + 0.66, z), Vector3(0.06, 0.84, step - 0.08), Shapes.DARK_STEEL])
+			for j in 6:
+				parts.append([Vector3(side * (half - 0.005), low.position.y + 0.33 + j * 0.13, z), Vector3(0.05, 0.115, step - 0.16), Shapes.STEEL])
+			parts.append([Vector3(side * (half + 0.025), low.position.y + 0.30, z), Vector3(0.03, 0.05, 0.26), Shapes.YELLOW])
+			parts.append([Vector3(side * (half - 0.035), glass_y, z), Vector3(0.06, high.size.y * 0.62, step - 0.14), Shapes.DARK_STEEL])
+			parts.append([Vector3(side * (half - 0.02), glass_y, z), Vector3(0.06, high.size.y * 0.50, step - 0.26), Shapes.GLASS])
 		# 车顶边上的梯子。
 		for rail: float in [0.0, 0.26]:
-			parts.append([Vector3(side * (half - 0.12 - rail), high.end.y + 0.10, high.get_center().z + 0.6), Vector3(0.05, 0.08, high.size.z - 1.5), Shapes.STEEL])
-		var rungs := floori((high.size.z - 1.6) / 0.35)
-		for i in rungs:
-			parts.append([Vector3(side * (half - 0.25), high.end.y + 0.10, high.position.z + 1.5 + i * 0.35), Vector3(0.24, 0.04, 0.05), Shapes.STEEL])
-		parts.append([Vector3(side * 0.42, high.end.y + 0.12, high.position.z + 0.35), Vector3(0.44, 0.18, 0.24), Shapes.BLUE_GLOW if side > 0 else Shapes.BAD_GLOW])
-	parts.append([Vector3(0, high.end.y + 0.08, high.position.z + 0.35), Vector3(1.30, 0.10, 0.30), Shapes.DARK_STEEL])
-	parts.append([Vector3(0, low.get_center().y + 0.1, low.position.z - 0.02), Vector3(half * 0.95, 0.36, 0.06), Shapes.DARK_STEEL])
-	parts.append([Vector3(0.0, low.get_center().y, low.end.z + 0.08), Vector3(0.80, 0.22, 0.80), Shapes.RUST, Shapes.ROD, Vector3(90, 0, 0)])
+			parts.append([Vector3(side * (half - 0.12 - rail), high.end.y + 0.12, middle), Vector3(0.05, 0.08, length - 0.3), Shapes.STEEL])
+		for i in floori((length - 0.4) / 0.35):
+			parts.append([Vector3(side * (half - 0.25), high.end.y + 0.12, seam + 0.3 + i * 0.35), Vector3(0.24, 0.04, 0.05), Shapes.STEEL])
+		parts.append([Vector3(side * 0.42, high.end.y + 0.20, seam - 1.35), Vector3(0.46, 0.20, 0.28), Shapes.BLUE_GLOW if side > 0 else Shapes.BAD_GLOW])
+	parts.append([Vector3(0, high.end.y + 0.10, seam - 1.35), Vector3(1.40, 0.08, 0.36), Shapes.DARK_STEEL])
+	# 车尾盘着的水带。
+	for i in 3:
+		parts.append([Vector3(0, low.get_center().y + 0.1, back + 0.06), Vector3(0.80 - i * 0.22, 0.20 + i * 0.03, 0.80 - i * 0.22), Shapes.CLOTH if i % 2 == 0 else Shapes.CREAM, Shapes.ROD, Vector3(90, 0, 0)])
 
 
 static func _add_armor(parts: Array, level: int, low: AABB, high: AABB, half: float) -> void:

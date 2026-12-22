@@ -10,16 +10,21 @@ var high_quality := true:
 		sun.shadow_enabled = value
 		var view := get_viewport()
 		view.msaa_3d = Viewport.MSAA_2X if value else Viewport.MSAA_DISABLED
+		environment.glow_enabled = value
+		Landscape.high_quality = value
 		_fit_resolution()
 
-var _sky := ProceduralSkyMaterial.new()
+var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
 var _shown_hour := -1.0
 var _shown_zone := -1
 
 
-func _ready() -> void:
+func _init() -> void:
 	environment = Environment.new()
+
+
+func _ready() -> void:
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -32,8 +37,17 @@ func _ready() -> void:
 	environment.fog_density = 1.0
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
-	_sky.sky_curve = 0.12
-	_sky.ground_curve = 0.02
+	_sky.shader = preload("res://scripts/shaders/sky.gdshader")
+	_sky.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
+	environment.fog_depth_curve = 1.3
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.12
+	environment.adjustment_saturation = 1.14
+	environment.glow_enabled = high_quality
+	environment.glow_intensity = 0.35
+	environment.glow_bloom = 0.02
+	environment.glow_hdr_threshold = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 34.0
 	sun.shadow_blur = 1.5
@@ -50,16 +64,16 @@ func _ready() -> void:
 
 ## 一天里几个时刻的样子，中间的时刻两头混合。
 ## 每行：几点、天顶、地平线、环境光、环境光强度、阳光颜色、阳光强度、雾从多远开始、到多远全白、太阳高度、太阳方位。
-## 天顶和地平线写 null 的用区域自己的颜色。
+## 天顶和地平线写 null 的用区域自己的颜色。环境光偏蓝，阳光偏暖，影子里才有冷暖对比。
 const _HOURS: Array[Array] = [
-	[0.0, Color(0.03, 0.05, 0.12), Color(0.09, 0.12, 0.20), Color(0.42, 0.52, 0.80), 0.55, Color(0.62, 0.74, 1.0), 0.42, 14.0, 62.0, -58.0, -40.0],
-	[5.2, Color(0.05, 0.08, 0.18), Color(0.16, 0.18, 0.28), Color(0.46, 0.54, 0.80), 0.55, Color(0.62, 0.74, 1.0), 0.40, 16.0, 70.0, -40.0, -60.0],
-	[6.3, Color(0.35, 0.45, 0.66), Color(0.96, 0.68, 0.50), Color(1.0, 0.86, 0.78), 0.62, Color(1.0, 0.74, 0.50), 1.10, 30.0, 110.0, -18.0, 60.0],
-	[8.5, null, null, null, 0.62, Color(1.0, 0.93, 0.80), 1.15, 28.0, 100.0, -46.0, 38.0],
-	[16.5, null, null, null, 0.62, Color(1.0, 0.93, 0.80), 1.15, 28.0, 100.0, -46.0, -30.0],
-	[18.3, Color(0.36, 0.34, 0.52), Color(0.98, 0.56, 0.34), Color(1.0, 0.78, 0.66), 0.60, Color(1.0, 0.58, 0.34), 1.0, 26.0, 100.0, -14.0, -62.0],
-	[19.4, Color(0.06, 0.08, 0.18), Color(0.20, 0.18, 0.28), Color(0.46, 0.50, 0.76), 0.55, Color(0.62, 0.70, 1.0), 0.40, 16.0, 66.0, -30.0, -70.0],
-	[24.0, Color(0.03, 0.05, 0.12), Color(0.09, 0.12, 0.20), Color(0.42, 0.52, 0.80), 0.55, Color(0.62, 0.74, 1.0), 0.42, 14.0, 62.0, -58.0, -40.0],
+	[0.0, Color(0.05, 0.09, 0.20), Color(0.15, 0.22, 0.34), Color(0.42, 0.54, 0.86), 0.62, Color(0.55, 0.68, 1.0), 0.75, 12.0, 84.0, -52.0, 142.0],
+	[5.2, Color(0.08, 0.13, 0.27), Color(0.24, 0.29, 0.42), Color(0.46, 0.55, 0.84), 0.62, Color(0.58, 0.70, 1.0), 0.70, 14.0, 90.0, -40.0, 120.0],
+	[6.3, Color(0.30, 0.44, 0.68), Color(0.98, 0.72, 0.52), Color(0.74, 0.74, 0.92), 0.50, Color(1.0, 0.70, 0.42), 1.5, 26.0, 130.0, -17.0, 60.0],
+	[8.5, null, null, null, 0.52, Color(1.0, 0.86, 0.64), 1.75, 24.0, 135.0, -40.0, 128.0],
+	[16.5, null, null, null, 0.52, Color(1.0, 0.85, 0.62), 1.75, 24.0, 135.0, -42.0, 150.0],
+	[18.3, Color(0.28, 0.32, 0.56), Color(1.0, 0.56, 0.34), Color(0.72, 0.66, 0.88), 0.48, Color(1.0, 0.54, 0.28), 1.5, 22.0, 120.0, -13.0, 208.0],
+	[19.4, Color(0.09, 0.12, 0.27), Color(0.34, 0.27, 0.40), Color(0.48, 0.52, 0.82), 0.62, Color(0.60, 0.66, 1.0), 0.70, 13.0, 86.0, -30.0, 190.0],
+	[24.0, Color(0.05, 0.09, 0.20), Color(0.15, 0.22, 0.34), Color(0.42, 0.54, 0.86), 0.62, Color(0.55, 0.68, 1.0), 0.75, 12.0, 84.0, -52.0, 142.0],
 ]
 
 
@@ -91,15 +105,16 @@ static func _day_look(row: Array, zone: int) -> Array:
 		var info := ZonePlan.ZONES[zone]
 		look[1] = info["sky"]
 		look[2] = info["fog"]
-		look[3] = Color(info["fog"]).lerp(Color.WHITE, 0.45)
+		look[3] = Color(0.66, 0.77, 0.98)
 	return look
 
 
 func _apply(top: Color, horizon: Color, ambient: Color, ambient_energy: float, light: Color, energy: float, near: float, far: float) -> void:
-	_sky.sky_top_color = top
-	_sky.sky_horizon_color = horizon
-	_sky.ground_horizon_color = horizon
-	_sky.ground_bottom_color = horizon.darkened(0.3)
+	var dark := 1.0 - smoothstep(0.1, 0.4, horizon.get_luminance())
+	_sky.set_shader_parameter("top", top)
+	_sky.set_shader_parameter("horizon", horizon)
+	_sky.set_shader_parameter("cloud", horizon.lerp(light, 0.75).lightened(0.35 * (1.0 - dark)).darkened(0.45 * dark))
+	_sky.set_shader_parameter("stars", dark)
 	environment.fog_light_color = horizon
 	environment.fog_depth_begin = near
 	environment.fog_depth_end = far

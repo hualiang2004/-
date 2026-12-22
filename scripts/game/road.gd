@@ -5,6 +5,8 @@ extends Node3D
 const _VARIANTS := 6
 const _GROUND_WIDTH := 340.0
 const _SIDES: Array[float] = [-1.0, 1.0]
+## 离镜头多远换成只有树片的简单版。
+const _DETAIL := 58.0
 
 var loop := RoadLoop.new()
 
@@ -16,16 +18,31 @@ var _things: Array[Node3D] = []
 
 
 func _ready() -> void:
-	var ground := _ground_mesh()
-	var scenery: Array[Mesh] = []
+	var near: Array[Mesh] = []
+	var far: Array[Mesh] = []
 	for variant in _VARIANTS:
-		scenery.append(_scenery_mesh(100 + variant))
+		_plant(100 + variant, near, far)
 	for slot in RoadLoop.COUNT:
 		var chunk := Node3D.new()
 		add_child(chunk)
 		_chunks.append(chunk)
-		Shapes.add_mesh(chunk, ground)
-		_props.append(scenery.map(func(mesh: Mesh) -> MeshInstance3D: return Shapes.add_mesh(chunk, mesh)))
+		Landscape.add_ground(chunk, Landscape.ROAD, Vector2(_GROUND_WIDTH, RoadLoop.CHUNK_LENGTH))
+		var random := RandomNumberGenerator.new()
+		random.seed = 40 + slot
+		for side in _SIDES:
+			Landscape.add_grass(chunk, Landscape.ROAD, Rect2(side * 19.0 - 14.0, -RoadLoop.CHUNK_LENGTH * 0.5, 28, RoadLoop.CHUNK_LENGTH), random,
+				func(at: Vector2) -> bool: return absf(at.x) > 5.0)
+		var shown: Array[Node3D] = []
+		for variant in _VARIANTS:
+			var scene := Node3D.new()
+			chunk.add_child(scene)
+			var detail := Shapes.add_mesh(scene, near[variant])
+			detail.visibility_range_end = _DETAIL
+			var simple := Shapes.add_mesh(scene, far[variant])
+			simple.visibility_range_begin = _DETAIL
+			simple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			shown.append(scene)
+		_props.append(shown)
 	_refresh()
 
 
@@ -47,12 +64,12 @@ func start_trip(roadside: Roadside) -> void:
 			add_child(foe)
 			foe.animate(0.1, 0.0)
 		else:
-			var model := Shapes.model(Props.ALL[thing.prop]["parts"])
+			var model := Shapes.model(Props.painted(thing.prop, _things.size()))
 			if thing.kind == Roadside.Kind.WRECK:
 				model.rotation.y = randf_range(-0.7, 0.7)
 			else:
 				# 能捡的罩着蓝光，远远就能看见。
-				model.material_overlay = Shapes.hologram()
+				model.material_overlay = Shapes.highlight()
 				model.rotation.y = -PI * 0.5 * signf(thing.x)
 				model.scale = Vector3.ONE * 1.25
 			node = model
@@ -102,43 +119,50 @@ func _refresh() -> void:
 			_props[slot][variant].visible = variant == shown
 
 
-static func _ground_mesh() -> Mesh:
-	var parts: Array = [
-		[Vector3(0, -0.1, 0), Vector3(_GROUND_WIDTH, 0.1, RoadLoop.CHUNK_LENGTH), Shapes.SAND, Shapes.SLAB],
-		[Vector3(0, -0.04, 0), Vector3(9, 0.06, RoadLoop.CHUNK_LENGTH), Shapes.ASPHALT, Shapes.SLAB],
-	]
-	for i in 4:
-		parts.append([Vector3(-2.2, 0, -15 + i * 10), Vector3(0.18, 0.02, 4), Shapes.LINE, Shapes.SLAB])
-	for side in _SIDES:
-		parts.append([Vector3(side * 4.9, -0.03, 0), Vector3(0.9, 0.06, RoadLoop.CHUNK_LENGTH), Shapes.SAND.darkened(0.2), Shapes.SLAB])
-	return Shapes.merge(parts, false)
-
-
-static func _scenery_mesh(scenery_seed: int) -> Mesh:
+## 一段路两边的东西，摆成近处和远处两个版本：近处是真的树，远处全是树片。
+static func _plant(scenery_seed: int, near: Array[Mesh], far: Array[Mesh]) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = scenery_seed
 	var parts: Array = []
+	var trees: Array = []
 	for side in _SIDES:
-		var lean := random.randf_range(-12, 12)
-		var pole_z := random.randf_range(-12, 12)
-		parts.append([Vector3(side * 7, 3, pole_z), Vector3(0.2, 6, 0.2), Shapes.DARK_WOOD, Shapes.ROD, Vector3(0, 0, lean)])
-		parts.append([Vector3(side * 7 - sin(deg_to_rad(lean)) * 2.6, 5.4, pole_z), Vector3(1.8, 0.14, 0.14), Shapes.DARK_WOOD, Shapes.BOX, Vector3(0, 0, lean)])
-		for i in 4:
-			var size := random.randf_range(0.8, 3)
-			parts.append([Vector3(side * random.randf_range(9, 45), size * 0.2, random.randf_range(-17, 17)),
-				Vector3(size, size * 0.7, size * 1.2), Shapes.ROCK, Shapes.BALL])
-		for i in 8:
-			parts.append([Vector3(side * random.randf_range(6, 30), 0.15, random.randf_range(-19, 19)),
-				Vector3(0.3, 0.5, 0.3), Shapes.GRASS, Shapes.CONE])
-		if random.randf() < 0.6:
-			var at := Vector3(side * random.randf_range(10, 22), 0, random.randf_range(-14, 14))
-			parts.append([at + Vector3.UP * 1.2, Vector3(0.34, 2.4, 0.34), Shapes.DARK_WOOD, Shapes.ROD])
-			parts.append([at + Vector3.UP * 3.0, Vector3(2.6, 2.0, 2.4), Shapes.DARK_LEAF, Shapes.BALL])
-		if random.randf() < 0.55:
-			var tall := random.randf_range(3, 9)
-			var at := Vector3(side * random.randf_range(20, 40), tall * 0.5, random.randf_range(-10, 10))
-			var size := Vector3(random.randf_range(6, 12), tall, random.randf_range(6, 12))
-			parts.append([at, size, [Shapes.PLASTER, Shapes.BRICK, Shapes.CONCRETE][random.randi_range(0, 2)], Shapes.SLAB])
+		# 电线杆立在同一侧，隔一段一根。
+		if side > 0.0:
+			parts.append(Sculpts.part("pole", Color.WHITE, Vector3(7.2, 0, 0)))
+		elif random.randf() < 0.5:
 			for i in 3:
-				parts.append([at + Vector3(-side * size.x * 0.5, 0, (i - 1) * size.z * 0.3), Vector3(0.1, 1.3, 1.0), Shapes.GLASS, Shapes.SLAB])
-	return Shapes.merge(parts, false)
+				var rail := Sculpts.part("rail", Color.WHITE)
+				parts.append([Vector3(-5.5, rail[0].y, -4.0 + i * 4.0), rail[1], rail[2], rail[3], Vector3(0, 90, 0)])
+		for i in 3:
+			var size := random.randf_range(0.8, 3.0)
+			parts.append([Vector3(side * random.randf_range(8, 30), size * 0.28, random.randf_range(-17, 17)),
+				Vector3(size, size * 0.7, size * 1.2), Shapes.ROCK, ["rock_a", "rock_b", "rock_c"][random.randi() % 3], Vector3(0, random.randf() * 360.0, 0)])
+		for i in 5:
+			var bush := Sculpts.part(["bush_a", "bush_b"][random.randi() % 2])
+			var grown := random.randf_range(0.7, 1.3)
+			parts.append([Vector3(side * random.randf_range(6.6, 16), bush[0].y * grown, random.randf_range(-18, 18)), bush[1] * grown, bush[2], bush[3], Vector3(0, random.randf() * 360.0, 0)])
+		for i in 4:
+			var title: String = Landscape.FAR_TREES[[0, 1, 0, 1, 2, 3][random.randi() % 6]]
+			trees.append([title, Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.4)),
+				Vector3(side * random.randf_range(9.5, 20), 0, -16.0 + i * 10.0 + random.randf_range(-3, 3)))])
+	var back: Array = []
+	for i in 26:
+		back.append([Landscape.FAR_TREES[[0, 1, 0, 1, 2, 3][random.randi() % 6]], Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.6)),
+			Vector3(_SIDES[i % 2] * random.randf_range(22, 58), 0, random.randf_range(-20, 20)))])
+	var close: Array = []
+	for tree: Array in trees:
+		var part := Sculpts.part(tree[0])
+		var pose: Transform3D = tree[1]
+		close.append([pose * part[0], part[1] * pose.basis.get_scale(), part[2], part[3], pose.basis.orthonormalized()])
+	near.append(_with_cards(Shapes.merge(parts + close, false), back))
+	far.append(_with_cards(ArrayMesh.new(), back + trees))
+
+
+## 给网格加一层树片。
+static func _with_cards(mesh: ArrayMesh, trees: Array) -> ArrayMesh:
+	var cards := SurfaceTool.new()
+	cards.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tree: Array in trees:
+		cards.append_from(Landscape.far_tree(tree[0]), 0, tree[1])
+	cards.set_material(Landscape.far_tree(Landscape.FAR_TREES[0]).surface_get_material(0))
+	return cards.commit(mesh)

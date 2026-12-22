@@ -1,11 +1,17 @@
 class_name Shapes
 extends RefCounted
-## 所有模型都由几种基本形状拼成，在这里合成网格。颜色写进顶点，全场只用三种材质，
-## 所以手机上画得快，以后换正式模型也不影响规则代码。
+## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个手绘材质 painted.gdshader，
+## 所以手机上画得快。
 ##
 ## 一个部分写作 [中心, 大小, 颜色, 形状, 旋转]，后两项可以省略。旋转写角度，也可以直接给 Basis。
+## 形状可以是下面几种基本形状，也可以是 assets/models 里一个雕好的模型的名字，见 Sculpts。
+## 用雕好的模型时，大小是它的外框，颜色是它的漆色。
 
-enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE }
+## SOFT 是鼓起来的软垫，ROUND 是大圆角的壳子。
+enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE, SOFT, ROUND }
+
+## 材质种类，决定画成什么质感，和 painted.gdshader 里的编号一致。
+enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK }
 
 const SAND := Color(0.62, 0.52, 0.37)
 const GRAVEL := Color(0.50, 0.47, 0.43)
@@ -60,12 +66,29 @@ const EYE_GLOW := Color(1.00, 0.97, 0.85)
 const _GLOWING: Array[Color] = [
 	WARM_GLOW, FIRE_GLOW, PINK_GLOW, BLUE_GLOW, GOOD_GLOW, BAD_GLOW, EYE_GLOW]
 
-const _ROUND := 12
+const _ROUND := 14
+const _FAR := 1000.0 ## 没有直边的面，边缘距离写成很大
+
+## 一个网格里能有的三种表面，各用一个材质。
+const LOOKS: Array[String] = ["solid", "bright", "leaf"]
+
+## 没列出来的颜色按 PLAIN 画。
+const _KINDS: Dictionary[Color, Kind] = {
+	WOOD: Kind.WOOD, DARK_WOOD: Kind.WOOD, CLOTH: Kind.CLOTH, DENIM: Kind.CLOTH, INTERIOR: Kind.CLOTH,
+	STEEL: Kind.METAL, DARK_STEEL: Kind.METAL, RUST: Kind.METAL, CAR_BODY: Kind.PAINT,
+	YELLOW: Kind.PAINT, ORANGE: Kind.PAINT, RED: Kind.PAINT, BLUE: Kind.PAINT, WHITE: Kind.PAINT,
+	GLASS: Kind.GLASS, WATER: Kind.GLASS, PANEL: Kind.GLASS, BLACK: Kind.RUBBER,
+	CONCRETE: Kind.STONE, PLASTER: Kind.STONE, ROCK: Kind.STONE, ASPHALT: Kind.STONE, GRAVEL: Kind.STONE,
+	SAND: Kind.STONE, SOIL: Kind.STONE, BRICK: Kind.BRICK, TILE: Kind.STONE,
+	LEAF: Kind.LEAF, DARK_LEAF: Kind.LEAF, GRASS: Kind.LEAF, SKIN: Kind.SKIN, ZOMBIE_SKIN: Kind.SKIN, HAIR: Kind.SKIN,
+}
 
 static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}
-static var _materials: Dictionary[bool, StandardMaterial3D] = {}
+static var _materials: Dictionary[String, Material] = {}
+static var _kinds: Dictionary[Color, Kind] = {}
 static var _hologram: ShaderMaterial
+static var _highlight: ShaderMaterial
 static var _blob: PlaneMesh
 
 
@@ -124,7 +147,7 @@ static func is_glowing(color: Color) -> bool:
 	return color in _GLOWING
 
 
-## 把一组部分合成一个网格，最多两个表面：受光的和自发光的。
+## 把一组部分合成一个网格，最多三个表面：受光的、自发光的和树叶。
 ## shaded 会让靠近地面的部分暗一点，不用实时阴影也有体积感。
 static func merge(parts: Array, shaded := true) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
@@ -134,19 +157,40 @@ static func merge(parts: Array, shaded := true) -> ArrayMesh:
 		var half: float = part[1].y * 0.5
 		low = minf(low, part[0].y - half)
 		high = maxf(high, part[0].y + half)
-	for glowing: bool in [false, true]:
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var count := 0
-		for part: Array in parts:
-			if (part[2] in _GLOWING) == glowing:
-				_append(tool, part, low, high, shaded and not glowing)
-				count += 1
-		if count == 0:
-			continue
-		tool.set_material(material(glowing))
-		tool.commit(mesh)
+	var buffers: Array[MeshBuffer] = []
+	for look in LOOKS:
+		buffers.append(MeshBuffer.new())
+	for part: Array in parts:
+		_append(buffers, part, low, high, shaded)
+	for i in LOOKS.size():
+		buffers[i].commit(mesh, material(LOOKS[i]))
 	return mesh
+
+
+static func part_is_sculpt(part: Array) -> bool:
+	return part.size() > 3 and part[3] is String
+
+
+## 这种颜色画成什么质感。调暗、调亮过的颜色跟着最接近的原色走。
+static func kind_of(color: Color) -> Kind:
+	if _KINDS.has(color):
+		return _KINDS[color]
+	if not _kinds.has(color):
+		var best := Kind.PLAIN
+		var nearest := 0.035
+		var tone := Vector3(color.r, color.g, color.b)
+		for known in _KINDS:
+			var other := Vector3(known.r, known.g, known.b)
+			if tone.length() < 0.05 or other.length() < 0.05:
+				continue
+			# 比色相，明暗差得不多才算同一种东西。
+			var gap := tone.normalized().distance_to(other.normalized())
+			var ratio := tone.length() / other.length()
+			if gap < nearest and ratio > 0.4 and ratio < 1.5:
+				nearest = gap
+				best = _KINDS[known]
+		_kinds[color] = best
+	return _kinds[color]
 
 
 ## 把一组部分整体搬到另一个姿势，用来把几件部件合成一个网格。
@@ -192,86 +236,104 @@ static func add_blob_shadow(parent: Node3D, radius: float) -> void:
 	shadow.scale = Vector3(radius, 1, radius)
 
 
-static func material(glowing: bool) -> StandardMaterial3D:
-	if not _materials.has(glowing):
-		var result := StandardMaterial3D.new()
-		result.vertex_color_use_as_albedo = true
-		result.vertex_color_is_srgb = true
-		result.roughness = 0.85
-		result.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		if glowing:
-			result.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_materials[glowing] = result
-	return _materials[glowing]
+static func material(look: String) -> Material:
+	if not _materials.has(look):
+		match look:
+			"bright":
+				var light := StandardMaterial3D.new()
+				light.vertex_color_use_as_albedo = true
+				light.vertex_color_is_srgb = true
+				light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_materials[look] = light
+			"solid":
+				var paint := ShaderMaterial.new()
+				paint.shader = preload("res://scripts/shaders/painted.gdshader")
+				paint.set_shader_parameter("strokes", preload("res://assets/paint/paint.png"))
+				_materials[look] = paint
+			"leaf":
+				_materials[look] = foliage(preload("res://assets/paint/leaves.png"))
+	return _materials[look]
 
 
-## 蓝色发光的预览材质，用来表示“可以拆”和“还没装上”。
+## 树叶的材质，atlas 是叶子的贴图。
+static func foliage(atlas: Texture2D) -> ShaderMaterial:
+	var leaf := ShaderMaterial.new()
+	leaf.shader = preload("res://scripts/shaders/leaf.gdshader")
+	leaf.set_shader_parameter("atlas", atlas)
+	leaf.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
+	return leaf
+
+
+## 半透明的蓝色预览材质，用来表示“还没装上”。
 static func hologram() -> ShaderMaterial:
 	if _hologram == null:
-		var shader := Shader.new()
-		shader.code = """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
-uniform vec3 tint : source_color = vec3(0.35, 0.75, 1.0);
-void fragment() {
-	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.5);
-	float pulse = 0.85 + 0.15 * sin(TIME * 5.0);
-	ALBEDO = tint * (0.32 + rim * 0.9) * pulse;
-	ALPHA = 1.0;
-}
-"""
-		_hologram = ShaderMaterial.new()
-		_hologram.shader = shader
+		_hologram = _ghost(0.62)
 	return _hologram
 
 
-static func _append(tool: SurfaceTool, part: Array, low: float, high: float, shaded: bool) -> void:
-	var shape: int = part[3] if part.size() > 3 else BOX
+## 淡淡的一层蓝光，罩在“可以拆”“可以捡”的东西上，看得清本来的样子。
+static func highlight() -> ShaderMaterial:
+	if _highlight == null:
+		_highlight = _ghost(0.16)
+	return _highlight
+
+
+static func _ghost(strength: float) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	result.shader = preload("res://scripts/shaders/ghost.gdshader")
+	result.set_shader_parameter("strength", strength)
+	return result
+
+
+static func _append(buffers: Array[MeshBuffer], part: Array, low: float, high: float, shaded: bool) -> void:
 	var turn := Basis.IDENTITY
 	if part.size() > 4:
 		turn = part[4] if part[4] is Basis else Basis.from_euler(part[4] * (PI / 180.0))
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	_make(shape, part[1], points, normals)
+	if part_is_sculpt(part):
+		Sculpts.append(part[3], buffers, Transform3D(turn, part[0]), part[1], part[2])
+		return
 	var color: Color = part[2]
-	for i in points.size():
-		var at: Vector3 = turn * points[i] + part[0]
-		var tone := color
-		if shaded:
-			var height := (at.y - low) / maxf(high - low, 0.01)
-			tone = color.darkened(0.28 * (1.0 - smoothstep(0.0, 0.55, height)))
-		tool.set_color(tone)
-		tool.set_normal((turn * normals[i]).normalized())
-		tool.add_vertex(at)
+	var kind := kind_of(color)
+	var shape: int = part[3] if part.size() > 3 else BOX
+	# 布做的方块自动鼓起来，看着是软的。
+	if shape == BOX and kind == Kind.CLOTH and part[1][part[1].min_axis_index()] > 0.05:
+		shape = SOFT
+	var into := buffers[1 if color in _GLOWING else 0]
+	into.begin(Transform3D(turn, part[0]), color, kind, low, high, shaded)
+	_make(shape, part[1], into)
 
 
 ## 生成一种形状的三角形，中心在原点。
-static func _make(shape: int, size: Vector3, points: PackedVector3Array, normals: PackedVector3Array) -> void:
+static func _make(shape: int, size: Vector3, into: MeshBuffer) -> void:
 	match shape:
 		BOX:
-			_box(size * 0.5, minf(0.05, minf(size.x, minf(size.y, size.z)) * 0.22), points, normals)
+			_box(size * 0.5, minf(0.05, minf(size.x, minf(size.y, size.z)) * 0.24), into)
 		SLAB:
-			_box(size * 0.5, 0.0, points, normals)
+			_box(size * 0.5, 0.0, into)
+		SOFT:
+			_pillow(size * 0.5, 0.42, into)
+		ROUND:
+			_pillow(size * 0.5, 0.20, into)
 		WEDGE:
-			_taper(size * 0.5, 0.12, 1.0, points, normals)
+			_taper(size * 0.5, 0.12, 1.0, into)
 		FLARE:
-			_taper(size * 0.5, 0.12, 0.42, points, normals)
+			_taper(size * 0.5, 0.12, 0.42, into)
 		ROD:
 			_lathe([Vector2(0, -0.5), Vector2(0.44, -0.5), Vector2(0.5, -0.46), Vector2(0.5, 0.46),
-				Vector2(0.44, 0.5), Vector2(0, 0.5)], false, size, points, normals)
+				Vector2(0.44, 0.5), Vector2(0, 0.5)], false, size, into)
 		CONE:
 			_lathe([Vector2(0, -0.5), Vector2(0.5, -0.5), Vector2(0.06, 0.5), Vector2(0, 0.5)],
-				false, size, points, normals)
+				false, size, into)
 		BALL:
 			var arc: Array[Vector2] = []
 			for i in 9:
 				var angle := PI * i / 8.0
 				arc.append(Vector2(sin(angle) * 0.5, -cos(angle) * 0.5))
-			_lathe(arc, true, size, points, normals)
+			_lathe(arc, true, size, into)
 
 
 ## 带倒角的方块：六个面、十二条棱、八个角。棱上法线渐变，看起来是圆的。
-static func _box(half: Vector3, bevel: float, points: PackedVector3Array, normals: PackedVector3Array) -> void:
+static func _box(half: Vector3, bevel: float, into: MeshBuffer) -> void:
 	var inner := half - Vector3.ONE * bevel
 	# 每个角在三个相邻的面上各有一个顶点。
 	var corner := func(sign: Vector3, axis: int) -> Vector3:
@@ -281,17 +343,24 @@ static func _box(half: Vector3, bevel: float, points: PackedVector3Array, normal
 	for axis in 3:
 		var u := (axis + 1) % 3
 		var v := (axis + 2) % 3
+		# 纹理的 x 沿着长的那一边走，木纹才顺着木板。
+		var along := u if half[u] >= half[v] else v
+		var across := v if along == u else u
+		var rim := Vector2(half[along], half[across])
 		for side: float in [-1.0, 1.0]:
 			var normal := Vector3.ZERO
 			normal[axis] = side
 			var quad: Array[Vector3] = []
+			var marks: Array[Vector2] = []
 			for pair: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				var sign := Vector3.ZERO
 				sign[axis] = side
 				sign[u] = pair.x
 				sign[v] = pair.y
-				quad.append(corner.call(sign, axis))
-			_quad(quad, [normal, normal, normal, normal], points, normals)
+				var at: Vector3 = corner.call(sign, axis)
+				quad.append(at)
+				marks.append(Vector2(at[along], at[across]))
+			into.quad(quad, [normal, normal, normal, normal], marks, rim, 0.0)
 		if bevel <= 0.0:
 			continue
 		for su: float in [-1.0, 1.0]:
@@ -306,21 +375,48 @@ static func _box(half: Vector3, bevel: float, points: PackedVector3Array, normal
 				nu[u] = su
 				var nv := Vector3.ZERO
 				nv[v] = sv
-				_quad([corner.call(a, u), corner.call(b, u), corner.call(b, v), corner.call(a, v)],
-					[nu, nu, nv, nv], points, normals)
+				var reach := half[axis]
+				into.quad([corner.call(a, u), corner.call(b, u), corner.call(b, v), corner.call(a, v)],
+					[nu, nu, nv, nv], [Vector2(-reach, 0), Vector2(reach, 0), Vector2(reach, bevel), Vector2(-reach, bevel)], Vector2(_FAR, _FAR), 0.8)
 	if bevel <= 0.0:
 		return
 	for sx: float in [-1.0, 1.0]:
 		for sy: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				var sign := Vector3(sx, sy, sz)
-				_triangle([corner.call(sign, 0), corner.call(sign, 1), corner.call(sign, 2)],
-					[Vector3(sx, 0, 0), Vector3(0, sy, 0), Vector3(0, 0, sz)], points, normals)
+				into.triangle([corner.call(sign, 0), corner.call(sign, 1), corner.call(sign, 2)],
+					[Vector3(sx, 0, 0), Vector3(0, sy, 0), Vector3(0, 0, sz)], [Vector2.ZERO, Vector2(bevel, 0), Vector2(0, bevel)], Vector2(_FAR, _FAR), 1.0)
+
+
+## 超椭球：soft 越大越圆。软垫、枕头和大圆角的外壳都用它。
+static func _pillow(half: Vector3, soft: float, into: MeshBuffer) -> void:
+	const RINGS := 8
+	const SPOKES := 16
+	var bend := func(value: float, power: float) -> float: return signf(value) * pow(absf(value), power)
+	var rows: Array[PackedVector3Array] = []
+	var slopes: Array[PackedVector3Array] = []
+	for i in RINGS + 1:
+		var tilt := -PI * 0.5 + PI * i / RINGS
+		var row := PackedVector3Array()
+		var slope := PackedVector3Array()
+		for j in SPOKES + 1:
+			# 错开半格，让八个角各有一个顶点。
+			var spin := TAU * (j + 0.5) / SPOKES
+			var flat := Vector2(cos(spin), sin(spin))
+			row.append(Vector3(bend.call(cos(tilt), soft) * bend.call(flat.x, soft), bend.call(sin(tilt), soft), bend.call(cos(tilt), soft) * bend.call(flat.y, soft)) * half)
+			slope.append((Vector3(bend.call(cos(tilt), 2.0 - soft) * bend.call(flat.x, 2.0 - soft), bend.call(sin(tilt), 2.0 - soft), bend.call(cos(tilt), 2.0 - soft) * bend.call(flat.y, 2.0 - soft)) / half).normalized())
+		rows.append(row)
+		slopes.append(slope)
+	for i in RINGS:
+		for j in SPOKES:
+			var at := [rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]]
+			var marks := at.map(func(p: Vector3) -> Vector2: return Vector2(p.x + p.y, p.z + p.y))
+			into.quad(at, [slopes[i][j], slopes[i][j + 1], slopes[i + 1][j + 1], slopes[i + 1][j]], marks, Vector2(_FAR, _FAR), 0.0)
 
 
 ## 刀刃：-Y 一边是厚的刀背，+Y 一边是薄刃。thin 是刃口的厚度比例，
 ## narrow 是刀背的长度比例，小于 1 时像斧头一样张开。
-static func _taper(half: Vector3, thin: float, narrow: float, points: PackedVector3Array, normals: PackedVector3Array) -> void:
+static func _taper(half: Vector3, thin: float, narrow: float, into: MeshBuffer) -> void:
 	var corner := func(x: float, y: float, z: float) -> Vector3:
 		return Vector3(x * half.x * (thin if y > 0.0 else 1.0), y * half.y, z * half.z * (1.0 if y > 0.0 else narrow))
 	for face: Array in [
@@ -335,41 +431,33 @@ static func _taper(half: Vector3, thin: float, narrow: float, points: PackedVect
 		var middle: Vector3 = (at[0] + at[2]) * 0.5
 		if normal.dot(middle) < 0.0:
 			normal = -normal
-		_quad(at, [normal, normal, normal, normal], points, normals)
+		into.quad(at, [normal, normal, normal, normal], at.map(func(p: Vector3) -> Vector2: return Vector2(p.z, p.y)), Vector2(half.z, half.y), 0.0)
 
 
 ## 沿 Y 轴旋转一条轮廓线，得到圆柱、圆锥或球。
-static func _lathe(
-		profile: Array, smooth: bool, size: Vector3,
-		points: PackedVector3Array, normals: PackedVector3Array) -> void:
+static func _lathe(profile: Array, smooth: bool, size: Vector3, into: MeshBuffer) -> void:
+	# 细杆子不用那么圆。
+	var spokes := _ROUND if maxf(size.x, size.z) > 0.12 else 8
+	var girth := (size.x + size.z) * 0.25 * TAU
 	for i in profile.size() - 1:
 		var a: Vector2 = profile[i]
 		var b: Vector2 = profile[i + 1]
 		var slope := Vector2(b.y - a.y, a.x - b.x).normalized()
 		var na := a.normalized() if smooth else slope
 		var nb := b.normalized() if smooth else slope
-		for j in _ROUND:
-			var t0 := TAU * j / _ROUND
-			var t1 := TAU * (j + 1) / _ROUND
+		var is_side := absf(b.y - a.y) > 0.5
+		var is_rim := not smooth and not is_side and absf(b.y - a.y) > 0.01
+		# 侧面的上下两头有边，别处没有。
+		var rim := Vector2(size.y * 0.5, _FAR) if is_side and not smooth else Vector2(_FAR, _FAR)
+		for j in spokes:
+			var t0 := TAU * j / spokes
+			var t1 := TAU * (j + 1) / spokes
 			var place := func(p: Vector2, t: float) -> Vector3:
 				return Vector3(p.x * cos(t), p.y, p.x * sin(t)) * size
 			var face := func(n: Vector2, t: float) -> Vector3:
 				return (Vector3(n.x * cos(t), n.y, n.x * sin(t)) / size).normalized()
-			_quad([place.call(a, t0), place.call(a, t1), place.call(b, t1), place.call(b, t0)],
-				[face.call(na, t0), face.call(na, t1), face.call(nb, t1), face.call(nb, t0)], points, normals)
-
-
-static func _quad(at: Array, n: Array, points: PackedVector3Array, normals: PackedVector3Array) -> void:
-	_triangle([at[0], at[1], at[2]], [n[0], n[1], n[2]], points, normals)
-	_triangle([at[0], at[2], at[3]], [n[0], n[2], n[3]], points, normals)
-
-
-## 自动把正面转到法线那一侧，生成形状时不用操心顶点顺序。
-static func _triangle(at: Array, n: Array, points: PackedVector3Array, normals: PackedVector3Array) -> void:
-	var cross: Vector3 = (at[1] - at[0]).cross(at[2] - at[0])
-	if cross.length_squared() < 1e-14:
-		return
-	var order := [0, 2, 1] if cross.dot(n[0] + n[1] + n[2]) > 0.0 else [0, 1, 2]
-	for i: int in order:
-		points.append(at[i])
-		normals.append(n[i])
+			var mark := func(p: Vector2, t: float) -> Vector2:
+				return Vector2(p.y * size.y, t / TAU * girth) if is_side or smooth else Vector2(p.x * cos(t) * size.x, p.x * sin(t) * size.z)
+			into.quad([place.call(a, t0), place.call(a, t1), place.call(b, t1), place.call(b, t0)],
+				[face.call(na, t0), face.call(na, t1), face.call(nb, t1), face.call(nb, t0)],
+				[mark.call(a, t0), mark.call(a, t1), mark.call(b, t1), mark.call(b, t0)], rim, 0.7 if is_rim else 0.0)
