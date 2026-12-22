@@ -1,0 +1,143 @@
+class_name Icons
+extends RefCounted
+## 所有小图标，提前渲染在一张大图里，运行时不费时间。
+## 加了新的部件、设施或车身以后，重新运行 tools/render_icons.gd。
+
+const SHEET := "res://assets/icons.png"
+const COLUMNS := 10
+const SIZE := 128
+
+static var _order: Array[String] = []
+static var _cache: Dictionary[String, AtlasTexture] = {}
+
+
+## 图标在大图里的顺序，前缀区分种类。
+static func order() -> Array[String]:
+	if _order.is_empty():
+		for id in Catalog.BODIES:
+			_order.append("body:" + id)
+		for id in Catalog.TRACKS:
+			_order.append("track:" + id)
+		for id in Catalog.MOUNTS:
+			_order.append("mount:" + id)
+		for id in Catalog.FACILITIES:
+			_order.append("facility:" + id)
+		for id in Components.ALL:
+			_order.append("part:" + id)
+		for id in _SUPPLY_ICONS:
+			_order.append("supply:" + id)
+	return _order
+
+
+static func rows() -> int:
+	return ceili(order().size() / float(COLUMNS))
+
+
+static func icon(key: String) -> Texture2D:
+	if not _cache.has(key):
+		var index := order().find(key)
+		if index < 0 or not ResourceLoader.exists(SHEET):
+			return null
+		var texture := AtlasTexture.new()
+		texture.atlas = load(SHEET)
+		texture.region = Rect2(index % COLUMNS * SIZE, index / COLUMNS * SIZE, SIZE, SIZE)
+		_cache[key] = texture
+	return _cache[key]
+
+
+## 图标上画什么，只有渲染工具用。
+static func parts_of(key: String) -> Array:
+	var kind := key.get_slice(":", 0)
+	var id := key.get_slice(":", 1)
+	match kind:
+		"body":
+			var build := CarBuild.new()
+			build.body = id
+			build.paint = Catalog.BODIES[id]["paint"]
+			return Car.shell_parts(build)
+		"mount":
+			return PartModels.MOUNTS[id]
+		"facility":
+			return PartModels.FACILITIES[id]
+		"part":
+			return Components.ALL[id]["parts"]
+		"supply":
+			return _SUPPLY_ICONS[id]
+	return _TRACK_ICONS[id]
+
+
+const _TRACK_ICONS: Dictionary[String, Array] = {
+	"walls": [
+		[Vector3(0, 0.5, 0), Vector3(1.2, 1.0, 0.10), Shapes.WOOD],
+		[Vector3(0, 0.55, 0.03), Vector3(0.7, 0.5, 0.10), Shapes.WATER],
+		[Vector3(-0.42, 0.6, 0.08), Vector3(0.18, 0.7, 0.10), Shapes.CLOTH],
+		[Vector3(0.42, 0.6, 0.08), Vector3(0.18, 0.7, 0.10), Shapes.CLOTH]],
+	"floor": [
+		[Vector3(0, 0.05, -0.36), Vector3(1.2, 0.10, 0.32), Shapes.WOOD],
+		[Vector3(0, 0.05, 0), Vector3(1.2, 0.10, 0.32), Shapes.DARK_WOOD],
+		[Vector3(0, 0.05, 0.36), Vector3(1.2, 0.10, 0.32), Shapes.WOOD],
+		[Vector3(0.1, 0.12, 0), Vector3(0.6, 0.05, 0.9), Shapes.CLOTH]],
+	"length": [
+		[Vector3(-0.35, 0.3, 0), Vector3(0.6, 0.5, 0.5), Shapes.CAR_BODY],
+		[Vector3(0.35, 0.3, 0), Vector3(0.5, 0.5, 0.5), Shapes.ORANGE],
+		[Vector3(0.85, 0.3, 0), Vector3(0.4, 0.3, 0.4), Shapes.YELLOW, Shapes.CONE, Vector3(0, 0, -90)]],
+	"battery": [
+		[Vector3(0, 0.3, 0), Vector3(0.9, 0.6, 0.5), Shapes.PANEL],
+		[Vector3(-0.25, 0.65, 0), Vector3(0.14, 0.14, 0.14), Shapes.RED, Shapes.ROD],
+		[Vector3(0.25, 0.65, 0), Vector3(0.14, 0.14, 0.14), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 0.3, 0.27), Vector3(0.16, 0.40, 0.03), Shapes.YELLOW, Shapes.BOX, Vector3(0, 0, -20)]],
+	"armor": [
+		[Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 0.10), Shapes.DARK_STEEL],
+		[Vector3(-0.3, 0.75, 0.15), Vector3(0.16, 0.3, 0.16), Shapes.STEEL, Shapes.CONE, Vector3(90, 0, 0)],
+		[Vector3(0.3, 0.75, 0.15), Vector3(0.16, 0.3, 0.16), Shapes.STEEL, Shapes.CONE, Vector3(90, 0, 0)],
+		[Vector3(-0.3, 0.25, 0.15), Vector3(0.16, 0.3, 0.16), Shapes.STEEL, Shapes.CONE, Vector3(90, 0, 0)],
+		[Vector3(0.3, 0.25, 0.15), Vector3(0.16, 0.3, 0.16), Shapes.STEEL, Shapes.CONE, Vector3(90, 0, 0)]],
+	"engine": [
+		[Vector3(0, 0.3, 0), Vector3(0.9, 0.55, 0.6), Shapes.DARK_STEEL],
+		[Vector3(-0.28, 0.68, 0), Vector3(0.22, 0.28, 0.22), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 0.68, 0), Vector3(0.22, 0.28, 0.22), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0.28, 0.68, 0), Vector3(0.22, 0.28, 0.22), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 0.3, 0.33), Vector3(0.36, 0.10, 0.36), Shapes.RUST, Shapes.ROD, Vector3(90, 0, 0)]],
+	"suspension": [
+		[Vector3(0, 0.4, 0), Vector3(0.8, 0.34, 0.8), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0.4, 0.14), Vector3(0.4, 0.14, 0.4), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.6, 0.6, 0), Vector3(0.12, 0.9, 0.12), Shapes.YELLOW, Shapes.ROD]],
+}
+
+const _SUPPLY_ICONS: Dictionary[String, Array] = {
+	"ammo": [
+		[Vector3(0, 0.25, 0), Vector3(0.9, 0.5, 0.5), Shapes.LEAF],
+		[Vector3(-0.25, 0.65, 0), Vector3(0.16, 0.44, 0.16), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0, 0.65, 0), Vector3(0.16, 0.44, 0.16), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(0.25, 0.65, 0), Vector3(0.16, 0.44, 0.16), Shapes.YELLOW, Shapes.ROD]],
+	"medkit": [
+		[Vector3(0, 0.35, 0), Vector3(1.0, 0.7, 0.4), Shapes.WHITE],
+		[Vector3(0, 0.35, 0.20), Vector3(0.16, 0.44, 0.04), Shapes.RED],
+		[Vector3(0, 0.35, 0.20), Vector3(0.44, 0.16, 0.04), Shapes.RED],
+		[Vector3(0, 0.75, 0), Vector3(0.4, 0.12, 0.10), Shapes.DARK_STEEL]],
+	"serum": [
+		[Vector3(0, 0.45, 0), Vector3(0.34, 0.8, 0.34), Shapes.GOOD_GLOW, Shapes.ROD],
+		[Vector3(0, 0.90, 0), Vector3(0.38, 0.16, 0.38), Shapes.WHITE, Shapes.ROD],
+		[Vector3(0, 0.05, 0), Vector3(0.38, 0.10, 0.38), Shapes.WHITE, Shapes.ROD],
+		[Vector3(0, 1.10, 0), Vector3(0.10, 0.30, 0.10), Shapes.STEEL, Shapes.ROD]],
+	"fuel": [
+		[Vector3(0, 0.45, 0), Vector3(0.7, 0.9, 0.4), Shapes.RED],
+		[Vector3(0.22, 1.0, 0), Vector3(0.14, 0.24, 0.14), Shapes.YELLOW, Shapes.ROD],
+		[Vector3(-0.10, 0.98, 0), Vector3(0.36, 0.08, 0.10), Shapes.BLACK]],
+	"repair": [
+		[Vector3(0, 0.6, 0), Vector3(0.18, 0.9, 0.08), Shapes.STEEL],
+		[Vector3(-0.14, 1.16, 0), Vector3(0.16, 0.34, 0.08), Shapes.STEEL],
+		[Vector3(0.14, 1.16, 0), Vector3(0.16, 0.34, 0.08), Shapes.STEEL],
+		[Vector3(0, 0.10, 0), Vector3(0.40, 0.08, 0.40), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)]],
+	"food": [
+		[Vector3(0, 0.40, 0), Vector3(0.6, 0.7, 0.6), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 0.40, 0), Vector3(0.62, 0.44, 0.62), Shapes.ORANGE, Shapes.ROD]],
+	"attack": [
+		[Vector3(0, 0.5, 0), Vector3(0.12, 1.2, 0.12), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, -40)],
+		[Vector3(0.40, 0.98, 0), Vector3(0.6, 0.3, 0.3), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -40)]],
+	"swap": [
+		[Vector3(0, 0.72, 0), Vector3(0.9, 0.12, 0.12), Shapes.CREAM],
+		[Vector3(0.45, 0.72, 0), Vector3(0.36, 0.30, 0.2), Shapes.CREAM, Shapes.CONE, Vector3(0, 0, -90)],
+		[Vector3(0, 0.30, 0), Vector3(0.9, 0.12, 0.12), Shapes.ORANGE],
+		[Vector3(-0.45, 0.30, 0), Vector3(0.36, 0.30, 0.2), Shapes.ORANGE, Shapes.CONE, Vector3(0, 0, 90)]],
+}

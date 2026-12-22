@@ -8,11 +8,16 @@ const REACH_BEHIND := 3.0
 ## 每处物资离起点多少米。
 var spots: Array[float] = []
 var taken: Array[bool] = []
+## 每处放着什么，见 Props。
+var props: Array[String] = []
 var travelled := 0.0
 
 
-func _init(count: int, route_length: float) -> void:
+func _init(count: int, route_length: float, trip_seed := 0) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = trip_seed
 	for i in count:
+		props.append(Props.ROADSIDE[random.randi_range(0, Props.ROADSIDE.size() - 1)])
 		spots.append(route_length * (i + 1) / (count + 1))
 		taken.append(false)
 

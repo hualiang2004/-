@@ -3,12 +3,13 @@ extends CharacterBody3D
 ## 玩家和摄像机。车内第一人称，车外第三人称，没有手动切换。
 
 const HEIGHT := 1.7
-const EYE_HEIGHT := 1.55
 
-const _WALK_SPEED := 4.5
+const _STANDING_EYE := 1.50
+const _SITTING_EYE := 0.86
+const _WALK_SPEED := 4.6
 const _INSIDE_SPEED := 1.8
 const _GRAVITY := 15.0
-const _FOLLOW_DISTANCE := 4.5
+const _FOLLOW_DISTANCE := 5.2
 const _TURN_SPEED := 12.0
 const _OUTSIDE_RADIUS := 0.3
 const _INSIDE_RADIUS := 0.2
@@ -17,14 +18,21 @@ const _INSIDE_RADIUS := 0.2
 
 ## 车内颠簸，单位是度。只晃镜头，不动车和人。
 var sway := Vector2.ZERO
+var model: ActorModel
+## 正在拆东西或打架时，身体朝向由动作决定。
+var busy := false
 
 var _inside := false
+var _can_walk := true
 var _yaw := 0.0
 var _pitch := 0.0
 var _shape := CapsuleShape3D.new()
-var _model := Node3D.new()
+var _collider := CollisionShape3D.new()
 var _arm := SpringArm3D.new()
 var _camera := Camera3D.new()
+var _shake := 0.0
+var _facing_left := 0.0
+var _step_left := 0.0
 
 
 func _ready() -> void:
@@ -33,73 +41,135 @@ func _ready() -> void:
 
 	_shape.height = HEIGHT
 	_shape.radius = _OUTSIDE_RADIUS
-	var collider := CollisionShape3D.new()
-	collider.shape = _shape
-	collider.position.y = HEIGHT * 0.5
-	add_child(collider)
+	_collider.shape = _shape
+	_collider.position.y = HEIGHT * 0.5
+	add_child(_collider)
 
-	add_child(_model)
-	Greybox.add_cube(_model, Vector3(0, 0.45, 0), Vector3(0.36, 0.9, 0.24), Greybox.ASPHALT)
-	Greybox.add_cube(_model, Vector3(0, 1.15, 0), Vector3(0.5, 0.55, 0.28), Greybox.PLAYER)
-	Greybox.add_cube(_model, Vector3(0, 1.57, 0), Vector3(0.26, 0.26, 0.26), Greybox.INTERIOR)
-	Greybox.add_cube(_model, Vector3(0, 1.15, 0.24), Vector3(0.38, 0.45, 0.2), Greybox.RUST)
+	model = ActorModel.new("hero")
+	add_child(model)
 
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
 	_arm.shape = probe
 	_arm.collision_mask = 1
 	_arm.margin = 0.05
-	_arm.position.y = EYE_HEIGHT
+	_arm.position.y = _STANDING_EYE
 	add_child(_arm)
-	_camera.far = 170.0
+	_camera.far = 230.0
 	_arm.add_child(_camera)
 	_camera.make_current()
 
 
-func enter_car() -> void:
+## can_walk 为 false 时坐在驾驶座上，只能转头。
+func enter_car(spot: Vector3, can_walk: bool) -> void:
 	_inside = true
+	_can_walk = can_walk
+	_collider.disabled = not can_walk
 	_camera.make_current()
 	_shape.radius = _INSIDE_RADIUS
 	_camera.near = 0.05
 	_camera.fov = 65.0
 	_arm.spring_length = 0.0
-	_model.visible = false
-	_teleport(Car.DRIVER_SPOT, 0.0, 0.0)
+	_arm.position.y = _STANDING_EYE if can_walk else _SITTING_EYE
+	model.visible = false
+	teleport(spot, 0.0, 0.0)
 
 
-func exit_car() -> void:
+func exit_car(spots: Array[Vector3]) -> void:
 	_inside = false
+	_can_walk = true
+	_collider.disabled = false
 	_shape.radius = _OUTSIDE_RADIUS
+	_camera.make_current()
 	_camera.near = 0.2
-	_camera.fov = 55.0
+	_camera.fov = 58.0
 	_arm.spring_length = _FOLLOW_DISTANCE
-	_model.visible = true
-	var spot := Car.EXIT_SPOTS[0]
+	_arm.position.y = _STANDING_EYE
+	model.visible = true
+	var spot := spots[0]
 	if _is_blocked(spot):
-		spot = Car.EXIT_SPOTS[1]
+		spot = spots[1]
 	# 面朝车头方向，镜头落在车旁边，不会被车身顶到脸上。
-	_teleport(spot, 0.0, -12.0)
+	teleport(spot, 0.0, -18.0)
+
+
+func is_outside() -> bool:
+	return not _inside
+
+
+func set_look(state: GameState) -> void:
+	model.set_look("zombie_hero" if state.is_zombie else "hero")
+	model.hold(null if state.is_zombie else state.weapon())
+
+
+func swing(seconds: float) -> void:
+	model.swing(seconds)
+
+
+func face(target: Vector3) -> void:
+	_facing_left = 0.5
+	model.rotation.y = atan2(position.x - target.x, position.z - target.z)
+
+
+func facing() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, model.rotation.y)
+
+
+func shake(amount: float) -> void:
+	_shake = minf(1.0, maxf(_shake, amount))
+
+
+func is_moving() -> bool:
+	return controls.get_move().length_squared() > 0.02
+
+
+func view_yaw() -> float:
+	return deg_to_rad(_yaw)
+
+
+func teleport(spot: Vector3, yaw: float, pitch: float) -> void:
+	position = spot
+	velocity = Vector3.ZERO
+	_yaw = yaw
+	_pitch = pitch
+	model.rotation.y = deg_to_rad(yaw)
 
 
 func _process(delta: float) -> void:
 	var look := controls.take_look()
 	_yaw -= look.x
-	_pitch = clampf(_pitch - look.y, -75.0 if _inside else -65.0, 75.0 if _inside else 20.0)
+	_pitch = clampf(_pitch - look.y, -75.0 if _inside else -65.0, 75.0 if _inside else 12.0)
 	_arm.rotation_degrees = Vector3(_pitch + sway.x, _yaw, sway.y)
+	_shake = move_toward(_shake, 0.0, delta * 2.5)
+	_camera.h_offset = randf_range(-0.12, 0.12) * _shake
+	_camera.v_offset = randf_range(-0.12, 0.12) * _shake
 
+	_facing_left -= delta
 	var direction := _direction()
-	if not _inside and direction.length_squared() > 0.01:
-		var facing := atan2(-direction.x, -direction.z)
-		_model.rotation.y = lerp_angle(_model.rotation.y, facing, minf(1.0, _TURN_SPEED * delta))
+	if _inside:
+		return
+	if _facing_left <= 0.0 and direction.length_squared() > 0.01:
+		var turn := atan2(-direction.x, -direction.z)
+		model.rotation.y = lerp_angle(model.rotation.y, turn, minf(1.0, _TURN_SPEED * delta))
+	var speed := Vector2(velocity.x, velocity.z).length()
+	model.animate(delta, speed)
+	_step_left -= delta * speed
+	if _step_left <= 0.0 and speed > 1.0:
+		_step_left = 2.0
+		Sounds.play("step", -14.0, 0.15)
 
 
 func _physics_process(delta: float) -> void:
+	if _inside and not _can_walk:
+		return
 	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED)
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
 
 
 func _direction() -> Vector3:
+	if busy or not _can_walk:
+		return Vector3.ZERO
 	var move := controls.get_move()
 	return Vector3(move.x, 0, -move.y).rotated(Vector3.UP, deg_to_rad(_yaw))
 
@@ -110,11 +180,3 @@ func _is_blocked(spot: Vector3) -> bool:
 	query.collision_mask = 1
 	query.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * (HEIGHT * 0.5 + 0.02))
 	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
-
-
-func _teleport(spot: Vector3, yaw: float, pitch: float) -> void:
-	position = spot
-	velocity = Vector3.ZERO
-	_yaw = yaw
-	_pitch = pitch
-	_model.rotation.y = deg_to_rad(yaw)

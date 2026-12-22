@@ -2,7 +2,7 @@ class_name SaveFile
 extends RefCounted
 ## 一个 JSON 存档。先写临时文件再替换，并保留上一份，写到一半断电也不会丢档。
 
-const VERSION := 1
+const VERSION := 2
 
 var _path: String
 

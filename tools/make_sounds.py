@@ -1,0 +1,118 @@
+"""用代码合成全部音效，输出到 assets/sounds。改完重新运行：python3 tools/make_sounds.py"""
+import pathlib
+import wave
+
+import numpy as np
+
+RATE = 22050
+OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "sounds"
+rng = np.random.default_rng(7)
+
+
+def t(seconds):
+    return np.arange(int(RATE * seconds)) / RATE
+
+
+def noise(seconds):
+    return rng.uniform(-1, 1, int(RATE * seconds))
+
+
+def smooth(x, n):
+    """简单低通：滑动平均。"""
+    return np.convolve(x, np.ones(n) / n, mode="same")
+
+
+def decay(seconds, speed):
+    return np.exp(-t(seconds) * speed)
+
+
+def tone(seconds, start, end=None):
+    end = start if end is None else end
+    freq = np.linspace(start, end, int(RATE * seconds))
+    return np.sin(2 * np.pi * np.cumsum(freq) / RATE)
+
+
+def clank(seconds, base, speed):
+    """金属声：几个不成倍数的频率叠在一起。"""
+    out = sum(np.sin(2 * np.pi * base * r * t(seconds) + i) * np.exp(-t(seconds) * speed * (1 + i * 0.4))
+              for i, r in enumerate([1.0, 1.51, 2.27, 3.13, 4.41]))
+    return out / 5 + noise(seconds) * decay(seconds, 60) * 0.5
+
+
+def place(total, parts):
+    out = np.zeros(int(RATE * total))
+    for at, sound in parts:
+        i = int(at * RATE)
+        n = min(len(sound), len(out) - i)
+        out[i:i + n] += sound[:n]
+    return out
+
+
+def loop(x, fade=0.25):
+    """首尾交叉淡化，循环播放时听不出接缝。"""
+    n = int(RATE * fade)
+    ramp = np.linspace(0, 1, n)
+    head = x[:n] * ramp + x[-n:] * (1 - ramp)
+    return np.concatenate([head, x[n:-n]])
+
+
+def save(name, x, peak=0.8):
+    x = x / max(1e-6, np.abs(x).max()) * peak
+    with wave.open(str(OUT / f"{name}.wav"), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes((x * 32767).astype(np.int16).tobytes())
+
+
+def groan(seconds, low, high):
+    time = t(seconds)
+    pitch = low + (high - low) * np.sin(np.pi * time / seconds) + 6 * np.sin(2 * np.pi * 5 * time)
+    phase = 2 * np.pi * np.cumsum(pitch) / RATE
+    voice = sum(np.sin(phase * k) / k for k in range(1, 9))
+    rough = 1 + 0.5 * smooth(noise(seconds), 60) * 8
+    return smooth(voice * rough, 9) * np.sin(np.pi * time / seconds) ** 0.6 + smooth(noise(seconds), 14) * 0.25 * np.sin(np.pi * time / seconds)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    save("tap", tone(0.06, 900, 600) * decay(0.06, 60), 0.4)
+    save("swing", smooth(noise(0.22), 7) * np.sin(np.pi * t(0.22) / 0.22) ** 2, 0.5)
+    save("hit", place(0.25, [(0, tone(0.2, 170, 60) * decay(0.2, 22)), (0, smooth(noise(0.12), 5) * decay(0.12, 40) * 1.4)]))
+    save("clank", clank(0.35, 520, 14), 0.6)
+    save("break", place(0.7, [(0, clank(0.4, 330, 10)), (0.05, noise(0.3) * decay(0.3, 14) * 0.7), (0.14, clank(0.4, 610, 12)), (0.25, clank(0.4, 450, 10) * 0.7)]))
+    save("pickup", place(0.3, [(0, tone(0.12, 660) * decay(0.12, 20)), (0.08, tone(0.2, 990) * decay(0.2, 16))]), 0.5)
+    save("weld", noise(0.5) * (np.sin(2 * np.pi * 47 * t(0.5)) > -0.2) * np.sin(np.pi * t(0.5) / 0.5), 0.4)
+    save("nail", place(0.16, [(0, noise(0.05) * decay(0.05, 70)), (0.0, tone(0.14, 320, 90) * decay(0.14, 35))]), 0.7)
+    save("shotgun", place(0.6, [(0, noise(0.5) * decay(0.5, 13)), (0, tone(0.4, 120, 40) * decay(0.4, 12) * 1.5)]), 0.9)
+    save("flame", smooth(noise(0.3), 12) * np.sin(np.pi * t(0.3) / 0.3), 0.5)
+    save("zap", np.sign(tone(0.3, 1400, 200)) * noise(0.3) * decay(0.3, 9), 0.6)
+    save("hurt", groan(0.28, 230, 150), 0.7)
+    save("groan1", groan(1.3, 70, 105), 0.6)
+    save("groan2", groan(0.9, 90, 150), 0.6)
+    save("car_hit", place(0.5, [(0, clank(0.45, 130, 9)), (0, tone(0.3, 90, 45) * decay(0.3, 12) * 1.4)]), 0.8)
+    save("step", smooth(noise(0.09), 16) * decay(0.09, 45), 0.35)
+    save("win", place(1.6, [(i * 0.16, tone(0.9, f) * decay(0.9, 4) + tone(0.9, f * 2) * decay(0.9, 6) * 0.3) for i, f in enumerate([392, 494, 587, 784])]), 0.6)
+    save("lose", place(1.6, [(i * 0.28, tone(0.9, f, f * 0.97) * decay(0.9, 4)) for i, f in enumerate([330, 277, 220])]), 0.6)
+    save("horde", place(2.2, [(0, groan(1.8, 60, 95)), (0.2, groan(1.7, 82, 130)), (0.45, groan(1.5, 50, 84))]), 0.8)
+    time = t(4.0)
+    save("engine", loop(smooth(np.sign(np.sin(2 * np.pi * 42 * time)) * (1 + 0.3 * smooth(noise(4.0), 40) * 6), 30) + smooth(noise(4.0), 50) * 1.2), 0.5)
+    gust = 0.5 + 0.5 * np.sin(2 * np.pi * time / 4.0)
+    save("wind", loop(smooth(noise(4.0), 45) * (0.5 + gust)), 0.4)
+    crickets = sum(np.sin(2 * np.pi * f * time) * (np.sin(2 * np.pi * r * time) > 0.7) for f, r in [(3100, 9), (3500, 7)])
+    save("night", loop(smooth(noise(4.0), 60) * 1.5 + crickets * 0.02), 0.4)
+    # 一段很慢的低音铺底，白天夜里都用，靠音量变化区分。
+    time = t(16.0)
+    pad = np.zeros_like(time)
+    for i, chord in enumerate([(110, 164.8, 220), (98, 146.8, 196), (87.3, 130.8, 174.6), (98, 146.8, 185)]):
+        centre = 2.0 + i * 4.0
+        distance = np.abs((time - centre + 8) % 16 - 8)
+        envelope = np.clip(1.25 - distance / 2.4, 0, 1)
+        for f in chord:
+            pad += envelope * (np.sin(2 * np.pi * f * time) + 0.4 * np.sin(2 * np.pi * f * 1.004 * time))
+    plucks = [(1.0, 440), (3.0, 523.3), (5.5, 392), (7.0, 440), (9.0, 349.2), (11.0, 440), (13.0, 392), (14.5, 370)]
+    music = pad * 0.3 + place(16.0, [(a, tone(1.4, f) * decay(1.4, 3.5)) for a, f in plucks]) * 0.9
+    save("music", music, 0.4)
+
+
+main()

@@ -70,7 +70,12 @@ func take_look() -> Vector2:
 
 func _press(finger: int, at: Vector2) -> void:
 	# 按钮在黑屏时由 Hud 自己屏蔽，地图和改造界面里仍然要能点。
-	if hud.press_at(at) or mode == Mode.OFF:
+	if hud.press_at(at, finger):
+		# 按着攻击键的手指还能拖动转视角。
+		if hud.is_attacking() and mode == Mode.WALK and _look_finger == _NO_FINGER:
+			_look_finger = finger
+		return
+	if mode == Mode.OFF:
 		return
 	if mode == Mode.POINT:
 		if _point_finger == _NO_FINGER:
@@ -97,6 +102,7 @@ func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
 
 
 func _release(finger: int) -> void:
+	hud.release(finger)
 	if finger == _move_finger:
 		_move_finger = _NO_FINGER
 		_stick = Vector2.ZERO
@@ -107,6 +113,7 @@ func _release(finger: int) -> void:
 
 
 func _release_all() -> void:
+	hud.release_all()
 	_move_finger = _NO_FINGER
 	_look_finger = _NO_FINGER
 	_point_finger = _NO_FINGER

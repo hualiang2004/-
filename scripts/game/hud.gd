@@ -1,34 +1,63 @@
 class_name Hud
 extends CanvasLayer
-## 走动时的界面：状态文字、按钮、摇杆、地图和黑屏。改造界面单独在 BuildPanel 里。
+## 走动和坐车时的界面：状态条、目标、按钮、摇杆、地图、对话框和黑屏。
+## 只负责显示和转发点击。改造和拼装界面单独在 BuildPanel、WorkshopPanel 里。
 
-signal primary_pressed
-signal secondary_pressed
-signal tertiary_pressed
+signal action_pressed(id: String)
 signal zone_chosen(index: int)
 
-const _EDGE := 110.0
-const _BUTTON := Vector2(330, 130)
-const _WIDE_BUTTON := Vector2(760, 150)
-const _TOAST_SECONDS := 4.0
+const _EDGE := 90.0
+const _TOAST_SECONDS := 3.6
+const _PANEL := Color(0.07, 0.08, 0.09, 0.72)
+const _BAR_WIDTH := 300.0
+const _BARS: Dictionary[String, Array] = {
+	"health": ["生命", Color(0.86, 0.26, 0.22)],
+	"food": ["饱食", Color(0.92, 0.62, 0.18)],
+	"infection": ["感染", Color(0.55, 0.75, 0.25)],
+	"car": ["车体", Color(0.36, 0.62, 0.82)],
+}
 
 @export var controls: TouchControls
 
 var build_panel: BuildPanel
+var workshop_panel: WorkshopPanel
 
 var _ui := TouchUi.new()
 var _root := Control.new()
-## 走动时才显示的部分；打开地图或改造界面时整体隐藏。
+## 走动时才显示的部分；打开地图、对话框或改造界面时整体隐藏。
 var _walking := Control.new()
+var _on_foot := Control.new()
 var _map := ColorRect.new()
+var _dialog := ColorRect.new()
 var _fade := ColorRect.new()
-var _status: Label
+
+var _bars: Dictionary[String, Panel] = {}
+var _bar_texts: Dictionary[String, Label] = {}
+var _supply: Label
+var _objective: Label
+var _side: Label
 var _stats: Label
 var _toast: Label
 var _toast_left := 0.0
-## 从下往上三个按钮。
-var _buttons: Array[Label] = []
-var _zone_labels: Array[Label] = []
+var _alert: Label
+var _alert_left := 0.0
+var _context: Label
+var _attack: Panel
+var _attack_finger := -1
+var _quick: Dictionary[String, Label] = {}
+var _progress: Panel
+var _progress_fill: Panel
+var _marker := Control.new()
+var _marker_text: Label
+## 坐在车里时的几个大按钮。
+var _menu: Dictionary[String, Label] = {}
+var _zone_buttons: Array[Label] = []
+var _dialog_title: Label
+var _dialog_text: Label
+var _dialog_buttons: Array[Label] = []
+var _dialog_actions: Array[Callable] = []
+var _hurt := ColorRect.new()
+var _hurt_left := 0.0
 var _stick_base: Panel
 var _stick_knob: Panel
 
@@ -36,30 +65,27 @@ var _stick_knob: Panel
 func _ready() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_hurt)
+	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt.color = Color(0.7, 0.05, 0.02, 0.0)
 	_root.add_child(_walking)
 	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_walking.add_child(_on_foot)
+	_on_foot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_stick_base = _add_circle(TouchControls.STICK_RADIUS)
 	_stick_knob = _add_circle(TouchControls.STICK_RADIUS * 0.4)
-
-	_status = TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, 40, 0, 0), 40)
-	_stats = TouchUi.add_text(_walking, Control.PRESET_TOP_RIGHT, Rect2(-_EDGE, 40, 0, 0), 30)
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_stats.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_toast = TouchUi.add_text(_walking, Control.PRESET_CENTER_TOP, Rect2(0, 210, 0, 0), 38)
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	for label: Label in [_status, _stats, _toast]:
-		TouchUi.outline(label)
-
-	var signals: Array[Signal] = [primary_pressed, secondary_pressed, tertiary_pressed]
-	for i in signals.size():
-		_buttons.append(_ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
-			Rect2(Vector2(-_EDGE - _BUTTON.x, -90 - _BUTTON.y - i * 160), _BUTTON), signals[i].emit))
+	_build_status()
+	_build_actions()
+	_build_menu()
+	_build_marker()
 
 	_build_map()
 	build_panel = BuildPanel.new()
 	_root.add_child(build_panel)
+	workshop_panel = WorkshopPanel.new()
+	_root.add_child(workshop_panel)
+	_build_dialog()
 
 	_root.add_child(_fade)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -67,9 +93,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_walking.visible = not _map.visible and not build_panel.visible
+	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible)
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
+	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
+	_alert_left -= delta
+	_alert.visible = _alert_left > 0.0
+	_alert.modulate.a = clampf(_alert_left * 1.5, 0.0, 1.0)
+	_hurt_left = maxf(0.0, _hurt_left - delta * 2.0)
+	_hurt.color.a = _hurt_left * 0.35
 
 	var active := controls.is_stick_active()
 	_stick_base.visible = active
@@ -81,41 +113,152 @@ func _process(delta: float) -> void:
 			+ Vector2(move.x, -move.y) * TouchControls.STICK_RADIUS
 
 
+# ---- 手指 ----
+
 ## 触发手指位置上的按钮，返回是否按到了按钮。
-func press_at(at: Vector2) -> bool:
+func press_at(at: Vector2, finger := 0) -> bool:
 	if _fade.visible:
 		return false
-	return _ui.press_at(at) or build_panel.press_at(at)
+	if _attack.is_visible_in_tree() and _attack.get_global_rect().has_point(at):
+		_attack_finger = finger
+		return true
+	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at)
 
+
+func release(finger: int) -> void:
+	if finger == _attack_finger:
+		_attack_finger = -1
+
+
+func release_all() -> void:
+	_attack_finger = -1
+
+
+## 攻击键正被按着。
+func is_attacking() -> bool:
+	return _attack_finger >= 0
+
+
+# ---- 显示 ----
 
 func set_fade(alpha: float) -> void:
 	_fade.color = Color(0, 0, 0, alpha)
 	_fade.visible = alpha > 0.0
 
 
-func set_texts(status: String, stats: String) -> void:
-	_status.text = status
+func show_status(state: GameState, stats: String) -> void:
+	var values: Dictionary[String, Vector2] = {
+		"health": Vector2(state.health, state.max_health()),
+		"food": Vector2(state.food, 100),
+		"infection": Vector2(state.infection, 100),
+		"car": Vector2(state.car_health, state.build.durability()),
+	}
+	for key in values:
+		var value := values[key]
+		_bars[key].size.x = maxf(6.0, _BAR_WIDTH * clampf(value.x / maxf(1.0, value.y), 0.0, 1.0))
+		_bars[key].visible = value.x > 0.0
+		_bar_texts[key].text = "%s %d" % [_BARS[key][0], ceili(value.x)]
+	_supply.text = "弹药 %d    燃油 %d / %d" % [state.supplies["ammo"], roundi(state.fuel), state.build.tank()]
 	_stats.text = stats
+	_quick["medkit"].text = str(state.supplies["medkit"])
+	_quick["food"].text = str(state.supplies["food"])
+	_quick["serum"].text = str(state.supplies["serum"])
+	_quick["medkit"].get_parent().modulate.a = 1.0 if state.supplies["medkit"] > 0 and not state.is_zombie else 0.45
+	_quick["food"].get_parent().modulate.a = 1.0 if state.supplies["food"] > 0 else 0.45
+	_quick["serum"].get_parent().visible = state.supplies["serum"] > 0
 
 
-## 屏幕上方显示几秒钟的提示，例如搜到了什么。
+func set_objective(text: String, side := "") -> void:
+	_objective.text = text
+	_side.text = side
+
+
+## 在车外时显示攻击和拆解按钮；坐车时显示菜单。menu 的键是按钮编号，空文字表示隐藏。
+func set_mode(on_foot: bool, context: String, menu: Dictionary) -> void:
+	_on_foot.visible = on_foot
+	TouchUi.set_button(_context, context)
+	for id in _menu:
+		TouchUi.set_button(_menu[id], menu.get(id, ""))
+
+
+## 0 到 1，负数隐藏。
+func set_progress(ratio: float) -> void:
+	_progress.visible = ratio >= 0.0
+	_progress_fill.size.x = maxf(4.0, 412.0 * clampf(ratio, 0.0, 1.0))
+
+
+## 目标的方位标。at 是屏幕位置，behind 表示在身后。
+func set_marker(camera: Camera3D, target: Variant, distance: float) -> void:
+	_marker.visible = target != null and distance > 3.0
+	if not _marker.visible:
+		return
+	var view := _root.size
+	var at := camera.unproject_position(target)
+	if camera.is_position_behind(target):
+		at = view - at
+		at.y = view.y
+	var low := Vector2(110, 230)
+	var high := view - Vector2(110, 330)
+	_marker.position = at.clamp(low, high)
+	_marker_text.text = "%d 米" % roundi(distance)
+
+
+## 屏幕上方显示几秒钟的提示，例如拆出了什么。
 func show_toast(text: String) -> void:
 	_toast.text = text
 	_toast_left = _TOAST_SECONDS
 
 
-## 从下往上三个按钮的文字，空字符串表示隐藏。
-func set_buttons(primary: String, secondary := "", tertiary := "") -> void:
-	TouchUi.set_button(_buttons[0], primary)
-	TouchUi.set_button(_buttons[1], secondary)
-	TouchUi.set_button(_buttons[2], tertiary)
+## 屏幕中间的大字，例如第几波。
+func show_alert(text: String) -> void:
+	_alert.text = text
+	_alert_left = 2.6
 
 
-func show_map(current_zone: int) -> void:
-	for i in Zone.ZONES.size():
-		var info := Zone.ZONES[i]
-		_zone_labels[i].text = "%s%s\n%s" % [
-			info["name"], "（在这里）" if i == current_zone else "", info["yields"]]
+func flash_hurt() -> void:
+	_hurt_left = 1.0
+
+
+## options 是一串 [按钮文字, 按下后调用的函数]，按下后自动关闭。
+func show_dialog(title: String, text: String, options: Array) -> void:
+	_set_dialog_style(false)
+	_dialog_title.text = title
+	_dialog_text.text = text
+	_dialog_actions.clear()
+	for i in _dialog_buttons.size():
+		var used := i < options.size()
+		TouchUi.set_button(_dialog_buttons[i], options[i][0] if used else "")
+		if used:
+			_dialog_actions.append(options[i][1])
+	_dialog.visible = true
+
+
+## 标题画面：没有底框，看得见后面的车。
+func show_title(title: String, text: String, options: Array) -> void:
+	show_dialog(title, text, options)
+	_set_dialog_style(true)
+
+
+func _set_dialog_style(is_title: bool) -> void:
+	TouchUi.tint(_dialog_title.get_parent(), Color(0.08, 0.09, 0.10, 0.0 if is_title else 0.94))
+	_dialog.color.a = 0.0 if is_title else 0.45
+	_dialog_title.add_theme_font_size_override("font_size", 150 if is_title else 56)
+	_dialog_title.offset_top = -60.0 if is_title else 34.0
+	_dialog_text.offset_top = 130.0
+	_dialog_text.offset_bottom = 240.0 if is_title else 510.0
+
+
+func hide_dialog() -> void:
+	_dialog.visible = false
+
+
+func show_map(state: GameState, current: int) -> void:
+	for i in ZonePlan.ZONES.size():
+		var info := ZonePlan.ZONES[i]
+		var problem := "你在这里" if i == current else Quests.zone_problem(state, i)
+		_zone_buttons[i].text = "%s%s\n%s" % [info["name"], "" if problem == "" else "（%s）" % problem, info["note"]]
+		_zone_buttons[i].modulate = Color.WHITE if problem == "" else TouchUi.DIM_TEXT
+		TouchUi.highlight(_zone_buttons[i], Quests.step(state).get("zone", -1) == i)
 	_map.visible = true
 
 
@@ -123,30 +266,144 @@ func hide_map() -> void:
 	_map.visible = false
 
 
-func is_map_open() -> bool:
-	return _map.visible
+## 地图或对话框开着，不能走动。
+func is_blocking() -> bool:
+	return _map.visible or _dialog.visible
+
+
+func is_dialog_open() -> bool:
+	return _dialog.visible
+
+
+# ---- 搭界面 ----
+
+func _build_status() -> void:
+	var y := 34.0
+	for key in _BARS:
+		var back := TouchUi.add_panel(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y, _BAR_WIDTH + 8, 36), _PANEL, 10)
+		_bars[key] = TouchUi.add_panel(back, Control.PRESET_TOP_LEFT, Rect2(4, 4, _BAR_WIDTH, 28), _BARS[key][1], 7)
+		_bar_texts[key] = TouchUi.add_text(back, Control.PRESET_TOP_LEFT, Rect2(12, -1, 280, 36), 24)
+		_bar_texts[key].vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		TouchUi.outline(_bar_texts[key])
+		y += 42.0
+	_supply = TouchUi.add_text(_walking, Control.PRESET_TOP_LEFT, Rect2(_EDGE, y + 2, 0, 0), 26)
+	TouchUi.outline(_supply)
+
+	var box := TouchUi.add_panel(_walking, Control.PRESET_CENTER_TOP, Rect2(-430, 28, 860, 66), _PANEL, 14)
+	_objective = TouchUi.add_text(box, Control.PRESET_FULL_RECT, Rect2(), 32)
+	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_side = _add_center_text(98, 26)
+	_side.modulate = Color(1.0, 0.85, 0.55)
+	_toast = _add_center_text(150, 34)
+	_alert = _add_center_text(330, 72)
+	_stats = TouchUi.add_text(_walking, Control.PRESET_TOP_RIGHT, Rect2(-_EDGE, 34, 0, 0), 24)
+	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stats.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_stats.modulate = Color(1, 1, 1, 0.7)
+	TouchUi.outline(_stats)
+
+
+func _add_center_text(y: float, font_size: int) -> Label:
+	var label := TouchUi.add_text(_walking, Control.PRESET_CENTER_TOP, Rect2(0, y, 0, 0), font_size)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	TouchUi.outline(label)
+	return label
+
+
+func _build_actions() -> void:
+	var corner := Control.PRESET_BOTTOM_RIGHT
+	_attack = TouchUi.add_panel(_on_foot, corner, Rect2(-_EDGE - 210, -290, 210, 210), Color(0.62, 0.20, 0.12, 0.82), 105)
+	var icon := TouchUi.add_icon(_attack, Rect2(30, 30, 150, 150))
+	icon.texture = Icons.icon("supply:attack")
+	_context = _ui.add_button(_on_foot, corner, Rect2(-_EDGE - 590, -230, 350, 120), action_pressed.emit.bind("context"), 40)
+	TouchUi.tint(_context.get_parent(), Color(0.12, 0.38, 0.56, 0.92))
+
+	var x := -_EDGE - 112.0
+	for id: String in ["swap", "medkit", "food", "serum"]:
+		var label := _ui.add_button(_on_foot, corner, Rect2(x, -430, 112, 112), action_pressed.emit.bind(id), 26)
+		TouchUi.tint(label.get_parent(), _PANEL)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.offset_right = -10.0
+		TouchUi.outline(label)
+		var picture := TouchUi.add_icon(label.get_parent(), Rect2(10, 6, 92, 92))
+		picture.texture = Icons.icon("supply:" + id)
+		label.move_to_front()
+		_quick[id] = label
+		x -= 126.0
+
+	_progress = TouchUi.add_panel(_on_foot, Control.PRESET_CENTER_BOTTOM, Rect2(-210, -330, 420, 30), _PANEL, 10)
+	_progress_fill = TouchUi.add_panel(_progress, Control.PRESET_TOP_LEFT, Rect2(4, 4, 412, 22), Color(0.35, 0.75, 1.0), 7)
+	_progress.visible = false
+
+
+func _build_menu() -> void:
+	var items := {"exit": Vector2(0, 0), "map": Vector2(0, 1), "build": Vector2(1, 0), "weapon": Vector2(1, 1), "night": Vector2(0, 2), "pick": Vector2(0, 1), "skip": Vector2(0, 0)}
+	const BUTTON := Vector2(270, 116)
+	for id: String in items:
+		var place: Vector2 = items[id]
+		_menu[id] = _ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
+			Rect2(Vector2(-_EDGE - BUTTON.x - place.x * 290, -70 - BUTTON.y - place.y * 134), BUTTON), action_pressed.emit.bind(id), 42)
+		if id in ["night", "pick"]:
+			TouchUi.tint(_menu[id].get_parent(), Color(0.25, 0.20, 0.48, 0.94) if id == "night" else TouchUi.ACTIVE_COLOR)
+
+
+func _build_marker() -> void:
+	_walking.add_child(_marker)
+	var diamond := Polygon2D.new()
+	diamond.polygon = PackedVector2Array([Vector2(0, -20), Vector2(15, 0), Vector2(0, 20), Vector2(-15, 0)])
+	diamond.color = Color(1.0, 0.75, 0.2)
+	_marker.add_child(diamond)
+	_marker_text = TouchUi.add_text(_marker, Control.PRESET_TOP_LEFT, Rect2(-60, 20, 120, 34), 26)
+	_marker_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	TouchUi.outline(_marker_text)
+	_marker.visible = false
 
 
 func _build_map() -> void:
 	_root.add_child(_map)
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_map.color = Color(0, 0, 0, 0.75)
+	_map.color = Color(0.03, 0.04, 0.05, 0.86)
 	_map.visible = false
-
-	var title := TouchUi.add_text(_map, Control.PRESET_CENTER, Rect2(-380, -330, 760, 100), 54)
-	title.text = "去哪里？"
+	var title := TouchUi.add_text(_map, Control.PRESET_CENTER, Rect2(-560, -440, 1120, 80), 52)
+	title.text = "开去哪里？"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var zone_total := Zone.ZONES.size()
-	for i in zone_total:
-		_zone_labels.append(_ui.add_button(_map, Control.PRESET_CENTER,
-			Rect2(Vector2(-380, -200 + i * 175), _WIDE_BUTTON), zone_chosen.emit.bind(i), 40))
-	var back := _ui.add_button(_map, Control.PRESET_CENTER,
-		Rect2(Vector2(-380, -200 + zone_total * 175), _WIDE_BUTTON), hide_map)
+	for i in ZonePlan.ZONES.size():
+		_zone_buttons.append(_ui.add_button(_map, Control.PRESET_CENTER,
+			Rect2(Vector2(-560, -330 + i * 156), Vector2(1120, 140)), zone_chosen.emit.bind(i), 34))
+	var back := _ui.add_button(_map, Control.PRESET_CENTER, Rect2(-200, 310, 400, 110), hide_map)
 	back.text = "返回"
+
+
+func _build_dialog() -> void:
+	_root.add_child(_dialog)
+	_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dialog.color = Color(0, 0, 0, 0.45)
+	_dialog.visible = false
+	var box := TouchUi.add_panel(_dialog, Control.PRESET_CENTER, Rect2(-640, -400, 1280, 800), Color(0.08, 0.09, 0.10, 0.94), 26)
+	_dialog_title = TouchUi.add_text(box, Control.PRESET_TOP_WIDE, Rect2(40, 34, -80, 80), 56)
+	_dialog_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dialog_text = TouchUi.add_text(box, Control.PRESET_TOP_WIDE, Rect2(70, 130, -140, 380), 34)
+	_dialog_text.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_dialog_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dialog_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	TouchUi.outline(_dialog_title)
+	TouchUi.outline(_dialog_text)
+	for i in 4:
+		_dialog_buttons.append(_ui.add_button(box, Control.PRESET_TOP_LEFT,
+			Rect2(60 + i % 2 * 590, 530 + i / 2 * 130, 570, 114), _press_dialog.bind(i), 38))
+
+
+func _press_dialog(index: int) -> void:
+	var action := _dialog_actions[index]
+	_dialog.visible = false
+	action.call()
 
 
 func _add_circle(radius: float) -> Panel:
 	var circle := TouchUi.add_panel(_walking, Control.PRESET_TOP_LEFT,
-		Rect2(Vector2.ZERO, Vector2.ONE * radius * 2.0), Color(1, 1, 1, 0.25), int(radius))
+		Rect2(Vector2.ZERO, Vector2.ONE * radius * 2.0), Color(1, 1, 1, 0.22), int(radius))
 	circle.visible = false
 	return circle

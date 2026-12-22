@@ -7,7 +7,8 @@ enum State {
 	EXPLORING, ## 在区域里步行，第三人称
 	IN_CAR, ## 车停着，人在车内，第一人称
 	CRUISING, ## 自动巡航，人在车内，道路滚动
-	BUILDING, ## 车停着，改造和布置，看不到人
+	BUILDING, ## 车停着，改造、布置或拼装，看不到人
+	NIGHT, ## 守夜，人在车外打，车停着
 }
 
 ## 没改装发动机时的巡航时长。
@@ -54,6 +55,24 @@ func try_finish_building() -> bool:
 		return false
 	state = State.IN_CAR
 	return true
+
+
+func try_start_night() -> bool:
+	if state != State.IN_CAR:
+		return false
+	state = State.NIGHT
+	return true
+
+
+## 天亮，或者守夜失败退回去。
+func end_night() -> void:
+	if state == State.NIGHT:
+		state = State.IN_CAR
+
+
+## 人在车外，能走动和打架。
+func is_on_foot() -> bool:
+	return state == State.EXPLORING or state == State.NIGHT
 
 
 func try_depart(target: int, seconds := CRUISE_SECONDS) -> bool:

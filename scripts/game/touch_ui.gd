@@ -5,6 +5,7 @@ extends RefCounted
 
 const BUTTON_COLOR := Color(0.21, 0.20, 0.18, 0.9)
 const ACTIVE_COLOR := Color(0.72, 0.38, 0.10, 0.95)
+const GOOD_COLOR := Color(0.20, 0.42, 0.26, 0.95)
 const DIM_TEXT := Color(0.62, 0.60, 0.56)
 
 ## 可按的面板 -> 按下时调用的函数。
@@ -15,6 +16,7 @@ var _actions: Dictionary[Control, Callable] = {}
 func press_at(at: Vector2) -> bool:
 	for panel in _actions:
 		if panel.is_visible_in_tree() and panel.get_global_rect().has_point(at):
+			Sounds.play("tap", -12.0)
 			_actions[panel].call()
 			return true
 	return false
@@ -70,8 +72,22 @@ static func set_button(label: Label, text: String) -> void:
 
 
 static func highlight(label: Label, active: bool) -> void:
-	var style: StyleBoxFlat = label.get_parent().get_theme_stylebox("panel")
-	style.bg_color = ACTIVE_COLOR if active else BUTTON_COLOR
+	tint(label.get_parent(), ACTIVE_COLOR if active else BUTTON_COLOR)
+
+
+static func tint(panel: Panel, color: Color) -> void:
+	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
+	style.bg_color = color
+
+
+## 从图标集里取一张图。没有这张图时留空。
+static func add_icon(parent: Control, area: Rect2) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	parent.add_child(icon)
+	anchor(icon, Control.PRESET_TOP_LEFT, area)
+	return icon
 
 
 static func anchor(control: Control, preset: Control.LayoutPreset, area: Rect2) -> void:

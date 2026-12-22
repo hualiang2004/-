@@ -1,11 +1,11 @@
 class_name BuildPanel
 extends Control
-## 改造界面。只负责显示和转发点击，不懂任何改造规则。
-## 两种样子：右侧的清单，或者摆放家具时底部的一排按钮。
+## 改造界面：左边图标格，右边选车身和看状态，下面是选中那一项的说明。
+## 只负责显示和转发点击，不懂任何改造规则。
 
 signal tab_chosen(index: int)
-signal page_turned(step: int)
-signal arrange_pressed
+signal body_chosen(id: String)
+signal weld_pressed
 signal gift_pressed
 signal closed
 signal rotate_pressed
@@ -14,13 +14,13 @@ signal remove_pressed
 signal cancel_pressed
 
 
-## 清单里的一行。
-class Row:
+## 选中的一项。
+class Offer:
 	var title := ""
 	var note := ""
 	## 造价，或者现在不能造的原因。
 	var detail := ""
-	var action := "" ## 右侧按钮文字，空表示没有按钮
+	var action := "" ## 按钮文字，空表示没有按钮
 	var can_act := false
 	var on_action := Callable()
 	var undo := "" ## 第二个按钮，用来拆下
@@ -28,27 +28,28 @@ class Row:
 	var on_undo := Callable()
 
 
-const TABS: Array[String] = ["车体", "车外", "车内", "装饰"]
-const ROWS_PER_PAGE := 5
-## 清单占屏幕右边多宽，镜头要按这个宽度把车让到左边。
-const LIST_WIDTH := 1080.0
+const TABS: Array[String] = ["车体", "车外", "车内", "装饰", "补给"]
+## 左右两栏占屏幕多宽，镜头要把车让到中间。
+const LEFT := TileGrid.WIDTH
+const RIGHT := 430.0
+const BOTTOM := 210.0
 
-const _MARGIN := 24.0
-const _INNER := LIST_WIDTH - 110.0
-const _ROW_HEIGHT := 136.0
-const _ROWS_TOP := 252.0
+const _BACK := Color(0.06, 0.08, 0.10, 0.88)
 const _WARNING := Color(1.0, 0.62, 0.30)
-const _COST := Color(0.80, 0.78, 0.72)
+const _COST := Color(0.80, 0.90, 0.80)
+
+var grid: TileGrid
 
 var _ui := TouchUi.new()
-var _list: Panel
+var _browsing := Control.new()
 var _placing := Control.new()
+var _blocks: Array[Panel] = []
 var _tabs: Array[Label] = []
-var _header: Label
-var _rows: Array[Dictionary] = []
-var _shown: Array[Row] = []
-var _page: Label
-var _arrange: Label
+var _cards: Dictionary[String, Label] = {}
+var _status: Label
+var _offer: Offer
+var _detail_box: Panel
+var _detail: Dictionary[String, Label] = {}
 var _place_text: Label
 var _place_buttons: Dictionary[String, Label] = {}
 
@@ -56,54 +57,69 @@ var _place_buttons: Dictionary[String, Label] = {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	_build_list()
+	add_child(_browsing)
+	_browsing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_left()
+	_build_right()
+	_build_detail()
 	_build_placing()
 
 
 func press_at(at: Vector2) -> bool:
 	if not visible:
 		return false
-	# 清单的空白处也算按到，免得手指误转了镜头。
-	return _ui.press_at(at) or _list.is_visible_in_tree() and _list.get_global_rect().has_point(at)
+	if _ui.press_at(at):
+		return true
+	# 面板的空白处也算按到，免得手指误转了镜头。
+	return _blocks.any(func(block: Panel) -> bool:
+		return block.is_visible_in_tree() and block.get_global_rect().has_point(at))
 
 
-func show_list(tab: int, header: String, rows: Array[Row], page: int, can_arrange: bool) -> void:
-	_list.visible = true
+func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: String) -> void:
+	_browsing.visible = true
 	_placing.visible = false
-	_header.text = header
+	_status.text = status
 	for i in _tabs.size():
 		TouchUi.highlight(_tabs[i], i == tab)
-	var pages := page_count(rows.size())
-	_page.text = "%d / %d" % [page + 1, pages]
-	TouchUi.set_button(_arrange, "调整摆放" if can_arrange else "")
-	_shown = rows.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)
-	for i in ROWS_PER_PAGE:
-		var labels := _rows[i]
-		labels["box"].visible = i < _shown.size()
-		if i >= _shown.size():
-			continue
-		var row := _shown[i]
-		labels["title"].text = row.title
-		labels["note"].text = row.note
-		labels["detail"].text = row.detail
-		labels["detail"].modulate = _COST if row.can_act else _WARNING
-		_show_button(labels["action"], row.action, row.can_act)
-		_show_button(labels["undo"], row.undo, row.can_undo)
+	grid.show_tiles(tiles, chosen)
 
 
-## 摆放时的界面。confirm 为空表示手上没有拿东西。
-func show_placing(text: String, holding: bool, can_confirm: bool, can_remove: bool) -> void:
-	_list.visible = false
+func show_bodies(current: String, chosen: String, notes: Dictionary) -> void:
+	for id in _cards:
+		_cards[id].text = "%s\n%s" % [Catalog.BODIES[id]["name"], notes[id]]
+		TouchUi.tint(_cards[id].get_parent(), TouchUi.GOOD_COLOR if id == current \
+			else (Color(0.16, 0.50, 0.76, 0.95) if id == chosen else TouchUi.BUTTON_COLOR))
+
+
+## 空的 offer 表示没有选中东西。
+func show_offer(offer: Offer) -> void:
+	_offer = offer
+	_detail_box.visible = offer != null
+	if offer == null:
+		return
+	_detail["title"].text = offer.title
+	_detail["note"].text = offer.note
+	_detail["detail"].text = offer.detail
+	_detail["detail"].modulate = _COST if offer.can_act else _WARNING
+	_show_button(_detail["action"], offer.action, offer.can_act)
+	_show_button(_detail["undo"], offer.undo, offer.can_undo)
+
+
+## 摆放时的界面。
+func show_placing(text: String, can_confirm: bool, can_remove: bool) -> void:
+	_browsing.visible = false
 	_placing.visible = true
 	_place_text.text = text
-	_show_button(_place_buttons["rotate"], "旋转" if holding else "", true)
-	_show_button(_place_buttons["confirm"], "放下" if holding else "", can_confirm)
+	_show_button(_place_buttons["confirm"], "放下", can_confirm)
 	_show_button(_place_buttons["remove"], "拆除" if can_remove else "", true)
-	_show_button(_place_buttons["cancel"], "取消" if holding else "返回清单", true)
 
 
-static func page_count(rows: int) -> int:
-	return maxi(1, ceili(rows / float(ROWS_PER_PAGE)))
+func button(id: String) -> Label:
+	return _detail[id] if _detail.has(id) else _place_buttons[id]
+
+
+func tab_button(index: int) -> Label:
+	return _tabs[index]
 
 
 static func _show_button(label: Label, text: String, enabled: bool) -> void:
@@ -111,52 +127,62 @@ static func _show_button(label: Label, text: String, enabled: bool) -> void:
 	label.modulate = Color.WHITE if enabled else TouchUi.DIM_TEXT
 
 
-func _build_list() -> void:
-	_list = TouchUi.add_panel(self, Control.PRESET_RIGHT_WIDE,
-		Rect2(-LIST_WIDTH, 0, LIST_WIDTH, 0), Color(0.07, 0.07, 0.065, 0.92), 0)
-
-	const TAB := Vector2(188, 90)
+func _build_left() -> void:
+	var left := TouchUi.add_panel(_browsing, Control.PRESET_LEFT_WIDE, Rect2(0, 0, LEFT, 0), _BACK, 0)
+	_blocks.append(left)
+	var title := TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(24, 14, LEFT, 70), 52)
+	title.text = "改造你的家"
+	const TAB := Vector2(110, 74)
 	for i in TABS.size():
-		var tab := _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-			Rect2(Vector2(_MARGIN + i * (TAB.x + 8), 20), TAB), tab_chosen.emit.bind(i), 38)
+		var tab := _ui.add_button(left, Control.PRESET_TOP_LEFT,
+			Rect2(Vector2(20 + i * (TAB.x + 8), 96), TAB), tab_chosen.emit.bind(i), 32)
 		tab.text = TABS[i]
 		_tabs.append(tab)
-	var done := _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-		Rect2(Vector2(_MARGIN + _INNER - 170, 20), Vector2(170, 90)), closed.emit, 38)
+	grid = TileGrid.new(_ui, left, 190)
+
+
+func _build_right() -> void:
+	var right := TouchUi.add_panel(_browsing, Control.PRESET_RIGHT_WIDE, Rect2(-RIGHT, 0, RIGHT, 0), _BACK, 0)
+	_blocks.append(right)
+	var done := _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(RIGHT - 190, 16, 170, 84), closed.emit, 38)
 	done.text = "完成"
-
-	_header = TouchUi.add_text(_list, Control.PRESET_TOP_LEFT, Rect2(_MARGIN, 120, _INNER, 124), 28)
-
-	for i in ROWS_PER_PAGE:
-		var box := TouchUi.add_panel(_list, Control.PRESET_TOP_LEFT,
-			Rect2(_MARGIN, _ROWS_TOP + i * _ROW_HEIGHT, _INNER, _ROW_HEIGHT - 8), Color(1, 1, 1, 0.06), 12)
-		var top := Control.PRESET_TOP_LEFT
-		_rows.append({
-			"box": box,
-			"title": TouchUi.add_text(box, top, Rect2(18, 4, 560, 46), 34),
-			"note": TouchUi.add_text(box, top, Rect2(18, 48, 560, 36), 26),
-			"detail": TouchUi.add_text(box, top, Rect2(18, 85, 560, 36), 26),
-			"undo": _ui.add_button(box, top, Rect2(_INNER - 346, 16, 160, 96), _press_row.bind(i, true), 36),
-			"action": _ui.add_button(box, top, Rect2(_INNER - 176, 16, 160, 96), _press_row.bind(i, false), 36),
-		})
-
-	var bottom := _ROWS_TOP + ROWS_PER_PAGE * _ROW_HEIGHT + 8
-	var previous := _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-		Rect2(_MARGIN, bottom, 170, 96), page_turned.emit.bind(-1), 36)
-	previous.text = "上一页"
-	_page = TouchUi.add_text(_list, Control.PRESET_TOP_LEFT, Rect2(_MARGIN + 178, bottom, 110, 96), 34)
-	_page.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_page.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var next := _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-		Rect2(_MARGIN + 296, bottom, 170, 96), page_turned.emit.bind(1), 36)
-	next.text = "下一页"
-	_arrange = _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-		Rect2(_MARGIN + 490, bottom, 220, 96), arrange_pressed.emit, 36)
+	var title := TouchUi.add_text(right, Control.PRESET_TOP_LEFT, Rect2(24, 34, 220, 50), 36)
+	title.text = "选择车身"
+	var y := 116.0
+	for id in Catalog.BODIES:
+		var card := _ui.add_button(right, Control.PRESET_TOP_LEFT, Rect2(20, y, RIGHT - 40, 134), body_chosen.emit.bind(id), 27)
+		card.offset_left = 150.0
+		card.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		TouchUi.add_icon(card.get_parent(), Rect2(10, 2, 140, 130)).texture = Icons.icon("body:" + id)
+		_cards[id] = card
+		y += 144.0
+	_status = TouchUi.add_text(right, Control.PRESET_TOP_LEFT, Rect2(24, y + 4, RIGHT - 40, 300), 25)
+	var weld := _ui.add_button(right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -124, RIGHT - 40, 104), weld_pressed.emit, 38)
+	weld.text = "焊接部件"
+	TouchUi.highlight(weld, true)
 	# 只有测试包里有，正式发布的包不会出现。
 	if OS.is_debug_build():
-		var gift := _ui.add_button(_list, Control.PRESET_TOP_LEFT,
-			Rect2(_MARGIN + _INNER - 220, bottom, 220, 96), gift_pressed.emit, 36)
+		var gift := _ui.add_button(right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -204, RIGHT - 40, 70), gift_pressed.emit, 28)
 		gift.text = "测试加料"
+
+
+func _build_detail() -> void:
+	_detail_box = TouchUi.add_panel(_browsing, Control.PRESET_BOTTOM_WIDE, Rect2(), _BACK, 18)
+	_detail_box.offset_left = LEFT + 20
+	_detail_box.offset_right = -RIGHT - 20
+	_detail_box.offset_top = -BOTTOM
+	_detail_box.offset_bottom = -20
+	_blocks.append(_detail_box)
+	var top := Control.PRESET_TOP_WIDE
+	_detail["title"] = TouchUi.add_text(_detail_box, top, Rect2(24, 10, -250, 50), 38)
+	_detail["note"] = TouchUi.add_text(_detail_box, top, Rect2(24, 62, -250, 70), 26)
+	_detail["detail"] = TouchUi.add_text(_detail_box, top, Rect2(24, 134, -250, 50), 26)
+	for id: String in ["note", "detail"]:
+		_detail[id].autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	var corner := Control.PRESET_TOP_RIGHT
+	_detail["action"] = _ui.add_button(_detail_box, corner, Rect2(-210, 98, 190, 82), _press_offer.bind(false), 36)
+	_detail["undo"] = _ui.add_button(_detail_box, corner, Rect2(-210, 10, 190, 78), _press_offer.bind(true), 32)
+	TouchUi.tint(_detail["action"].get_parent(), TouchUi.GOOD_COLOR)
 
 
 func _build_placing() -> void:
@@ -175,11 +201,13 @@ func _build_placing() -> void:
 		_place_buttons[key] = _ui.add_button(_placing, Control.PRESET_CENTER_BOTTOM,
 			Rect2(x, -160, 290, 120), actions[key])
 		x += 310.0
+	_place_buttons["rotate"].text = "旋转"
+	_place_buttons["cancel"].text = "取消"
 
 
-func _press_row(index: int, undo: bool) -> void:
-	var row := _shown[index]
-	if undo and row.can_undo:
-		row.on_undo.call()
-	elif not undo and row.can_act:
-		row.on_action.call()
+func _press_offer(undo: bool) -> void:
+	if undo:
+		if _offer.can_undo:
+			_offer.on_undo.call()
+	elif _offer.can_act:
+		_offer.on_action.call()
