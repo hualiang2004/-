@@ -80,9 +80,10 @@ func load_zone(index: int, state: GameState) -> void:
 
 
 ## 最近的、还没拆的东西；够不着返回 -1。
-func nearest_spot(from: Vector3) -> int:
+## toward 是面朝的方向，差不多近时选面前的；current 是正在拆的，还够得着就不换。
+func nearest_spot(from: Vector3, toward := Vector3.ZERO, current := -1) -> int:
 	var best := -1
-	var best_distance := REACH
+	var best_score := INF
 	var at := Vector2(from.x, from.z)
 	for id in _models:
 		var spot := plan.spots[id]
@@ -90,8 +91,13 @@ func nearest_spot(from: Vector3) -> int:
 			continue
 		var area := spot.area()
 		var distance := at.distance_to(at.clamp(area.position, area.end))
-		if distance < best_distance:
-			best_distance = distance
+		if distance >= REACH:
+			continue
+		if id == current:
+			return id
+		var score := distance - toward.dot((spot.position - from).normalized()) * 0.6
+		if score < best_score:
+			best_score = score
 			best = id
 	return best
 

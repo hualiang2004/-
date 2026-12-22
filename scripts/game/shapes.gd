@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ## 一个部分写作 [中心, 大小, 颜色, 形状, 旋转]，后两项可以省略。旋转写角度，也可以直接给 Basis。
 
-enum { BOX, ROD, BALL, CONE, SLAB }
+enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE }
 
 const SAND := Color(0.62, 0.52, 0.37)
 const GRAVEL := Color(0.50, 0.47, 0.43)
@@ -118,6 +118,10 @@ static func add_solid_cube(
 		body: StaticBody3D, center: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	add_blocker(body, center, size)
 	return add_cube(body, center, size, color)
+
+
+static func is_glowing(color: Color) -> bool:
+	return color in _GLOWING
 
 
 ## 把一组部分合成一个网格，最多两个表面：受光的和自发光的。
@@ -248,6 +252,10 @@ static func _make(shape: int, size: Vector3, points: PackedVector3Array, normals
 			_box(size * 0.5, minf(0.05, minf(size.x, minf(size.y, size.z)) * 0.22), points, normals)
 		SLAB:
 			_box(size * 0.5, 0.0, points, normals)
+		WEDGE:
+			_taper(size * 0.5, 0.12, 1.0, points, normals)
+		FLARE:
+			_taper(size * 0.5, 0.12, 0.42, points, normals)
 		ROD:
 			_lathe([Vector2(0, -0.5), Vector2(0.44, -0.5), Vector2(0.5, -0.46), Vector2(0.5, 0.46),
 				Vector2(0.44, 0.5), Vector2(0, 0.5)], false, size, points, normals)
@@ -308,6 +316,26 @@ static func _box(half: Vector3, bevel: float, points: PackedVector3Array, normal
 				var sign := Vector3(sx, sy, sz)
 				_triangle([corner.call(sign, 0), corner.call(sign, 1), corner.call(sign, 2)],
 					[Vector3(sx, 0, 0), Vector3(0, sy, 0), Vector3(0, 0, sz)], points, normals)
+
+
+## 刀刃：-Y 一边是厚的刀背，+Y 一边是薄刃。thin 是刃口的厚度比例，
+## narrow 是刀背的长度比例，小于 1 时像斧头一样张开。
+static func _taper(half: Vector3, thin: float, narrow: float, points: PackedVector3Array, normals: PackedVector3Array) -> void:
+	var corner := func(x: float, y: float, z: float) -> Vector3:
+		return Vector3(x * half.x * (thin if y > 0.0 else 1.0), y * half.y, z * half.z * (1.0 if y > 0.0 else narrow))
+	for face: Array in [
+			[Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1), Vector3(1, -1, 1)],
+			[Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, 1, 1), Vector3(-1, -1, 1)],
+			[Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1), Vector3(-1, 1, 1)],
+			[Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)],
+			[Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)],
+			[Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1)]]:
+		var at := face.map(func(sign: Vector3) -> Vector3: return corner.call(sign.x, sign.y, sign.z))
+		var normal: Vector3 = (at[1] - at[0]).cross(at[3] - at[0]).normalized()
+		var middle: Vector3 = (at[0] + at[2]) * 0.5
+		if normal.dot(middle) < 0.0:
+			normal = -normal
+		_quad(at, [normal, normal, normal, normal], points, normals)
 
 
 ## 沿 Y 轴旋转一条轮廓线，得到圆柱、圆锥或球。

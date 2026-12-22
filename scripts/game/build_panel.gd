@@ -8,7 +8,8 @@ signal body_chosen(id: String)
 signal weld_pressed
 signal gift_pressed
 signal closed
-signal rotate_pressed
+signal rotate_pressed(degrees: float)
+signal view_pressed
 signal confirm_pressed
 signal remove_pressed
 signal cancel_pressed
@@ -28,7 +29,7 @@ class Offer:
 	var on_undo := Callable()
 
 
-const TABS: Array[String] = ["车体", "车外", "机器", "家具", "装饰", "补给"]
+const TABS: Array[String] = ["车体", "车外", "墙地", "家具", "装饰", "机器", "补给"]
 ## 左右两栏占屏幕多宽，镜头要把车让到中间。
 const LEFT := TileGrid.WIDTH
 const RIGHT := 430.0
@@ -53,6 +54,8 @@ var _offer: Offer
 var _detail_box: Panel
 var _detail: Dictionary[String, Label] = {}
 var _place_text: Label
+var _hint: Label
+var _view: Label
 var _place_buttons: Dictionary[String, Label] = {}
 
 
@@ -65,6 +68,8 @@ func _ready() -> void:
 	_build_right()
 	_build_detail()
 	_build_placing()
+	_view = _ui.add_button(self, Control.PRESET_CENTER_TOP, Rect2(-10, 20, 250, 84), view_pressed.emit, 34)
+	TouchUi.tint(_view.get_parent(), Color(0.12, 0.38, 0.56, 0.92))
 
 
 func press_at(at: Vector2) -> bool:
@@ -107,16 +112,30 @@ func show_offer(offer: Offer) -> void:
 	_show_button(_detail["undo"], offer.undo, offer.can_undo)
 
 
+## 车的上方一行小字，教怎么操作，或者说为什么放不下。
+func show_hint(text: String) -> void:
+	_hint.text = text
+
+
+## 换视角的按钮，空文字表示看的是车外，不需要。
+func show_view(text: String) -> void:
+	TouchUi.set_button(_view, text)
+
+
 ## 摆放时的界面。
-func show_placing(text: String, can_confirm: bool, can_remove: bool) -> void:
+func show_placing(text: String, can_confirm: bool, can_remove: bool, can_turn: bool) -> void:
 	_browsing.visible = false
 	_placing.visible = true
 	_place_text.text = text
 	_show_button(_place_buttons["confirm"], "放下", can_confirm)
-	_show_button(_place_buttons["remove"], "拆除" if can_remove else "", true)
+	_show_button(_place_buttons["remove"], "收起" if can_remove else "", true)
+	_show_button(_place_buttons["rotate"], "转 90°" if can_turn else "", true)
+	_show_button(_place_buttons["tilt"], "转 15°" if can_turn else "", true)
 
 
 func button(id: String) -> Label:
+	if id == "view":
+		return _view
 	return _detail[id] if _detail.has(id) else _place_buttons[id]
 
 
@@ -134,10 +153,10 @@ func _build_left() -> void:
 	_blocks.append(left)
 	var title := TouchUi.add_text(left, Control.PRESET_TOP_LEFT, Rect2(24, 14, LEFT, 70), 52)
 	title.text = "改造你的家"
-	const TAB := Vector2(91, 74)
+	const TAB := Vector2(78, 74)
 	for i in TABS.size():
 		var tab := _ui.add_button(left, Control.PRESET_TOP_LEFT,
-			Rect2(Vector2(20 + i * (TAB.x + 7), 96), TAB), tab_chosen.emit.bind(i), 30)
+			Rect2(Vector2(20 + i * (TAB.x + 6.3), 96), TAB), tab_chosen.emit.bind(i), 28)
 		tab.text = TABS[i]
 		_tabs.append(tab)
 	grid = TileGrid.new(_ui, left, 190)
@@ -169,6 +188,11 @@ func _build_right() -> void:
 
 
 func _build_detail() -> void:
+	_hint = TouchUi.add_text(_browsing, Control.PRESET_TOP_WIDE, Rect2(LEFT, 112, -RIGHT, 44), 28)
+	_hint.offset_right = -RIGHT
+	_hint.offset_bottom = 156.0
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	TouchUi.outline(_hint)
 	_detail_box = TouchUi.add_panel(_browsing, Control.PRESET_BOTTOM_WIDE, Rect2(), _BACK, 18)
 	_detail_box.offset_left = LEFT + 20
 	_detail_box.offset_right = -RIGHT - 20
@@ -191,19 +215,18 @@ func _build_placing() -> void:
 	add_child(_placing)
 	_placing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_placing.visible = false
-	_place_text = TouchUi.add_text(_placing, Control.PRESET_CENTER_TOP, Rect2(-700, 36, 1400, 110), 42)
+	_place_text = TouchUi.add_text(_placing, Control.PRESET_CENTER_TOP, Rect2(-700, 112, 1400, 110), 38)
 	_place_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	TouchUi.outline(_place_text)
 	var actions: Dictionary[String, Callable] = {
-		"rotate": rotate_pressed.emit, "confirm": confirm_pressed.emit,
+		"rotate": rotate_pressed.emit.bind(90.0), "tilt": rotate_pressed.emit.bind(15.0), "confirm": confirm_pressed.emit,
 		"remove": remove_pressed.emit, "cancel": cancel_pressed.emit,
 	}
-	var x := -610.0
+	var x := -640.0
 	for key in actions:
 		_place_buttons[key] = _ui.add_button(_placing, Control.PRESET_CENTER_BOTTOM,
-			Rect2(x, -160, 290, 120), actions[key])
-		x += 310.0
-	_place_buttons["rotate"].text = "旋转"
+			Rect2(x, -160, 240, 120), actions[key])
+		x += 260.0
 	_place_buttons["cancel"].text = "取消"
 
 

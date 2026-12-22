@@ -156,11 +156,11 @@ func set_look(look: String) -> void:
 		_add(_legs[i], look + "leg", leg)
 
 
-func hold(weapon: Assembly) -> void:
+func hold(weapon: Weapon) -> void:
 	for child in hand.get_children():
 		child.queue_free()
-	if weapon != null and not weapon.pieces.is_empty():
-		hand.add_child(Shapes.assembly(weapon))
+	if weapon != null and not weapon.is_empty():
+		hand.add_child(WeaponModels.build(weapon))
 
 
 ## speed 是移动速度，步子快慢跟着它变。

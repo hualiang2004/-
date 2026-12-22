@@ -65,7 +65,7 @@ var taken: Array[Dictionary] = [{}, {}, {}, {}]
 func _init() -> void:
 	# 开局手里有一根水管，不至于赤手空拳。
 	var weapon := Weapon.new()
-	weapon.add("pipe", -1, Transform3D.IDENTITY)
+	weapon.add("pipe")
 	weapons.append(weapon)
 	equipped = 0
 	car_health = build.durability()
@@ -90,8 +90,8 @@ func next_weapon() -> void:
 
 ## 把一把武器拆回部件。
 func scrap_weapon(index: int) -> void:
-	for piece in weapons[index].pieces:
-		gain_part(piece.id)
+	for id in weapons[index].ids:
+		gain_part(id)
 	_forget_weapon(index)
 
 
@@ -148,7 +148,7 @@ func swing_seconds() -> float:
 
 ## 拆东西的速度倍数：手里的家伙越趁手越快，丧尸力气大。
 func salvage_speed() -> float:
-	return 1.8 if is_zombie else 1.0 + clampf(weapon().melee_damage() / 60.0, 0.0, 1.2)
+	return 1.8 if is_zombie else weapon().break_speed()
 
 
 # ---- 拆东西 ----
@@ -360,7 +360,7 @@ func _regrow() -> int:
 func to_dict() -> Dictionary:
 	return {
 		"car": build.to_dict(), "parts": parts,
-		"weapons": weapons.map(func(item: Weapon) -> Array: return item.to_array()),
+		"weapons": weapons.map(func(item: Weapon) -> Dictionary: return item.to_dict()),
 		"equipped": equipped, "turret": turret_weapon,
 		"health": health, "food": food, "infection": infection, "zombie": is_zombie,
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
@@ -379,6 +379,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		return state
 	var saved_car: Variant = data.get("car")
 	state.build = CarBuild.from_dict(saved_car if saved_car is Dictionary else {})
+	for id in state.build.loose:
+		state.gain_part(id)
+	state.build.loose.clear()
 	state.factory = Factory.new(state.build)
 	var saved_factory: Variant = data.get("factory")
 	if saved_factory is Dictionary:
@@ -393,11 +396,12 @@ static func from_dict(data: Dictionary) -> GameState:
 	if pockets is Dictionary:
 		for id: String in pockets:
 			if Components.ALL.has(id) and int(pockets[id]) > 0:
-				state.parts[id] = int(pockets[id])
+				state.gain_part(id, int(pockets[id]))
 	state.weapons.clear()
 	for item: Variant in _list(data, "weapons"):
 		var weapon := Weapon.new()
-		weapon.from_array(item)
+		for id in weapon.load_data(item):
+			state.gain_part(id)
 		if not weapon.is_empty() and state.weapons.size() < MAX_WEAPONS:
 			state.weapons.append(weapon)
 	state.equipped = clampi(int(data.get("equipped", -1)), -1, state.weapons.size() - 1)

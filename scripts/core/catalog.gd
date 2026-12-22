@@ -22,19 +22,19 @@ const CELL := 0.5
 const BASE_STORAGE := 60
 const BASE_ROADSIDE := 3
 
-## 车身。换车身时，车里的设施和车外的挂件会拆下来，材料和部件全额返还。
-## columns 横向几格    rows 纵向几格    walk 能不能在车里走动
-## half 车身半宽    floor 车厢地板高    height 车厢内高    grid 摆放格从哪里开始（车头在 -Z）
+## 车身。换车身时，家具照原样搬过去；车外的挂件和焊的部件拆下来，全额返还。
+## columns、rows 是车厢里面的宽和长，一格半米
+## half 车身半宽    floor 车厢地板高    height 车厢内高    grid 摆放格从哪里开始（车头在 -Z）    cab 驾驶位有多长
 const BODIES: Dictionary[String, Dictionary] = {
-	"taxi": {"name": "破出租车", "note": "起步的车，只能坐着，放不下多少东西", "columns": 2, "rows": 3, "walk": false, "paint": 0,
-		"half": 0.88, "floor": 0.34, "height": 1.20, "grid": 0.05, "cab": 1.05,
+	"taxi": {"name": "出租车小屋", "note": "出租车后面搭了间木头小屋，站得直、走得动", "columns": 3, "rows": 5, "paint": 0,
+		"half": 0.98, "floor": 0.46, "height": 1.95, "grid": -0.55, "cab": 1.45,
 		"power": 2, "durability": 100, "tank": 40, "trunk": 24, "slots": ["nose", "roof1"], "cost": {}},
-	"van": {"name": "面包车", "note": "能在车里走动，可以加长两次", "columns": 3, "rows": 6, "walk": true, "paint": 2,
-		"half": 1.00, "floor": 0.50, "height": 1.95, "grid": -0.90, "cab": 1.50,
+	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
+		"half": 1.23, "floor": 0.50, "height": 2.00, "grid": -1.30, "cab": 1.55,
 		"power": 5, "durability": 150, "tank": 60, "trunk": 48, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
 		"cost": {"scrap": 32, "plastic": 12, "parts": 10}},
-	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 4, "rows": 8, "walk": true, "paint": 1,
-		"half": 1.28, "floor": 0.70, "height": 2.05, "grid": -1.20, "cab": 1.70,
+	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 5, "rows": 10, "paint": 1,
+		"half": 1.48, "floor": 0.70, "height": 2.10, "grid": -1.60, "cab": 1.70,
 		"power": 8, "durability": 280, "tank": 90, "trunk": 96, "slots": ["nose", "roof1", "roof2", "left", "right", "rear"],
 		"cost": {"scrap": 60, "parts": 45, "electronics": 30, "glass": 25}, "home": 2},
 }
@@ -44,8 +44,8 @@ const HOME_LEVELS: Array[Dictionary] = [
 	{"name": "铁皮壳子", "comfort": 0},
 	{"name": "能住人", "comfort": 10},
 	{"name": "像个家", "comfort": 30},
-	{"name": "温暖的家", "comfort": 55},
-	{"name": "废土豪宅", "comfort": 75},
+	{"name": "温暖的家", "comfort": 60},
+	{"name": "废土豪宅", "comfort": 100},
 ]
 
 ## 车体改造，一级一级往上升，不能拆。
@@ -60,9 +60,9 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 32}, "home": 1},
 	]},
 	"length": {"name": "加长车厢", "levels": [
-		{"note": "车厢加长 1 米，多 6 格，多 1 个车顶位", "rows": 2, "home": 1,
+		{"note": "车厢加长 1 米，多 1 个车顶位", "rows": 2, "home": 1,
 			"cost": {"scrap": 19, "wood": 13, "parts": 6}},
-		{"note": "再加长 1 米，多 6 格，多 1 个车顶位", "rows": 2, "home": 3,
+		{"note": "再加长 1 米，多 1 个车顶位", "rows": 2, "home": 3,
 			"cost": {"scrap": 29, "wood": 19, "parts": 13, "glass": 10}},
 	]},
 	"battery": {"name": "电瓶组", "levels": [
@@ -100,6 +100,30 @@ const PAINTS: Array[Dictionary] = [
 	{"name": "炭黑", "color": Color(0.16, 0.16, 0.17)},
 ]
 
+## 墙纸和地板的花色，随时免费换。第 0 种跟着内饰等级走。
+## color 主色    second 墙裙、条纹或地板缝的颜色    pattern 花样，见 Car
+const WALLPAPERS: Array[Dictionary] = [
+	{"name": "原样"},
+	{"name": "原木", "color": Color(0.66, 0.47, 0.29), "second": Color(0.45, 0.30, 0.18), "pattern": "planks"},
+	{"name": "奶油条纹", "color": Color(0.88, 0.82, 0.70), "second": Color(0.78, 0.55, 0.42), "pattern": "stripes"},
+	{"name": "薄荷绿", "color": Color(0.62, 0.76, 0.66), "second": Color(0.88, 0.86, 0.76), "pattern": "panels"},
+	{"name": "天空蓝", "color": Color(0.56, 0.70, 0.80), "second": Color(0.90, 0.90, 0.86), "pattern": "stripes"},
+	{"name": "樱花粉", "color": Color(0.88, 0.70, 0.70), "second": Color(0.95, 0.90, 0.86), "pattern": "dots"},
+	{"name": "复古红砖", "color": Color(0.60, 0.34, 0.26), "second": Color(0.78, 0.68, 0.56), "pattern": "bricks"},
+	{"name": "深夜蓝", "color": Color(0.20, 0.25, 0.38), "second": Color(0.80, 0.68, 0.36), "pattern": "dots"},
+	{"name": "工业铁皮", "color": Color(0.46, 0.49, 0.51), "second": Color(0.32, 0.34, 0.36), "pattern": "panels"},
+]
+const FLOORINGS: Array[Dictionary] = [
+	{"name": "原样"},
+	{"name": "浅木地板", "color": Color(0.70, 0.52, 0.33), "second": Color(0.52, 0.36, 0.22), "pattern": "planks"},
+	{"name": "深木地板", "color": Color(0.36, 0.24, 0.16), "second": Color(0.24, 0.15, 0.10), "pattern": "planks"},
+	{"name": "黑白格", "color": Color(0.86, 0.85, 0.82), "second": Color(0.18, 0.18, 0.19), "pattern": "checks"},
+	{"name": "蓝白格", "color": Color(0.84, 0.86, 0.84), "second": Color(0.32, 0.46, 0.60), "pattern": "checks"},
+	{"name": "灰地毯", "color": Color(0.46, 0.45, 0.44), "second": Color(0.40, 0.39, 0.38), "pattern": "plain"},
+	{"name": "红地毯", "color": Color(0.58, 0.22, 0.19), "second": Color(0.70, 0.54, 0.28), "pattern": "plain"},
+	{"name": "花纹铁板", "color": Color(0.40, 0.42, 0.44), "second": Color(0.54, 0.56, 0.58), "pattern": "checks"},
+]
+
 ## 车外挂载位。加长车厢后才有 roof3、roof4。
 const SLOTS: Dictionary[String, String] = {
 	"nose": "车头", "roof1": "车顶", "roof2": "车顶", "roof3": "车顶", "roof4": "车顶",
@@ -130,55 +154,137 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 		"durability": 15, "cost": {"cloth": 6, "parts": 5}},
 }
 
-## 车内设施。size 是占格：横向 × 纵向（沿车身方向）。tall 表示太高，出租车放不下。
+## 车里能摆的东西，占多大地方由外形决定。
+## on 怎么放，见 Placement，默认放地上    top 台面多高，上面能摆小东西    decor 算装饰，单独一页
+## use 走到跟前能做什么：sit 坐    lie 躺    lamp 开关灯    music 放音乐    eat 吃东西    play 玩    pet 摸
+##     factory 打开工坊    forge 合成武器
 const FACILITIES: Dictionary[String, Dictionary] = {
-	"bed": {"name": "床", "note": "温馨度 +8", "size": Vector2i(2, 4),
+	"bed": {"name": "床", "use": "lie", "note": "温馨度 +8",
 		"comfort": 8, "cost": {"wood": 21, "cloth": 21}},
-	"sofa": {"name": "沙发", "note": "温馨度 +5", "size": Vector2i(1, 2),
+	"sofa": {"name": "沙发", "use": "sit", "note": "温馨度 +5",
 		"comfort": 5, "cost": {"wood": 10, "cloth": 18}},
-	"table": {"name": "小餐桌", "note": "温馨度 +3", "size": Vector2i(1, 1),
+	"table": {"name": "小餐桌", "top": 0.725, "note": "温馨度 +3",
 		"comfort": 3, "cost": {"wood": 13}},
-	"bookshelf": {"name": "书架", "tall": true, "note": "温馨度 +3", "size": Vector2i(1, 1),
+	"bookshelf": {"name": "书架", "top": 1.50, "note": "温馨度 +3",
 		"comfort": 3, "cost": {"wood": 18}},
-	"stove": {"name": "暖炉", "tall": true, "note": "温馨度 +4", "size": Vector2i(1, 1),
+	"stove": {"name": "暖炉", "use": "lamp", "note": "温馨度 +4",
 		"comfort": 4, "cost": {"scrap": 22}},
-	"lamp": {"name": "落地灯", "tall": true, "note": "温馨度 +3", "size": Vector2i(1, 1),
+	"lamp": {"name": "落地灯", "use": "lamp", "note": "温馨度 +3",
 		"comfort": 3, "power": -1, "cost": {"glass": 6, "plastic": 4, "electronics": 4}},
-	"kitchen": {"name": "小厨房", "note": "温馨度 +6", "size": Vector2i(1, 2),
+	"kitchen": {"name": "小厨房", "use": "eat", "note": "温馨度 +6",
 		"comfort": 6, "power": -1, "cost": {"scrap": 21, "glass": 8, "parts": 8}, "home": 1},
-	"fridge": {"name": "冰箱", "tall": true, "note": "温馨度 +5", "size": Vector2i(1, 1),
+	"fridge": {"name": "冰箱", "top": 1.40, "use": "eat", "note": "温馨度 +5",
 		"comfort": 5, "power": -1, "cost": {"scrap": 12, "plastic": 14, "electronics": 9, "parts": 6}, "home": 1},
-	"water": {"name": "净水器", "tall": true, "note": "温馨度 +4", "size": Vector2i(1, 1),
+	"water": {"name": "净水器", "note": "温馨度 +4",
 		"comfort": 4, "power": -1, "cost": {"glass": 10, "plastic": 10, "parts": 6}},
-	"planter": {"name": "种植箱", "tall": true, "note": "温馨度 +6", "size": Vector2i(1, 2),
+	"planter": {"name": "种植箱", "note": "温馨度 +6",
 		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "home": 2},
-	"grinder": {"name": "分解机", "note": "把后备箱里的垃圾分解成材料", "size": Vector2i(1, 1), "machine": true,
+	"grinder": {"name": "分解机", "use": "factory", "note": "把后备箱里的垃圾分解成材料", "machine": true,
 		"cost": {"scrap": 6}},
-	"lathe": {"name": "零件车床", "note": "钢铁加塑料，车出零件", "size": Vector2i(1, 1), "machine": true,
+	"lathe": {"name": "零件车床", "use": "factory", "note": "钢铁加塑料，车出零件", "machine": true,
 		"cost": {"scrap": 18, "wood": 8, "plastic": 6}},
-	"circuit": {"name": "电子台", "note": "塑料、玻璃、零件做成电子件", "size": Vector2i(1, 1), "machine": true,
+	"circuit": {"name": "电子台", "use": "factory", "note": "塑料、玻璃、零件做成电子件", "machine": true,
 		"cost": {"scrap": 14, "plastic": 14, "parts": 10}},
-	"press": {"name": "弹药机", "note": "钢铁和零件压成弹药", "size": Vector2i(1, 1), "machine": true,
+	"press": {"name": "弹药机", "use": "factory", "note": "钢铁和零件压成弹药", "machine": true,
 		"power": -1, "cost": {"scrap": 24, "parts": 12}},
-	"refinery": {"name": "炼油炉", "note": "塑料和木头炼成燃油", "size": Vector2i(1, 1), "machine": true,
+	"refinery": {"name": "炼油炉", "use": "factory", "note": "塑料和木头炼成燃油", "machine": true,
 		"power": -1, "cost": {"scrap": 28, "glass": 12, "parts": 14}},
-	"lab": {"name": "制药台", "note": "布料和玻璃做成急救包", "size": Vector2i(1, 1), "machine": true,
+	"lab": {"name": "制药台", "use": "factory", "note": "布料和玻璃做成急救包", "machine": true,
 		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}},
-	"drone": {"name": "拾荒无人机", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "size": Vector2i(1, 1), "machine": true,
+	"drone": {"name": "拾荒无人机", "use": "factory", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "machine": true,
 		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}},
-	"locker": {"name": "储物柜", "tall": true, "note": "每种材料上限 +10", "size": Vector2i(1, 1),
+	"locker": {"name": "储物柜", "top": 1.60, "note": "每种材料上限 +10",
 		"storage": 10, "cost": {"scrap": 10, "wood": 10}},
-	"workbench": {"name": "工作台", "tall": true, "note": "每次搜刮多拆出 1 件东西", "size": Vector2i(1, 2),
+	"workbench": {"name": "工作台", "use": "forge", "note": "每次搜刮多拆出 1 件东西",
 		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}},
-	"ammo": {"name": "弹药架", "note": "机枪塔和队友开火更快", "size": Vector2i(1, 1),
+	"ammo": {"name": "弹药架", "top": 1.10, "note": "机枪塔和队友开火更快",
 		"cost": {"scrap": 16, "parts": 3}},
+	# 下面这些便宜又好看，想怎么摆就怎么摆。
+	"chair": {"name": "椅子", "use": "sit", "note": "坐下歇会儿",
+		"comfort": 1, "cost": {"wood": 6}},
+	"armchair": {"name": "单人沙发", "use": "sit", "note": "窝进去就不想起来",
+		"comfort": 2, "cost": {"wood": 6, "cloth": 10}},
+	"beanbag": {"name": "懒人沙发", "use": "sit", "note": "一屁股陷进去",
+		"comfort": 1, "cost": {"cloth": 10}},
+	"desk": {"name": "书桌", "top": 0.745, "note": "台面上能摆小东西",
+		"comfort": 2, "cost": {"wood": 14}},
+	"coffee_table": {"name": "茶几", "top": 0.38, "note": "矮矮的，配沙发正好",
+		"comfort": 1, "cost": {"wood": 8}},
+	"dresser": {"name": "斗柜", "top": 0.80, "note": "台面上能摆小东西",
+		"comfort": 2, "cost": {"wood": 14, "scrap": 2}},
+	"tv": {"name": "电视", "use": "lamp", "note": "有电的时候能看雪花",
+		"comfort": 2, "cost": {"wood": 6, "glass": 4, "electronics": 4}},
+	"toilet": {"name": "马桶", "use": "sit", "note": "终于有自己的厕所了",
+		"comfort": 1, "cost": {"scrap": 4, "glass": 4}},
+	"bathtub": {"name": "浴缸", "use": "sit", "note": "泡个澡，忘掉外面",
+		"comfort": 3, "cost": {"scrap": 14, "plastic": 6}},
+	"screen": {"name": "屏风", "decor": true, "note": "把车厢隔成两间",
+		"comfort": 1, "cost": {"wood": 6, "cloth": 6}},
+	"aquarium": {"name": "鱼缸", "decor": true, "use": "lamp", "note": "两条活下来的金鱼",
+		"comfort": 2, "cost": {"glass": 12, "scrap": 4}},
+	"big_plant": {"name": "大绿植", "decor": true, "note": "叶子快顶到车顶了",
+		"comfort": 1, "cost": {"wood": 4, "plastic": 4}},
+	"cat_bed": {"name": "猫窝", "decor": true, "use": "pet", "note": "里面住着一只橘猫",
+		"comfort": 2, "cost": {"cloth": 8, "wood": 4}},
+	"poster": {"name": "海报", "decor": true, "on": "wall", "note": "末日前的电影",
+		"comfort": 1, "cost": {"cloth": 3}},
+	"painting": {"name": "挂画", "decor": true, "on": "wall", "note": "远山和太阳",
+		"comfort": 1, "cost": {"wood": 4, "cloth": 3}},
+	"photos": {"name": "照片墙", "decor": true, "on": "wall", "note": "一路上认识的人",
+		"comfort": 1, "cost": {"wood": 3, "glass": 2}},
+	"clock": {"name": "挂钟", "decor": true, "on": "wall", "note": "还走得准",
+		"comfort": 1, "cost": {"wood": 3, "parts": 1}},
+	"mirror": {"name": "镜子", "decor": true, "on": "wall", "note": "车厢看着更大",
+		"comfort": 1, "cost": {"glass": 8, "wood": 2}},
+	"shelf": {"name": "墙架", "decor": true, "on": "wall", "top": 0.03, "note": "上面能摆小东西",
+		"comfort": 1, "cost": {"wood": 5}},
+	"wall_lamp": {"name": "壁灯", "decor": true, "on": "wall", "use": "lamp", "note": "暖黄色的小灯",
+		"comfort": 1, "cost": {"glass": 3, "electronics": 1}},
+	"guitar": {"name": "吉他", "decor": true, "on": "wall", "use": "music", "note": "少一根弦",
+		"comfort": 1, "cost": {"wood": 6}},
+	"dartboard": {"name": "飞镖盘", "decor": true, "on": "wall", "use": "play", "note": "闲着没事扔两镖",
+		"comfort": 1, "cost": {"wood": 4, "scrap": 1}},
+	"curtain": {"name": "窗帘", "decor": true, "on": "wall", "note": "挂在哪儿都行",
+		"comfort": 1, "cost": {"cloth": 6}},
+	"bunting": {"name": "彩旗", "decor": true, "on": "wall", "note": "像过节一样",
+		"comfort": 1, "cost": {"cloth": 4}},
+	"star_lights": {"name": "星星灯", "decor": true, "on": "wall", "use": "lamp", "note": "一串会亮的小星星",
+		"comfort": 1, "cost": {"glass": 4, "electronics": 1}},
+	"pendant": {"name": "吊灯", "decor": true, "on": "ceiling", "use": "lamp", "note": "照亮整个车厢",
+		"comfort": 2, "cost": {"glass": 5, "electronics": 2}},
+	"lantern": {"name": "纸灯笼", "decor": true, "on": "ceiling", "use": "lamp", "note": "红彤彤的",
+		"comfort": 1, "cost": {"cloth": 4, "wood": 2}},
+	"hanging_plant": {"name": "吊兰", "decor": true, "on": "ceiling", "note": "垂下来一大把",
+		"comfort": 1, "cost": {"plastic": 3, "wood": 3}},
+	"chime": {"name": "风铃", "decor": true, "on": "ceiling", "note": "开车时叮当响",
+		"comfort": 1, "cost": {"scrap": 3, "glass": 2}},
+	"round_rug": {"name": "圆地毯", "decor": true, "on": "rug", "note": "踩上去软软的",
+		"comfort": 1, "cost": {"cloth": 8}},
+	"long_rug": {"name": "长地毯", "decor": true, "on": "rug", "note": "铺在过道上",
+		"comfort": 1, "cost": {"cloth": 10}},
+	"bear_rug": {"name": "熊皮地毯", "decor": true, "on": "rug", "note": "假的，但很威风",
+		"comfort": 2, "cost": {"cloth": 14}},
+	"potted": {"name": "小盆栽", "decor": true, "on": "small", "note": "桌上添点绿",
+		"comfort": 1, "cost": {"plastic": 2, "wood": 1}},
+	"candle": {"name": "蜡烛", "decor": true, "on": "small", "use": "lamp", "note": "晚上点一根",
+		"comfort": 1, "cost": {"cloth": 2, "glass": 1}},
+	"books": {"name": "一摞书", "decor": true, "on": "small", "note": "都是捡来的",
+		"comfort": 1, "cost": {"wood": 3}},
+	"radio": {"name": "收音机", "decor": true, "on": "small", "use": "music", "note": "偶尔能收到一点声音",
+		"comfort": 1, "cost": {"plastic": 3, "electronics": 2}},
+	"tea": {"name": "茶具", "decor": true, "on": "small", "note": "一壶两杯",
+		"comfort": 1, "cost": {"glass": 4}},
+	"desk_lamp": {"name": "台灯", "decor": true, "on": "small", "use": "lamp", "note": "适合摆在书桌上",
+		"comfort": 1, "cost": {"scrap": 2, "electronics": 1}},
+	"vase": {"name": "花瓶", "decor": true, "on": "small", "note": "野花也很好看",
+		"comfort": 1, "cost": {"glass": 4}},
 	# 以下是装饰：造不出来，只能在废土上捡到。
-	"bear": {"name": "旧毛绒熊", "note": "捡来的，温馨度 +4", "size": Vector2i(1, 1), "comfort": 4, "found": true},
-	"record": {"name": "唱片机", "note": "捡来的，温馨度 +4", "size": Vector2i(1, 1), "comfort": 4, "found": true},
-	"cactus": {"name": "仙人掌", "note": "捡来的，温馨度 +4", "size": Vector2i(1, 1), "comfort": 4, "found": true},
-	"globe": {"name": "地球仪", "note": "捡来的，温馨度 +4", "size": Vector2i(1, 1), "comfort": 4, "found": true},
-	"arcade": {"name": "街机", "tall": true, "note": "捡来的，温馨度 +6", "size": Vector2i(1, 1), "comfort": 6, "found": true},
-	"neon": {"name": "霓虹招牌", "tall": true, "note": "捡来的，温馨度 +6", "size": Vector2i(1, 1), "comfort": 6, "found": true},
+	"bear": {"name": "旧毛绒熊", "on": "small", "use": "pet", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
+	"record": {"name": "唱片机", "use": "music", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
+	"cactus": {"name": "仙人掌", "on": "small", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
+	"globe": {"name": "地球仪", "on": "small", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
+	"arcade": {"name": "街机", "use": "play", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
+	"neon": {"name": "霓虹招牌", "use": "lamp", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
 }
 
 
@@ -197,9 +303,9 @@ static func body_boxes(body: String, rows: int) -> Array[AABB]:
 	var half: float = info["half"]
 	var top: float = info["floor"] + info["height"] + 0.10
 	if body == "taxi":
-		# 有车头和后备箱，中间才是座舱。
-		return [AABB(Vector3(-half, 0.30, front - 1.0), Vector3(half * 2, 0.62, back - front + 1.4)),
-			AABB(Vector3(-half + 0.12, 0.92, front), Vector3(half * 2 - 0.24, top - 0.92, back - front - 0.4))]
+		# 前面是出租车头，后面整个是小屋。
+		return [AABB(Vector3(-half + 0.06, 0.30, front - 0.75), Vector3(half * 2 - 0.12, 0.62, back - front + 0.75)),
+			AABB(Vector3(-half, 0.92, front), Vector3(half * 2, top - 0.92, back - front))]
 	var waist: float = info["floor"] + 1.15
 	return [AABB(Vector3(-half, 0.45, front), Vector3(half * 2, waist - 0.45, back - front)),
 		AABB(Vector3(-half + 0.05, waist, front + 0.45), Vector3(half * 2 - 0.1, top - waist, back - front - 0.5))]
@@ -217,10 +323,14 @@ static func is_found_item(id: String) -> bool:
 	return FACILITIES[id].get("found", false)
 
 
-## 占格大小，转 90° 或 270° 时横纵互换。
-static func footprint(id: String, turns: int) -> Vector2i:
-	var size: Vector2i = FACILITIES[id]["size"]
-	return Vector2i(size.y, size.x) if turns % 2 == 1 else size
+## 装饰单独一页：捡来的和做出来的摆设都在里面。
+static func is_decor(id: String) -> bool:
+	return is_found_item(id) or FACILITIES[id].get("decor", false)
+
+
+## 东西自身坐标里的外框。
+static func bounds(id: String) -> AABB:
+	return PartModels.bounds(id)
 
 
 ## 例如“钢铁 4、木头 8”。

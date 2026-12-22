@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## 走动和坐车时的界面：状态条、目标、按钮、摇杆、地图、对话框和黑屏。
-## 只负责显示和转发点击。改造和拼装界面单独在 BuildPanel、WorkshopPanel 里。
+## 只负责显示和转发点击。改造、焊接和合成武器的界面单独在 BuildPanel、WorkshopPanel、ForgePanel 里。
 
 signal action_pressed(id: String)
 signal zone_chosen(index: int)
@@ -21,6 +21,7 @@ const _BARS: Dictionary[String, Array] = {
 
 var build_panel: BuildPanel
 var workshop_panel: WorkshopPanel
+var forge_panel: ForgePanel
 var factory_panel: FactoryPanel
 
 var _ui := TouchUi.new()
@@ -59,6 +60,8 @@ var _work_bar: Panel
 var _feed: Array[Label] = []
 var _feed_lines: Array[Dictionary] = []
 var _quick: Dictionary[String, Label] = {}
+## 现在按攻击键会拆什么。
+var _target: Label
 var _progress: Panel
 var _progress_fill: Panel
 var _marker := Control.new()
@@ -102,6 +105,8 @@ func _ready() -> void:
 	_root.add_child(build_panel)
 	workshop_panel = WorkshopPanel.new()
 	_root.add_child(workshop_panel)
+	forge_panel = ForgePanel.new()
+	_root.add_child(forge_panel)
 	factory_panel = FactoryPanel.new()
 	_root.add_child(factory_panel)
 	_build_dialog()
@@ -112,7 +117,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible or factory_panel.visible)
+	_walking.visible = not (_map.visible or _dialog.visible or build_panel.visible or workshop_panel.visible or forge_panel.visible or factory_panel.visible)
 	_show_feed(delta)
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
@@ -144,7 +149,7 @@ func press_at(at: Vector2, finger := 0) -> bool:
 			_holds[id] = finger
 			_hold_panels[id].modulate = Color(1.3, 1.3, 1.3)
 			return true
-	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at) or factory_panel.press_at(at)
+	return _ui.press_at(at) or build_panel.press_at(at) or workshop_panel.press_at(at) or forge_panel.press_at(at) or factory_panel.press_at(at)
 
 
 func release(finger: int) -> void:
@@ -241,7 +246,7 @@ func set_objective(text: String, side := "") -> void:
 	_side.text = side
 
 
-## 在车外时显示攻击和拆解按钮；坐车时显示菜单。menu 的键是按钮编号，空文字表示隐藏。
+## 在车外时显示攻击键和上车、对话这类按钮；坐车时显示菜单。menu 的键是按钮编号，空文字表示隐藏。
 func set_mode(on_foot: bool, context: String, menu: Dictionary, near_car := false) -> void:
 	_on_foot.visible = on_foot
 	TouchUi.set_button(_context, context)
@@ -250,9 +255,10 @@ func set_mode(on_foot: bool, context: String, menu: Dictionary, near_car := fals
 		TouchUi.set_button(_menu[id], menu.get(id, ""))
 
 
-## 0 到 1，负数隐藏。
-func set_progress(ratio: float) -> void:
-	_progress.visible = ratio >= 0.0
+## 攻击键会砸到的东西和已经砸了多少，0 时不显示进度条。
+func set_target(text: String, ratio: float) -> void:
+	_target.text = text
+	_progress.visible = ratio > 0.0
 	_progress_fill.size.x = maxf(4.0, 412.0 * clampf(ratio, 0.0, 1.0))
 
 
@@ -417,6 +423,10 @@ func _build_actions() -> void:
 		_quick[id] = label
 		x -= 126.0
 
+	_target = TouchUi.add_text(_on_foot, corner, Rect2(-_EDGE - 740, -88, 500, 50), 36)
+	_target.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_target.modulate = Color(0.62, 0.88, 1.0)
+	TouchUi.outline(_target)
 	_progress = TouchUi.add_panel(_on_foot, Control.PRESET_CENTER_BOTTOM, Rect2(-210, -330, 420, 30), _PANEL, 10)
 	_progress_fill = TouchUi.add_panel(_progress, Control.PRESET_TOP_LEFT, Rect2(4, 4, 412, 22), Color(0.35, 0.75, 1.0), 7)
 	_progress.visible = false
@@ -452,14 +462,15 @@ func _add_hold(id: String, parent: Control, preset: Control.LayoutPreset, area: 
 
 func _build_menu() -> void:
 	var items := {"drive": Vector2(0, 0), "exit": Vector2(0, 1), "map": Vector2(0, 2), "night": Vector2(0, 3),
-		"factory": Vector2(1, 0), "build": Vector2(1, 1), "weapon": Vector2(1, 2), "pick": Vector2(0, 1), "skip": Vector2(0, 2)}
+		"factory": Vector2(1, 0), "build": Vector2(1, 1), "weapon": Vector2(1, 2), "decorate": Vector2(1, 3), "use": Vector2(2, 0), "pick": Vector2(0, 1), "skip": Vector2(0, 2)}
 	const BUTTON := Vector2(270, 116)
 	for id: String in items:
 		var place: Vector2 = items[id]
 		_menu[id] = _ui.add_button(_walking, Control.PRESET_BOTTOM_RIGHT,
 			Rect2(Vector2(-_EDGE - BUTTON.x - place.x * 290, -70 - BUTTON.y - place.y * 134), BUTTON), action_pressed.emit.bind(id), 42)
-		if id in ["night", "pick", "drive"]:
-			TouchUi.tint(_menu[id].get_parent(), {"night": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR, "drive": TouchUi.GOOD_COLOR}[id])
+		if id in ["night", "pick", "drive", "use"]:
+			TouchUi.tint(_menu[id].get_parent(), {"night": Color(0.25, 0.20, 0.48, 0.94), "pick": TouchUi.ACTIVE_COLOR,
+				"drive": TouchUi.GOOD_COLOR, "use": Color(0.12, 0.38, 0.56, 0.92)}[id])
 
 
 func _build_marker() -> void:

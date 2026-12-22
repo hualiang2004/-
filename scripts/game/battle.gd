@@ -124,10 +124,7 @@ func start_night() -> void:
 		_mate.pose = ActorModel.Pose.AIM
 		add_child(_mate)
 		_mate.position = car.to_global(Vector3(-car.half_width() - 1.2, 0, 1.0))
-		var gun := Weapon.new()
-		gun.add("nailer", -1, Transform3D.IDENTITY)
-		gun.add("pipe", 0, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE), Vector3(0, 0.03, 0.24)))
-		_mate.hold(gun)
+		_mate.hold(Weapon.of(["nailer", "pipe"]))
 
 
 func waves_left() -> String:
@@ -285,7 +282,7 @@ func _land_swing() -> void:
 		damage(foe, amount * randf_range(0.9, 1.1), offset.normalized() * (3.0 + weapon.weight() * 0.5))
 		effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
 		hits += 1
-		if hits >= 3:
+		if hits >= weapon.targets():
 			break
 	if hits > 0:
 		Sounds.play("hit", -2.0)
@@ -421,7 +418,7 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 # ---- 车和队友 ----
 
 func _run_turrets(delta: float) -> void:
-	var racked := state.build.placed.any(func(item: CarBuild.Placement) -> bool: return item.id == "ammo")
+	var racked := state.build.placed.any(func(item: Placement) -> bool: return item.id == "ammo")
 	var faster := 1.4 if racked else 1.0
 	if state.supplies["ammo"] <= 0:
 		faster /= _EMPTY_SLOWDOWN

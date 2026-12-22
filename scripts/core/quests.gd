@@ -4,10 +4,10 @@ extends RefCounted
 ## 每一步写清楚目标、所在区域和要找的东西；是否完成由 _is_done 判断。
 
 const STEPS: Array[Dictionary] = [
-	{"id": "salvage", "text": "拆 6 样东西：靠近发蓝光的物件，按“拆”", "zone": 0},
+	{"id": "salvage", "text": "拆 6 样东西：走到东西旁边，按住攻击键砸开", "zone": 0},
 	{"id": "grind", "text": "回到车上点“工坊”，等分解机把垃圾变成材料"},
 	{"id": "order", "text": "在“工坊”里交掉第一张订单"},
-	{"id": "craft", "text": "回车上点“武器”，把拆下的部件拖上去拼一把武器"},
+	{"id": "craft", "text": "回车上点“武器”，挑几件拆下的部件，合成一把武器"},
 	{"id": "sample", "text": "去诊所，从冷柜里取出病毒样本", "zone": 0, "target": "sample"},
 	{"id": "lathe", "text": "工坊升到 2 级，造一台零件车床"},
 	{"id": "van", "text": "攒钢铁、塑料和零件，在“改造”里换成面包车"},
@@ -81,7 +81,7 @@ static func _is_done(state: GameState, id: String) -> bool:
 		"lathe":
 			return state.build.has("lathe")
 		"craft":
-			return state.weapons.any(func(weapon: Weapon) -> bool: return weapon.pieces.size() >= 2)
+			return state.weapons.any(func(weapon: Weapon) -> bool: return weapon.ids.size() >= 2)
 		"sample":
 			return state.flags.has("sample")
 		"van":

@@ -187,19 +187,22 @@ func _salvage_until(done: Callable) -> void:
 			_check(false, "这个区域拆光了还不够")
 			return
 		var reached := await _walk_to(main.world.plan.spots[best].position, func() -> bool:
-			return main.world.nearest_spot(main.player.position) == best, 40.0)
+			return main._target_spot() == best, 40.0)
 		if not reached:
 			if main.flow.state == GameFlow.State.EXPLORING:
 				skipped[best] = true
 			continue
 		var before := main.state.salvaged
 		await _frame()
-		await _tap(main.hud._context)
+		main.player.face(main.world.plan.spots[best].position)
+		_hold_attack(true)
 		var end := clock + 8.0
-		while main._salvaging >= 0 and clock < end:
+		while main._target_spot() == best and clock < end:
 			if _fight_nearby():
 				break
+			_hold_attack(true)
 			await _frame()
+		_hold_attack(false)
 		if main.state.salvaged == before and clock >= end:
 			skipped[best] = true
 	if not skipped.is_empty():
@@ -211,8 +214,8 @@ func _craft_weapon() -> void:
 	await _go_inside()
 	await _menu("weapon")
 	var state := main.state
-	var weapon := state.weapons[main.workshop._index]
-	while weapon.pieces.size() < 7 and not state.parts.is_empty():
+	var weapon := main.forge.weapon()
+	while weapon.ids.size() < 7 and not state.parts.is_empty():
 		var best := ""
 		var best_score := 0.0
 		for id: String in state.parts:
@@ -224,11 +227,11 @@ func _craft_weapon() -> void:
 				best_score = score
 		if best == "":
 			break
-		await _attach(best)
-	_check(weapon.pieces.size() >= 2, "能拼出武器")
+		await _put(best)
+	_check(weapon.ids.size() >= 2, "能拼出武器")
 	print("  拼了：%s｜%s" % [weapon.title(), weapon.summary()])
 	await _craft_gun()
-	await _tap(main.hud.workshop_panel._done)
+	await _tap(main.hud.forge_panel._done)
 
 
 ## 像人一样打开工坊：能交的订单交掉，买得起的机器造好、升级。
@@ -261,16 +264,16 @@ func _wait_until(done: Callable, limit: float) -> void:
 ## 有发射机构和管子时拼一把枪装到炮塔上。
 func _craft_gun() -> void:
 	var state := main.state
-	var panel := main.hud.workshop_panel
+	var panel := main.hud.forge_panel
 	var cores := state.parts.keys().filter(func(id: String) -> bool: return Components.ALL[id].has("core"))
 	var tubes := state.parts.keys().filter(func(id: String) -> bool: return Components.ALL[id].get("tube", false))
 	if state.turret_weapon >= 0 or state.build.slots_with("turret").is_empty() or cores.is_empty() or tubes.is_empty():
 		return
 	await _tap(panel.button("new"))
-	await _attach(cores[0])
+	await _put(cores[0])
 	for id: String in tubes.slice(0, 3):
-		await _attach(id)
-	var gun := state.weapons[main.workshop._index]
+		await _put(id)
+	var gun := main.forge.weapon()
 	_check(gun.is_gun(), "机构加管子就是枪")
 	print("  拼了：%s｜%s" % [gun.title(), gun.summary()])
 	await _tap(panel.button("turret"))

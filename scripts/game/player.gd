@@ -5,7 +5,6 @@ extends CharacterBody3D
 const HEIGHT := 1.7
 
 const _STANDING_EYE := 1.50
-const _SITTING_EYE := 0.86
 const _WALK_SPEED := 4.6
 const _INSIDE_SPEED := 1.8
 const _GRAVITY := 15.0
@@ -19,11 +18,11 @@ const _INSIDE_RADIUS := 0.2
 ## 车内颠簸，单位是度。只晃镜头，不动车和人。
 var sway := Vector2.ZERO
 var model: ActorModel
-## 正在拆东西或打架时，身体朝向由动作决定。
-var busy := false
 
 var _inside := false
-var _can_walk := true
+## 正坐着或者躺着，推摇杆就起身。
+var _resting := false
+var _stand_at := Vector3.ZERO
 var _yaw := 0.0
 var _pitch := 0.0
 var _shape := CapsuleShape3D.new()
@@ -60,24 +59,24 @@ func _ready() -> void:
 	_camera.make_current()
 
 
-## can_walk 为 false 时坐在驾驶座上，只能转头。
-func enter_car(car: Car, can_walk: bool) -> void:
+## 上车。at 是站在车里哪儿，世界坐标，默认在驾驶座旁边。
+func enter_car(car: Car, at: Vector3 = car.driver_spot()) -> void:
 	_inside = true
-	_can_walk = can_walk
-	_collider.disabled = not can_walk
+	_resting = false
+	_collider.disabled = false
 	_camera.make_current()
 	_shape.radius = _INSIDE_RADIUS
 	_camera.near = 0.05
 	_camera.fov = 65.0
 	_arm.spring_length = 0.0
-	_arm.position.y = _STANDING_EYE if can_walk else _SITTING_EYE
+	_arm.position.y = _STANDING_EYE
 	model.visible = false
-	teleport(car.driver_spot(), rad_to_deg(car.rotation.y), 0.0)
+	teleport(at, rad_to_deg(car.rotation.y), 0.0)
 
 
 func exit_car(car: Car) -> void:
 	_inside = false
-	_can_walk = true
+	_resting = false
 	_collider.disabled = false
 	_shape.radius = _OUTSIDE_RADIUS
 	_camera.make_current()
@@ -91,6 +90,33 @@ func exit_car(car: Car) -> void:
 	var spot: Vector3 = free[0] if not free.is_empty() else spots[0]
 	# 面朝车头方向，镜头落在车旁边，不会被车身顶到脸上。
 	teleport(spot, rad_to_deg(car.rotation.y), -18.0)
+
+
+## 坐下或者躺下：眼睛到 eye，朝 ahead 看。
+func rest(eye: Vector3, ahead: Vector3, pitch: float) -> void:
+	_stand_at = position if not _resting else _stand_at
+	_resting = true
+	_collider.disabled = true
+	_arm.position.y = 0.0
+	teleport(eye, rad_to_deg(atan2(-ahead.x, -ahead.z)), pitch)
+
+
+func get_up() -> void:
+	if not _resting:
+		return
+	_resting = false
+	_collider.disabled = false
+	_arm.position.y = _STANDING_EYE
+	position = _stand_at
+	velocity = Vector3.ZERO
+
+
+func is_resting() -> bool:
+	return _resting
+
+
+func look_direction() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(_yaw))
 
 
 func is_outside() -> bool:
@@ -160,7 +186,9 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _inside and not _can_walk:
+	if _resting:
+		if controls.get_move().length() > 0.4:
+			get_up()
 		return
 	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED)
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
@@ -168,8 +196,6 @@ func _physics_process(delta: float) -> void:
 
 
 func _direction() -> Vector3:
-	if busy or not _can_walk:
-		return Vector3.ZERO
 	var move := controls.get_move()
 	return Vector3(move.x, 0, -move.y).rotated(Vector3.UP, deg_to_rad(_yaw))
 

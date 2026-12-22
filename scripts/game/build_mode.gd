@@ -1,17 +1,23 @@
 class_name BuildMode
 extends Node3D
 ## 改造时的镜头和操作：把 CarBuild 的规则翻译成图标、预览和摆放。
-## 车体和车外看外观，可以拖动转圈；车内和装饰是掀开车顶的俯视图。
-## 选中一项时，车上用蓝光显示装好以后的样子。
+## 车体和车外看外观；墙地、家具、装饰、机器看车里，可以像看娃娃屋一样从上面看，也可以站进去看。
+## 拖空白处转视角，拖家具就搬家具。选中车外的一项时，车上用蓝光显示装好以后的样子。
 
 signal changed
 signal closed
 signal weld_requested
 
-enum Tab { BODY, MOUNTS, MACHINES, FACILITIES, FOUND, SUPPLIES }
+enum Tab { BODY, MOUNTS, ROOM, FACILITIES, DECOR, MACHINES, SUPPLIES }
 
 const TAN_HALF_FOV := 0.4142 # 45° 视角的一半
 const _NOTHING := -1
+## 手指挪动不到这么多像素，算点一下。
+const _TAP := 16.0
+const _SNAP := 0.05
+## 离墙这么近就自动贴上去。
+const _MAGNET := 0.14
+const _EYE_HEIGHT := 1.45
 
 @export var car: Car
 @export var controls: TouchControls
@@ -28,25 +34,35 @@ var _yaw := -145.0
 var _pitch := -18.0
 var _preview: Node3D
 
-## 正在俯视摆放，手上拿着的设施编号。
+## 手上拿着一件正在摆，_held 是它现在的样子。
 var _placing := false
-var _held := ""
-var _held_cell := Vector2i.ZERO
-var _held_turns := 0
+var _held: Placement
 ## 拿的是已经摆好的第几件；新做的是 _NOTHING。
 var _held_index := _NOTHING
+## 玩家自己转过角度，就不再自动朝向车厢里。
+var _turned := false
 ## 手指正拖着家具走，两边的栏还留着；松手就放下。
 var _dragging := false
 ## 从格子上按下、还没拖进车里的设施编号。
 var _carrying := ""
-## 拖之前家具在哪，放不下时退回去。
-var _origin := Vector2i.ZERO
+## 手指按住的地方和家具原点差多少，拖的时候家具不会跳一下。
+var _grip := Vector3.ZERO
+## 手指按在拿着的那件上面。
+var _grabbed := false
 ## 手指按下后有没有挪动过，没挪动就是点一下。
 var _pressed_index := _NOTHING
 var _travel := 0.0
 ## 手指按在画面上，而不是按钮上。
 var _pointing := false
 var _zoom := 1.0
+## 看车里的视角：从上面看的方向，或者站在里面看。
+var _standing := false
+var _room_yaw := 68.0
+var _room_pitch := -48.0
+var _room_zoom := 1.0
+var _eye_at := Vector3.ZERO
+var _eye_yaw := 180.0
+var _eye_pitch := -12.0
 
 
 func _ready() -> void:
@@ -61,6 +77,7 @@ func _ready() -> void:
 	_panel.weld_pressed.connect(weld_requested.emit)
 	_panel.gift_pressed.connect(_on_gift)
 	_panel.rotate_pressed.connect(_on_rotate)
+	_panel.view_pressed.connect(_on_view)
 	_panel.confirm_pressed.connect(_on_confirm)
 	_panel.remove_pressed.connect(_on_remove)
 	_panel.cancel_pressed.connect(_on_cancel)
@@ -68,21 +85,33 @@ func _ready() -> void:
 	controls.carried.connect(_on_carried)
 	controls.released.connect(_on_released)
 	controls.pinched.connect(func(ratio: float) -> void:
-		if is_open() and not _placing and not _is_inside_tab():
+		if not is_open() or _standing and _shows_room():
+			return
+		if _shows_room():
+			_room_zoom = clampf(_room_zoom / ratio, 0.35, 1.4)
+		else:
 			_zoom = clampf(_zoom / ratio, 0.5, 1.4)
-			_aim_camera())
+		_aim_camera())
 	get_viewport().size_changed.connect(func() -> void:
 		if is_open():
 			_aim_camera())
 
 
-func open() -> void:
+## tab 是先打开哪一页。给了 eye（世界坐标）就站在那里往车尾看，不给就从外面看。
+func open(tab := Tab.BODY, eye: Variant = null) -> void:
 	_panel.visible = true
 	# 车停在哪里、朝哪边，镜头就跟到哪里。
 	transform = car.transform
 	_zoom = 1.0
+	_room_zoom = 1.0
+	_tab = tab
+	_standing = eye != null
+	_eye_at = car.to_room(eye if eye != null else car.driver_spot())
+	_eye_yaw = 180.0
+	_eye_pitch = -12.0
 	_drop()
 	_chosen = ""
+	_panel.grid.first_page()
 	_camera.make_current()
 	_refresh()
 
@@ -91,7 +120,9 @@ func close() -> void:
 	_drop()
 	_clear_preview()
 	_panel.visible = false
-	car.set_layout_view(false)
+	car.visible = true
+	car.cut_away()
+	car.hide_furniture([])
 
 
 func is_open() -> bool:
@@ -102,15 +133,17 @@ func is_open() -> bool:
 
 func _refresh() -> void:
 	var build := state.build
-	var inside := _placing or _is_inside_tab()
+	var inside := _shows_room()
 	car.show_interior(inside)
-	car.set_layout_view(inside)
-	car.hide_furniture(_held_index)
+	car.hide_furniture(_carried_along())
 	_clear_preview()
+	_panel.show_view("" if not inside else ("从上面看" if _standing else "站进去看"))
 	if _placing and not _dragging:
 		_show_placing()
 	elif _dragging:
-		_show_held(state.build.place_problem(_held, _held_cell, _held_turns, _held_index))
+		var problem := _held_problem()
+		_show_held(problem)
+		_panel.show_hint("松手就放下" if problem == "" else problem)
 	else:
 		_panel.show_items(_tab, _make_tiles(), _chosen, _status_text())
 		var notes := {}
@@ -119,12 +152,13 @@ func _refresh() -> void:
 			notes[id] = "可以换" if problem == "" else problem
 		_panel.show_bodies(build.body, _chosen.trim_prefix("body:"), notes)
 		_panel.show_offer(_make_offer())
+		_panel.show_hint("" if not inside else ("拖动转头看，点地板走过去，按住家具拖走" if _standing else "拖动空白处转着看，按住家具直接拖走"))
 		_show_preview()
 	_aim_camera()
 
 
-func _is_inside_tab() -> bool:
-	return _tab in [Tab.MACHINES, Tab.FACILITIES, Tab.FOUND]
+func _shows_room() -> bool:
+	return _placing or _tab in [Tab.ROOM, Tab.FACILITIES, Tab.DECOR, Tab.MACHINES]
 
 
 func _status_text() -> String:
@@ -157,7 +191,12 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 			for id in Catalog.MOUNTS:
 				tiles.append(_tile("mount:" + id, Catalog.MOUNTS[id]["name"],
 					_count(build.slots_with(id).size()), build.mount_problem(id) == ""))
-		Tab.MACHINES, Tab.FACILITIES, Tab.FOUND:
+		Tab.ROOM:
+			for i in Catalog.WALLPAPERS.size():
+				tiles.append(_tile("wall:%d" % i, "墙：" + Catalog.WALLPAPERS[i]["name"], "在用" if i == build.wallpaper else "", true))
+			for i in Catalog.FLOORINGS.size():
+				tiles.append(_tile("ground:%d" % i, "地：" + Catalog.FLOORINGS[i]["name"], "在用" if i == build.flooring else "", true))
+		Tab.MACHINES, Tab.FACILITIES, Tab.DECOR:
 			for id in Catalog.FACILITIES:
 				if _tab_of(id) == _tab:
 					tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"],
@@ -172,7 +211,7 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 static func _tab_of(facility: String) -> Tab:
 	if Catalog.is_machine(facility):
 		return Tab.MACHINES
-	return Tab.FOUND if Catalog.is_found_item(facility) else Tab.FACILITIES
+	return Tab.DECOR if Catalog.is_decor(facility) else Tab.FACILITIES
 
 
 func _tile(key: String, title: String, badge: String, bright: bool) -> TileGrid.Tile:
@@ -190,7 +229,7 @@ static func _count(number: int) -> String:
 
 
 func _placed_count(id: String) -> int:
-	return state.build.placed.filter(func(item: CarBuild.Placement) -> bool: return item.id == id).size()
+	return state.build.placed.filter(func(item: Placement) -> bool: return item.id == id).size()
 
 
 func _choose(key: String) -> void:
@@ -201,6 +240,13 @@ func _choose(key: String) -> void:
 		return
 	_chosen = key
 	var id := key.get_slice(":", 1)
+	if key.begins_with("wall:") or key.begins_with("ground:"):
+		if key.begins_with("wall:"):
+			state.build.wallpaper = int(id)
+		else:
+			state.build.flooring = int(id)
+		_apply()
+		return
 	_carrying = id if key.begins_with("facility:") and state.build.craft_problem(id) == "" else ""
 	_refresh()
 
@@ -218,6 +264,8 @@ func _make_offer() -> BuildPanel.Offer:
 			return _mount_offer(id)
 		"facility":
 			return _facility_offer(id)
+		"wall", "ground":
+			return null
 	return _supply_offer(id)
 
 
@@ -249,8 +297,8 @@ func _body_offer(id: String) -> BuildPanel.Offer:
 			state.build.next_paint()
 			_apply()
 		return offer
-	offer.note = "%s。%d×%d 格，耐久 %d。车上的东西会拆下来全部退给你。" % [
-		info["note"], info["columns"], info["rows"], info["durability"]]
+	offer.note = "%s。车厢 %.1f×%.1f 米，耐久 %d。家具会一起搬过去，车外挂件退成材料。" % [
+		info["note"], info["columns"] * Catalog.CELL, info["rows"] * Catalog.CELL, info["durability"]]
 	_price(offer, "换车", info, state.build.body_problem(id), func() -> void:
 		state.change_body(id)
 		_chosen = ""
@@ -281,7 +329,9 @@ func _facility_offer(id: String) -> BuildPanel.Offer:
 	var info := Catalog.FACILITIES[id]
 	var offer := BuildPanel.Offer.new()
 	offer.title = info["name"]
-	offer.note = "%s，占 %d×%d 格。拖进车里就能放。" % [_describe(info), info["size"].x, info["size"].y]
+	offer.note = "%s。%s" % [_describe(info), {
+		"floor": "拖进车里，放哪儿都行。", "rug": "铺在地上，上面还能放家具。", "wall": "拖到墙上，高低随意。",
+		"ceiling": "拖到车顶吊起来。", "small": "放地上、桌上、柜子上都行。"}[info.get("on", "floor")]]
 	var is_found := Catalog.is_found_item(id)
 	_price(offer, "摆放" if is_found else "制作", info, state.build.craft_problem(id), _hold_new.bind(id))
 	if is_found and offer.can_act:
@@ -392,87 +442,125 @@ func _add_preview(model: MeshInstance3D, pose: Transform3D) -> void:
 # ---- 摆放 ----
 
 func _hold_new(id: String) -> void:
+	_start_new(id)
+	_held = state.build.suggest(id)
+	_held.off = Catalog.FACILITIES[id].get("use") == "music"
+	_refresh()
+
+
+func _start_new(id: String) -> void:
 	_placing = true
-	_held = id
+	_held = Placement.new(id, Vector3(0, 0, state.build.room().size.z * 0.5), 0.0)
+	_held.off = Catalog.FACILITIES[id].get("use") == "music"
 	_held_index = _NOTHING
-	_held_turns = 0
-	_held_cell = state.build.suggest_cell(id, 0)
-	# 靠右墙时默认转过来面朝过道。
-	if _held_cell.x == state.build.columns() - 1:
-		_held_turns = 2
-	_refresh()
-
-
-func _hold_placed(index: int) -> void:
-	_take_placed(index)
-	_refresh()
+	_turned = false
+	_grip = Vector3.ZERO
 
 
 func _take_placed(index: int) -> void:
 	var item := state.build.placed[index]
-	_origin = item.cell
 	_placing = true
-	_held = item.id
+	_held = Placement.new(item.id, item.at, item.turn)
+	_held.off = item.off
 	_held_index = index
-	_held_cell = item.cell
-	_held_turns = item.turns
+	# 原来就贴着墙摆的，拖到对面会自动转过来；自己转过角度的保持不动。
+	_turned = not _faces_wall(item)
+
+
+## 背靠着哪面墙，面朝车厢里。
+func _faces_wall(item: Placement) -> bool:
+	var space := state.build.room()
+	var reach := item.extents()
+	return item.turn == 0.0 and item.at.x + reach.position.x - space.position.x < 0.03 \
+		or item.turn == 180.0 and space.end.x - item.at.x - reach.end.x < 0.03 \
+		or item.turn == 90.0 and space.end.z - item.at.z - reach.end.y < 0.03
 
 
 func _drop() -> void:
 	_placing = false
 	_dragging = false
+	_grabbed = false
 	_carrying = ""
-	_held = ""
+	_held = null
 	_held_index = _NOTHING
 
 
-func _held_area() -> Rect2i:
-	return Rect2i(_held_cell, Catalog.footprint(_held, _held_turns))
+func _held_problem() -> String:
+	if _held_index == _NOTHING:
+		return state.build.place_problem(_held.id, _held.at, _held.turn)
+	return state.build.move_problem(_held_index, _held.at, _held.turn)
+
+
+## 正拿着的那件，和摆在它上面、会一起走的东西。
+func _carried_along() -> Array[int]:
+	var result: Array[int] = []
+	if _held_index != _NOTHING:
+		result = state.build.riders(_held_index)
+		result.append(_held_index)
+	return result
 
 
 func _show_placing() -> void:
 	var build := state.build
-	var problem := build.place_problem(_held, _held_cell, _held_turns, _held_index)
+	var problem := _held_problem()
 	_show_held(problem)
-	var text: String = Catalog.FACILITIES[_held]["name"]
+	var text: String = Catalog.FACILITIES[_held.id]["name"]
 	var can_remove := false
 	if _held_index != _NOTHING:
 		var reason := build.remove_problem(_held_index)
 		can_remove = reason == ""
 		if reason != "":
-			text += "（%s）" % (reason if reason.begins_with("车上") else "拆除前" + reason)
-	text += "\n" + ("拖到想放的位置，松手就放下" if problem == "" else problem)
-	_panel.show_placing(text, problem == "", can_remove)
+			text += "（%s）" % (reason if reason.begins_with("车上") else "收起前" + reason)
+	text += "\n" + ("拖它挪位置，拖空白处转视角" if problem == "" else problem)
+	_panel.show_placing(text, problem == "", can_remove, _held.on() != "wall")
 
 
-## 手上的家具和脚下的绿框、红框。
+## 手上的东西和它背后的绿框、红框。
 func _show_held(problem: String) -> void:
 	_clear_preview()
 	_preview = Node3D.new()
 	add_child(_preview)
-	# 抬到所有家具上方，重叠时也看得见；俯视图没有透视，位置不会偏。
-	_preview.position.y = car.inner_height()
-	_preview.add_child(car.make_furniture(_held, _held_area(), _held_turns))
-	var size := Vector2(_held_area().size) * Car.CELL
-	Shapes.add_cube(_preview, car.area_center(_held_area()) + Vector3.UP * 0.02,
-		Vector3(size.x + 0.06, 0.02, size.y + 0.06), Shapes.GOOD_GLOW if problem == "" else Shapes.BAD_GLOW)
+	var model := car.make_furniture(_held)
+	_preview.add_child(model)
+	var own := Catalog.bounds(_held.id)
+	var center := own.get_center()
+	var size := own.size + Vector3.ONE * 0.16
+	match _held.on():
+		"wall":
+			center.x = 0.004
+			size.x = 0.008
+		"ceiling":
+			center.y = -0.004
+			size.y = 0.008
+		_:
+			center.y = 0.016
+			size.y = 0.02
+	Shapes.add_cube(model, center, size, Shapes.GOOD_GLOW if problem == "" else Shapes.BAD_GLOW)
+	if _held_index == _NOTHING:
+		return
+	var change := _held.pose() * state.build.placed[_held_index].pose().affine_inverse()
+	for i in state.build.riders(_held_index):
+		var rider := state.build.placed[i]
+		var moved := Placement.new(rider.id, change * rider.at, rider.turn + _held.turn - state.build.placed[_held_index].turn)
+		moved.off = rider.off
+		_preview.add_child(car.make_furniture(moved))
 
 
-func _on_rotate() -> void:
-	_held_turns = (_held_turns + 1) % 4
-	_move_held(_held_cell)
-
-
-## 把手上的东西移到某格，整体留在车厢范围内。
-func _move_held(cell: Vector2i) -> void:
-	var limit := Vector2i(state.build.columns(), state.build.rows()) - Catalog.footprint(_held, _held_turns)
-	_held_cell = cell.clamp(Vector2i.ZERO, limit.max(Vector2i.ZERO))
+func _on_rotate(degrees: float) -> void:
+	_held.turn = fposmod(_held.turn + degrees, 360.0)
+	_turned = true
+	_fit_held()
 	_refresh()
 
 
 func _on_confirm() -> void:
-	var done := state.build.place(_held, _held_cell, _held_turns) if _held_index == _NOTHING \
-		else state.build.move(_held_index, _held_cell, _held_turns)
+	var done := false
+	if _held_index == _NOTHING:
+		done = state.build.place(_held.id, _held.at, _held.turn)
+		if done:
+			state.build.placed[-1].off = _held.off
+	else:
+		done = state.build.move(_held_index, _held.at, _held.turn)
 	if not done:
 		return
 	_drop()
@@ -491,25 +579,62 @@ func _on_cancel() -> void:
 	_refresh()
 
 
+func _on_view() -> void:
+	_standing = not _standing
+	_refresh()
+
+
 func _on_pointed(at: Vector2, relative: Vector2) -> void:
 	if not is_open():
 		return
 	if relative == Vector2.ZERO:
-		_travel = 0.0
-		_pointing = true
-		_pressed_index = state.build.placement_at(Vector2i(_grid_at(at).floor())) if _is_inside_tab() and not _placing else _NOTHING
+		_press(at)
 	_travel += relative.length()
-	if _dragging or _placing:
-		_drag_to(at)
-	elif _is_inside_tab():
-		if _pressed_index != _NOTHING and _travel > 16.0:
+	if _dragging or _grabbed:
+		if _travel > _TAP:
+			_drag_to(at)
+	elif _pressed_index != _NOTHING:
+		if _travel > _TAP:
 			_take_placed(_pressed_index)
 			_dragging = true
 			_drag_to(at)
-	else:
+	elif not _shows_room():
 		_yaw -= relative.x * 0.25
 		_pitch = clampf(_pitch - relative.y * 0.15, -60.0, -4.0)
 		_aim_camera()
+	elif _standing:
+		_eye_yaw -= relative.x * 0.12
+		_eye_pitch = clampf(_eye_pitch - relative.y * 0.12, -75.0, 70.0)
+		_aim_camera()
+	else:
+		_room_yaw -= relative.x * 0.25
+		_room_pitch = clampf(_room_pitch - relative.y * 0.15, -85.0, -8.0)
+		_aim_camera()
+
+
+func _press(at: Vector2) -> void:
+	_travel = 0.0
+	_pointing = true
+	_grabbed = false
+	_pressed_index = _NOTHING
+	if not _shows_room():
+		return
+	var item := _held
+	if _placing:
+		_grabbed = _hit(_held, at) < INF
+	else:
+		_pressed_index = _item_at(at)
+		item = state.build.placed[_pressed_index] if _pressed_index != _NOTHING else null
+	_grip = Vector3.ZERO
+	if item != null:
+		var under: Variant = _surface_at(at, item, _pressed_index if not _placing else _held_index)
+		if under != null:
+			_grip = item.at - under
+			if item.on() != "wall":
+				_grip.y = 0.0
+			# 从侧面点到高家具的顶上时，脚下离得远，直接拿中间。
+			if _grip.length() > 0.7:
+				_grip = Vector3.ZERO
 
 
 ## 从格子里把家具直接拖进车里。
@@ -519,81 +644,203 @@ func _on_carried(at: Vector2) -> void:
 	if not _dragging:
 		if at.x < BuildPanel.LEFT:
 			return
-		_placing = true
+		_start_new(_carrying)
 		_dragging = true
-		_held = _carrying
-		_held_index = _NOTHING
-		_held_turns = 0
-		_held_cell = Vector2i(-99, 0)
 	_drag_to(at)
 
 
 ## 松手就放下。放不下时，新拿的留在手上接着挪，搬动的退回原处。
-func _on_released(_at: Vector2) -> void:
+func _on_released(at: Vector2) -> void:
 	_carrying = ""
 	var pointing := _pointing
+	var pressed := _pressed_index
+	var tapped := _travel <= _TAP
 	_pointing = false
+	_pressed_index = _NOTHING
 	if not is_open():
 		return
-	if not _dragging:
-		if not pointing:
-			return
-		if _placing:
+	if _dragging:
+		_dragging = false
+		if _held_problem() == "":
 			_on_confirm()
-		elif _pressed_index != _NOTHING:
-			_hold_placed(_pressed_index)
-		_pressed_index = _NOTHING
+		elif _held_index != _NOTHING:
+			_on_cancel()
+		else:
+			_refresh()
+	elif not pointing or not _shows_room():
 		return
-	_pressed_index = _NOTHING
-	_dragging = false
-	if state.build.place_problem(_held, _held_cell, _held_turns, _held_index) == "":
-		_on_confirm()
-	elif _held_index != _NOTHING:
-		_held_cell = _origin
-		_on_confirm()
-	else:
+	elif _placing:
+		if tapped and not _grabbed:
+			_drag_to(at)
+		elif _grabbed and not tapped and _held_problem() == "":
+			_on_confirm()
+		_grabbed = false
+	elif tapped and pressed != _NOTHING:
+		_take_placed(pressed)
 		_refresh()
+	elif tapped and _standing:
+		var spot: Variant = _on_plane(at, Vector3.UP, 0.0)
+		if spot != null and absf(spot.x) < state.build.room().end.x and spot.z > -0.5 and spot.z < state.build.room().end.z:
+			_eye_at = car.to_room(car.free_spot(car.from_room(spot)))
+			_aim_camera()
+
+
+## 屏幕上这一点按着哪一件，-1 是空白处。
+func _item_at(at: Vector2) -> int:
+	var best := _NOTHING
+	var nearest := INF
+	for i in state.build.placed.size():
+		var item := state.build.placed[i]
+		if item.on() == "wall" and car.is_cut(state.build.wall_of(item)):
+			continue
+		var far := _hit(item, at)
+		if far < nearest:
+			nearest = far
+			best = i
+	return best
+
+
+## 视线打到这件东西有多远，没打到是无穷远。小东西的范围放大一点，好按。
+func _hit(item: Placement, at: Vector2) -> float:
+	var into := item.pose().affine_inverse()
+	var from := car.to_room(_camera.project_ray_origin(at))
+	var way := car.global_basis.inverse() * _camera.project_ray_normal(at)
+	var own := Catalog.bounds(item.id).grow(0.05 if item.on() in ["small", "wall", "ceiling"] else 0.0)
+	var point: Variant = own.intersects_ray(into * from, into.basis * way)
+	return INF if point == null else (point as Vector3).distance_to(into * from)
+
+
+## 视线和一个平面的交点，车厢坐标。背对着就是 null。
+func _on_plane(at: Vector2, normal: Vector3, distance: float) -> Variant:
+	var from := car.to_room(_camera.project_ray_origin(at))
+	var way := car.global_basis.inverse() * _camera.project_ray_normal(at)
+	return Plane(normal, distance).intersects_ray(from, way)
+
+
+## 手指指着的、这件东西能放上去的那一面。指着天上就是 null。
+func _surface_at(at: Vector2, item: Placement, index: int) -> Variant:
+	var build := state.build
+	var space := build.room()
+	match item.on():
+		"ceiling":
+			return _on_plane(at, Vector3.UP, space.size.y)
+		"wall":
+			var best: Variant = null
+			var least := INF
+			for wall: String in ["left", "right", "back"]:
+				if car.is_cut(wall):
+					continue
+				var point: Variant = _on_plane(at, Vector3.BACK if wall == "back" else Vector3.RIGHT,
+					{"left": space.position.x, "right": space.end.x, "back": space.end.z}[wall])
+				if point == null:
+					continue
+				var inside: Vector3 = (point as Vector3).clamp(space.position, space.end)
+				if inside.distance_to(point) < least:
+					least = inside.distance_to(point)
+					best = inside
+					item.turn = CarBuild.WALL_TURNS[wall] if item == _held else item.turn
+			return best
+		"small":
+			var skip := {index: true}
+			var best: Variant = null
+			var highest := 0.0
+			for i in build.placed.size():
+				var top := build.top_of(i)
+				if skip.has(i) or top <= highest:
+					continue
+				var point: Variant = _on_plane(at, Vector3.UP, top)
+				if point != null and build.placed[i].covers(Vector2(point.x, point.z)):
+					highest = top
+					best = point
+			if best != null:
+				return best
+	return _on_plane(at, Vector3.UP, 0.0)
 
 
 func _drag_to(at: Vector2) -> void:
-	var corner := _grid_at(at) - Vector2(Catalog.footprint(_held, _held_turns)) * 0.5
-	var cell := Vector2i(corner.round())
-	if _held_cell.x == -99 or cell != _held_cell:
-		# 靠右墙时转过来面朝过道。
-		if _dragging and _held_index == _NOTHING and Catalog.footprint(_held, 0).x == 1:
-			_held_turns = 2 if cell.x >= state.build.columns() - 1 else 0
-		_move_held(cell)
+	var under: Variant = _surface_at(at, _held, _held_index)
+	if under == null:
+		return
+	_held.at = under + _grip
+	_fit_held()
+	_refresh()
 
 
-func _grid_at(at: Vector2) -> Vector2:
-	return car.to_grid(to_local(_camera.project_ray_origin(at)))
+## 对齐到五厘米，留在车厢里，靠近墙时贴上去、转过来面朝车厢。
+func _fit_held() -> void:
+	var space := state.build.room()
+	var own := Catalog.bounds(_held.id)
+	if _held.on() == "wall":
+		var on_side := _held.turn != 90.0
+		var along := clampf(_held.at.z if on_side else _held.at.x,
+			(0.0 if on_side else space.position.x) + own.size.z * 0.5, (space.end.z if on_side else space.end.x) - own.size.z * 0.5)
+		var high := clampf(snappedf(_held.at.y, _SNAP), -own.position.y + 0.02, space.end.y - own.end.y - 0.02)
+		along = snappedf(along, 0.01)
+		_held.at = Vector3(space.position.x if _held.turn == 0.0 else space.end.x, high, along) if on_side else Vector3(along, high, space.end.z)
+		return
+	var at := _held.at
+	if _held.on() == "floor" and not _turned:
+		var gaps: Dictionary[String, float] = {
+			"left": at.x - space.position.x, "right": space.end.x - at.x, "back": space.end.z - at.z}
+		var nearest: String = gaps.keys().reduce(func(a: String, b: String) -> String: return a if gaps[a] <= gaps[b] else b)
+		if gaps[nearest] - own.size.x * 0.5 < 0.3:
+			_held.turn = CarBuild.WALL_TURNS[nearest]
+	var reach := _held.extents()
+	at.x = _slide(snappedf(at.x, _SNAP), space.position.x - reach.position.x, space.end.x - reach.end.x)
+	at.z = _slide(snappedf(at.z, _SNAP), -reach.position.y, space.end.z - reach.end.y)
+	match _held.on():
+		"ceiling":
+			at.y = space.size.y
+		"small":
+			at.y = state.build.support_at(Vector2(at.x, at.z), {_held_index: true})
+		_:
+			at.y = 0.0
+	_held.at = at
+
+
+static func _slide(value: float, low: float, high: float) -> float:
+	if low > high:
+		return (low + high) * 0.5
+	if value < low + _MAGNET:
+		return low
+	return high if value > high - _MAGNET else value
 
 
 # ---- 镜头 ----
 
 func _aim_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
-	var alone := _placing and not _dragging
-	var side := 0.0 if alone else BuildPanel.LEFT - BuildPanel.RIGHT
-	var free := view.x - (0.0 if alone else BuildPanel.LEFT + BuildPanel.RIGHT)
-	var bottom := 0.0 if alone else BuildPanel.BOTTOM
-	if _placing or _is_inside_tab():
-		var middle := (car.inner_back() + car.inner_front()) * 0.5
-		var length := car.inner_back() - car.inner_front()
-		var width := car.half_width() * 2.0 + 0.6
-		var per_pixel := maxf((length + 0.8) / free, width / (view.y - bottom - (330.0 if alone else 60.0)))
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = per_pixel * view.y
-		_camera.h_offset = 0.0
-		_camera.v_offset = 0.0
-		# 正上方往下看，车头在屏幕左边。
-		_camera.transform = Transform3D(Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP),
-			Vector3(-bottom * 0.5 * per_pixel, 12, middle - side * 0.5 * per_pixel))
-	else:
+	if not _shows_room():
+		_camera.fov = 45.0
 		# 预览别的车身时按那辆车的大小来取景。
 		var id := _chosen.trim_prefix("body:") if _chosen.begins_with("body:") else state.build.body
 		orbit_car(_camera, Catalog.body_boxes(id, state.build.rows() if id == state.build.body else Catalog.BODIES[id]["rows"]),
 			_yaw, _pitch, view, BuildPanel.BOTTOM, _zoom)
+		return
+	if _standing:
+		_camera.fov = 72.0
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0
+		_camera.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(_eye_pitch), deg_to_rad(_eye_yaw), 0)),
+			car.room_origin() + _eye_at + Vector3.UP * _EYE_HEIGHT)
+		car.cut_away()
+		return
+	_camera.fov = 45.0
+	var alone := _placing and not _dragging
+	var space := state.build.room()
+	var nose: float = Catalog.BODIES[state.build.body]["cab"]
+	var center := car.room_origin() + Vector3(0, 0.7, (space.end.z - nose * 0.6) * 0.5)
+	# 从侧面看时车厢横在屏幕上，从车尾看时是竖着的。
+	var length := space.end.z + nose
+	var turned := deg_to_rad(_room_yaw)
+	var wide := absf(sin(turned)) * length + absf(cos(turned)) * space.size.x + 0.2
+	var tall := absf(cos(turned)) * length * absf(sin(deg_to_rad(_room_pitch))) + space.size.y * 0.9 + space.size.x * 0.7
+	var left := 0.0 if alone else BuildPanel.LEFT
+	var right := 0.0 if alone else BuildPanel.RIGHT
+	var bottom := 170.0 if alone else BuildPanel.BOTTOM * 0.8
+	wide = maxf(wide, tall * (view.x - left - right) / (view.y - bottom - 120.0))
+	orbit(_camera, center, _room_yaw, _room_pitch, wide * _room_zoom, view, left, right, bottom)
+	car.cut_away(_camera.global_position)
 
 
 static func orbit_car(camera: Camera3D, boxes: Array[AABB], yaw: float, pitch: float, view: Vector2, bottom: float, zoom := 1.0) -> void:
@@ -608,7 +855,6 @@ static func orbit(
 		view: Vector2, left: float, right: float, bottom: float) -> void:
 	var free := maxf(view.x - left - right, 300.0)
 	var distance := wide / (free / view.y * 2.0 * TAN_HALF_FOV)
-	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.h_offset = -(left - right) / view.y * distance * TAN_HALF_FOV
 	camera.v_offset = -bottom / view.y * distance * TAN_HALF_FOV
 	var turn := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0))

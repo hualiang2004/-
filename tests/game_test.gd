@@ -135,7 +135,7 @@ func _build_item(tab: BuildMode.Tab, key: String) -> bool:
 
 ## 摆放界面里用自动推荐的位置放下。
 func _build_facility(id: String) -> bool:
-	var tab := BuildMode.Tab.FOUND if Catalog.is_found_item(id) else BuildMode.Tab.FACILITIES
+	var tab := BuildMode._tab_of(id)
 	if not await _build_item(tab, "facility:" + id):
 		return false
 	var before := main.state.build.placed.size()
@@ -146,7 +146,12 @@ func _build_facility(id: String) -> bool:
 	return false
 
 
-## 在拼装界面里拿起一件装到推荐的位置。
+## 合成武器时点一件放进去。
+func _put(id: String) -> void:
+	await _tap(main.hud.forge_panel.grid.button("part:" + id))
+
+
+## 在焊接界面里拿起一件焊到推荐的位置。
 func _attach(id: String) -> void:
 	var panel := main.hud.workshop_panel
 	await _tap(panel.grid.button("part:" + id))

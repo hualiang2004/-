@@ -18,9 +18,10 @@ var roadside: Roadside
 var switching := false
 
 var _noise := FastNoiseLite.new()
-## 正在拆的物件编号和进度（秒）。
+## 正在拆的物件编号。
 var _salvaging := -1
-var _salvage_time := 0.0
+## 每件东西已经砸了多少秒，走开再回来接着砸。
+var _cracks: Dictionary[int, float] = {}
 var _clank_left := 0.0
 ## 守夜前的完整存档，输了就退回来。
 var _before_night := {}
@@ -42,6 +43,7 @@ var _full_warned := false
 @onready var hud: Hud = $Hud
 @onready var build_mode: BuildMode = $BuildMode
 @onready var workshop: Workshop = $Workshop
+@onready var forge: Forge = $Forge
 @onready var battle: Battle = $Battle
 @onready var effects: Effects = $Effects
 @onready var sky: SkyLight = $SkyLight
@@ -56,6 +58,8 @@ func _ready() -> void:
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
 	workshop.changed.connect(_save)
+	forge.changed.connect(_save)
+	forge.closed.connect(_close_garage)
 	driver.picked.connect(_on_driver_picked)
 	driver.reached_edge.connect(func() -> void:
 		hud.show_map(state, flow.zone_index))
@@ -92,6 +96,7 @@ func _use_state(new_state: GameState) -> void:
 	state = new_state
 	build_mode.state = state
 	workshop.state = state
+	forge.state = state
 	battle.state = state
 	driver.state = state
 	driver.mode = Driver.Mode.OFF
@@ -99,7 +104,6 @@ func _use_state(new_state: GameState) -> void:
 	flow.state = GameFlow.State.IN_CAR
 	flow.zone_index = state.zone
 	road.visible = false
-	_salvaging = -1
 	car.transform = state.car_pose
 	car.rebuild(state.build, state.turret_gun())
 	_show_zone()
@@ -107,13 +111,14 @@ func _use_state(new_state: GameState) -> void:
 	_sit_inside()
 
 
-## 人坐回车里，第一人称。
-func _sit_inside() -> void:
+## 人回到车里，第一人称。at 是站在哪儿，默认在驾驶座旁边。
+func _sit_inside(at := car.driver_spot()) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	car.visible = true
 	car.show_interior(true)
 	battle.visible = false
-	player.enter_car(car, state.build.can_walk())
+	player.enter_car(car, car.free_spot(at))
+	_play_records()
 
 
 func _process(delta: float) -> void:
@@ -126,8 +131,8 @@ func _process(delta: float) -> void:
 		_cruise(delta)
 	elif flow.is_on_foot() and not switching and not hud.is_blocking():
 		battle.tick(delta)
-		_fight()
 		_salvage(delta)
+		_fight()
 		if not battle.is_night():
 			_unload_bag()
 	elif flow.state == GameFlow.State.DRIVING and not switching and not hud.is_blocking():
@@ -135,6 +140,7 @@ func _process(delta: float) -> void:
 		driver.tick_zone(delta)
 	_run_factory(delta)
 	player.sway = _sway()
+	_rest(delta)
 	_check_quest()
 	_check_infection()
 	_refresh_hud()
@@ -180,6 +186,10 @@ func _on_action(id: String) -> void:
 			hud.show_map(state, flow.zone_index)
 		"build":
 			_open_garage(false)
+		"decorate":
+			_open_garage(false, true)
+		"use":
+			_use_item()
 		"weapon":
 			_open_garage(true)
 		"night":
@@ -214,23 +224,9 @@ func _use(done: bool, good: String, bad: String) -> bool:
 
 
 func _on_context() -> void:
-	if _salvaging >= 0:
-		_stop_salvage()
-		return
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		_use_landmark(landmark)
-		return
-	var spot := world.nearest_spot(player.position)
-	if spot >= 0:
-		var problem := state.bag_problem(world.plan.spots[spot].prop)
-		if problem != "":
-			hud.show_toast(problem)
-			return
-		_salvaging = spot
-		_salvage_time = 0.0
-		_clank_left = 0.0
-		player.busy = true
 	elif _near_car() and flow.try_enter_car():
 		stats.car_switches += 1
 		_unload_bag()
@@ -248,7 +244,7 @@ func _step_outside() -> void:
 	player.exit_car(car)
 	if flow.state == GameFlow.State.EXPLORING:
 		if state.salvaged == 0:
-			hud.show_toast("左半屏拖动走路，右半屏拖动转视角\n按住红色按钮攻击")
+			hud.show_toast("左半屏拖动走路，右半屏拖动转视角\n按住红色的攻击键，打丧尸，也砸开身边的东西")
 
 
 ## 从车里或者车边直接开走。公路上则是从自动巡航换成自己开。
@@ -280,19 +276,27 @@ func _near_car() -> bool:
 
 # ---- 拆东西 ----
 
+## 按着攻击键，跟前没有要打的丧尸，就砸身边的东西。砸到一半走开，进度留着。
 func _salvage(delta: float) -> void:
-	if _salvaging < 0:
-		var near := world.nearest_spot(player.position) if not battle.is_night() else -1
-		world.highlight(near)
-		return
-	var spot := world.plan.spots[_salvaging]
-	if player.is_moving() or hud.is_attacking():
+	var near := _target_spot()
+	world.highlight(near)
+	if near < 0 or not _is_attacking() or _has_foe():
 		_stop_salvage()
 		return
+	var spot := world.plan.spots[near]
+	var problem := state.bag_problem(spot.prop)
+	if problem != "":
+		_stop_salvage()
+		hud.show_toast(problem)
+		return
+	if near != _salvaging:
+		_stop_salvage()
+		_salvaging = near
+		_clank_left = 0.0
 	var info := Props.ALL[spot.prop]
-	_salvage_time += delta * state.salvage_speed()
+	_cracks[near] = _cracks.get(near, 0.0) + delta * state.salvage_speed()
 	player.face(spot.position)
-	world.shake_spot(_salvaging, 0.025)
+	world.shake_spot(near, 0.025)
 	_clank_left -= delta
 	if _clank_left <= 0.0:
 		_clank_left = 0.42
@@ -300,21 +304,37 @@ func _salvage(delta: float) -> void:
 		Sounds.play("clank", -4.0, 0.2)
 		Sounds.buzz(15)
 		effects.burst(spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6), Shapes.WARM_GLOW, 3, 0.05)
-	if _salvage_time >= info["time"]:
+	if _cracks[near] >= info["time"]:
 		_finish_salvage(spot)
 
 
+## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
+func _target_spot() -> int:
+	if battle.is_night():
+		return -1
+	return world.nearest_spot(player.position, player.facing(), _salvaging)
+
+
+func _is_attacking() -> bool:
+	return hud.is_attacking() or Input.is_physical_key_pressed(KEY_J)
+
+
+## 有丧尸要先对付：追过来的，或者已经贴到跟前的。
+func _has_foe() -> bool:
+	var foe := battle.locked_target()
+	return foe != null and (foe.hunting or foe.position.distance_to(player.position) < state.weapon().reach() + 0.4)
+
+
 func _stop_salvage() -> void:
-	if _salvaging < 0:
-		return
-	world.shake_spot(_salvaging, 0.0)
-	_salvaging = -1
-	player.busy = false
+	if _salvaging >= 0:
+		world.shake_spot(_salvaging, 0.0)
+		_salvaging = -1
 
 
 func _finish_salvage(spot: ZonePlan.Spot) -> void:
 	var info := Props.ALL[spot.prop]
 	_stop_salvage()
+	_cracks.erase(spot.id)
 	world.remove_spot(spot.id)
 	battle.noise(spot.position, info["noise"])
 	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, false)
@@ -422,11 +442,14 @@ func _announce_level(before: int) -> void:
 func _on_machine_built(id: String) -> void:
 	var build := state.build
 	var problem := build.craft_problem(id)
-	var cell := build.suggest_cell(id, 0)
-	if problem == "" and not build.place(id, cell, 2 if cell.x == build.columns() - 1 else 0):
-		hud.show_toast("车里放不下了，先在“改造”里腾一格")
+	var spot := build.suggest(id)
+	if problem == "" and not build.place(id, spot.at, spot.turn):
+		hud.show_toast("车里放不下了，先在“装修”里腾块地方")
 	if problem == "" and build.has(id):
 		car.rebuild(build, state.turret_gun())
+		if not player.is_outside():
+			player.get_up()
+			player.position = car.free_spot(player.position)
 	_factory_done(build.has(id))
 
 
@@ -458,8 +481,7 @@ func _welcome_back(seconds: float) -> void:
 # ---- 打架和感染 ----
 
 func _fight() -> void:
-	player.busy = _salvaging >= 0
-	if hud.is_attacking() or Input.is_physical_key_pressed(KEY_J):
+	if _is_attacking() and _salvaging < 0:
 		battle.player_attack()
 	var gun := state.weapon().is_gun() and not state.is_zombie and state.supplies["ammo"] > 0
 	player.model.pose = ActorModel.Pose.AIM if gun and _salvaging < 0 and battle.locked_target() != null \
@@ -632,7 +654,7 @@ func _talk_to_lin() -> void:
 func _talk_to_can() -> void:
 	state.flags["met_can"] = true
 	var short := state.build.cost_problem(Quests.CAN_COST)
-	var has_bed := state.build.placed.any(func(item: CarBuild.Placement) -> bool: return item.id == "bed")
+	var has_bed := state.build.placed.any(func(item: Placement) -> bool: return item.id == "bed")
 	if short != "" or not has_bed:
 		var needs: Array[String] = []
 		if short != "":
@@ -751,13 +773,17 @@ func _pick_roadside() -> void:
 
 # ---- 改造和拼装 ----
 
-func _open_garage(weapon_mode: bool) -> void:
+## decorating 是从“装修”进来的：直接翻到家具那一页，站在原地看。
+func _open_garage(weapon_mode: bool, decorating := false) -> void:
 	if not flow.try_start_building():
 		return
 	_switch(func() -> void:
+		player.get_up()
 		player.process_mode = Node.PROCESS_MODE_DISABLED
 		if weapon_mode:
-			workshop.open(true)
+			forge.open()
+		elif decorating:
+			build_mode.open(BuildMode.Tab.FACILITIES)
 		else:
 			build_mode.open())
 
@@ -768,13 +794,13 @@ func _open_welding() -> void:
 	_switch(func() -> void:
 		build_mode.close()
 		car.visible = true
-		workshop.open(false))
+		workshop.open())
 
 
 func _close_garage() -> void:
 	if switching:
 		return
-	if workshop.is_open() and not workshop.is_weapon_mode():
+	if workshop.is_open():
 		# 焊完回到改造界面。
 		_switch(func() -> void:
 			workshop.close()
@@ -785,12 +811,101 @@ func _close_garage() -> void:
 		return
 	_switch(func() -> void:
 		build_mode.close()
-		workshop.close()
+		forge.close()
 		car.rebuild(state.build, state.turret_gun())
 		world.park_car(car.transform, car.outline_box())
 		player.set_look(state)
-		_sit_inside()
+		_sit_inside(player.position)
 		_save())
+
+
+# ---- 在车里过日子 ----
+
+## 手边能用的东西是第几件，车外或者没有时是 -1。
+func _reachable_item() -> int:
+	if player.is_outside() or player.is_resting() or flow.state == GameFlow.State.CRUISING and _manual:
+		return -1
+	return car.usable_item(player.position, player.look_direction())
+
+
+func _use_item() -> void:
+	if player.is_resting():
+		player.get_up()
+		return
+	var index := _reachable_item()
+	if index < 0:
+		return
+	var item := state.build.placed[index]
+	match Catalog.FACILITIES[item.id]["use"]:
+		"sit", "lie":
+			var pose := car.rest_pose(index)
+			player.rest(pose[0], pose[1], pose[2])
+			hud.show_toast("歇一会儿，生命慢慢恢复。推摇杆起身")
+		"lamp":
+			item.off = not item.off
+			car.refresh_item(index)
+			Sounds.play("tap")
+		"music":
+			item.off = not item.off
+			Sounds.play("tap")
+			_play_records()
+		"eat":
+			_on_action("food")
+		"play":
+			hud.show_toast("扔了三镖，%d 环" % randi_range(3, 60) if item.id == "dartboard" else "打了一局，%d 分" % (randi_range(12, 999) * 10))
+			Sounds.play("pickup")
+		"pet":
+			hud.show_toast("橘猫翻了个身，呼噜呼噜" if item.id == "cat_bed" else "抱了抱毛绒熊，心里踏实多了")
+			Sounds.play("pickup", -10.0)
+		"factory":
+			_on_action("factory")
+		"forge":
+			_on_action("weapon")
+
+
+## 手边的东西能做什么，写在按钮上。
+func _use_text() -> String:
+	if player.is_resting():
+		return "起身"
+	var index := _reachable_item()
+	if index < 0:
+		return ""
+	var item := state.build.placed[index]
+	var name: String = Catalog.FACILITIES[item.id]["name"]
+	match Catalog.FACILITIES[item.id]["use"]:
+		"sit":
+			return "坐下"
+		"lie":
+			return "躺下"
+		"lamp":
+			return ("打开" if item.off else "关掉") + name
+		"music":
+			return ("弹吉他" if item.id == "guitar" else "放音乐") if item.off else "停下音乐"
+		"eat":
+			return "吃东西"
+		"play":
+			return "玩" + name
+		"pet":
+			return "摸摸猫" if item.id == "cat_bed" else "抱抱熊"
+		"factory":
+			return "看工坊" if flow.state == GameFlow.State.IN_CAR else ""
+	return "拼武器" if flow.state == GameFlow.State.IN_CAR else ""
+
+
+## 坐着躺着慢慢回血。
+func _rest(delta: float) -> void:
+	if player.is_resting():
+		state.health = minf(state.max_health(), state.health + delta * 1.0)
+
+
+## 车里有东西在放音乐，背景音乐就大声一点。
+func _play_records() -> void:
+	var playing := state.build.placed.any(func(item: Placement) -> bool:
+		return Catalog.FACILITIES[item.id].get("use") == "music" and not item.off)
+	if flow.state == GameFlow.State.CRUISING:
+		Sounds.ambience({"engine": -14.0, "wind": -20.0, "music": 0.0 if playing else -12.0})
+	else:
+		Sounds.ambience({"wind": -22.0 if playing else -14.0, "music": 0.0 if playing else -10.0})
 
 
 # ---- 标题画面 ----
@@ -855,7 +970,7 @@ func _watch_speed(delta: float) -> void:
 
 func _title_view() -> Transform3D:
 	var angle := Time.get_ticks_msec() * 0.00012 + 2.4
-	var from := Vector3(sin(angle) * 8.5, 2.6, cos(angle) * 8.5)
+	var from := Vector3(sin(angle) * 9.5, 2.8, cos(angle) * 9.5)
 	return Transform3D(Basis.IDENTITY, car.position + from).looking_at(car.position + Vector3(0, 0.4, 0))
 
 
@@ -904,6 +1019,8 @@ func _switch(swap: Callable) -> void:
 
 
 func _show_zone() -> void:
+	_salvaging = -1
+	_cracks.clear()
 	world.load_zone(flow.zone_index, state)
 	state.plan = world.plan
 	world.park_car(car.transform, car.outline_box())
@@ -929,19 +1046,20 @@ func _refresh_hud() -> void:
 	match flow.state:
 		GameFlow.State.IN_CAR:
 			hud.set_objective(objective, side)
-			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器",
+			hud.set_mode(false, "", {"drive": "开车", "exit": "下车", "map": "地图", "factory": "工坊", "build": "改造", "weapon": "武器", "decorate": "装修", "use": _use_text(),
 				"night": "过夜" if not state.rested or state.flags.has("synth") and not state.flags.has("vaccine") else ""})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.CRUISING:
 			var near := roadside.reachable()
 			hud.set_objective("开往%s，还有 %d 秒" % [ZonePlan.ZONES[flow.destination]["name"], ceili(flow.cruise_remaining())],
 				"撞上发蓝光的东西就能捡走，躲开报废车" if _manual else "路边发蓝光的东西可以顺手捡走")
-			hud.set_mode(false, "", {} if _manual else {"drive": "自己开",
+			hud.set_mode(false, "", {} if _manual else {"drive": "自己开", "use": _use_text(),
 				"pick": "捡" + Props.ALL[roadside.things[near].prop]["name"] if near >= 0 else "", "skip": "快进"})
 			hud.set_marker(null, null, 0.0)
 		GameFlow.State.EXPLORING:
 			hud.set_objective(objective, side)
-			hud.set_mode(true, _context_text(), {}, _near_car() and _salvaging < 0)
+			hud.set_mode(true, _context_text(), {}, _near_car())
+			_show_target()
 			_mark_target(player.position)
 		GameFlow.State.DRIVING:
 			hud.set_objective(objective, side)
@@ -950,13 +1068,23 @@ func _refresh_hud() -> void:
 		GameFlow.State.NIGHT:
 			hud.set_objective("守住你的车！" + battle.waves_left(), side)
 			hud.set_mode(true, "", {})
+			hud.set_target("", -1.0)
 			hud.set_marker(get_viewport().get_camera_3d(), car.position + Vector3.UP * 2.2, car.distance_to(player.position))
 		_:
 			hud.set_mode(false, "", {})
 	var on_road := flow.state == GameFlow.State.CRUISING and _manual
 	hud.set_driving(on_road or flow.state == GameFlow.State.DRIVING, driver.speed,
 		{"auto": "自动巡航"} if on_road else {"exit": "下车", "park": "进车里"})
-	hud.set_progress(_salvage_time / float(Props.ALL[world.plan.spots[_salvaging].prop]["time"]) if _salvaging >= 0 else -1.0)
+
+
+## 攻击键旁边写着会砸到什么，砸了多少。
+func _show_target() -> void:
+	var near := _target_spot()
+	if near < 0:
+		hud.set_target("", -1.0)
+		return
+	var info := Props.ALL[world.plan.spots[near].prop]
+	hud.set_target(("按住攻击键拆" if state.salvaged < 12 else "拆") + info["name"], _cracks.get(near, 0.0) / float(info["time"]))
 
 
 func _mark_target(from: Vector3) -> void:
@@ -966,12 +1094,7 @@ func _mark_target(from: Vector3) -> void:
 
 
 func _context_text() -> String:
-	if _salvaging >= 0:
-		return "停手"
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]
-	var spot := world.nearest_spot(player.position)
-	if spot >= 0:
-		return "拆" + Props.ALL[world.plan.spots[spot].prop]["name"]
 	return "上车" if _near_car() else ""

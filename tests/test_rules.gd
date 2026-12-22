@@ -25,6 +25,7 @@ func run() -> void:
 	_test_save_round_trip()
 	_test_whole_game_save()
 	_test_damaged_saves()
+	_test_old_layout()
 
 
 func _test_night_flow() -> void:
@@ -116,24 +117,25 @@ func _test_catalog_is_complete() -> void:
 	_check(problems.is_empty(), "清单完整：%s" % [problems])
 	_check(hidden.size() == Catalog.FACILITIES.keys().filter(Catalog.is_found_item).size(), "每件装饰都藏在某个物件里")
 	var sheet: Texture2D = load(Icons.SHEET)
-	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 159,
+	_check(sheet.get_height() == Icons.rows() * Icons.SIZE and Icons.order().size() == 198,
 		"图标集和清单对得上（加了东西要重新运行 tools/render_icons.gd）")
 
 
 func _test_bodies() -> void:
 	var state := GameState.new()
 	_fill(state.build)
-	_check(state.build.craft_problem("fridge").begins_with("太高"), "出租车放不下高的东西")
-	_check(state.build.place("sofa", Vector2i(0, 0), 0), "出租车能放矮的东西")
+	_check(_place(state.build, "sofa") and _place(state.build, "locker"), "出租车里也能摆家具，高的矮的都行")
+	_fill(state.build)
 	state.build.mount("turret")
 	state.build.welded.add("car_door", -1, Transform3D.IDENTITY)
 	var before := state.build.materials.duplicate()
 	_check(state.build.body_problem("fire") != "", "消防车要先把家升级")
 	state.change_body("van")
-	_check(state.build.body == "van" and state.build.placed.size() == 1 and state.build.has("grinder") and state.build.mounted.is_empty(), "换车后只留分解机")
+	_check(state.build.body == "van" and state.build.placed.size() == 3 and state.build.has("grinder") and state.build.mounted.is_empty(), "换车后家具跟着搬过去")
+	_check(_is_sound(state.build), "搬过去的家具都摆得好好的")
 	_check(state.parts.get("car_door", 0) == 1, "焊的部件退回包里")
 	var scrap: int = before["scrap"] + Catalog.MOUNTS["turret"]["cost"]["scrap"] - Catalog.BODIES["van"]["cost"]["scrap"]
-	_check(state.build.materials["scrap"] == scrap, "设施和挂件的材料全额退回")
+	_check(state.build.materials["scrap"] == scrap, "挂件的材料全额退回")
 
 
 func _test_assembly() -> void:
@@ -141,64 +143,100 @@ func _test_assembly() -> void:
 	random.seed = 3
 	var floating := 0
 	for game in 60:
-		var weapon := Weapon.new()
-		weapon.add(Components.ALL.keys()[random.randi() % Components.ALL.size()], -1, Transform3D.IDENTITY)
+		var welded := Assembly.new()
+		welded.add(Components.ALL.keys()[random.randi() % Components.ALL.size()], -1, Transform3D.IDENTITY)
 		for i in 9:
-			_weld_somewhere(weapon, Components.ALL.keys()[random.randi() % Components.ALL.size()], random)
-		for i in range(1, weapon.pieces.size()):
+			_weld_somewhere(welded, Components.ALL.keys()[random.randi() % Components.ALL.size()], random)
+		for i in range(1, welded.pieces.size()):
 			# 每一件都贴着它所在的那一件。
-			var piece := weapon.pieces[i]
-			var parent := weapon.pieces[piece.parent]
+			var piece := welded.pieces[i]
+			var parent := welded.pieces[piece.parent]
 			var box := parent.pose * Components.bounds(parent.id)
 			floating += int(not box.grow(0.03).intersects(piece.pose * Components.bounds(piece.id)))
 		# 随便挪动几件，仍然贴着，而且顺序没乱。
 		for i in 5:
-			var index := random.randi_range(1, weapon.pieces.size() - 1)
+			var index := random.randi_range(1, welded.pieces.size() - 1)
 			var direction := Vector3(random.randf_range(-1, 1), random.randf_range(-1, 1), random.randf_range(-1, 1)).normalized()
-			var hit := weapon.snap(weapon.bounds().get_center() - direction * 6.0 + Vector3(random.randf_range(-2, 2), 0, 0), direction, weapon.family(index))
+			var hit := welded.snap(welded.bounds().get_center() - direction * 6.0 + Vector3(random.randf_range(-2, 2), 0, 0), direction, welded.family(index))
 			if hit == null:
 				floating += 1
 				continue
-			var moving := weapon.pieces[index]
-			var placed := weapon.move(index, hit, random.randi_range(0, 7) * 45.0, 0.0)
-			floating += int(weapon.pieces[placed] != moving)
-			for j in range(1, weapon.pieces.size()):
-				floating += int(weapon.pieces[j].parent >= j or weapon.pieces[j].parent < 0)
-			var parent := weapon.pieces[moving.parent]
+			var moving := welded.pieces[index]
+			var placed := welded.move(index, hit, random.randi_range(0, 7) * 45.0, 0.0)
+			floating += int(welded.pieces[placed] != moving)
+			for j in range(1, welded.pieces.size()):
+				floating += int(welded.pieces[j].parent >= j or welded.pieces[j].parent < 0)
+			var parent := welded.pieces[moving.parent]
 			floating += int(not (parent.pose * Components.bounds(parent.id)).grow(0.03).intersects(moving.pose * Components.bounds(moving.id)))
 	_check(floating == 0, "随便怎么拼，部件都贴在一起（悬空 %d 件）" % floating)
 
-	var weapon := Weapon.new()
-	weapon.add("pipe", -1, Transform3D.IDENTITY)
-	weapon.add("saw_blade", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.8)))
-	weapon.add("duck", 1, Transform3D(Basis.IDENTITY, Vector3(0, 0, 1.1)))
-	weapon.add("knife", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.4)))
-	_check(weapon.remove(1) == (["saw_blade", "duck"] as Array[String]) and weapon.pieces.size() == 2 and weapon.pieces[1].parent == 0,
+	var welded := Assembly.new()
+	welded.add("pipe", -1, Transform3D.IDENTITY)
+	welded.add("saw_blade", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.8)))
+	welded.add("duck", 1, Transform3D(Basis.IDENTITY, Vector3(0, 0, 1.1)))
+	welded.add("knife", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.4)))
+	_check(welded.remove(1) == (["saw_blade", "duck"] as Array[String]) and welded.pieces.size() == 2 and welded.pieces[1].parent == 0,
 		"拆下一件，贴在上面的一起掉，其他的不动")
-	while weapon.add("duck", 0, Transform3D.IDENTITY):
+	while welded.add("duck", 0, Transform3D.IDENTITY):
 		pass
-	_check(weapon.pieces.size() == weapon.limit, "装满以后不能再装")
+	_check(welded.pieces.size() == welded.limit, "装满以后不能再装")
 
 
+## 随便放什么，合出来都是一把认得出来的武器。
 func _test_weapons() -> void:
-	var plain := Weapon.new()
-	plain.add("pipe", -1, Transform3D.IDENTITY)
-	var heavy := Weapon.new()
-	heavy.add("pipe", -1, Transform3D.IDENTITY)
-	heavy.add("engine", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.9)))
+	var random := RandomNumberGenerator.new()
+	random.seed = 4
+	var all := Components.ALL.keys()
+	var seen := {}
+	var broken := 0
+	for game in 600:
+		var weapon := Weapon.new()
+		for i in random.randi_range(1, Weapon.LIMIT):
+			weapon.add(all[random.randi() % all.size()])
+		for kind in weapon.options():
+			weapon.style = kind
+			seen[kind] = true
+			var parts := WeaponModels.parts_of(weapon)
+			broken += int(weapon.kind() != kind or parts.is_empty() or weapon.title() == "" or weapon.melee_damage() <= 8.0)
+			for part: Array in parts:
+				broken += int(not (part[0] as Vector3).is_finite() or part[0].length() > 2.2 or part[0].z < -0.6)
+			for muzzle in weapon.muzzles():
+				broken += int(muzzle.pose.origin.z < 0.3)
+		var again := Weapon.new()
+		again.load_data(_through_json({"weapon": weapon.to_dict()})["weapon"])
+		broken += int(again.ids != weapon.ids or again.kind() != weapon.kind())
+	for kind in _weapon(["nailer", "pipe", "pipe", "pipe", "pipe"]).options():
+		seen[kind] = true
+	_check(broken == 0, "乱放部件也不会出错（异常 %d 处）" % broken)
+	_check(seen.size() == Weapon.KINDS.size() - 1, "每一种武器都合得出来，缺 %s" % [Weapon.KINDS.keys().filter(func(id: String) -> bool: return not seen.has(id))])
+
+	var wanted: Dictionary[String, Array] = {
+		"club": ["pipe"], "staff": ["pipe", "mop"], "machete": ["knife"], "axe": ["pipe", "saw_blade"], "hammer": ["pipe", "engine"],
+		"mace": ["plank", "nails"], "spear": ["mop", "knife"], "scythe": ["mop", "sickle"], "greatsword": ["rebar", "car_door"],
+		"chainsaw": ["saw_blade", "engine"], "baton": ["pipe", "battery"], "gauntlet": ["boxing", "spring"],
+		"smg": ["nailer", "pipe", "pipe"], "rifle": ["nailer", "pipe"], "shotgun": ["receiver", "pipe"], "flamer": ["burner", "pipe"], "arc": ["coil", "pipe"],
+		"gatling": ["nailer", "pipe", "pipe", "pipe", "pipe"],
+	}
+	for kind in wanted:
+		_check(_weapon(wanted[kind]).kind() == kind, "%s 合成%s：%s" % [wanted[kind], Weapon.KINDS[kind]["name"], _weapon(wanted[kind]).title()])
+	var plain := _weapon(["pipe"])
+	var heavy := _weapon(["pipe", "engine"])
 	_check(heavy.melee_damage() > plain.melee_damage() * 2.0 and heavy.swing_seconds() > plain.swing_seconds(), "装上发动机更狠也更慢")
-	var near := Weapon.new()
-	near.add("pipe", -1, Transform3D.IDENTITY)
-	near.add("engine", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.3)))
-	_check(heavy.melee_damage() > near.melee_damage(), "同样的部件，离手越远砸得越狠")
-	_check(not plain.is_gun(), "光有管子不是枪")
-	var gun := Weapon.new()
-	gun.add("receiver", -1, Transform3D.IDENTITY)
-	_check(not gun.is_gun(), "光有机匣不是枪")
-	gun.add("pipe", 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)))
-	var single := gun.gun_dps()
-	gun.add("exhaust", 0, Transform3D(Basis.IDENTITY, Vector3(0.1, 0, 0.3)))
-	_check(gun.is_gun() and gun.gun_dps() > single * 1.5 and gun.title() == "双管霰弹枪", "多接一根管子多打一倍：%s" % gun.title())
+	_check(not plain.is_gun() and not _weapon(["receiver"]).is_gun(), "光有管子或者光有机匣不是枪")
+	_check(_weapon(["receiver", "pipe", "exhaust"]).gun_dps() > _weapon(["receiver", "pipe"]).gun_dps() * 1.5 \
+		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "多接一根管子多打一倍")
+	var both := _weapon(["pipe", "saw_blade", "engine"])
+	_check(both.kind() == "chainsaw" and both.options().size() >= 3, "同一堆部件能换样子：%s" % [both.options()])
+	both.next_style()
+	_check(both.kind() != "chainsaw" and both.copy().kind() == both.kind(), "换了样子会记住")
+	both.remove(both.ids.find("saw_blade"))
+	_check(both.kind() == "hammer", "拿走锯片后自动换成别的")
+
+
+func _weapon(ids: Array) -> Weapon:
+	var typed: Array[String] = []
+	typed.assign(ids)
+	return Weapon.of(typed)
 
 
 func _weld_somewhere(assembly: Assembly, id: String, random: RandomNumberGenerator) -> void:
@@ -236,8 +274,8 @@ func _test_story_order() -> void:
 		"salvage": func() -> void: state.salvaged = 6,
 		"grind": func() -> void: state.factory.ground = 4,
 		"order": func() -> void: state.factory.delivered = 1,
-		"lathe": func() -> void: state.build.placed.append(CarBuild.Placement.new("lathe", Vector2i(1, 0), 0)),
-		"craft": func() -> void: state.weapons[0].add("duck", 0, Transform3D.IDENTITY),
+		"lathe": func() -> void: state.build.placed.append(state.build.suggest("lathe")),
+		"craft": func() -> void: state.weapons[0].add("duck"),
 		"sample": func() -> void: state.flags["sample"] = true,
 		"van": func() -> void: state.build.body = "van",
 		"night": func() -> void: state.finish_night(),
@@ -271,7 +309,7 @@ func _test_whole_game_save() -> void:
 	state.car_pose = Transform3D(Basis(Vector3.UP, 0.7), Vector3(3, 0, -20))
 	state.change_body("van")
 	for i in 8:
-		_weld_somewhere(state.weapons[0], "duck", random)
+		state.weapons[0].add("duck")
 		_weld_somewhere(state.build.welded, "stop_sign", random)
 	state.flags["met_lin"] = true
 	state.nights = 2
@@ -283,7 +321,7 @@ func _test_whole_game_save() -> void:
 		if key != "saved_at":
 			_check(_same(_through_json(state.to_dict())[key], _through_json(again.to_dict())[key]), "整局进度读档后一致：" + key)
 	_check(again.car_pose.is_equal_approx(state.car_pose), "车停在哪里记得住")
-	_check(again.weapons[0].pieces.size() == 9 and again.build.welded.pieces.size() == 8 and again.taken[0].size() == 60, "武器、焊接和拆过的东西都还在")
+	_check(again.weapons[0].ids.size() == Weapon.LIMIT and again.build.welded.pieces.size() == 8 and again.taken[0].size() == 60, "武器、焊接和拆过的东西都还在")
 	file.erase()
 	var broken := GameState.from_dict({"weapons": [5, [{"id": "没有"}]], "taken": "坏", "health": -5, "flags": 3, "supplies": [], "zone": 99})
 	_check(broken.health >= 1.0 and broken.zone == 3 and broken.weapon().is_empty(), "坏掉的存档不会崩溃")
@@ -402,7 +440,7 @@ func _test_factory() -> void:
 	state.change_body("van")
 	state.build.body = "van"
 	_fill(state.build)
-	_check(state.build.place("lathe", state.build.suggest_cell("lathe", 0), 0), "能造车床")
+	_check(_place(state.build, "lathe"), "能造车床")
 	_fill(state.build)
 	state.build.materials["scrap"] = 150
 	state.build.materials["plastic"] = 150
@@ -432,7 +470,7 @@ func _test_factory() -> void:
 	_check(state.build.remove_problem(0) != "" and state.build.placed[0].id == "grinder", "分解机不能拆")
 
 	# 无人机按距离捡，不碰藏着装饰的。
-	state.build.placed.append(CarBuild.Placement.new("drone", Vector2i(2, 0), 0))
+	state.build.placed.append(state.build.suggest("drone"))
 	factory.paused = {"grinder": true}
 	factory.trunk.clear()
 	factory.levels["drone"] = 1
@@ -524,8 +562,9 @@ func _test_upgrades() -> void:
 	for id: String in Factory.MACHINES:
 		if not build.has(id):
 			_fill(build)
-			build.placed.append(CarBuild.Placement.new(id, build.suggest_cell(id, 0), 0))
-	_check(build.place_problem("bed", build.suggest_cell("bed", 0), 0) == "", "机器装满还能放床")
+			build.placed.append(build.suggest(id))
+	_fill(build)
+	_check(_is_sound(build) and _place(build, "bed"), "机器装满还能放床")
 
 	# 供电：基础 5，小风车 +2，用掉 7 以后不能拆小风车，也不能再加用电的东西。
 	build = _van()
@@ -533,7 +572,7 @@ func _test_upgrades() -> void:
 	build.mount("wind")
 	for i in 7:
 		_fill(build)
-		build.place("lamp", Vector2i(i / 6 * 2, i % 6), 0)
+		_place(build, "lamp")
 	_check(build.comfort() == 3, "同样的东西只算一次温馨度")
 	_check(build.power_used() == 7 and build.power_supply() == 7, "用电合计正确")
 	_fill(build)
@@ -547,19 +586,37 @@ func _test_upgrades() -> void:
 func _test_placement_rules() -> void:
 	var build := _van()
 	_fill(build)
-	_check(build.place("bed", Vector2i(0, 2), 0), "床能放在车尾")
-	_check(build.place_problem("table", Vector2i(1, 3), 0).begins_with("和床重叠"), "不能重叠")
-	_check(build.place_problem("table", Vector2i(3, 0), 0) != "", "不能超出车厢")
-	_check(build.place_problem("bed", Vector2i(0, 0), 1) != "", "床横过来放不下")
-	_check(build.place("table", Vector2i(2, 5), 0), "过道尽头能放东西")
-	_check(build.place_problem("table", Vector2i(2, 2), 0).begins_with("会堵住过道"), "堵住过道不让放")
+	_check(build.place("bed", Vector3(-0.5, 0, 2.9), 0), "床能放在车尾")
+	_check(build.place_problem("table", Vector3(-0.4, 0, 3.0), 0) == "和床撞上了", "不能重叠")
+	_check(build.place_problem("table", Vector3(1.0, 0, 1.0), 0) != "", "不能超出车厢")
+	_check(build.place_problem("table", Vector3(0.0, 0.5, 1.0), 0) != "", "家具不能悬在半空")
+	_check(build.place("table", Vector3(0.5, 0, 1.0), 45), "转四十五度也能放")
+	_check(build.place_problem("chair", Vector3(0.10, 0, 1.36), 0) == "", "转过的家具按真正的外形算，旁边还能塞把椅子")
+	# 桌上放台灯，搬桌子时台灯跟着走，收桌子时一起收。
+	var lamp := build.suggest("desk_lamp")
+	_fill(build)
+	_check(is_equal_approx(lamp.at.y, 0.725) and build.place("desk_lamp", lamp.at, lamp.turn), "小东西优先摆到桌上")
+	var offset := lamp.at - build.placed[1].at
+	_check(build.move(1, Vector3(0.6, 0, 0.6), 45) and build.placed[2].at.is_equal_approx(Vector3(0.6, 0, 0.6) + offset), "搬桌子时台灯跟着走")
+	_check(build.move_problem(1, Vector3(-0.5, 0, 2.9), 0) != "", "搬到床上不行")
 	var wood := build.materials["wood"]
-	_check(build.remove(1) and build.materials["wood"] == wood + Catalog.FACILITIES["table"]["cost"]["wood"], "拆除全额返还")
-	_check(build.move(0, Vector2i(1, 2), 2), "搬动时不和自己冲突")
-	_check(build.suggest_cell("sofa", 0) == Vector2i(0, 4), "自动推荐放得下的位置")
-	_check(not build.place("bear", Vector2i(0, 0), 0), "没捡到的装饰不能放")
+	_check(build.remove(1) and build.placed.size() == 1 and build.materials["wood"] == wood + Catalog.FACILITIES["table"]["cost"]["wood"], "收桌子时台灯一起收，材料全额退")
+	_check(build.move(0, Vector3(0.5, 0, 2.9), 180), "搬动时不和自己冲突")
+	# 挂墙、吊顶、铺地。
+	_check(build.place_problem("clock", Vector3(0, 1.3, 1), 0) == "要挂在墙上" and build.place_problem("clock", Vector3(-1, 1.3, 1), 90) != "", "钟只能贴着墙挂")
+	_check(build.place("clock", Vector3(-1, 1.3, 1), 0) and build.wall_of(build.placed[-1]) == "left", "钟能挂在左墙")
+	_check(build.place("pendant", Vector3(0, 2.0, 1), 0) and build.place_problem("pendant", Vector3(0, 1.5, 2), 0) != "", "灯要吊在车顶")
+	_check(build.place("long_rug", Vector3(0.4, 0, 2.5), 0), "地毯能铺在床下面")
+	_check(not build.place("bear", Vector3(-0.5, 0, 0.5), 0), "没捡到的装饰不能放")
 	build.gain_found("bear")
-	_check(build.place("bear", Vector2i(0, 0), 0) and not build.found.has("bear"), "捡到后能放")
+	_check(build.place("bear", Vector3(-0.5, 0, 0.5), 0) and not build.found.has("bear"), "捡到后能放")
+	# 每一样东西在每辆车里都有推荐的位置，朝向和墙对得上。
+	for body: String in Catalog.BODIES:
+		for id in Catalog.FACILITIES:
+			var empty := CarBuild.new()
+			empty.body = body
+			var spot := empty.suggest(id)
+			_check(empty.place_problem(id, spot.at, spot.turn) == "", "%s里放得下%s" % [Catalog.BODIES[body]["name"], Catalog.FACILITIES[id]["name"]])
 
 
 ## 随机乱点一万次，规则始终成立，读档后完全一致。
@@ -578,8 +635,14 @@ func _test_random_building_never_breaks() -> void:
 
 func _random_action(build: CarBuild, random: RandomNumberGenerator) -> void:
 	var facility: String = Catalog.FACILITIES.keys()[random.randi() % Catalog.FACILITIES.size()]
-	var cell := Vector2i(random.randi_range(-1, 3), random.randi_range(-1, build.rows()))
-	var turns := random.randi() % 4
+	var spot := Placement.new(facility, Vector3(0, build.room().size.y, 0), 0.0)
+	if random.randf() < 0.2:
+		spot = build.suggest(facility)
+	else:
+		spot.at = Vector3(random.randf_range(-1.6, 1.6), spot.at.y if spot.on() == "ceiling" else 0.0, random.randf_range(-0.2, 7.0))
+		spot.turn = random.randi() % 24 * 15.0
+		if spot.on() == "small":
+			spot.at.y = build.support_at(Vector2(spot.at.x, spot.at.z))
 	match random.randi() % 10:
 		0:
 			build.gain(Props.ALL.values()[random.randi() % Props.ALL.size()]["cost"])
@@ -594,14 +657,16 @@ func _random_action(build: CarBuild, random: RandomNumberGenerator) -> void:
 			if Catalog.is_found_item(facility):
 				build.gain_found(facility)
 		5, 6:
-			build.place(facility, cell, turns)
+			build.place(facility, spot.at, spot.turn)
 		7:
 			if not build.placed.is_empty():
 				var index := random.randi() % build.placed.size()
 				if random.randf() < 0.3:
 					build.remove(index)
 				else:
-					build.move(index, cell, turns)
+					if build.placed[index].on() != spot.on():
+						spot = build.suggest(build.placed[index].id)
+					build.move(index, spot.at, spot.turn)
 		8:
 			if random.randf() < 0.1:
 				build.change_body(Catalog.BODIES.keys()[random.randi() % Catalog.BODIES.size()])
@@ -615,18 +680,16 @@ func _is_sound(build: CarBuild) -> bool:
 			return false
 	if build.power_used() > build.power_supply():
 		return false
-	var cells := {}
 	for i in build.placed.size():
-		var item := build.placed[i]
-		if build.place_problem(item.id, item.cell, item.turns, i) != "":
+		if build.place_problem(build.placed[i].id, build.placed[i].at, build.placed[i].turn, {i: true}) != "":
 			return false
-		for x in item.area().size.x:
-			for y in item.area().size.y:
-				var cell := item.cell + Vector2i(x, y)
-				if cells.has(cell):
-					return false
-				cells[cell] = true
 	return true
+
+
+## 放到推荐的位置。
+func _place(build: CarBuild, id: String) -> bool:
+	var spot := build.suggest(id)
+	return build.place(id, spot.at, spot.turn)
 
 
 ## 挨个区域拆过去，能换到最好的车、把车体全部升满、达到最高的家的等级，没有死路。
@@ -647,7 +710,8 @@ func _test_everything_can_be_built() -> void:
 				if build.body != "fire" and build.body_problem(id) == "":
 					state.change_body(id)
 					reached.append("%s %d" % [Catalog.BODIES[id]["name"], salvaged])
-			_build_what_we_can(build)
+			if salvaged % 6 == 0:
+				_build_what_we_can(build)
 			while reached.filter(func(text: String) -> bool: return not "车" in text).size() <= build.home_level():
 				reached.append("%s %d" % [Catalog.HOME_LEVELS[build.home_level()]["name"], salvaged])
 	print("自动拆完四个区域，拆到第几件时达到：%s；共 %d 件，部件 %d 种" % [reached, salvaged, state.parts.size()])
@@ -666,7 +730,7 @@ func _run_workshop(state: GameState) -> void:
 		if state.build.body != "fire" and id in ["press", "refinery", "lab", "drone"]:
 			continue
 		if not state.build.has(id):
-			state.build.place(id, state.build.suggest_cell(id, 0), 0)
+			_place(state.build, id)
 		elif state.factory.levels[id] < (5 if state.build.body == "fire" else 3 if id == "grinder" else 2):
 			state.factory.upgrade(id)
 	for i in Factory.ORDER_SLOTS:
@@ -684,19 +748,23 @@ func _build_what_we_can(build: CarBuild) -> void:
 	var wanted: Array = Catalog.FACILITIES.keys().filter(func(id: String) -> bool:
 		return Catalog.FACILITIES[id].has("comfort") and id != "bed")
 	for id: String in wanted + ["bed"]:
-		var owned := build.placed.any(func(item: CarBuild.Placement) -> bool: return item.id == id)
+		var owned := build.placed.any(func(item: Placement) -> bool: return item.id == id)
 		if not owned and build.craft_problem(id) == "":
-			build.place(id, build.suggest_cell(id, 0), 0)
+			_place(build, id)
 
 
 func _test_save_round_trip() -> void:
 	var build := _van(true)
 	_fill(build)
-	build.move(0, Vector2i(0, 4), 0)
-	build.place("bed", Vector2i(1, 2), 2)
-	build.gain_found("neon")
+	for id: String in ["bed", "neon", "bear", "clock", "pendant", "round_rug", "table", "candle"]:
+		_fill(build)
+		if Catalog.is_found_item(id):
+			build.gain_found(id)
+		_check(_place(build, id), "放得下 " + id)
 	build.gain_found("bear")
-	build.place("neon", Vector2i(0, 5), 3)
+	build.placed[-1].off = true
+	build.wallpaper = 3
+	build.flooring = 2
 	_fill(build)
 	build.mount("awning")
 	build.upgrade("armor")
@@ -705,7 +773,7 @@ func _test_save_round_trip() -> void:
 	file.erase()
 	_check(file.read().is_empty(), "没有存档时从头开始")
 	_check(file.write({"car": build.to_dict()}), "能写存档")
-	_check(CarBuild.from_dict(file.read()["car"]).to_dict() == build.to_dict(), "读档后车完全一致")
+	_check(_same(_through_json(CarBuild.from_dict(file.read()["car"]).to_dict()), _through_json(build.to_dict())), "读档后车完全一致")
 
 
 func _test_damaged_saves() -> void:
@@ -725,7 +793,25 @@ func _test_damaged_saves() -> void:
 		"placed": [{"id": "不存在"}, 5, {"id": "table", "x": 0, "y": 0}, {"id": "sofa", "x": 0, "y": 0}],
 	})
 	_check(build.levels["armor"] == 3 and build.mounted == {"roof2": "turret"}, "认不出的内容跳过，不影响其他部分")
-	_check(build.placed.size() == 2 and build.has("grinder") and build.materials["cloth"] == Catalog.FACILITIES["sofa"]["cost"]["cloth"], "放不下的设施退回材料")
+	_check(build.placed.size() == 3 and build.has("grinder") and _is_sound(build), "老存档里叠在一起的家具会自己挪开")
+	build = CarBuild.from_dict({"body": "taxi", "wallpaper": 0, "placed": [
+		{"id": "sofa", "at": [0, 0, 1], "turn": 0}, {"id": "table", "at": [0, 0, 1], "turn": 0}, {"id": "bed", "at": "坏"}]})
+	_check(build.has("sofa") and not build.has("table") and build.materials["wood"] >= Catalog.FACILITIES["table"]["cost"]["wood"], "叠在一起的退回材料")
+
+
+## 0.4.0 的存档：按格子摆的家具换算过来，位置大致不变，焊的部件退回包里。
+func _test_old_layout() -> void:
+	var state := GameState.from_dict({"parts": {"duck": 1}, "car": {"body": "van", "levels": {"length": 1},
+		"welded": [{"id": "car_door", "at": [1, 1, 0], "turn": [0, 0, 0, 1]}],
+		"placed": [{"id": "grinder", "x": 0, "y": 0, "rot": 0}, {"id": "bed", "x": 1, "y": 4, "rot": 0},
+			{"id": "sofa", "x": 2, "y": 0, "rot": 2}, {"id": "cactus", "x": 0, "y": 3, "rot": 0}, {"id": "stove", "x": 0, "y": 5, "rot": 0}]}})
+	var build := state.build
+	_check(build.placed.size() == 5 and _is_sound(build), "老存档的家具一件不少，都摆得下")
+	var spots := {}
+	for item in build.placed:
+		spots[item.id] = item
+	_check(spots["grinder"].at.x < 0.0 and spots["sofa"].at.x > 0.0 and spots["sofa"].turn == 180.0 and spots["bed"].at.z > 2.0, "原来靠哪边现在还靠哪边")
+	_check(build.welded.pieces.is_empty() and state.parts.get("car_door", 0) == 1 and state.parts["duck"] == 1, "焊的部件退回包里")
 
 
 func _van(with_grinder := false) -> CarBuild:

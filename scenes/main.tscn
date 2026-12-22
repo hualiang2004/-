@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/game/sky_light.gd" id="12"]
 [ext_resource type="Script" path="res://scripts/game/sounds.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/game/driver.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/game/forge.gd" id="15"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -71,6 +72,12 @@ hud = NodePath("../Hud")
 
 [node name="Workshop" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
 script = ExtResource("9")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+
+[node name="Forge" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+script = ExtResource("15")
 car = NodePath("../Car")
 controls = NodePath("../TouchControls")
 hud = NodePath("../Hud")

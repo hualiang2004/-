@@ -39,6 +39,8 @@ static func rows() -> int:
 
 
 static func icon(key: String) -> Texture2D:
+	if key.begins_with("wall:") or key.begins_with("ground:"):
+		return _swatch(key.get_slice(":", 0), int(key.get_slice(":", 1)))
 	if not _cache.has(key):
 		var index := order().find(key)
 		if index < 0 or not ResourceLoader.exists(SHEET):
@@ -48,6 +50,13 @@ static func icon(key: String) -> Texture2D:
 		texture.region = Rect2(index % COLUMNS * SIZE, index / COLUMNS * SIZE, SIZE, SIZE)
 		_cache[key] = texture
 	return _cache[key]
+
+
+## 墙纸和地板直接用花纹当图标。
+static func _swatch(kind: String, index: int) -> Texture2D:
+	if index == 0:
+		return icon("track:walls" if kind == "wall" else "track:floor")
+	return Surfaces.texture((Catalog.WALLPAPERS if kind == "wall" else Catalog.FLOORINGS)[index])
 
 
 ## 图标上画什么，只有渲染工具用。

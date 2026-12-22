@@ -9,10 +9,11 @@ func run() -> void:
 	await _test_two_fingers()
 	await _test_change_body()
 	await _test_place_furniture()
+	await _test_live_inside()
 	await _test_factory()
 	await _test_driving()
 	await _test_walk_inside_van()
-	await _test_workshop()
+	await _test_forge()
 	await _test_welding()
 	await _test_map_limits()
 	await _test_lost_night()
@@ -26,12 +27,12 @@ func run() -> void:
 
 
 func _test_first_steps() -> void:
-	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "开局坐在出租车里")
+	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "开局在出租车里")
 	var seat := main.player.position
-	_push_stick(Vector3.FORWARD)
-	await _seconds(1.0)
+	_push_stick(Vector3.BACK)
+	await _seconds(1.5)
 	_push_stick(Vector3.ZERO)
-	_check(main.player.position.distance_to(seat) < 0.05, "出租车里只能坐着")
+	_check(main.player.position.z > seat.z + 1.2, "开局的车里就能走来走去")
 	for i in 6:
 		await _menu("exit")
 		_check(main.player.is_outside() and main.player.position.y > -0.1, "能下车，不会掉到地下")
@@ -67,19 +68,30 @@ func _test_two_fingers() -> void:
 	_hold_attack(false)
 	_push_stick(Vector3.ZERO)
 
-	# 拆到一半走开会停手，站住才能拆完。
-	await _stand_by(spot)
-	await _tap(main.hud._context)
-	_check(main._salvaging == spot, "按一下就开始拆")
-	await _seconds(0.3)
-	_push_stick(Vector3.FORWARD)
-	await _seconds(0.2)
-	_push_stick(Vector3.ZERO)
-	_check(main._salvaging < 0 and not main.state.taken[0].has(spot), "走开就停手")
+	# 按住攻击键就能拆；拆到一半走开，回来接着拆。
 	await _stand_by(spot)
 	var parts := main.state.parts.size()
-	await _tap(main.hud._context)
+	_hold_attack(true)
+	await _seconds(0.4)
+	_check(main._salvaging == spot and main.hud._progress.visible, "按住攻击键就开始拆")
+	_hold_attack(false)
+	await _seconds(0.2)
+	var cracked: float = main._cracks[spot]
+	_check(main._salvaging < 0 and cracked > 0.2 and not main.state.taken[0].has(spot), "松手就停")
+	_push_stick(Vector3.FORWARD)
+	await _seconds(0.5)
+	_push_stick(Vector3.ZERO)
+	await _stand_by(spot)
+	_check(is_equal_approx(main._cracks[spot], cracked), "走开再回来，进度还在")
+	# 有丧尸扑过来时，攻击键先打丧尸。
+	var foe := main.battle._spawn("walker", main.player.position + Vector3(0, 0, 1.0))
+	foe.provoke()
+	_hold_attack(true)
+	await _seconds(0.3)
+	_check(main._salvaging < 0 and main.battle._attack_left > 0.0, "丧尸在跟前就先打丧尸")
+	main.battle.clear()
 	await _seconds(4.0)
+	_hold_attack(false)
 	_check(main.state.taken[0].has(spot) and main.state.parts.size() > parts, "拆完拿到部件")
 	_check(main.world.nearest_spot(main.player.position) != spot, "拆掉的东西消失了")
 	await _enter_car()
@@ -131,7 +143,8 @@ func _test_change_body() -> void:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid._tiles.duplicate():
 			await _tap(panel.grid.button(tile.key))
-			_check(panel._offer != null and panel._offer.title != "", "%s 有说明" % tile.key)
+			_check(tab == BuildMode.Tab.ROOM or panel._offer != null and panel._offer.title != "", "%s 有说明" % tile.key)
+	_check(main.state.build.flooring == Catalog.FLOORINGS.size() - 1 and main.state.build.wallpaper == Catalog.WALLPAPERS.size() - 1, "墙纸和地板点一下就换")
 	await _tap(panel._done)
 	_check(main.flow.state == GameFlow.State.IN_CAR, "改造完回到车里")
 
@@ -141,33 +154,115 @@ func _test_place_furniture() -> void:
 	main.state.gift()
 	await _menu("build")
 	var panel := main.hud.build_panel
-	await _build_item(BuildMode.Tab.FACILITIES, "facility:bed")
-	await _swipe(_screen_of(Vector2(1.5, 1.5)), _screen_of(Vector2(2.0, 4.0)))
-	_check(main.state.build.placed.size() == 2 and not main.build_mode._placing, "拖过去松手就放下床")
-	var cell := main.state.build.placed[1].cell
-	_check(cell == Vector2i(1, 2), "床放在手指的位置：%s" % cell)
-	await _build_item(BuildMode.Tab.FACILITIES, "facility:sofa")
-	await _swipe(_screen_of(Vector2(1.0, 0.5)), _screen_of(Vector2(cell) + Vector2(1.0, 1.0)))
-	_check(main.state.build.placed.size() == 2 and main.build_mode._placing, "重叠时放不下，留在手上")
-	await _tap(panel.button("cancel"))
+	var mode := main.build_mode
+	var build := main.state.build
+	await _tap(panel.tab_button(BuildMode.Tab.FACILITIES))
 	# 从左边的格子直接拖进车里。
-	await _swipe(_middle(panel.grid.button("facility:sofa")), _screen_of(Vector2(2.5, 1.0)))
-	_check(main.state.build.placed.size() == 3 and main.state.build.placed[2].cell == Vector2i(2, 0), "从格子直接拖进车里就放好")
-	await _swipe(_screen_of(Vector2(2.5, 1.0)), _screen_of(Vector2(cell) + Vector2(1.0, 1.0)))
-	_check(main.state.build.placed[2].cell == Vector2i(2, 0) and not main.build_mode._placing, "拖到放不下的地方会退回原处")
-	var grinder := main.state.build.placed[0].cell
-	await _swipe(_screen_of(Vector2(grinder) + Vector2(0.5, 0.5)), _screen_of(Vector2(grinder) + Vector2(0.5, -1.5)))
-	_check(main.state.build.placed[0].cell == grinder - Vector2i(0, 2) and not main.build_mode._placing, "摆好的直接拖走")
-	await _swipe(_screen_of(Vector2(grinder) + Vector2(0.5, -1.5)), _screen_of(Vector2(grinder) + Vector2(0.5, 0.5)))
-	await _tap_at(_screen_of(Vector2(2.5, 1.0)), 3)
+	await _swipe(_middle(panel.grid.button("facility:bed")), _screen_of(Vector3(0.4, 0, 2.8)))
+	_check(build.placed.size() == 2 and not mode._placing, "从格子直接拖进车里就放好")
+	var bed := build.placed[1]
+	_check(bed.at.is_equal_approx(Vector3(0.52, 0, 2.8)) and bed.turn == 180.0, "床自动贴着右墙：%s %s" % [bed.at, bed.turn])
+	await _tap(panel.tab_button(BuildMode.Tab.FACILITIES))
+	await _swipe(_middle(panel.grid.button("facility:sofa")), _screen_of(Vector3(0.5, 0, 2.6)))
+	_check(build.placed.size() == 2 and mode._placing, "重叠时放不下，留在手上")
+	await _swipe(_screen_of(mode._held.at + Vector3(0, 0.3, 0)), _screen_of(Vector3(-0.7, 0.3, 2.4)))
+	_check(build.placed.size() == 3 and build.placed[2].turn == 0.0 and build.placed[2].at.x < -0.6, "接着拖到空地方，松手就放下，自动靠左墙")
+	# 摆好的直接按住拖走，放不下就退回原处。
+	var sofa := build.placed[2].at
+	await _swipe(_screen_of(sofa + Vector3(0, 0.4, 0)), _screen_of(Vector3(0.5, 0.4, 2.8)))
+	_check(build.placed[2].at == sofa and not mode._placing, "拖到放不下的地方会退回原处")
+	await _swipe(_screen_of(sofa + Vector3(0, 0.4, 0)), _screen_of(sofa + Vector3(0.05, 0.4, -0.9)))
+	_check(absf(build.placed[2].at.z - sofa.z + 0.9) < 0.12 and not mode._placing, "按住就能搬走：%s" % build.placed[2].at)
+	# 点一下拿起来，转个角度。
+	await _tap_at(_screen_of(build.placed[2].at + Vector3(0, 0.4, 0)), 3)
+	_check(mode._placing and mode._held.id == "sofa", "点一下沙发能拿起来")
+	await _tap(panel.button("tilt"))
+	await _tap(panel.button("tilt"))
+	await _tap(panel.button("confirm"))
+	_check(build.placed[2].turn == 30.0 and build.placed[2].at.x > -0.7, "能转任意角度，转完不会戳出墙外")
+	_check(build.move(2, Vector3(-0.76, 0, 1.4), 0.0), "摆回墙边，让出过道")
+	main.car.rebuild(build)
+	var yaw := mode._room_yaw
+	await _swipe(Vector2(1000, 180), Vector2(1100, 180))
+	_check(absf(mode._room_yaw - yaw) > 10.0 and not mode._placing, "拖空白处转视角")
+	mode._room_yaw = yaw
+	mode._refresh()
+	# 挂墙上、吊车顶、摆桌上。
+	_fill_stock(main.state)
+	await _tap(panel.tab_button(BuildMode.Tab.DECOR))
+	await _swipe(_middle(panel.grid.button("facility:clock")), _screen_of(Vector3(-1.0, 1.4, 1.0)))
+	_check(build.placed[-1].id == "clock" and build.wall_of(build.placed[-1]) == "left" and absf(build.placed[-1].at.y - 1.4) < 0.1, "钟拖到墙上就挂住")
+	await _swipe(_middle(panel.grid.button("facility:pendant")), _screen_of(Vector3(0.0, 2.0, 2.0)))
+	_check(build.placed[-1].id == "pendant" and build.placed[-1].at.y == 2.0, "吊灯拖到车顶")
+	_check(await _build_facility("table") and await _build_facility("candle"), "桌子和蜡烛")
+	_check(is_equal_approx(build.placed[-1].at.y, 0.725), "蜡烛自动摆在桌上")
+	var table := build.placed.size() - 2
+	var count := build.placed.size()
+	mode._take_placed(table)
+	mode._refresh()
 	await _tap(panel.button("remove"))
-	await _tap_at(_screen_of(Vector2(cell) + Vector2(0.5, 0.5)), 3)
-	_check(main.build_mode._held == "bed", "点一下床能拿起来")
-	await _tap(panel.button("remove"))
-	_check(main.state.build.placed.size() == 1, "能拆掉，分解机留着")
-	for id: String in ["bed", "stove", "bear"]:
+	_check(build.placed.size() == count - 2 and not mode._placing, "收起桌子，蜡烛一起收走")
+	# 站进去看：眼前就是车里，点地板能走过去。
+	await _tap(panel.button("view"))
+	_check(mode._standing and mode._camera.global_position.distance_to(main.car.position) < 3.0, "站进车里看")
+	var eye := mode._eye_at
+	mode._eye_pitch = -40.0
+	mode._aim_camera()
+	await _tap_at(_screen_of(Vector3(0.0, 0, 1.0)), 3)
+	_check(mode._eye_at.distance_to(eye) > 0.4, "点地板走过去")
+	mode._eye_pitch = -12.0
+	await _tap(panel.button("view"))
+	for id: String in ["stove", "bear", "radio", "chair"]:
+		_fill_stock(main.state)
 		_check(await _build_facility(id), "自动推荐的位置能放下 " + id)
 	await _tap(panel._done)
+	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "装修完回到车里")
+
+
+## 坐下、躺下、开关灯、放音乐。
+func _test_live_inside() -> void:
+	for id: String in ["bed", "chair", "sofa"]:
+		await _reach(id)
+		main.state.health = 50.0
+		await _tap(main.hud._menu["use"])
+		_check(main.player.is_resting() and main.player.position.y > main.car.floor_y() + 0.6, "能坐能躺：" + id)
+		await _seconds(1.0)
+		_check(main.state.health > 50.5, "休息会回血")
+		_push_stick(Vector3.BACK)
+		await _seconds(0.3)
+		_push_stick(Vector3.ZERO)
+		await _seconds(0.3)
+		_check(not main.player.is_resting() and absf(main.player.position.y - main.car.floor_y()) < 0.1, "推摇杆起身")
+	for id: String in ["stove", "radio"]:
+		await _reach(id)
+		var item := _placed(id)
+		var before := item.off
+		await _tap(main.hud._menu["use"])
+		_check(item.off != before, "能开关" + id)
+	main.state.health = 100.0
+
+
+func _placed(id: String) -> Placement:
+	for item in main.state.build.placed:
+		if item.id == id:
+			return item
+	return null
+
+
+## 走到一件东西旁边，面朝它，直到按钮上写的就是它。
+func _reach(id: String) -> void:
+	var item := _placed(id)
+	var index := main.state.build.placed.find(item)
+	for far: float in [0.5, 0.7, 0.9, 1.1]:
+		for i in 12:
+			var center := main.car.from_room(item.pose() * Catalog.bounds(id).get_center())
+			var spot := main.car.free_spot(center + Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 12.0) * far)
+			var way := (center - spot) * Vector3(1, 0, 1)
+			main.player.teleport(spot, rad_to_deg(atan2(-way.x, -way.z)), 0.0)
+			if main._reachable_item() == index:
+				await _seconds(0.2)
+				return
+	_check(false, "走得到 %s 旁边" % id)
 
 
 ## 工坊：看着垃圾分解，造机器、升级、交订单。
@@ -259,7 +354,7 @@ func _test_driving() -> void:
 	main.car.transform = Transform3D.IDENTITY
 	main.state.car_pose = Transform3D.IDENTITY
 	main.world.park_car(main.car.transform, main.car.outline_box())
-	main.player.enter_car(main.car, true)
+	main.player.enter_car(main.car)
 	main.state.car_health = main.state.build.durability()
 
 
@@ -271,15 +366,14 @@ func _hold_pedal(id: String, on: bool) -> void:
 		_lift(finger)
 
 
-func _screen_of(grid: Vector2) -> Vector2:
-	var car := main.car
-	var corner := car.area_center(Rect2i(0, 0, 0, 0))
-	return main.build_mode._camera.unproject_position(car.to_global(corner + Vector3(grid.x, 0, grid.y) * Car.CELL))
+## 车厢里的一点在屏幕上的位置。
+func _screen_of(point: Vector3) -> Vector2:
+	return main.build_mode._camera.unproject_position(main.car.from_room(point))
 
 
 func _test_walk_inside_van() -> void:
 	var farthest := 0.0
-	for direction: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
+	for direction: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 		_push_stick(direction)
 		await _seconds(2.0)
 		var at := main.player.position
@@ -290,70 +384,56 @@ func _test_walk_inside_van() -> void:
 	_check(farthest > 0.5, "能走到车厢后面：%s" % farthest)
 
 
-func _test_workshop() -> void:
+## 合成武器：点一件放一件，随时换样子、取出、撤销。
+func _test_forge() -> void:
 	await _menu("weapon")
-	var panel := main.hud.workshop_panel
+	var panel := main.hud.forge_panel
 	var state := main.state
 	await _tap(panel.button("new"))
-	var weapon := state.weapons[main.workshop._index]
+	var weapon := main.forge.weapon()
 	_check(weapon.is_empty(), "新武器是空的")
-	await _attach("receiver")
-	await _attach("exhaust")
-	_check(weapon.is_gun(), "机匣加排气管是枪：" + weapon.title())
-	# 从格子拖到武器上松手就装好。
-	await _seconds(1.5)
-	var center := main.workshop._camera.unproject_position(main.workshop._to_world(weapon.pieces[0].pose * Vector3(0, 0, 0.1)))
-	await _swipe(_middle(panel.grid.button("part:duck")), center - Workshop._FINGER_OFFSET)
-	_check(weapon.pieces.size() == 3 and weapon.pieces[2].id == "duck" and weapon.pieces[2].parent == 0, "拖过去松手，鸭子就装上了")
-	_check(main.workshop._picked == 2, "刚装的那件选中着，可以接着调")
-	var before := weapon.pieces[2].pose
-	await _tap(panel.button("spin"))
-	_check(not weapon.pieces[2].pose.is_equal_approx(before), "装好以后能原地旋转")
-	await _tap(panel.button("tilt"))
-	await _tap(panel.button("undo"))
-	await _tap(panel.button("undo"))
-	_check(weapon.pieces[2].pose.is_equal_approx(before), "撤销能一步步退回去")
-	# 直接拖走装好的鸭子；没对准也会吸附上去。
-	await _seconds(1.5)
-	var duck := main.workshop._camera.unproject_position(main.workshop._to_world(weapon.pieces[2].pose * Components.bounds("duck").get_center()))
-	_check(main.workshop._ray(duck) != null and main.workshop._ray(duck).piece == 2, "点得到鸭子")
-	await _swipe(duck, duck + Vector2(260, -190))
-	_check(weapon.pieces.size() == 3 and not weapon.pieces[-1].pose.is_equal_approx(before), "装好的能直接拖走")
-	var parts_before: int = state.parts.get("duck", 0)
-	await _seconds(1.5)
-	duck = main.workshop._camera.unproject_position(main.workshop._to_world(weapon.pieces[2].pose * Components.bounds("duck").get_center()))
-	await _swipe(duck, Vector2(300, 500))
-	_check(weapon.pieces.size() == 2 and state.parts["duck"] == parts_before + 1, "拖回左边就拆下来")
-	await _tap(panel.button("undo"))
-	_check(weapon.pieces.size() == 3 and state.parts.get("duck", 0) == parts_before, "撤销后又装回去，部件数对得上")
-	# 空白处拖动转视角，两指缩放。
-	var yaw := main.workshop._yaw
-	await _swipe(Vector2(760, 240), Vector2(900, 240))
-	_check(main.workshop._yaw != yaw and weapon.pieces.size() == 3, "拖空白处转视角")
-	_press(3, Vector2(760, 240))
-	_press(4, Vector2(860, 240))
-	_drag(4, Vector2(960, 240), Vector2(100, 0))
-	_check(main.workshop._zoom < 0.7, "两指张开放大")
-	_lift(4)
+	await _put("receiver")
+	await _put("exhaust")
+	_check(weapon.is_gun() and panel._title.text == "霰弹枪", "机匣加排气管是枪：" + weapon.title())
+	# 按着不松手，先看会变成什么；拖到中间松手一样能放进去。
+	_press(3, _middle(panel.grid.button("part:pipe")))
+	await _frame()
+	_check("双管霰弹枪" in panel._hint.text and weapon.ids.size() == 2, "按着时说明会变成什么：" + panel._hint.text)
+	_drag(3, Vector2(1000, 400), Vector2(300, 0))
+	await _frame()
+	_check(panel._carry.visible, "图标跟着手指走")
 	_lift(3)
-	await _tap_at(Vector2(760, 240), 3)
-	_check(main.workshop._picked == -1, "点空白处取消选中")
-	for i in 5:
-		await _tap(panel.button("random"))
-	_check(weapon.pieces.size() == 8, "随便拼一件")
-	main.workshop._picked = 1
-	main.workshop._refresh()
-	var parts := state.parts.duplicate()
-	await _tap(panel.button("detach"))
-	_check(weapon.pieces.size() < 8 and state.parts != parts, "拆下来的部件回到包里")
+	await _frame()
+	_check(weapon.ids.size() == 3 and not panel._carry.visible, "松手就放进去")
+	await _tap(panel._slots[0])
+	_check(weapon.ids.size() == 2 and not weapon.is_gun() and state.parts.has("receiver"), "点下面的格子能取出来")
+	await _tap(panel.button("undo"))
+	_check(weapon.is_gun() and weapon.ids.size() == 3, "撤销后又装回去")
+	var yaw := main.forge._yaw
+	await _swipe(Vector2(760, 240), Vector2(900, 240))
+	_check(absf(main.forge._yaw - yaw) > 10.0, "拖空白处转视角")
+	await _tap(panel.button("random"))
+	_check(weapon.ids.size() == 6, "随便放三件")
+	state.gain_part("duck", 5)
+	main.forge._refresh()
+	await _put("duck")
+	await _put("duck")
+	await _tap(panel.grid.button("part:duck"))
+	_check(weapon.ids.size() == Weapon.LIMIT, "放满以后不能再放")
 	await _tap(panel.button("equip"))
 	_check(state.weapon() == weapon, "拿在手上")
-	await _attach("pipe")
 	await _tap(panel.button("turret"))
 	_check(state.turret_gun() == weapon and main.car.turret("roof1").has_node("Gun"), "装到炮塔")
 	var count := state.weapons.size()
 	await _tap(panel.button("scrap"))
 	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆散后炮塔恢复原样")
+	await _tap(panel.button("new"))
+	for id: String in ["pipe", "saw_blade", "engine"]:
+		await _put(id)
+	var before := panel._title.text
+	await _tap(panel.button("style"))
+	_check(before == "链锯" and panel._title.text != before, "能换个样子：%s → %s" % [before, panel._title.text])
+	await _tap(panel.button("equip"))
 	await _tap(panel._done)
 	_check(not state.weapon().is_empty(), "手上还有武器")
 
@@ -361,7 +441,7 @@ func _test_workshop() -> void:
 func _test_welding() -> void:
 	await _menu("build")
 	await _tap(main.hud.build_panel._weld)
-	_check(main.workshop.is_open() and not main.workshop.is_weapon_mode(), "打开焊接")
+	_check(main.workshop.is_open(), "打开焊接")
 	var before := main.state.build.durability()
 	await _attach("car_door")
 	await _tap_at(Vector2(700, 200), 3)
@@ -403,7 +483,7 @@ func _test_won_night() -> void:
 	main.car.transform = Transform3D(Basis(Vector3.UP, 0.6), Vector3(0, 0, -45))
 	main.state.car_pose = main.car.transform
 	main.world.park_car(main.car.transform, main.car.outline_box())
-	main.player.enter_car(main.car, true)
+	main.player.enter_car(main.car)
 	await _menu("night")
 	await _dialog()
 	await _seconds(6.0)
@@ -528,7 +608,7 @@ func _test_reopen_game() -> void:
 	await _start_game(true)
 	_check(main.hud._dialog_buttons[0].text == "继续", "再打开能继续")
 	await _dialog()
-	_check(main.state.zone == 1 and main.state.build.body == "van" and main.state.build.placed.size() == 5 \
+	_check(main.state.zone == 1 and main.state.build.body == "van" and main.state.build.placed.size() == before["car"]["placed"].size() \
 		and main.state.salvaged == int(before["salvaged"]), "进度都在")
 	# 退到重新开始，要多确认一次。
 	await _start_game(true)
