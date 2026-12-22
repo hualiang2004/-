@@ -185,6 +185,8 @@ func _step_outside() -> void:
 	player.exit_car(car.exit_spots())
 	if flow.state == GameFlow.State.EXPLORING:
 		battle.populate(world.plan)
+		if state.salvaged == 0:
+			hud.show_toast("左半屏拖动走路，右半屏拖动转视角\n按住红色按钮攻击")
 
 
 func _near_car() -> bool:
