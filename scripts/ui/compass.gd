@@ -1,9 +1,12 @@
 @tool
 class_name Compass
 extends Control
-## 屏幕顶上的方位条，两头淡出。房子图标指着自己的车。
+## 屏幕顶上的方位条，两头淡出。黄色三角指着自己的车，下面的小图标是修车铺、任务和标记。
 
 const _NAMES: Dictionary[int, String] = {0: "北", 45: "东北", 90: "东", 135: "东南", 180: "南", 225: "西南", 270: "西", 315: "西北"}
+const _MARKS: Dictionary[String, Array] = {
+	"home": ["home", Color("9ad0ff")], "goal": ["place", Color("ffd24a")],
+	"pin": ["place", UiTheme.GOOD], "bag": ["bag", UiTheme.DANGER]}
 ## 每度占多少像素。
 const _SCALE := 5.4
 
@@ -18,6 +21,12 @@ var home := 0.0:
 	set(value):
 		if home != value:
 			home = value
+			queue_redraw()
+## 其他标记：名字 -> 相对镜头正前方的角度，图案和颜色见 _MARKS。
+var bearings := {}:
+	set(value):
+		if bearings != value:
+			bearings = value
 			queue_redraw()
 var show_home := false:
 	set(value):
@@ -44,6 +53,9 @@ func _draw() -> void:
 			_word(Vector2(half + away, bottom - 11.0), _NAMES[degree], 27 if degree % 90 == 0 else 22, ink)
 		else:
 			draw_line(Vector2(half + away, bottom - 16.0), Vector2(half + away, bottom - 4.0), Color(ink, ink.a * 0.75), 2.0)
+	for id: String in bearings:
+		var x := half + clampf(wrapf(bearings[id], -180.0, 180.0) * _SCALE, -half + 14.0, half - 14.0)
+		UiGlyph.paint(self, _MARKS[id][0], Rect2(x - 12, bottom + 3, 24, 24), _MARKS[id][1], 0.0, true)
 	if show_home:
 		var at := half + clampf(wrapf(home, -180.0, 180.0) * _SCALE, -half + 14.0, half - 14.0)
 		draw_rect(Rect2(at - 1.5, bottom - 6.0, 3, 8), UiTheme.WARN)

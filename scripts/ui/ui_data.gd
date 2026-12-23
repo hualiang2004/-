@@ -5,12 +5,12 @@ extends RefCounted
 
 signal changed(field: StringName)
 
-enum VehicleStage { SEDAN = 1, VAN = 2, RV = 3 }
+enum VehicleStage { NONE = 0, SEDAN = 1, VAN = 2, RV = 3 }
 enum ThreatLevel { NONE, ZOMBIE, STORM, RAIDER }
 ## 路线前方是什么，决定预警图标。
 enum Poi { NONE, LOOT, WRECK, ZOMBIE, PLACE }
 
-const STAGE_NAMES: Dictionary[int, String] = {1: "轿车", 2: "面包车", 3: "房车"}
+const STAGE_NAMES: Dictionary[int, String] = {0: "没有车", 1: "小屋", 2: "面包车", 3: "房车"}
 const THREAT_NAMES: Dictionary[int, String] = {0: "安全", 1: "丧尸逼近", 2: "酸雨将至", 3: "掠夺者"}
 
 # ---- 核心数值 ----
@@ -66,6 +66,10 @@ var car_angle := 0.0:
 ## 离载具多少米，负数表示不显示。
 var car_distance := -1:
 	set(value): car_distance = _keep(&"car_distance", car_distance, value)
+
+## 方位条上另外几个标记：名字 -> 相对正前方的角度。home 是修车铺，goal 是任务，pin 是自己标的，bag 是掉的包。
+var bearings := {}:
+	set(value): bearings = _keep(&"bearings", bearings, value)
 
 # ---- 文字 ----
 

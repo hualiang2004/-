@@ -479,26 +479,7 @@ static func _track_groups(track: String, level: int, box: AABB, has_lift: bool) 
 					[Vector3(0, 2.90, 0), Vector3(0.56, 0.30, 0.18), Shapes.YELLOW, Shapes.BOX, Vector3(12, turn, 0)],
 					[Vector3(out.x * 0.09, 2.89, out.y * 0.09), Vector3(0.46, 0.20, 0.10), Shapes.WARM_GLOW, Shapes.BOX, Vector3(12, turn, 0)]]])
 		"campfire":
-			var parts: Array = [
-				[Vector3(0, 0.10, 0), Vector3(0.14, 0.74, 0.14), Shapes.DARK_WOOD, Shapes.ROD, Vector3(90, 40, 0)],
-				[Vector3(0, 0.14, 0), Vector3(0.14, 0.74, 0.14), Shapes.WOOD, Shapes.ROD, Vector3(90, -40, 0)]]
-			for i in 8:
-				var angle := TAU * i / 8.0
-				parts.append([Vector3(cos(angle) * 0.46, 0.08, sin(angle) * 0.46), Vector3(0.24, 0.18, 0.24), Shapes.ROCK, Shapes.BALL])
-			if level >= 2:
-				for side: float in [-1.0, 1.0]:
-					parts.append([Vector3(side * 0.52, 0.55, 0), Vector3(0.06, 1.20, 0.06), Shapes.STEEL, Shapes.ROD, Vector3(0, 0, side * 14.0)])
-					# 两把木椅，面朝火堆。
-					var seat := Vector3(0.10, 0, side * 1.35)
-					parts.append([seat + Vector3(0, 0.36, 0), Vector3(0.50, 0.07, 0.46), Shapes.WOOD])
-					parts.append([seat + Vector3(0, 0.66, side * 0.22), Vector3(0.50, 0.52, 0.07), Shapes.CLOTH])
-					for x: float in [-0.20, 0.20]:
-						for z: float in [-0.18, 0.18]:
-							parts.append([seat + Vector3(x, 0.17, z), Vector3(0.06, 0.34, 0.06), Shapes.DARK_WOOD])
-				parts.append([Vector3(0, 1.12, 0), Vector3(0.96, 0.05, 0.05), Shapes.STEEL])
-				parts.append([Vector3(0, 0.82, 0), Vector3(0.40, 0.28, 0.40), Shapes.BLACK, Shapes.ROD])
-				parts.append([Vector3(0, 0.96, 0), Vector3(0.44, 0.05, 0.44), Shapes.STEEL, Shapes.ROD])
-			result.append([fire_spot(box), parts])
+			result.append([fire_spot(box), campfire_parts(level)])
 		"posts":
 			result.append([post_spot(box, has_lift, level - 1), _post_parts()])
 		"lift":
@@ -511,6 +492,29 @@ static func _track_groups(track: String, level: int, box: AABB, has_lift: bool) 
 
 
 # ---- 篝火 ----
+
+static func campfire_parts(level: int) -> Array:
+	var parts: Array = [
+		[Vector3(0, 0.10, 0), Vector3(0.14, 0.74, 0.14), Shapes.DARK_WOOD, Shapes.ROD, Vector3(90, 40, 0)],
+		[Vector3(0, 0.14, 0), Vector3(0.14, 0.74, 0.14), Shapes.WOOD, Shapes.ROD, Vector3(90, -40, 0)]]
+	for i in 8:
+		var angle := TAU * i / 8.0
+		parts.append([Vector3(cos(angle) * 0.46, 0.08, sin(angle) * 0.46), Vector3(0.24, 0.18, 0.24), Shapes.ROCK, Shapes.BALL])
+	if level >= 2:
+		for side: float in [-1.0, 1.0]:
+			parts.append([Vector3(side * 0.52, 0.55, 0), Vector3(0.06, 1.20, 0.06), Shapes.STEEL, Shapes.ROD, Vector3(0, 0, side * 14.0)])
+			# 两把木椅，面朝火堆。
+			var seat := Vector3(0.10, 0, side * 1.35)
+			parts.append([seat + Vector3(0, 0.36, 0), Vector3(0.50, 0.07, 0.46), Shapes.WOOD])
+			parts.append([seat + Vector3(0, 0.66, side * 0.22), Vector3(0.50, 0.52, 0.07), Shapes.CLOTH])
+			for x: float in [-0.20, 0.20]:
+				for z: float in [-0.18, 0.18]:
+					parts.append([seat + Vector3(x, 0.17, z), Vector3(0.06, 0.34, 0.06), Shapes.DARK_WOOD])
+		parts.append([Vector3(0, 1.12, 0), Vector3(0.96, 0.05, 0.05), Shapes.STEEL])
+		parts.append([Vector3(0, 0.82, 0), Vector3(0.40, 0.28, 0.40), Shapes.BLACK, Shapes.ROD])
+		parts.append([Vector3(0, 0.96, 0), Vector3(0.44, 0.05, 0.44), Shapes.STEEL, Shapes.ROD])
+	return parts
+
 
 static func fire_spot(box: AABB) -> Vector3:
 	return Vector3(box.end.x + _RIGHT * 0.56, 0, 1.2)

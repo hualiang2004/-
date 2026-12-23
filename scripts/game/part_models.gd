@@ -76,6 +76,14 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0.24, 0.20, 0), Vector3(0.03, 0.22, 0.30), Shapes.BLACK],
 		[Vector3(0.24, 0.46, 0.12), Vector3(0.02, 0.07, 0.07), Shapes.GOOD_GLOW],
 	],
+	"furnace": [
+		[Vector3(0, 0.34, 0), Vector3(0.46, 0.68, 0.48), Shapes.BRICK],
+		[Vector3(0, 0.72, 0), Vector3(0.38, 0.14, 0.40), Shapes.ROCK],
+		[Vector3(0.23, 0.26, 0), Vector3(0.04, 0.26, 0.24), Shapes.BLACK],
+		[Vector3(0.245, 0.22, 0), Vector3(0.03, 0.16, 0.18), Shapes.FIRE_GLOW],
+		[Vector3(-0.10, 1.02, 0), Vector3(0.16, 0.52, 0.16), Shapes.DARK_STEEL, Shapes.ROD],
+		[Vector3(-0.10, 1.30, 0), Vector3(0.24, 0.08, 0.24), Shapes.STEEL, Shapes.ROD],
+	],
 	"lathe": [
 		[Vector3(0, 0.34, 0), Vector3(0.44, 0.68, 0.46), Shapes.CAR_BODY],
 		[Vector3(0, 0.70, 0), Vector3(0.46, 0.05, 0.48), Shapes.DARK_STEEL],
@@ -480,6 +488,8 @@ const MOVING: Dictionary[String, Dictionary] = {
 		[Vector3.ZERO, Vector3(0.16, 0.36, 0.16), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3.ZERO, Vector3(0.26, 0.05, 0.34), Shapes.STEEL],
 		[Vector3.ZERO, Vector3(0.05, 0.26, 0.34), Shapes.STEEL]]},
+	"furnace": {"at": Vector3(0.08, 0.82, 0), "bob": 0.03, "parts": [
+		[Vector3.ZERO, Vector3(0.18, 0.14, 0.20), Shapes.FIRE_GLOW, Shapes.BALL]]},
 	"lathe": {"at": Vector3(-0.02, 0.84, 0.02), "axis": Vector3.BACK, "parts": [
 		[Vector3.ZERO, Vector3(0.10, 0.26, 0.10), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0, -0.08), Vector3(0.20, 0.06, 0.04), Shapes.DARK_STEEL]]},

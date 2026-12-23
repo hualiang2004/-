@@ -56,7 +56,7 @@ const NODES: Dictionary[String, Dictionary] = {
 		"cost": {"wood": 6, "stone": 3}, "gives": "一根够得着丧尸、丧尸够不着你的矛"},
 	"board": {"name": "木板封门", "line": "fight", "era": 0, "needs": ["bench"], "icon": "tool:board",
 		"cost": {"wood": 14}, "gives": "修车铺的门封上，夜里丧尸得先砸门"},
-	"forge": {"name": "合成炉", "line": "fight", "era": 1, "needs": ["crowbar", "spear"], "icon": "facility:forge",
+	"forge": {"name": "合成炉", "line": "fight", "era": 1, "needs": ["crowbar", "spear"], "icon": "tool:forge",
 		"cost": {"stone": 16, "scrap": 12}, "gives": "把部件丢进炉子，随机合成近战武器"},
 	"fence": {"name": "护栏和地刺", "line": "fight", "era": 1, "needs": ["board", "crowbar"], "icon": "track:fence",
 		"cost": {"wood": 30, "scrap": 14}, "gives": "有了小屋以后，“改造”里能造折叠护栏和地刺"},
@@ -73,7 +73,7 @@ const NODES: Dictionary[String, Dictionary] = {
 	# ---- 生存 ----
 	"fire_pit": {"name": "篝火", "line": "life", "era": 0, "needs": [], "icon": "track:campfire",
 		"cost": {"wood": 5, "stone": 4}, "gives": "修车铺门口生一堆火，站在旁边慢慢回血"},
-	"straw": {"name": "草床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "facility:bed",
+	"straw": {"name": "草床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "tool:straw",
 		"cost": {"wood": 8, "cloth": 2}, "gives": "夜里能在修车铺睡觉，时间过得快"},
 	"pack": {"name": "大背包", "line": "life", "era": 1, "needs": ["straw"], "icon": "tool:pack",
 		"cost": {"cloth": 14, "wood": 6}, "gives": "身上多背 8 件"},

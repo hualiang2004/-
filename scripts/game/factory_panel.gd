@@ -100,8 +100,7 @@ func _show_machine(id: String, state: GameState) -> void:
 	var factory := state.factory
 	var row := _machines[id]
 	var name_text: String = Catalog.FACILITIES[id]["name"]
-	var built := state.build.has(id)
-	var open_level: int = Factory.MACHINES[id]["level"]
+	var built := factory.owns(id)
 	row["icon"].modulate = Color.WHITE if built else Color(0.4, 0.4, 0.45)
 	row["bar"].get_parent().visible = built
 	row["pause"].get_parent().visible = built
@@ -109,7 +108,7 @@ func _show_machine(id: String, state: GameState) -> void:
 		row["title"].text = name_text
 		var problem := state.build.craft_problem(id)
 		row["note"].text = "%s\n%s" % [recipe_text(id), "造价 " + Catalog.describe(Catalog.FACILITIES[id]["cost"]) if problem == "" else problem]
-		_set_action(row["action"], "造" if factory.level() >= open_level else "%d 级" % open_level, problem == "")
+		_set_action(row["action"], "造", problem == "")
 		return
 	row["title"].text = "%s  %d 级" % [name_text, factory.levels[id]]
 	var stalled := factory.stall(id, state) if not factory.jobs.has(id) or factory.paused.has(id) else ""
@@ -196,37 +195,37 @@ func _build_left() -> void:
 	title.text = "仓库"
 	var y := 402.0
 	for id in Catalog.MATERIALS:
-		var row := TouchUi.add_panel(_body, Control.PRESET_TOP_LEFT, Rect2(24, y, _LEFT - 48, 84), _CARD, 12)
-		TouchUi.add_icon(row, Rect2(6, 2, 80, 80)).texture = Icons.icon("material:" + id)
-		var name_label := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(98, 8, 120, 40), 30)
+		var row := TouchUi.add_panel(_body, Control.PRESET_TOP_LEFT, Rect2(24, y, _LEFT - 48, 66), _CARD, 12)
+		TouchUi.add_icon(row, Rect2(12, 2, 62, 62)).texture = Icons.icon("material:" + id)
+		var name_label := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(98, 2, 120, 40), 28)
 		name_label.text = Catalog.MATERIALS[id]
-		var amount := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(212, 10, 160, 40), 28)
-		var bar := _add_bar(row, Rect2(98, 56, 170, 14), _FILL)
-		var rate := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(340, 24, _LEFT - 48 - 356, 40), 28)
+		var amount := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(212, 4, 160, 40), 26)
+		var bar := _add_bar(row, Rect2(98, 46, 170, 10), _FILL)
+		var rate := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(340, 14, _LEFT - 48 - 356, 40), 28)
 		rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rate.modulate = Color(0.65, 1.0, 0.65)
 		_stocks[id] = {"amount": amount, "bar": bar, "rate": rate}
-		y += 92.0
+		y += 72.0
 
 
 func _build_middle() -> void:
 	var x := _LEFT + _GAP
 	var title := TouchUi.add_text(_body, Control.PRESET_TOP_LEFT, Rect2(x + 8, 26, _MIDDLE, 50), 38)
 	title.text = "机器  开车、守夜、关掉游戏都在干活"
-	var y := 92.0
+	var y := 84.0
 	for id in Factory.MACHINES:
-		var row := TouchUi.add_panel(_body, Control.PRESET_TOP_LEFT, Rect2(x, y, _MIDDLE, 130), _CARD, 14)
-		var icon := TouchUi.add_icon(row, Rect2(8, 8, 114, 114))
+		var row := TouchUi.add_panel(_body, Control.PRESET_TOP_LEFT, Rect2(x, y, _MIDDLE, 116), _CARD, 14)
+		var icon := TouchUi.add_icon(row, Rect2(10, 6, 104, 104))
 		icon.texture = Icons.icon("facility:" + id)
-		var name_label := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(132, 6, 260, 40), 30)
-		var bar := _add_bar(row, Rect2(400, 20, 240, 14), _WORK)
-		var note := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(132, 40, 520, 66), 24)
+		var name_label := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(132, 2, 260, 40), 30)
+		var bar := _add_bar(row, Rect2(400, 16, 240, 14), _WORK)
+		var note := TouchUi.add_text(row, Control.PRESET_TOP_LEFT, Rect2(132, 36, 520, 66), 24)
 		note.autowrap_mode = TextServer.AUTOWRAP_OFF
 		note.modulate = Color(0.82, 0.88, 0.92)
-		var action := _ui.add_button(row, Control.PRESET_TOP_LEFT, Rect2(_MIDDLE - 146, 68, 134, 54), upgrade_or_build.bind(id), 28)
-		var pause := _ui.add_button(row, Control.PRESET_TOP_LEFT, Rect2(_MIDDLE - 146, 8, 134, 52), pause_pressed.emit.bind(id), 26)
+		var action := _ui.add_button(row, Control.PRESET_TOP_LEFT, Rect2(_MIDDLE - 146, 60, 134, 50), upgrade_or_build.bind(id), 28)
+		var pause := _ui.add_button(row, Control.PRESET_TOP_LEFT, Rect2(_MIDDLE - 146, 6, 134, 48), pause_pressed.emit.bind(id), 26)
 		_machines[id] = {"icon": icon, "title": name_label, "bar": bar, "note": note, "action": action, "pause": pause}
-		y += 138.0
+		y += 123.0
 
 
 ## 没造的先造，造了的升级。

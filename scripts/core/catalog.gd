@@ -33,7 +33,7 @@ const TOP_SPEED := 12.0
 ## columns、rows 是车厢里面的宽和长，一格半米
 ## half 车身半宽    floor 车厢地板高    height 车厢内高    grid 摆放格从哪里开始（车头在 -Z）    cab 驾驶位有多长
 const BODIES: Dictionary[String, Dictionary] = {
-	"taxi": {"name": "出租车小屋", "note": "出租车后面搭了间木头小屋，站得直、走得动", "columns": 3, "rows": 5, "paint": 0,
+	"taxi": {"name": "铁皮小屋", "note": "骨架上搭了间铁皮木板屋，站得直、走得动", "columns": 3, "rows": 5, "paint": 0,
 		"half": 0.98, "floor": 0.46, "height": 1.95, "grid": -0.55, "cab": 1.45,
 		"power": 2, "durability": 100, "tank": 40, "trunk": 40, "slots": ["gun1", "gun2", "nose", "roof1"], "cost": {}},
 	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
@@ -235,11 +235,13 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "tech": "solar"},
 	"grinder": {"name": "分解机", "use": "factory", "note": "把后备箱里的垃圾分解成材料", "machine": true,
 		"cost": {"scrap": 6}, "tech": "grinder"},
-	"lathe": {"name": "零件车床", "use": "factory", "note": "钢铁加塑料，车出零件", "machine": true,
+	"furnace": {"name": "熔炉", "use": "factory", "note": "废铁加木头，炼成钢材", "machine": true,
+		"cost": {"stone": 20, "scrap": 10}, "tech": "furnace"},
+	"lathe": {"name": "零件车床", "use": "factory", "note": "废铁加塑料，车出零件", "machine": true,
 		"cost": {"scrap": 18, "wood": 8, "plastic": 6}, "tech": "lathe"},
 	"circuit": {"name": "电子台", "use": "factory", "note": "塑料、玻璃、零件做成电子件", "machine": true,
 		"cost": {"scrap": 14, "plastic": 14, "parts": 10}, "tech": "circuit"},
-	"press": {"name": "弹药机", "use": "factory", "note": "钢铁和零件压成弹药", "machine": true,
+	"press": {"name": "弹药机", "use": "factory", "note": "废铁和零件压成弹药", "machine": true,
 		"power": -1, "cost": {"scrap": 24, "parts": 12}, "tech": "lathe"},
 	"refinery": {"name": "炼油炉", "use": "factory", "note": "塑料和木头炼成燃油", "machine": true,
 		"power": -1, "cost": {"scrap": 28, "glass": 12, "parts": 14}, "tech": "refinery"},

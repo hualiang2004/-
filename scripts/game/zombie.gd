@@ -47,6 +47,8 @@ var _aim := Vector3.ZERO
 var _aims_car := false
 ## 正在啃第几片护栏，-1 不是护栏。
 var _aims_panel := -1
+## 正在砸修车铺的门板。
+var _aims_door := false
 ## 刚被打断过，这段时间里打不断。
 var _poise := 0.0
 var _skill_left := randf_range(0.5, 3.0)
@@ -125,9 +127,11 @@ func _think(delta: float) -> void:
 	# 站在升降架上的人够不着，只能去啃车和护栏。
 	var high := _battle.player.is_high()
 	var outside := _battle.player.is_outside() and not _battle.driving and not high
-	var sees_player := outside and (not _battle.state.is_zombie or _grudge > 0.0) and gap < (_GIVE_UP if hunting else sight)
+	var raids_car := raider and _battle.raids_car()
+	var sees_player := outside and (not _battle.state.is_zombie or _grudge > 0.0) \
+		and gap < (60.0 if raider and not raids_car else (_GIVE_UP if hunting else sight))
 	# 开着车经过，或者夜里人躲在车里，附近的丧尸会朝车扑过来。
-	var sees_car := raider or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
+	var sees_car := raids_car or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
 		and car_gap < (_GIVE_UP if hunting else sight + 4.0)
 	if not sees_player and not sees_car:
 		hunting = false
@@ -140,9 +144,12 @@ func _think(delta: float) -> void:
 		_groan()
 
 	# 尸潮主要冲着车去，人离得近才会咬人。
-	var wants_car := sees_car and (not sees_player or raider and gap > 5.0)
+	var wants_car := sees_car and (not sees_player or raids_car and gap > 5.0)
 	var target := _battle.car.nearest_point(position) if wants_car else player
 	var distance := _flat(target)
+	if not wants_car and _battle.shop.separates(position, target):
+		_break_door(delta)
+		return
 	if _battle.camp.separates(position, target):
 		_break_in(target, distance, wants_car, delta)
 		return
@@ -185,6 +192,22 @@ func _break_in(target: Vector3, distance: float, wants_car: bool, delta: float) 
 	_walk_to(edge + (position - edge).normalized() * 0.6, away, delta)
 
 
+## 人躲在修车铺里：走到门口砸门板。
+func _break_door(delta: float) -> void:
+	var door := Shop.at("door")
+	var step := Shop.doorstep()
+	if Shop.is_inside(position):
+		step = door + (door - step)
+	var away := _flat(door)
+	if away < _reach(false) + 0.35:
+		_face(door, delta)
+		if _cooldown <= 0.0:
+			_start_windup("bite", door, false, _WINDUP)
+			_aims_door = true
+		return
+	_walk_to(step, _flat(step), delta)
+
+
 func _flat(at: Vector3) -> float:
 	return Vector2(at.x - position.x, at.z - position.z).length()
 
@@ -209,6 +232,7 @@ func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) 
 	_aim = target
 	_aims_car = at_car
 	_aims_panel = -1
+	_aims_door = false
 	_cooldown = _ATTACK_SECONDS + seconds
 	_model.swing(seconds * 2.0)
 
@@ -278,6 +302,8 @@ func _wind_up(delta: float) -> void:
 func _bite() -> void:
 	if _aims_panel >= 0:
 		_battle.fence_bitten(self, _aims_panel, damage())
+	elif _aims_door:
+		_battle.door_bitten(self, damage())
 	elif _aims_car:
 		if _battle.car.distance_to(position) < _reach(true) + 0.3:
 			_battle.car_bitten(self, damage())

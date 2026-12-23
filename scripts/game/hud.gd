@@ -4,7 +4,6 @@ extends CanvasLayer
 ## 地图、标题、黑屏、血条这些只有本游戏才有的东西也在这里。三个 HUD 和弹窗的样子在 scenes/ui。
 
 signal action_pressed(id: String)
-signal zone_chosen(index: int)
 signal flashlight_toggled(on: bool)
 ## 背包和车载箱对倒，见 InventoryTransferPopup。
 signal transfer_requested(prop: String, to_vehicle: bool)
@@ -27,6 +26,8 @@ var workshop_panel: WorkshopPanel
 var forge_panel: ForgePanel
 var factory_panel: FactoryPanel
 var bag_panel: BagPanel
+var map_panel: MapPanel
+var tech_panel: TechPanel
 ## 正在拆的东西砸了几成。
 var salvage_ratio := 0.0
 
@@ -35,7 +36,6 @@ var _root := Control.new()
 ## 走动时才显示的零碎：提示、血条、方位标；打开整屏界面时一起隐藏。
 var _walking := Control.new()
 var _safe := SafeArea.new()
-var _map := ColorRect.new()
 var _dialog := ColorRect.new()
 var _fade := ColorRect.new()
 
@@ -52,7 +52,6 @@ var _feed: Array[Label] = []
 var _feed_lines: Array[Dictionary] = []
 var _marker := Control.new()
 var _marker_text: Label
-var _zone_buttons: Array[Label] = []
 var _dialog_title: Label
 var _dialog_text: Label
 var _dialog_buttons: Array[Label] = []
@@ -69,6 +68,8 @@ var _cabin_id := ""
 var _interact_id := ""
 var _held_interact := ""
 var _can_upgrade := true
+## 有几个节点的材料已经攒够。
+var _ready_nodes := 0
 var _camp_text := ""
 var _camp_urgent := false
 
@@ -104,7 +105,10 @@ func _ready() -> void:
 	pages.add_child(factory_panel)
 	bag_panel = BagPanel.new()
 	pages.add_child(bag_panel)
-	_build_map()
+	map_panel = MapPanel.new()
+	pages.add_child(map_panel)
+	tech_panel = TechPanel.new()
+	pages.add_child(tech_panel)
 
 	ui = load("res://scenes/ui/game_ui.tscn").instantiate()
 	# 手指统一由 TouchControls 分发。
@@ -140,7 +144,7 @@ func _connect_ui() -> void:
 
 
 func _process(delta: float) -> void:
-	var page_open := _map.visible or _dialog.visible or workshop_panel.visible or forge_panel.visible or factory_panel.visible or bag_panel.visible
+	var page_open := map_panel.visible or tech_panel.visible or _dialog.visible or workshop_panel.visible or forge_panel.visible or factory_panel.visible or bag_panel.visible
 	ui.huds_visible = not page_open
 	_walking.visible = not (page_open or build_panel.visible or ui.state.mode == UIStateManager.Mode.MODAL_POPUP)
 	_bars_layer.visible = _walking.visible
@@ -170,7 +174,8 @@ func press_at(at: Vector2, finger := 0) -> bool:
 	if _fade.visible:
 		return false
 	return _dialog.visible and _ui.press_at(at) or ui.press(finger, at) or _ui.press_at(at) \
-		or workshop_panel.press_at(at) or forge_panel.press_at(at) or factory_panel.press_at(at) or bag_panel.press_at(at)
+		or workshop_panel.press_at(at) or forge_panel.press_at(at) or factory_panel.press_at(at) or bag_panel.press_at(at) \
+		or map_panel.press_at(at) or tech_panel.press_at(at)
 
 
 func drag(finger: int, at: Vector2, relative: Vector2) -> void:
@@ -247,18 +252,31 @@ func show_status(state: GameState, stats: String) -> void:
 	data.infection = state.infection if state.infection > 0.0 else -1.0
 	data.power_used = state.build.power_used()
 	data.power_max = state.build.power_supply()
-	data.vehicle_stage = _STAGES[state.build.body]
+	data.vehicle_stage = _STAGES[state.build.body] if state.build.is_home() else UiData.VehicleStage.NONE
 	data.clock = state.clock.text()
 	var factory := state.factory
-	data.supplies = "弹药 %d   背包 %d/%d   后备箱 %d/%d%s" % [state.supplies["ammo"],
-		state.bag.size(), GameState.BAG_SIZE, factory.trunk_count(), state.build.trunk(), "\n" + stats if stats != "" else ""]
+	var lines: Array[String] = ["背着 %d/%d" % [state.bag.size(), state.bag_size()]]
+	if state.lit.has("turret"):
+		lines[0] = "弹药 %d   " % state.supplies["ammo"] + lines[0]
+	if state.lit.has("grinder"):
+		lines[0] += "   待分解 %d/%d" % [factory.trunk_count(), state.build.trunk()]
+	var stock: Array[String] = []
+	for material: String in ["wood", "stone", "scrap", "steel"]:
+		if material != "steel" or state.lit.has("furnace"):
+			stock.append("%s %d" % [Catalog.MATERIALS[material], state.build.materials[material]])
+	lines.append("  ".join(stock))
+	if stats != "":
+		lines.append(stats)
+	data.supplies = "\n".join(lines)
+	ui.explore.show_car_bars(state.build.stage != CarBuild.Stage.PARTS)
 	var working := factory.jobs.has("grinder")
 	_work.get_parent().visible = working
 	if working:
 		_work.text = "分解%s" % Props.ALL[factory.jobs["grinder"]["item"]]["name"]
 		_work_bar.size.x = maxf(6.0, _BAR_WIDTH * factory.progress("grinder"))
 
-	_can_upgrade = state.hero.can_upgrade_any()
+	_can_upgrade = state.lit.has("train") and state.hero.can_upgrade_any()
+	_ready_nodes = Tech.ready_count(state)
 	ui.explore.set_bag("!" if _can_upgrade else "")
 	# 第一格是手上的武器，第二格是点一下就换上的那把。
 	var weapon := state.weapon()
@@ -309,7 +327,7 @@ func show_cabin(use: String, up: String, down: String) -> void:
 		actions.append(UiAction.make(row[0], row[1], {"drive": TouchButton.Look.GOOD, "gun": TouchButton.Look.DANGER}.get(row[0], TouchButton.Look.NORMAL)))
 		actions[-1].glyph = row[0]
 	ui.build.set_manage(actions, nearby)
-	ui.build.set_top(_corner_actions(true))
+	ui.build.set_top(_corner_actions(true, false))
 
 
 ## 在路上或者自己开车。parking、cabin 是两个大按钮的 [操作编号, 文字]，文字为空就隐藏。
@@ -337,15 +355,15 @@ func set_route(progress: float, kind: UiData.Poi, title := "", distance := 0.0, 
 	ui.data.speed = roundi(absf(speed) * 3.6 * 1.5)
 
 
-## 下车以后。context 是上车、对话这类按一下的操作，target 是攻击键会拆的东西，ratio 是砸了几成。
+## 下车以后。context 是上车、对话这类按一下的操作，target 是攻击键会做什么，例如“砍松树”，ratio 是砸了几成。
 ## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。
-func show_walk(context: String, target: String, ratio: float, near_car: bool) -> void:
+func show_walk(context: String, target: String, ratio: float, can_drive: bool) -> void:
 	ui.state.switch_mode(UIStateManager.Mode.EXPLORE)
 	_interact_id = "context" if context != "" else "attack"
 	salvage_ratio = ratio
-	ui.explore.set_interact(context if context != "" else ("拆 " + target if target != "" else ""), ratio)
+	ui.explore.set_interact(context if context != "" else target, ratio)
 	var actions: Array[UiAction] = []
-	if near_car:
+	if can_drive:
 		actions.append(UiAction.make("drive", "开车", TouchButton.Look.GOOD))
 	ui.explore.set_extra(actions)
 	ui.explore.set_top(_corner_actions(false))
@@ -357,14 +375,23 @@ func set_cross(on: bool, locked := false, at: Variant = null) -> void:
 
 
 ## 车在哪边、多远。angle 是相对镜头正前方的度数，distance 为负数时隐藏。
-func set_way_back(angle: float, distance: float, heading := 0.0) -> void:
+func set_way_back(angle: float, distance: float, heading := 0.0, bearings := {}) -> void:
+	ui.data.bearings = bearings
 	ui.data.heading = snappedf(heading, 0.5)
 	ui.data.car_angle = snappedf(angle, 2.0)
 	ui.data.car_distance = roundi(distance)
 
 
-func _corner_actions(with_bag: bool) -> Array[UiAction]:
+func _corner_actions(with_bag: bool, with_map := true) -> Array[UiAction]:
 	var actions: Array[UiAction] = []
+	var tree := UiAction.make("tree", "成长")
+	tree.glyph = "tree"
+	tree.badge = str(_ready_nodes) if _ready_nodes > 0 else ""
+	actions.append(tree)
+	if with_map:
+		var map := UiAction.make("map", "地图")
+		map.glyph = "map"
+		actions.append(map)
 	if _camp_text != "":
 		var camp := UiAction.make("camp", _camp_text, TouchButton.Look.NORMAL)
 		camp.glyph = "camp"
@@ -476,23 +503,9 @@ func show_title(title: String, text: String, options: Array) -> void:
 	_dialog.visible = true
 
 
-func show_map(state: GameState, current: int) -> void:
-	for i in ZonePlan.ZONES.size():
-		var info := ZonePlan.ZONES[i]
-		var problem := "你在这里" if i == current else Quests.zone_problem(state, i)
-		_zone_buttons[i].text = "%s%s\n%s\n危险 %s    特产：%s" % [info["name"], "" if problem == "" else "（%s）" % problem, info["note"], "★".repeat(info["danger"]), info["rich"]]
-		_zone_buttons[i].modulate = Color.WHITE if problem == "" else TouchUi.DIM_TEXT
-		TouchUi.highlight(_zone_buttons[i], Quests.step(state).get("zone", -1) == i)
-	_map.visible = true
-
-
-func hide_map() -> void:
-	_map.visible = false
-
-
 ## 地图、对话框或者整屏界面开着，不能走动。
 func is_blocking() -> bool:
-	return _map.visible or factory_panel.visible or bag_panel.visible or is_dialog_open() or ui.inventory_popup.visible
+	return map_panel.visible or tech_panel.visible or factory_panel.visible or bag_panel.visible or is_dialog_open() or ui.inventory_popup.visible
 
 
 func is_dialog_open() -> bool:
@@ -535,21 +548,6 @@ func _build_marker() -> void:
 	_marker_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	TouchUi.outline(_marker_text)
 	_marker.visible = false
-
-
-func _build_map() -> void:
-	_root.add_child(_map)
-	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_map.color = Color(0.055, 0.075, 0.094, 0.84)
-	_map.visible = false
-	var title := TouchUi.add_text(_map, Control.PRESET_CENTER, Rect2(-560, -440, 1120, 80), 52)
-	title.text = "开去哪里？"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for i in ZonePlan.ZONES.size():
-		_zone_buttons.append(_ui.add_button(_map, Control.PRESET_CENTER,
-			Rect2(Vector2(-840 + i % 2 * 850, -330 + i / 2 * 206), Vector2(830, 190)), zone_chosen.emit.bind(i), 34))
-	var back := _ui.add_button(_map, Control.PRESET_CENTER, Rect2(-200, 310, 400, 110), hide_map)
-	back.text = "返回"
 
 
 func _build_dialog() -> void:

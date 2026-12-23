@@ -1,17 +1,12 @@
 class_name Driver
 extends Node3D
-## 自己开车：左手打方向，右手踩油门和刹车。镜头在车后面，看得见自己改的车。
-## 在区域里车真的在走，会撞开杂物、撞飞丧尸；在公路上车留在原点附近，路往后滚。
+## 开车：左手打方向，右手踩油门和刹车，镜头在车后面，看得见自己改的车。
+## 会撞开杂物、撞飞丧尸。也能沿着马路自己开到地图上标的地方。
 
-## 撞到了能捡的东西。in_zone 时 index 是物件编号，否则是 Roadside 里的第几件。
 signal picked(prop: String, from: Vector3)
-## 开到了区域边上的公路口。
-signal reached_edge
+## 自动开到了，或者开不下去了。reason 是给玩家看的原因，空的是到了。
+signal route_ended(reason: String)
 
-enum Mode { OFF, ZONE, ROAD }
-
-const TOP_SPEED := 12.0
-const _ENGINE_BONUS := 1.5
 const _REVERSE := 4.5
 const _PULL := 7.5
 const _BRAKE := 20.0
@@ -22,19 +17,29 @@ const _WHEELBASE := 2.5
 ## 这么快才能把杂物撞开。
 const _SMASH_SPEED := 3.5
 const _RAM_SPEED := 7.0
+## 没油了只能慢慢挪。
+const _EMPTY_SPEED := 3.0
+## 自动开的时候看着前面多远打方向、按最高速度的几成开。
+const _LOOK_AHEAD := 7.0
+const _CRUISE := 0.85
+## 离马路这么近才能自动开。
+const ROAD_REACH := 14.0
 
 @export var car: Car
 @export var controls: TouchControls
 @export var hud: Hud
 @export var world: World
-@export var road: Road
 @export var battle: Battle
 @export var effects: Effects
 
 var state: GameState
-var mode := Mode.OFF
+var active := false
 ## 前进是正数，单位米每秒。
 var speed := 0.0
+## 自动开要经过的点，空的是玩家自己开。
+var route := PackedVector3Array()
+## 这一趟开了多少米。
+var travelled := 0.0
 
 var _steer := 0.0
 var _look := Vector2.ZERO
@@ -42,6 +47,7 @@ var _look_left := 0.0
 var _view_yaw := 0.0
 var _shake := 0.0
 var _bump_left := 0.0
+var _stuck := 0.0
 var _camera := Camera3D.new()
 var _shape := BoxShape3D.new()
 
@@ -53,37 +59,134 @@ func _ready() -> void:
 	_camera.far = 230.0
 
 
-func start(new_mode: Mode) -> void:
-	mode = new_mode
-	speed = 0.0
-	_steer = 0.0
+## with_view 为真时镜头在车后面，假的是人坐在车里、车自己开。
+func start(with_view := true) -> void:
+	if not active:
+		speed = 0.0
+		_steer = 0.0
+	active = true
 	_look = Vector2.ZERO
 	_view_yaw = car.rotation.y
-	battle.driving = mode == Mode.ZONE
-	if mode == Mode.ZONE:
-		car.camp.stow()
-		world.lift_car()
-	_camera.make_current()
-	_aim_camera(1.0)
+	battle.driving = true
+	car.camp.stow()
+	world.lift_car()
+	if with_view:
+		_camera.make_current()
+		_aim_camera(1.0)
 
 
-## 停下。区域里车就留在这儿。
+## 停下，车就留在这儿。
 func stop() -> void:
-	if mode == Mode.ZONE:
+	if active:
 		state.car_pose = car.transform
 		world.park_car(car.transform, car.outline_box())
-	mode = Mode.OFF
+	active = false
+	route.clear()
 	speed = 0.0
 	battle.driving = false
 
 
+# ---- 自动开 ----
+
+func is_auto() -> bool:
+	return not route.is_empty()
+
+
+## 为什么不能自动开到那里，能开返回空。
+func route_problem(to: Vector3) -> String:
+	var way := WorldMap.route(car.position, to)
+	if WorldMap.crosses_tunnel(way) and not _tunnel_open():
+		return "去那边要穿过采石岭隧道，先把堵路的废车切开"
+	if way[0].distance_to(car.position) > ROAD_REACH:
+		return "先把车开到马路上，才能自动巡航"
+	if route_length(way) < 12.0:
+		return "已经在附近了"
+	return ""
+
+
+func _tunnel_open() -> bool:
+	return state.flags.has("tunnel")
+
+
+func set_route(to: Vector3) -> void:
+	route = WorldMap.route(car.position, to)
+	_stuck = 0.0
+
+
+func route_left() -> float:
+	return car.position.distance_to(route[0]) + route_length(route) if is_auto() else 0.0
+
+
+static func route_length(points: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in points.size() - 1:
+		total += points[i].distance_to(points[i + 1])
+	return total
+
+
+## 沿着路线打方向和给油，返回想要的车速。
+func _follow_route(delta: float) -> float:
+	while route.size() > 1 and _flat(route[0] - car.position).length() < _LOOK_AHEAD:
+		route.remove_at(0)
+	var way := car.transform.basis.inverse() * _flat(route[0] - car.position)
+	var left := route_left()
+	if route.size() == 1 and (left < 2.5 or left < _LOOK_AHEAD and way.z > 0.0):
+		route.clear()
+		speed = 0.0
+		route_ended.emit("")
+		return 0.0
+	var angle := atan2(way.x, -way.z)
+	_steer = move_toward(_steer, clampf(rad_to_deg(atan(2.0 * _WHEELBASE * sin(angle) / _LOOK_AHEAD)), -_STEER, _STEER), _STEER_SPEED * delta)
+	# 目标在身后时先原地慢慢掉头。
+	if absf(angle) > 1.9:
+		_steer = _STEER * signf(angle)
+	var wanted := top_speed() * _CRUISE * hud.cruise_pace() * clampf(1.15 - absf(angle), 0.35, 1.0)
+	return minf(wanted, 2.0 + left * 0.6)
+
+
+func _give_up(reason: String) -> void:
+	route.clear()
+	speed = 0.0
+	route_ended.emit(reason)
+
+
+static func _flat(way: Vector3) -> Vector3:
+	return Vector3(way.x, 0, way.z)
+
+
+# ---- 开 ----
+
 func top_speed() -> float:
-	return TOP_SPEED + state.build.levels["engine"] * _ENGINE_BONUS
+	return state.build.top_speed() if state.fuel > 0.0 else _EMPTY_SPEED
 
 
-func tick_zone(delta: float) -> void:
-	_turn_view(delta)
+func tick(delta: float) -> void:
 	_bump_left -= delta
+	if is_auto():
+		var wanted := _follow_route(delta)
+		if not is_auto():
+			return
+		speed = move_toward(speed, wanted, (_PULL if wanted > speed else _BRAKE) * 0.6 * delta)
+	else:
+		_steer_by_hand(delta)
+
+	var before := car.position
+	var steps := maxi(1, ceili(absf(speed) * delta / 0.3))
+	for i in steps:
+		if not _advance(delta / steps):
+			break
+	var moved := before.distance_to(car.position)
+	travelled += moved
+	if moved > 0.0 and not state.burn_fuel(moved):
+		speed = minf(speed, _EMPTY_SPEED)
+	battle.run_over(speed)
+	if is_auto():
+		_stuck = _stuck + delta if moved < delta * 0.4 else 0.0
+		if _stuck > 1.6:
+			_give_up("前面过不去，自己开一段吧")
+
+
+func _steer_by_hand(delta: float) -> void:
 	var gas := hud.is_held("gas") or Input.is_physical_key_pressed(KEY_W)
 	var brake := hud.is_held("brake") or Input.is_physical_key_pressed(KEY_S)
 	if brake:
@@ -93,27 +196,19 @@ func tick_zone(delta: float) -> void:
 	else:
 		speed = move_toward(speed, 0.0, _ROLL * delta)
 	# 越快方向越稳。
-	var limit := _STEER * (1.0 - 0.5 * clampf(speed / TOP_SPEED, 0.0, 1.0))
+	var limit := _STEER * (1.0 - 0.5 * clampf(speed / Catalog.TOP_SPEED, 0.0, 1.0))
 	_steer = move_toward(_steer, controls.get_move().x * limit, _STEER_SPEED * delta)
 
-	var steps := maxi(1, ceili(absf(speed) * delta / 0.3))
-	for i in steps:
-		if not _advance(delta / steps):
-			break
-	battle.run_over(speed)
-	_aim_camera(delta)
 
-
-## 返回撞停了没有。
+## 返回还能不能往前走。
 func _advance(delta: float) -> bool:
 	if absf(speed) < 0.01:
 		return true
 	var turned := car.transform.rotated_local(Vector3.UP, -speed / _WHEELBASE * tan(deg_to_rad(_steer)) * delta)
 	var next := turned.translated_local(Vector3.FORWARD * speed * delta)
-	if absf(next.origin.z) > ZonePlan.HALF_Z - 7.0 and absf(next.origin.x) < ZonePlan.ROAD_HALF + 3.0 \
-			and absf(next.origin.z) > absf(car.position.z):
-		speed = 0.0
-		reached_edge.emit()
+	# 前面那一格还没摆好，等一下再开进去。
+	if not world.is_loaded(WorldMap.index_at(next.translated_local(Vector3.FORWARD * signf(speed) * 5.0).origin)):
+		speed *= 0.5
 		return false
 	if _fits(next):
 		car.transform = next.orthonormalized()
@@ -151,12 +246,12 @@ func _fits(pose: Transform3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _shape
 	query.collision_mask = 1
-	query.exclude = [car.shell_rid()]
+	query.exclude = car.rids()
 	query.transform = pose.translated_local(Vector3(0, 0.75, box.get_center().z))
 	var smashed: Array[int] = []
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 24):
-		var id := world.spot_of_shape(hit["shape"])
-		if id < 0 or not _can_smash(world.plan.spots[id].prop):
+		var id := world.spot_of_shape(hit["collider"], hit["shape"])
+		if id < 0 or not _can_smash(world.spot(id).prop):
 			return false
 		smashed.append(id)
 	for id in smashed:
@@ -175,76 +270,26 @@ func _has_ram() -> bool:
 
 
 func _smash(id: int) -> void:
-	if state.taken[world.plan.index].has(id):
+	if not world.has_spot(id):
 		return
-	var spot := world.plan.spots[id]
+	var spot := world.spot(id)
 	world.remove_spot(id)
 	if spot.hidden != "":
 		state.build.gain_found(spot.hidden)
 	speed *= 0.6 if spot.prop in Props.HEAVY else 0.9
 	_shake = maxf(_shake, 0.3)
 	battle.noise(spot.position, Props.ALL[spot.prop]["noise"])
-	_break_apart(spot.prop, spot.position)
-
-
-func _break_apart(prop: String, at: Vector3) -> void:
-	for part: Array in Props.ALL[prop]["parts"].slice(0, 5):
-		effects.burst(at + Vector3.UP * 0.6, part[2], 3, 0.14)
+	for part: Array in Props.ALL[spot.prop]["parts"].slice(0, 5):
+		effects.burst(spot.position + Vector3.UP * 0.6, part[2], 3, 0.14)
 	Sounds.play("break", -4.0)
 	Sounds.buzz(30)
-	picked.emit(prop, at + Vector3.UP * 0.6)
-
-
-# ---- 公路 ----
-
-func tick_road(delta: float, flow: GameFlow, roadside: Roadside) -> void:
-	_turn_view(delta)
-	var gas := hud.is_held("gas") or Input.is_physical_key_pressed(KEY_W)
-	var brake := hud.is_held("brake") or Input.is_physical_key_pressed(KEY_S)
-	# 松开油门就按平常的车速往前走。
-	road.advance(flow.tick_cruise(delta, 0.0 if brake else (GameFlow.MANUAL_BOOST if gas else 0.7)))
-	speed = flow.speed
-	_steer = move_toward(_steer, controls.get_move().x * 13.0, 60.0 * delta)
-	car.rotation_degrees.y = -_steer * clampf(speed / 6.0, 0.0, 1.0)
-	car.position.x = clampf(car.position.x + speed * sin(-car.rotation.y) * delta, -Roadside.HALF_ROAD, Roadside.HALF_ROAD)
-	for i in roadside.touching(car.position.x, car.half_width(), car.outer_front(), car.outer_back()):
-		_hit_thing(i, flow, roadside)
-	_aim_camera(delta)
-
-
-func _hit_thing(index: int, flow: GameFlow, roadside: Roadside) -> void:
-	var thing := roadside.things[index]
-	var at := road.thing_position(index)
-	match thing.kind:
-		Roadside.Kind.FOE:
-			if speed < 3.0:
-				return
-			thing.taken = true
-			state.kills += 1
-			effects.burst(at + Vector3.UP * 0.9, Shapes.ZOMBIE_SKIN, 9, 0.13)
-			Sounds.play("hit")
-			Sounds.buzz(30)
-			_shake = 0.35
-			flow.slow_down(0.92)
-			if not _has_ram():
-				battle.hurt_car(1.0)
-			road.knock(index, speed)
-		Roadside.Kind.WRECK:
-			thing.taken = true
-			_shake = 0.9
-			Sounds.play("car_hit")
-			battle.hurt_car(2.0 if _has_ram() else 8.0)
-			flow.slow_down(0.7 if _has_ram() else 0.35)
-			road.knock(index, speed)
-			_break_apart(thing.prop, at)
-		_:
-			thing.taken = true
-			_break_apart(thing.prop, at)
+	picked.emit(spot.prop, spot.position + Vector3.UP * 0.6)
 
 
 # ---- 镜头 ----
 
-func _turn_view(delta: float) -> void:
+## 镜头在车后面时每帧调用。
+func tick_view(delta: float) -> void:
 	var look := controls.take_look()
 	if look.length_squared() > 0.0:
 		_look_left = 1.5
@@ -254,21 +299,25 @@ func _turn_view(delta: float) -> void:
 		_look_left -= delta
 		if _look_left < 0.0 and absf(speed) > 1.0:
 			_look = _look.lerp(Vector2.ZERO, minf(1.0, delta * 3.0))
+	_aim_camera(delta)
+
+
+func heading() -> float:
+	return _view_yaw + deg_to_rad(_look.x)
 
 
 func _aim_camera(delta: float) -> void:
-	_view_yaw = lerp_angle(_view_yaw, car.rotation.y * (0.35 if mode == Mode.ROAD else 1.0), minf(1.0, delta * 4.5))
+	_view_yaw = lerp_angle(_view_yaw, car.rotation.y, minf(1.0, delta * 4.5))
 	_shake = move_toward(_shake, 0.0, delta * 2.0)
 	var box := car.outline_box()
-	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 + _look.y), _view_yaw + deg_to_rad(_look.x), 0))
+	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 + _look.y), heading(), 0))
 	var center := car.position + Vector3.UP * (box.end.y * 0.75)
 	var distance := box.size.z * 0.5 + 5.2 + absf(speed) * 0.09
 	var from := center + turn.z * distance
-	if mode == Mode.ZONE:
-		var query := PhysicsRayQueryParameters3D.create(center, from, 1, [car.shell_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			from = center + turn.z * maxf(2.0, center.distance_to(hit["position"]) - 0.3)
+	var query := PhysicsRayQueryParameters3D.create(center, from, 1, car.rids())
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		from = center + turn.z * maxf(2.0, center.distance_to(hit["position"]) - 0.3)
 	_camera.transform = Transform3D(turn, from + turn.y * 0.6)
 	_camera.h_offset = randf_range(-0.12, 0.12) * _shake
 	_camera.v_offset = randf_range(-0.12, 0.12) * _shake

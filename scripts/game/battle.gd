@@ -16,6 +16,12 @@ const _HIGH_POWER := 1.3
 const _HIGH_RANGE := 1.3
 const _SPAWN_DISTANCE := 27.0
 const _MAX_ACTIVE := 32
+## 游荡的丧尸：离人这么近才摆出来，走远了就收走，同时最多这么多只。
+const _ROAM_NEAR := 62.0
+const _ROAM_FAR := 92.0
+const _ROAM_LIMIT := 22
+## 还没有小屋的时候，夜里最多几只在外面转悠。
+const _STRAYS := 4
 ## 夜里第一波来的时候夜过了几成，最后一波最晚在几成。
 const _FIRST_WAVE := 0.06
 const _LAST_WAVE := 0.72
@@ -29,6 +35,7 @@ const _BURST_DAMAGE := 26.0
 @export var car: Car
 @export var world: World
 @export var effects: Effects
+@export var shop: Shop
 
 var state: GameState
 ## 玩家正在开车，丧尸会朝车跑过来。
@@ -42,6 +49,11 @@ var camp: Camp:
 
 ## 今晚的尸潮，每波几只；来过几波记在 GameState 里。
 var _waves: Array[int] = []
+var _night_on := false
+## 各格里游荡的丧尸，编号是格子编号 × 1000 + 第几只：打掉的天亮才回来，摆出来的是哪一只。
+var _dead: Dictionary[int, bool] = {}
+var _out: Dictionary[int, Zombie] = {}
+var _roam_left := 0.0
 var _to_spawn: Array[String] = []
 var _spawn_left := 0.0
 var _trickle_left := 0.0
@@ -68,24 +80,56 @@ func clear() -> void:
 	foes.clear()
 	_to_spawn.clear()
 	_waves.clear()
+	_night_on = false
+	_out.clear()
+	_dead.clear()
 	effects.clear()
 	_send_mate_home()
 
 
-## 在区域里游荡的丧尸。打掉的不会马上回来，离开或天亮以后才换一批。
-func populate(plan: ZonePlan) -> void:
+## 换了进度或者天亮以后，附近重新摆一批。
+func populate() -> void:
 	clear()
-	for foe in plan.foes:
-		_spawn(foe.kind, foe.position)
+	_roam(14.0)
 	if is_night():
 		start_night()
 
 
-## 天亮了补上新的一批，车和人附近不冒出来。
-func repopulate(plan: ZonePlan) -> void:
-	for foe in plan.foes:
-		if foes.size() < plan.foes.size() and car.distance_to(foe.position) > 22.0 and player.position.distance_to(foe.position) > 22.0:
-			_spawn(foe.kind, foe.position)
+## 人或者开着的车在哪里，丧尸围着这里摆。
+func focus() -> Vector3:
+	return player.position if player.is_outside() and not driving else car.position
+
+
+## 走近了摆出来，走远了收走。closest 以内不凭空冒出来。
+func _roam(closest: float) -> void:
+	var here := focus()
+	for foe: Zombie in foes.duplicate():
+		if foe.position.distance_to(here) > _ROAM_FAR and not foe.raider:
+			_remove(foe)
+	for cell in world.cells():
+		var origin := cell.plan.origin
+		if absf(origin.x - here.x) > WorldMap.CELL.x * 0.5 + _ROAM_NEAR or absf(origin.z - here.z) > WorldMap.CELL.y * 0.5 + _ROAM_NEAR:
+			continue
+		for i in cell.plan.foes.size():
+			var id := cell.index * ZonePlan.ID_STEP + i
+			var spot := cell.plan.foes[i]
+			var away := spot.position.distance_to(here)
+			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT:
+				continue
+			var foe := _spawn(spot.kind, spot.position)
+			foe.set_meta("roam", id)
+			_out[id] = foe
+
+
+func _remove(foe: Zombie) -> void:
+	_out.erase(foe.get_meta("roam", -1))
+	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
+	foe.queue_free()
+
+
+## 尸潮这会儿是冲着车去，还是冲着人去：没有小屋，或者人离车太远，就来找人。
+func raids_car() -> bool:
+	return driving or state.build.is_home() and (not player.is_outside() or car.distance_to(player.position) < 45.0)
 
 
 ## 白天上车以后丧尸不再追，走开一些，免得一下车就被围住。夜里没这么好的事。
@@ -101,11 +145,9 @@ func calm() -> void:
 
 ## 离车不到几米的都散掉。
 func _send_away(distance: float) -> void:
-	foes = foes.filter(func(foe: Zombie) -> bool:
-		if car.distance_to(foe.position) >= distance:
-			return true
-		foe.queue_free()
-		return false)
+	for foe: Zombie in foes.duplicate():
+		if car.distance_to(foe.position) < distance:
+			_remove(foe)
 
 
 ## 车撞上丧尸：越快越狠。返回撞倒几只。
@@ -141,6 +183,7 @@ func hurt_car(amount: float) -> void:
 
 ## 天黑了，或者夜里才到这个地方。已经过去的几波不补。
 func start_night() -> void:
+	_night_on = true
 	_waves = state.night_waves()
 	while state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
@@ -157,14 +200,13 @@ func start_night() -> void:
 func end_night() -> void:
 	_to_spawn.clear()
 	_waves.clear()
+	_night_on = false
+	_dead.clear()
 	_send_mate_home()
-	for foe in foes:
+	for foe: Zombie in foes.duplicate():
 		foe.raider = false
-	foes = foes.filter(func(foe: Zombie) -> bool:
-		if foe.hunting and player.is_outside() and foe.position.distance_to(player.position) < 14.0 or not foe.has_meta("night"):
-			return true
-		foe.queue_free()
-		return false)
+		if foe.has_meta("night") and not (foe.hunting and player.is_outside() and foe.position.distance_to(player.position) < 14.0):
+			_remove(foe)
 
 
 func _send_mate_home() -> void:
@@ -200,6 +242,10 @@ func hunting_count() -> int:
 
 func tick(delta: float) -> void:
 	_attack_left -= delta
+	_roam_left -= delta
+	if _roam_left <= 0.0:
+		_roam_left = 0.4
+		_roam(42.0)
 	for foe in foes.duplicate():
 		if foe.alive:
 			foe.tick(delta)
@@ -523,6 +569,9 @@ func _kill(foe: Zombie) -> void:
 	# 马上从名单里去掉：倒下的模型过一会儿会被释放，留在名单里会让游戏崩溃。
 	# 换一个新数组，不影响正在遍历旧数组的地方。
 	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
+	if foe.has_meta("roam"):
+		_dead[foe.get_meta("roam")] = true
+		_out.erase(foe.get_meta("roam"))
 	state.kills += 1
 	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
 	_drop_crystals(foe)
@@ -560,7 +609,7 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
-	var tough := Foes.toughness(state.nights) * (Foes.NIGHT["health"] if night else 1.0)
+	var tough := Foes.toughness(state.threat) * (Foes.NIGHT["health"] if night else 1.0)
 	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
 	var foe := Zombie.new(self, kind, tough, elite)
 	add_child(foe)
@@ -629,7 +678,7 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 
 ## 炮台架得高，自己的车身不算挡。
 func gun_sees(from: Vector3, foe: Zombie) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.0, foe.chest(), 1, [car.shell_rid()])
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.0, foe.chest(), 1, car.rids())
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
@@ -744,6 +793,13 @@ func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
 	camp.hit_panel(index, amount)
 
 
+func door_bitten(foe: Zombie, amount: float) -> void:
+	Sounds.play("car_hit", -6.0, 0.2)
+	effects.burst(Shop.at("door") + Vector3.UP * 1.1, Shapes.WOOD, 4, 0.08)
+	foe.shove(foe.position - Shop.at("door"), 1.2)
+	shop.hit_door(amount)
+
+
 func _run_mate(delta: float) -> void:
 	if _mate == null:
 		return
@@ -770,34 +826,41 @@ func _wave_time(index: int) -> float:
 
 ## 尸潮按时间来，不等上一波打完；中间不停有游荡的冒出来。
 func _run_night(delta: float) -> void:
-	if _waves.is_empty():
+	if not _night_on:
 		start_night()
-	var wild: bool = ZonePlan.ZONES[state.zone].get("wild", false)
+	var home := state.build.is_home()
+	var wild: bool = ZonePlan.ZONES[WorldMap.biome(WorldMap.index_at(focus()))].get("wild", false)
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done
 		state.waves_done += 1
-		_to_spawn.append_array(Foes.wave(state.nights, index, _waves[index], state.siege and index == _waves.size() - 1, wild))
+		_to_spawn.append_array(Foes.wave(state.threat, index, _waves[index], state.siege and index == _waves.size() - 1, wild))
 		Sounds.play("horde", -2.0)
 		wave_started.emit(index, _waves.size())
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55
-		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position))
+		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position))
 		foe.raider = not driving
 		foe.set_meta("night", true)
 		foe.alert()
 	_trickle_left -= delta
 	if _trickle_left <= 0.0:
 		_trickle_left = _TRICKLE_SECONDS
-		if foes.size() < mini(_MAX_ACTIVE, world.plan.foes.size() + mini(_TRICKLE_LIMIT.x + state.nights * 2, _TRICKLE_LIMIT.y)):
-			_spawn(Foes.pick(state.nights, wild, _random), _spawn_point(player.position if player.is_outside() else car.position)).set_meta("night", true)
+		var limit := mini(_TRICKLE_LIMIT.x + state.threat * 2, _TRICKLE_LIMIT.y) if home else _STRAYS
+		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
+			var stray := _spawn(Foes.pick(state.threat, wild, _random) if home else "walker", _spawn_point(focus()))
+			stray.set_meta("night", true)
+			# 头几夜偶尔有一只摸到门口来。
+			if not home and not driving and state.nights > 0 and _random.randf() < 0.3 and raiders_left() == 0:
+				stray.raider = true
 
 
-## 从四周的空地冒出来，走得到车边才算数。
+## 从四周的空地冒出来，走得到车边或者人跟前才算数。
 func _spawn_point(center: Vector3) -> Vector3:
 	for attempt in 20:
 		var angle := randf() * TAU
-		var at := center + Vector3(cos(angle) * 0.8, 0, sin(angle)) * _SPAWN_DISTANCE
-		if world.grid.is_free(at) and world.grid.path(at, camp.doorstep(at)).size() > 3:
+		var at := center + Vector3(cos(angle), 0, sin(angle)) * _SPAWN_DISTANCE
+		var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
+		if world.grid.is_free(at) and world.grid.path(at, goal).size() > 3:
 			return at
-	return Vector3(0, 0, center.z + _SPAWN_DISTANCE * (-1.0 if center.z > 0.0 else 1.0))
+	return world.grid.way_out(center + Vector3(0, 0, _SPAWN_DISTANCE))

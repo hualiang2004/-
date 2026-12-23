@@ -26,6 +26,13 @@ const _TREES: Dictionary[String, Array] = {
 	"bush": ["bush_a", "bush_b"],
 }
 
+## 一张桌子，上面摊着发光的图纸。
+const _PLAN: Array = [
+	[Vector3(0, 0.72, 0), Vector3(1.10, 0.07, 0.70), Shapes.WOOD],
+	[Vector3(-0.42, 0.36, 0), Vector3(0.08, 0.72, 0.60), Shapes.DARK_WOOD],
+	[Vector3(0.42, 0.36, 0), Vector3(0.08, 0.72, 0.60), Shapes.DARK_WOOD],
+	[Vector3(0, 0.77, 0), Vector3(0.74, 0.02, 0.50), Shapes.BLUE_GLOW, Shapes.BOX, Vector3(0, 8, 0)],
+	[Vector3(0.10, 0.81, 0.06), Vector3(0.09, 0.62, 0.09), Shapes.CREAM, Shapes.ROD, Vector3(90, 60, 0)]]
 ## 任务地点的样子和按钮文字。look 表示站着一个人。
 const LANDMARKS: Dictionary[String, Dictionary] = {
 	"sample": {"action": "取出样本", "parts": [
@@ -45,6 +52,9 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(-1.00, 1.00, 0.30), Vector3(0.40, 0.90, 0.60), Shapes.WHITE],
 		[Vector3(1.00, 1.00, 0.30), Vector3(0.40, 0.90, 0.60), Shapes.WHITE],
 		[Vector3(1.00, 1.20, 0.61), Vector3(0.26, 0.20, 0.02), Shapes.GOOD_GLOW]]},
+	"plan_van": {"action": "捡起图纸", "parts": _PLAN},
+	"plan_fire": {"action": "捡起图纸", "parts": _PLAN},
+	"plan_tesla": {"action": "捡起图纸", "parts": _PLAN},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -532,11 +542,11 @@ func soft_spots_under(pose: Transform3D, box: AABB) -> Array[int]:
 
 
 ## 过了一夜，把重新长出来的东西摆回来；压在车底下、人身边的先不摆。
-func refresh_spots(busy: Rect2) -> void:
+func refresh_spots(busy: Array[Rect2]) -> void:
 	for cell: Cell in _cells.values():
 		for spot in cell.plan.spots:
 			if not cell.models.has(spot.id) and not _state.taken.has(spot.id):
-				if busy.intersects(spot.area()):
+				if busy.any(func(area: Rect2) -> bool: return area.intersects(spot.area())):
 					_state.take_spot(spot)
 				else:
 					_add_spot(cell, spot, true)
@@ -622,6 +632,8 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has("sample")
 		"filter":
 			return not _state.flags.has("filter")
+		"plan_van", "plan_fire", "plan_tesla":
+			return not _state.flags.has(id)
 		"can":
 			return not _state.flags.has("can_joined")
 	return true

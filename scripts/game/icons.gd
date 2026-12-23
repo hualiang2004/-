@@ -30,6 +30,8 @@ static func order() -> Array[String]:
 			_order.append("stat:" + id)
 		for id in Hero.CRYSTALS:
 			_order.append("crystal:" + id)
+		for id in _TOOL_ICONS:
+			_order.append("tool:" + id)
 		for id in _MATERIAL_ICONS:
 			_order.append("material:" + id)
 		for id in Props.ALL:
@@ -90,12 +92,62 @@ static func parts_of(key: String) -> Array:
 				[Vector3(0, 0.02, 0), Vector3(0.34, 0.20, 0.34), color.darkened(0.25), Shapes.CONE, Vector3(180, 0, 0)],
 				[Vector3(-0.26, 0.24, 0.04), Vector3(0.22, 0.50, 0.22), color.darkened(0.12), Shapes.CONE, Vector3(0, 0, 24)],
 				[Vector3(0.27, 0.20, 0.06), Vector3(0.20, 0.42, 0.20), color.lightened(0.15), Shapes.CONE, Vector3(0, 0, -28)]]
+		"tool":
+			match id:
+				"cart":
+					return Cart.parts()
+				"board":
+					return Shop.station_parts("board")
+				"forge":
+					return Shop.station_parts("forge")
+				"straw":
+					return Shop.station_parts("straw")
+				"frame":
+					var all: Array = []
+					for part in Tech.CAR_PARTS:
+						all.append_array(Car.frame_parts(part))
+					return all
+			return _TOOL_ICONS[id]
 		"material":
 			return _MATERIAL_ICONS[id]
 		"junk":
 			return Props.ALL[id]["parts"]
 	return _CAMP_ICONS[id] if _CAMP_ICONS.has(id) else _TRACK_ICONS[id]
 
+
+## 空的在 parts_of 里现拼。
+const _TOOL_ICONS: Dictionary[String, Array] = {
+	"stone": [
+		[Vector3(0, 0.45, 0), Vector3(0.09, 1.10, 0.09), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, -25)],
+		[Vector3(0.30, 0.92, 0), Vector3(0.52, 0.34, 0.16), Shapes.ROCK, Shapes.BALL, Vector3(0, 0, -25)],
+		[Vector3(0.20, 0.84, 0), Vector3(0.20, 0.12, 0.18), Shapes.CLOTH, Shapes.BOX, Vector3(0, 0, -25)]],
+	"iron": [
+		[Vector3(-0.10, 0.45, 0), Vector3(0.09, 1.10, 0.09), Shapes.DARK_WOOD, Shapes.ROD, Vector3(0, 0, -25)],
+		[Vector3(0.20, 0.92, 0), Vector3(0.50, 0.36, 0.10), Shapes.STEEL, Shapes.WEDGE, Vector3(0, 0, -115)],
+		[Vector3(0.42, 0.40, 0.12), Vector3(0.08, 1.05, 0.08), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 28)],
+		[Vector3(0.22, 0.90, 0.12), Vector3(0.24, 0.08, 0.08), Shapes.DARK_STEEL, Shapes.BOX, Vector3(0, 0, 10)]],
+	"wrench": [
+		[Vector3(0, 0.40, 0), Vector3(0.15, 0.90, 0.10), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -30)],
+		[Vector3(0.36, 0.92, 0), Vector3(0.16, 0.34, 0.12), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, 0)],
+		[Vector3(0.12, 0.92, 0), Vector3(0.16, 0.34, 0.12), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -60)],
+		[Vector3(-0.22, 0.02, 0), Vector3(0.30, 0.30, 0.12), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)]],
+	"power": [
+		[Vector3(-0.30, 0.40, 0), Vector3(0.62, 0.44, 0.34), Shapes.ORANGE, Shapes.ROUND],
+		[Vector3(-0.30, 0.70, 0), Vector3(0.50, 0.08, 0.10), Shapes.BLACK, Shapes.ROUND],
+		[Vector3(0.45, 0.38, 0), Vector3(1.00, 0.20, 0.06), Shapes.STEEL],
+		[Vector3(0.45, 0.49, 0), Vector3(1.02, 0.05, 0.08), Shapes.BLACK],
+		[Vector3(0.45, 0.27, 0), Vector3(1.02, 0.05, 0.08), Shapes.BLACK]],
+	"spear": [
+		[Vector3(0, 0.5, 0), Vector3(0.08, 1.50, 0.08), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, -35)],
+		[Vector3(0.52, 1.24, 0), Vector3(0.20, 0.42, 0.10), Shapes.ROCK, Shapes.CONE, Vector3(0, 0, -35)],
+		[Vector3(0.42, 1.10, 0), Vector3(0.16, 0.14, 0.16), Shapes.CLOTH, Shapes.BOX, Vector3(0, 0, -35)]],
+	"pack": [
+		[Vector3(0, 0.46, 0), Vector3(0.72, 0.86, 0.42), Shapes.DENIM, Shapes.SOFT],
+		[Vector3(0, 0.34, 0.24), Vector3(0.50, 0.38, 0.16), Color(0.22, 0.29, 0.40), Shapes.SOFT],
+		[Vector3(0, 0.86, 0.04), Vector3(0.74, 0.18, 0.46), Shapes.CLOTH, Shapes.SOFT],
+		[Vector3(0, 1.00, -0.04), Vector3(0.80, 0.22, 0.22), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, 90)]],
+	"cart": [], "board": [], "forge": [], "straw": [], "frame": [],
+}
 
 const _TRACK_ICONS: Dictionary[String, Array] = {
 	"walls": [
@@ -222,6 +274,14 @@ const _STAT_ICONS: Dictionary[String, Array] = {
 }
 
 const _MATERIAL_ICONS: Dictionary[String, Array] = {
+	"stone": [
+		[Vector3(-0.22, 0.20, 0), Vector3(0.56, 0.42, 0.50), Shapes.ROCK, Shapes.BALL],
+		[Vector3(0.28, 0.16, 0.10), Vector3(0.44, 0.34, 0.40), Color(0.51, 0.47, 0.43), Shapes.BALL],
+		[Vector3(0.02, 0.46, 0.02), Vector3(0.40, 0.32, 0.38), Color(0.41, 0.38, 0.34), Shapes.BALL]],
+	"steel": [
+		[Vector3(0, 0.10, -0.20), Vector3(1.0, 0.18, 0.28), Shapes.STEEL],
+		[Vector3(0, 0.10, 0.20), Vector3(1.0, 0.18, 0.28), Shapes.STEEL],
+		[Vector3(0, 0.30, 0), Vector3(1.0, 0.18, 0.28), Color(0.66, 0.69, 0.70)]],
 	"scrap": [
 		[Vector3(-0.28, 0.12, 0), Vector3(0.50, 0.24, 0.90), Shapes.STEEL],
 		[Vector3(0.28, 0.12, 0), Vector3(0.50, 0.24, 0.90), Shapes.STEEL],

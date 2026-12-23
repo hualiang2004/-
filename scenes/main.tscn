@@ -1,8 +1,9 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/game/road.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/game/shop.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/game/cart.gd" id="18"]
 [ext_resource type="Script" path="res://scripts/game/world.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/game/player.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/game/touch_controls.gd" id="6"]
@@ -43,11 +44,15 @@ script = ExtResource("16")
 car = NodePath("..")
 world = NodePath("../../World")
 
-[node name="Road" type="Node3D" parent="."]
-script = ExtResource("3")
-
 [node name="World" type="Node3D" parent="."]
 script = ExtResource("4")
+
+[node name="Shop" type="Node3D" parent="." node_paths=PackedStringArray("world")]
+script = ExtResource("3")
+world = NodePath("../World")
+
+[node name="Cart" type="Node3D" parent="."]
+script = ExtResource("18")
 
 [node name="Effects" type="Node3D" parent="."]
 script = ExtResource("11")
@@ -60,8 +65,9 @@ hud = NodePath("../Hud")
 script = ExtResource("5")
 controls = NodePath("../TouchControls")
 
-[node name="Battle" type="Node3D" parent="." node_paths=PackedStringArray("player", "car", "world", "effects")]
+[node name="Battle" type="Node3D" parent="." node_paths=PackedStringArray("player", "car", "world", "effects", "shop")]
 script = ExtResource("10")
+shop = NodePath("../Shop")
 player = NodePath("../Player")
 car = NodePath("../Car")
 world = NodePath("../World")
@@ -89,13 +95,12 @@ car = NodePath("../Car")
 controls = NodePath("../TouchControls")
 hud = NodePath("../Hud")
 
-[node name="Driver" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "world", "road", "battle", "effects")]
+[node name="Driver" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "world", "battle", "effects")]
 script = ExtResource("14")
 car = NodePath("../Car")
 controls = NodePath("../TouchControls")
 hud = NodePath("../Hud")
 world = NodePath("../World")
-road = NodePath("../Road")
 battle = NodePath("../Battle")
 effects = NodePath("../Effects")
 

@@ -11,6 +11,7 @@ const ENTER_DISTANCE := 2.0
 
 const _WALL := 0.08
 const _WINDOW := Vector2(0.95, 1.60) ## 窗台和窗顶离地多高
+const _FRAME_BOX := AABB(Vector3(-0.98, 0.10, -2.92), Vector3(1.96, 1.30, 5.30))
 const _SIDES: Array[float] = [-1.0, 1.0]
 ## 没选花色时，墙和地板跟着内饰和地板的等级变。
 const _WALL_LOOKS: Array[Dictionary] = [
@@ -53,6 +54,8 @@ var _junk_shown := ""
 var _time := 0.0
 ## 人在第几层，车里只搭出这一层。
 var _storey := 0
+## 骨架车没有壳，开车的人坐在外面看得见。
+var _driver: ActorModel
 
 
 ## 按改造状态重建整辆车。turret_gun 是换到炮塔上的武器，可以为空。
@@ -65,6 +68,13 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 	for body: StaticBody3D in [_exterior, _interior]:
 		if body != null:
 			body.free()
+	_mounts.clear()
+	_welds = null
+	_driver = null
+	if not build.is_home():
+		_build_frame()
+		rebuilt.emit()
+		return
 	_build_exterior(turret_gun)
 	_build_interior()
 	refresh_welds()
@@ -73,7 +83,9 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 
 
 func show_interior(inside: bool) -> void:
-	_inside = inside
+	_inside = inside and _build.is_home()
+	if not _build.is_home():
+		return
 	_set_active(_exterior, not inside)
 	_set_active(_interior, inside)
 
@@ -148,6 +160,8 @@ func _show_parts() -> void:
 
 ## 焊接时每贴一件就刷新，不用重建整辆车。shown 是要画出来的部件，默认全部。
 func refresh_welds(shown: Assembly = null) -> void:
+	if not _build.is_home():
+		return
 	if _welds != null:
 		_welds.queue_free()
 	_welds = Shapes.assembly(shown if shown != null else _build.welded)
@@ -182,11 +196,11 @@ func inner_back() -> float:
 
 
 func outer_front() -> float:
-	return _boxes[0].position.z
+	return outline_box().position.z
 
 
 func outer_back() -> float:
-	return _boxes[0].end.z
+	return outline_box().end.z
 
 
 ## 上车后站的地方，在驾驶座右边。
@@ -276,6 +290,8 @@ func exit_spots() -> Array[Vector3]:
 
 ## 车身的外框，车自己的坐标。
 func outline_box() -> AABB:
+	if not _build.is_home():
+		return _FRAME_BOX
 	return _boxes.reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
 
 
@@ -293,8 +309,13 @@ func push_out(point: Vector3, radius: float) -> Vector3:
 
 
 ## 让碰撞查询跳过车自己。
-func shell_rid() -> RID:
-	return _exterior.get_rid()
+func rids() -> Array[RID]:
+	return [_exterior.get_rid(), _interior.get_rid()]
+
+
+## 开着走的时候，人在车里要跟得上，让物理世界马上知道车挪到了哪儿。
+func sync_shell() -> void:
+	_interior.force_update_transform()
 
 
 ## 车身外缘离这一点最近的地方，在地面上。
@@ -368,6 +389,105 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0, top, front + order * 1.05))
 
 
+# ---- 骨架 ----
+
+## 还没有小屋：装好的部件是实的，没装的是蓝色虚影。七样齐了才挡路、能开。
+func _build_frame() -> void:
+	_exterior = StaticBody3D.new()
+	_exterior.name = "Exterior"
+	add_child(_exterior)
+	_interior = StaticBody3D.new()
+	_interior.name = "Interior"
+	add_child(_interior)
+	_walls.clear()
+	_furniture.clear()
+	_moving.clear()
+	var solid: Array = []
+	var ghost: Array = []
+	for id in Tech.CAR_PARTS:
+		(solid if _build.fitted.has(id) else ghost).append_array(frame_parts(id))
+	if not solid.is_empty():
+		Shapes.add_mesh(_exterior, Shapes.merge(solid))
+	if not ghost.is_empty():
+		var shadow := Shapes.add_mesh(_exterior, Shapes.merge(ghost, false))
+		shadow.material_override = Shapes.hologram()
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
+	var box := outline_box()
+	Shapes.add_blocker(_exterior, box.get_center(), box.size)
+
+
+## 开骨架车的人坐在座位上。
+func seat_driver(on: bool, look: String, weapon: Weapon) -> void:
+	if _driver != null:
+		_driver.queue_free()
+		_driver = null
+	if not on or _build.is_home():
+		return
+	_driver = ActorModel.new(look)
+	_driver.pose = ActorModel.Pose.SIT
+	_exterior.add_child(_driver)
+	_driver.position = Vector3(-0.30, 0.34, 0.12)
+	_driver.hold(weapon)
+	_driver.animate(0.0, 0.0)
+
+
+## 第一辆车的七样东西各长什么样，车自己的坐标。
+static func frame_parts(id: String) -> Array:
+	var parts: Array = []
+	match id:
+		"frame":
+			for side in _SIDES:
+				parts.append([Vector3(side * 0.42, 0.50, -0.25), Vector3(0.13, 0.17, 5.0), Shapes.RUST])
+				parts.append([Vector3(side * 0.46, 1.28, 0.72), Vector3(0.08, 1.45, 0.08), Shapes.DARK_STEEL, Shapes.ROD, Vector3(8, 0, 0)])
+				parts.append([Vector3(side * 0.46, 1.10, 1.45), Vector3(0.07, 1.70, 0.07), Shapes.DARK_STEEL, Shapes.ROD, Vector3(-52, 0, 0)])
+				parts.append([Vector3(side * 0.62, 0.62, -2.72), Vector3(0.22, 0.22, 0.12), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)])
+				parts.append([Vector3(side * 0.62, 0.62, -2.80), Vector3(0.17, 0.17, 0.04), Shapes.WARM_GLOW, Shapes.ROD, Vector3(90, 0, 0)])
+			for z: float in [-2.55, -1.45, -0.30, 0.85, 2.05]:
+				parts.append([Vector3(0, 0.50, z), Vector3(0.86, 0.12, 0.14), Shapes.RUST.darkened(0.1)])
+			parts.append([Vector3(0, 1.98, 0.62), Vector3(1.0, 0.08, 0.08), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)])
+			for z: float in [-2.10, 1.60]:
+				parts.append([Vector3(0, 0.40, z), Vector3(0.12, 1.75, 0.12), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)])
+			parts.append([Vector3(0, 0.52, -2.84), Vector3(1.55, 0.16, 0.12), Shapes.STEEL])
+			# 脚下垫几块木板。
+			for i in 4:
+				parts.append([Vector3(0, 0.61, -1.15 + i * 0.30), Vector3(1.05 - 0.08 * (i % 2), 0.05, 0.27), Shapes.WOOD.darkened(0.08 * (i % 3))])
+		"engine":
+			parts.append([Vector3(0, 0.78, -2.10), Vector3(0.52, 0.46, 0.72), Shapes.DARK_STEEL, Shapes.ROUND])
+			parts.append([Vector3(0, 1.05, -2.10), Vector3(0.36, 0.14, 0.62), Shapes.RUST])
+			for i in 4:
+				parts.append([Vector3(0.31, 0.90, -2.34 + i * 0.16), Vector3(0.09, 0.22, 0.09), Shapes.STEEL, Shapes.ROD, Vector3(0, 0, 35)])
+			parts.append([Vector3(0, 0.82, -2.52), Vector3(0.50, 0.50, 0.06), Shapes.STEEL])
+			parts.append([Vector3(0, 0.80, -2.47), Vector3(0.36, 0.36, 0.04), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)])
+			parts.append([Vector3(0, 1.18, -2.02), Vector3(0.26, 0.16, 0.26), Shapes.ORANGE, Shapes.ROD])
+			parts.append([Vector3(0.40, 0.42, 0.10), Vector3(0.09, 4.0, 0.09), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)])
+		"battery":
+			parts.append([Vector3(-0.46, 0.74, -1.52), Vector3(0.26, 0.26, 0.40), Shapes.PANEL])
+			parts.append([Vector3(-0.46, 0.90, -1.64), Vector3(0.07, 0.07, 0.07), Shapes.RED, Shapes.ROD])
+			parts.append([Vector3(-0.46, 0.90, -1.40), Vector3(0.07, 0.07, 0.07), Shapes.BLACK, Shapes.ROD])
+			parts.append([Vector3(-0.30, 0.92, -1.74), Vector3(0.04, 0.42, 0.04), Shapes.RED, Shapes.ROD, Vector3(35, 0, 60)])
+		"wheels":
+			for z: float in [-2.10, 1.60]:
+				for side in _SIDES:
+					parts.append([Vector3(side * 0.86, 0.40, z), Vector3(0.30, 0.80, 0.80), Color.WHITE, "wheel", Vector3(0, 0.0 if side > 0.0 else 180.0, 0)])
+		"steering":
+			parts.append([Vector3(-0.30, 0.96, -1.02), Vector3(0.06, 0.80, 0.06), Shapes.STEEL, Shapes.ROD, Vector3(42, 0, 0)])
+			for i in 14:
+				var angle := TAU * i / 14.0
+				parts.append([Vector3(-0.30 + cos(angle) * 0.21, 1.24 + sin(angle) * 0.15, -0.76 + sin(angle) * -0.15), Vector3(0.06, 0.06, 0.06), Shapes.BLACK, Shapes.BALL])
+			parts.append([Vector3(-0.30, 1.24, -0.76), Vector3(0.38, 0.04, 0.05), Shapes.DARK_STEEL])
+		"seat":
+			parts.append([Vector3(-0.30, 0.74, 0.12), Vector3(0.52, 0.18, 0.50), Shapes.DARK_WOOD])
+			parts.append([Vector3(-0.30, 0.86, 0.12), Vector3(0.50, 0.12, 0.48), Shapes.CLOTH, Shapes.SOFT])
+			parts.append([Vector3(-0.30, 1.20, 0.40), Vector3(0.50, 0.62, 0.12), Shapes.CLOTH, Shapes.SOFT, Vector3(10, 0, 0)])
+		"tank":
+			parts.append([Vector3(0, 0.78, 1.95), Vector3(0.42, 0.96, 0.42), Shapes.RUST, Shapes.ROD, Vector3(0, 0, 90)])
+			parts.append([Vector3(0.22, 1.02, 1.95), Vector3(0.12, 0.10, 0.12), Shapes.STEEL, Shapes.ROD])
+			for x: float in [-0.26, 0.26]:
+				parts.append([Vector3(x, 0.78, 1.95), Vector3(0.07, 0.47, 0.47), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)])
+	return parts
+
+
 # ---- 外壳 ----
 
 ## 禁用后节点会同时退出物理世界，看不见的那套模型不会挡人。
@@ -435,15 +555,16 @@ static func shell_parts(build: CarBuild) -> Array:
 	var front := low.position.z
 	var back := low.end.z
 	# 车头是雕好的模型，后面接多长的车厢都行；seam 是接缝在哪里。
-	var cab := Sculpts.part("cab_" + build.body, paint)
-	var seam: float = cab[0].z + cab[1].z * 0.5
+	var hut := build.body == "taxi"
+	var cab := Sculpts.part("cab_" + build.body, paint) if not hut else []
+	var seam: float = cab[0].z + cab[1].z * 0.5 if not hut else high.position.z
 	var length := back - seam
-	var parts: Array = [
-		cab,
+	var parts: Array = _hut_nose(paint, high) if hut else [cab]
+	parts.append_array([
 		# 底盘和后保险杠。
 		[Vector3(0, low.position.y + 0.06, (seam + back) * 0.5), Vector3(half * 2 - 0.3, 0.22, length), Shapes.DARK_STEEL],
 		[Vector3(0, low.position.y + 0.12, back + 0.08), Vector3(half * 2 + 0.08, 0.20, 0.18), Shapes.STEEL],
-	]
+	])
 	var lamp_y := low.position.y + low.size.y * 0.55
 	for side in _SIDES:
 		parts.append([Vector3(side * half * 0.86, lamp_y, back + 0.03), Vector3(0.20, 0.30, 0.08), Shapes.DARK_STEEL])
@@ -451,7 +572,7 @@ static func shell_parts(build: CarBuild) -> Array:
 		parts.append([Vector3(side * half * 0.86, lamp_y - 0.09, back + 0.06), Vector3(0.13, 0.07, 0.06), Shapes.WARM_GLOW])
 	match build.body:
 		"taxi":
-			_taxi_details(parts, low, high, half, seam)
+			_hut_details(parts, low, high, half, seam)
 		"van":
 			_van_details(parts, low, high, half, paint, seam)
 		"fire":
@@ -521,10 +642,30 @@ static func _storey_details(parts: Array, box: AABB, half: float, is_top: bool, 
 		_chimney(parts, Vector3(-half + 0.32, box.end.y, box.end.z - 0.40))
 
 
-## 出租车头后面接一间木头小屋。
-static func _taxi_details(parts: Array, low: AABB, high: AABB, half: float, seam: float) -> void:
-	parts.append([Vector3(0, high.end.y + 0.16, seam - 0.62), Vector3(0.66, 0.20, 0.22), Shapes.WARM_GLOW])
-	parts.append([Vector3(0, high.end.y + 0.05, seam - 0.62), Vector3(0.76, 0.06, 0.30), Shapes.BLACK])
+## 小屋的车头：还是那副骨架，发动机上盖一块捡来的车门，前面开一扇大窗。
+static func _hut_nose(paint: Color, high: AABB) -> Array:
+	var parts: Array = []
+	for id: String in ["frame", "engine", "battery"]:
+		for part: Array in frame_parts(id):
+			if part[0].z < high.position.z - 0.02 and part[0].y < 1.3:
+				parts.append(part)
+	var front := high.position.z
+	var half := high.end.x
+	parts.append([Vector3(-0.05, 1.22, front - 0.36), Vector3(1.25, 0.05, 0.86), paint, Shapes.BOX, Vector3(-9, 2, 0)])
+	parts.append([Vector3(0.32, 1.26, front - 0.32), Vector3(0.40, 0.05, 0.50), Shapes.RUST, Shapes.BOX, Vector3(-9, -4, 0)])
+	# 挡风窗：一块大玻璃，两根木框，上面一截遮阳铁皮。
+	parts.append([Vector3(0, 1.78, front - 0.03), Vector3(half * 2 - 0.24, 0.92, 0.06), Shapes.CREAM])
+	parts.append([Vector3(0, 1.78, front - 0.05), Vector3(half * 2 - 0.38, 0.78, 0.06), Shapes.GLASS])
+	parts.append([Vector3(0.12, 1.78, front - 0.07), Vector3(0.05, 0.80, 0.05), Shapes.CREAM])
+	parts.append([Vector3(0, 2.34, front - 0.20), Vector3(half * 2 + 0.06, 0.04, 0.42), Shapes.RUST, Shapes.BOX, Vector3(-14, 0, 0)])
+	return parts
+
+
+## 骨架上搭起来的铁皮木板屋。
+static func _hut_details(parts: Array, low: AABB, high: AABB, half: float, seam: float) -> void:
+	# 几块颜色不一样的补丁，一看就是捡来拼的。
+	for patch: Array in [[-1.0, -1.5, 1.15, 0.80, Shapes.BLUE], [1.0, -1.4, 1.30, 0.70, Shapes.RUST], [1.0, 1.7, 1.20, 0.90, Shapes.YELLOW], [-1.0, 1.9, 1.25, 0.60, Shapes.STEEL]]:
+		parts.append([Vector3(patch[0] * (half + 0.045), patch[2], patch[1]), Vector3(0.04, 0.62, patch[3]), patch[4], Shapes.BOX, Vector3(patch[1] * 2.0, 0, 0)])
 	var from := low.position.y + 0.30
 	var tall := high.end.y - from
 	var back := high.end.z

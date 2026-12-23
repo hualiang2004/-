@@ -3,7 +3,7 @@ extends RefCounted
 ## 整局游戏需要存档的一切：车、部件、武器、身体状态、任务和地图上拆过什么。不碰画面。
 
 const MAX_WEAPONS := 8
-## 开一公里用多少油。没油了也能慢慢挪，但会伤车。
+## 开一公里用多少油。没油了只能慢慢挪。
 const FUEL_PER_KM := 9.0
 ## 一整天（白天加夜里）要吃掉多少饱食。
 const DAY_FOOD := 26.0
@@ -30,6 +30,8 @@ const QUIET_NIGHTS := 2
 const VIGOR_SPEED := 0.06
 const VIGOR_HEALTH := 6.0
 const DOOR_HEALTH := 160.0
+## 开局站在修车铺对面的马路上。
+const START := Vector3(-3.5, 0, 3.0)
 
 ## 不用拼装就能做的补给。
 const RECIPES: Dictionary[String, Dictionary] = {
@@ -53,6 +55,8 @@ var car_pose := bay_pose()
 var lit: Dictionary[String, bool]:
 	get:
 		return build.lit
+## 人在外面时站在哪儿，INF 是在车里。
+var foot := START
 ## 问附近还有哪些没拆的东西，返回 Array[ZonePlan.Spot]，由 World 提供。不存档。
 var scout := Callable()
 ## 上次存档的时刻，读档时用来补上离开这段时间的产出。
@@ -321,6 +325,9 @@ func bag_problem(prop: String) -> String:
 ## 拆走一件，记下哪一夜以后长回来。
 func take_spot(spot: ZonePlan.Spot) -> void:
 	var gone := spot.hidden != "" or spot.fixed or spot.prop == "blockade"
+	if spot.prop == "blockade":
+		# 两辆都切开，隧道才算通。
+		flags["tunnel" if flags.has("tunnel_half") else "tunnel_half"] = true
 	taken[spot.id] = -1 if gone else nights + (REGROW_NIGHTS if spot.prop in Props.RAW else RESTOCK_NIGHTS)
 
 
@@ -691,6 +698,7 @@ func to_dict() -> Dictionary:
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
 		"camp": camp_out, "fence": fence,
 		"taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
+		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
 	}
 
@@ -754,6 +762,11 @@ static func from_dict(data: Dictionary) -> GameState:
 	var marked := _list(data, "pin")
 	if marked.size() == 2:
 		state.pin = Vector3(float(marked[0]), 0, float(marked[1]))
+	if data.has("foot"):
+		var stood := _list(data, "foot")
+		state.foot = Vector3(float(stood[0]), 0, float(stood[1])) if stood.size() == 2 else Vector3.INF
+	if not state.build.is_home() and state.foot == Vector3.INF:
+		state.foot = START
 	var bag_left: Variant = data.get("dropped")
 	if bag_left is Dictionary and bag_left.get("at") is Array and bag_left["at"].size() == 2 and bag_left.get("bag") is Array:
 		state.dropped = {"at": [float(bag_left["at"][0]), float(bag_left["at"][1])],

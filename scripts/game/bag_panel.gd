@@ -150,7 +150,7 @@ func refresh() -> void:
 		Tab.BAG:
 			tiles = _bag_tiles()
 			_count.text = "垃圾 %d / %d    部件 %d 件    武器 %d / %d" % [
-				state.bag.size(), GameState.BAG_SIZE, state.part_count(), state.weapons.size(), GameState.MAX_WEAPONS]
+				state.bag.size(), state.bag_size(), state.part_count(), state.weapons.size(), GameState.MAX_WEAPONS]
 			_empty.text = "包里空空的。\n出去砸点东西回来。"
 		Tab.STORAGE:
 			tiles = _storage_tiles()

@@ -32,7 +32,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"wolf": {"models": ["wolf"], "beast": true},
 }
 
-enum Pose { NORMAL, REACH, AIM }
+## SIT 坐着握方向盘，LIE 躺平。
+enum Pose { NORMAL, REACH, AIM, SIT, LIE }
 
 var pose := Pose.NORMAL
 ## 手里的东西挂在这里，自身 +Z 是武器前方。
@@ -148,6 +149,16 @@ func animate(delta: float, speed: float) -> void:
 			lift = Vector2(1.10, 0.62)
 			bend = Vector2(0.42, 0.95)
 			spread = Vector2(0.52, 0.20)
+		Pose.SIT:
+			lift = Vector2(1.05, 1.05)
+			bend = Vector2(0.45, 0.45)
+			spread = Vector2(0.16, -0.16)
+			for i in 2:
+				_legs[i].rotation.x = 1.42
+				_shins[i].rotation.x = -1.15
+		Pose.LIE:
+			lift = Vector2(0.05, 0.05)
+			bend = Vector2(0.15, 0.15)
 	if _swing_left > 0.0:
 		_swing_left -= delta
 		# 前三分之一举起，后面快速砸下。

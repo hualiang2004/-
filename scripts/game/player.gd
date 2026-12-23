@@ -85,6 +85,16 @@ func enter_car(car: Car, at: Vector3 = car.driver_spot()) -> void:
 
 
 func exit_car(car: Car) -> void:
+	go_outside()
+	var spots := car.exit_spots()
+	var free := spots.filter(func(at: Vector3) -> bool: return not _is_blocked(at))
+	var spot: Vector3 = free[0] if not free.is_empty() else spots[0]
+	# 面朝车头方向，镜头落在车旁边，不会被车身顶到脸上。
+	teleport(spot, rad_to_deg(car.rotation.y), -18.0)
+
+
+## 换成车外的第三人称，位置不动。
+func go_outside() -> void:
 	_inside = false
 	_resting = false
 	_collider.disabled = false
@@ -95,11 +105,17 @@ func exit_car(car: Car) -> void:
 	_arm.spring_length = _FOLLOW_DISTANCE
 	_arm.position.y = _STANDING_EYE
 	model.visible = true
-	var spots := car.exit_spots()
-	var free := spots.filter(func(at: Vector3) -> bool: return not _is_blocked(at))
-	var spot: Vector3 = free[0] if not free.is_empty() else spots[0]
-	# 面朝车头方向，镜头落在车旁边，不会被车身顶到脸上。
-	teleport(spot, rad_to_deg(car.rotation.y), -18.0)
+	model.rotation.x = 0.0
+	model.pose = ActorModel.Pose.NORMAL
+
+
+## 车带着里面的人一起走。
+func carry(before: Transform3D, after: Transform3D) -> void:
+	var move := after * before.affine_inverse()
+	position = move * position
+	_stand_at = move * _stand_at
+	_yaw += rad_to_deg(angle_difference(before.basis.get_euler().y, after.basis.get_euler().y))
+	force_update_transform()
 
 
 ## 坐下或者躺下：眼睛到 eye，朝 ahead 看。
@@ -111,10 +127,22 @@ func rest(eye: Vector3, ahead: Vector3, pitch: float) -> void:
 	teleport(eye, rad_to_deg(atan2(-ahead.x, -ahead.z)), pitch)
 
 
+## 在车外躺下，例如修车铺里的草床。镜头还在身后。
+func lie_down(at: Vector3, yaw: float) -> void:
+	_stand_at = position
+	_resting = true
+	_collider.disabled = true
+	model.pose = ActorModel.Pose.LIE
+	teleport(at, yaw, -38.0)
+	model.rotation.x = PI * 0.5
+
+
 func get_up() -> void:
 	if not _resting:
 		return
 	_resting = false
+	model.rotation.x = 0.0
+	model.pose = ActorModel.Pose.NORMAL
 	_collider.disabled = false
 	_arm.position.y = _STANDING_EYE
 	position = _stand_at
@@ -192,6 +220,9 @@ func _process(delta: float) -> void:
 	_facing_left -= delta
 	var direction := _direction()
 	if _inside:
+		return
+	if _resting:
+		model.animate(delta, 0.0)
 		return
 	if _facing_left <= 0.0 and direction.length_squared() > 0.01:
 		var turn := atan2(-direction.x, -direction.z)

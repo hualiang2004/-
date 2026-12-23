@@ -41,6 +41,12 @@ func set_crosshair(on: bool, locked := false, at: Variant = null) -> void:
 	%Crosshair.global_position = (at if at != null else get_viewport_rect().size * 0.5) - %Crosshair.size * 0.5
 
 
+## 还没有车的时候，不显示油量和车体。
+func show_car_bars(on: bool) -> void:
+	%StatBars/Fuel.visible = on
+	%StatBars/Hull.visible = on
+
+
 func set_flashlight(on: bool) -> void:
 	%Light.active = on
 
@@ -89,6 +95,8 @@ func _on_changed(field: StringName) -> void:
 		&"car_angle":
 			%ReturnArrow.turn = data.car_angle
 			%Compass.home = data.car_angle
+		&"bearings":
+			%Compass.bearings = data.bearings
 		&"heading":
 			%Compass.heading = data.heading
 		&"car_distance":

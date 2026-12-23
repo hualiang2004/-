@@ -17,7 +17,10 @@ var high_quality := true:
 var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
 var _shown_hour := -1.0
-var _shown_zone := -1
+## 现在的天色和雾色，走进另一种地方时慢慢变过去。
+var _tone_sky := Color.TRANSPARENT
+var _tone_fog := Color.TRANSPARENT
+var _shown_tone := Color.TRANSPARENT
 
 
 func _init() -> void:
@@ -64,33 +67,38 @@ func _ready() -> void:
 
 ## 一天里几个时刻的样子，中间的时刻两头混合。
 ## 每行：几点、天顶、地平线、环境光、环境光强度、阳光颜色、阳光强度、雾从多远开始、到多远全白、太阳高度、太阳方位。
-## 天顶和地平线写 null 的用区域自己的颜色。环境光偏蓝，阳光偏暖，影子里才有冷暖对比。
+## 天顶和地平线写 null 的用当地自己的颜色。环境光偏蓝，阳光偏暖，影子里才有冷暖对比。
 const _HOURS: Array[Array] = [
 	[0.0, Color(0.05, 0.10, 0.19), Color(0.14, 0.23, 0.32), Color(0.42, 0.58, 0.74), 0.60, Color(0.60, 0.76, 0.94), 0.75, 12.0, 84.0, -52.0, 142.0],
 	[5.2, Color(0.08, 0.13, 0.27), Color(0.24, 0.31, 0.41), Color(0.46, 0.59, 0.74), 0.60, Color(0.62, 0.76, 0.94), 0.70, 14.0, 90.0, -40.0, 120.0],
-	[6.3, Color(0.30, 0.44, 0.68), Color(0.98, 0.72, 0.52), Color(0.74, 0.74, 0.92), 0.50, Color(1.0, 0.70, 0.42), 1.5, 26.0, 130.0, -17.0, 60.0],
-	[8.5, null, null, null, 0.52, Color(1.0, 0.86, 0.64), 1.75, 24.0, 135.0, -40.0, 128.0],
-	[16.5, null, null, null, 0.52, Color(1.0, 0.85, 0.62), 1.75, 24.0, 135.0, -42.0, 150.0],
-	[18.3, Color(0.32, 0.42, 0.62), Color(0.95, 0.68, 0.50), Color(0.70, 0.72, 0.84), 0.50, Color(1.0, 0.64, 0.38), 1.5, 22.0, 120.0, -13.0, 208.0],
+	[6.3, Color(0.30, 0.44, 0.68), Color(0.98, 0.72, 0.52), Color(0.74, 0.74, 0.92), 0.50, Color(1.0, 0.70, 0.42), 1.5, 26.0, 116.0, -17.0, 60.0],
+	[8.5, null, null, null, 0.52, Color(1.0, 0.86, 0.64), 1.75, 24.0, 118.0, -40.0, 128.0],
+	[16.5, null, null, null, 0.52, Color(1.0, 0.85, 0.62), 1.75, 24.0, 118.0, -42.0, 150.0],
+	[18.3, Color(0.32, 0.42, 0.62), Color(0.95, 0.68, 0.50), Color(0.70, 0.72, 0.84), 0.50, Color(1.0, 0.64, 0.38), 1.5, 22.0, 112.0, -13.0, 208.0],
 	[19.4, Color(0.10, 0.15, 0.27), Color(0.32, 0.32, 0.40), Color(0.48, 0.58, 0.74), 0.60, Color(0.64, 0.76, 0.94), 0.70, 13.0, 86.0, -30.0, 190.0],
 	[24.0, Color(0.05, 0.10, 0.19), Color(0.14, 0.23, 0.32), Color(0.42, 0.58, 0.74), 0.60, Color(0.60, 0.76, 0.94), 0.75, 12.0, 84.0, -52.0, 142.0],
 ]
 
 
-## 按钟点换天色。夜里车灯照亮四周，lamp_at 是车的位置。
+## 按钟点和当地的颜色换天色，zone 是 ZonePlan.ZONES 里第几种。夜里车灯照亮四周，lamp_at 是车的位置。
 func show_time(hour: float, zone: int, lamp_at: Vector3) -> void:
 	_lamp.position = lamp_at + Vector3(0, 4.2, -1.0)
 	_lamp.visible = hour < DayClock.DAWN or hour >= DayClock.DUSK - 0.3
 	# 天色走得慢，不用每帧都改。
-	if absf(hour - _shown_hour) < 0.02 and zone == _shown_zone:
+	var info := ZonePlan.ZONES[zone]
+	var blend := 1.0 if _tone_sky.a == 0.0 else minf(1.0, get_process_delta_time() * 0.4)
+	_tone_sky = _tone_sky.lerp(info["sky"], blend)
+	_tone_fog = _tone_fog.lerp(info["fog"], blend)
+	var shifted := absf(_tone_fog.r - _shown_tone.r) + absf(_tone_fog.g - _shown_tone.g) + absf(_tone_fog.b - _shown_tone.b)
+	if absf(hour - _shown_hour) < 0.02 and shifted < 0.01:
 		return
 	_shown_hour = hour
-	_shown_zone = zone
+	_shown_tone = _tone_fog
 	var next := 1
 	while _HOURS[next][0] < hour:
 		next += 1
-	var a := _day_look(_HOURS[next - 1], zone)
-	var b := _day_look(_HOURS[next], zone)
+	var a := _day_look(_HOURS[next - 1])
+	var b := _day_look(_HOURS[next])
 	var t := smoothstep(0.0, 1.0, (hour - a[0]) / (b[0] - a[0]))
 	var look: Array = []
 	for i in a.size():
@@ -99,12 +107,11 @@ func show_time(hour: float, zone: int, lamp_at: Vector3) -> void:
 	sun.rotation_degrees = Vector3(look[9], look[10], 0)
 
 
-static func _day_look(row: Array, zone: int) -> Array:
+func _day_look(row: Array) -> Array:
 	var look := row.duplicate()
 	if look[1] == null:
-		var info := ZonePlan.ZONES[zone]
-		look[1] = info["sky"]
-		look[2] = info["fog"]
+		look[1] = _tone_sky
+		look[2] = _tone_fog
 		look[3] = Color(0.76, 0.81, 0.93)
 	return look
 
