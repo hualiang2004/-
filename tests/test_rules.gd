@@ -118,6 +118,20 @@ func _test_foes() -> void:
 	state.siege = true
 	state.build.materials["scrap"] = 40
 	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")
+	state.threat = 3
+	state.siege = true
+	var retry := state.night_waves()
+	state.siege_losses = 0
+	_check(not retry.is_empty() and retry[4] < state.night_waves()[4], "最后一夜输过，下一次来得少")
+	state.siege_losses = 1
+	state.siege = false
+	state.finish_night()
+	_check(state.beaten == 0 and state.siege_losses == 1 and GameState.from_dict(_through_json(state.to_dict())).siege_losses == 1, "中间守住普通的一夜，最后一夜输过几次还记得")
+	state.threat = 9
+	state.siege = true
+	_check(state.danger() == GameState.SIEGE_DANGER, "拖几天再守最后一夜，丧尸不会更凶")
+	state.siege = false
+	_check(state.siege_checklist().size() == 4 and state.siege_checklist().any(func(item: Dictionary) -> bool: return not item["ready"]), "守最后一夜前说得出还差什么")
 
 
 ## 工具一档比一档快，拆不动的会说清楚要什么。
@@ -289,10 +303,10 @@ func _test_bodies() -> void:
 	var before := state.build.materials.duplicate()
 	_check(state.build.body_problem("fire") != "", "消防车要先把家升级")
 	# 换车是大工程：有多少投多少，投满了才能换。
-	state.parts = {"tire": 3, "engine": 1, "duck": 2}
+	state.parts = {"tire": 1, "engine": 1, "duck": 2}
 	var put := state.build.invest("body:van", Catalog.BODIES["van"], state.parts)
 	var progress := state.build.project_progress("body:van", Catalog.BODIES["van"])
-	_check(put["tire"] == 3 and state.parts == ({"duck": 2} as Dictionary[String, int]) and progress > 0.3 and progress < 1.0 \
+	_check(put["tire"] == 1 and state.parts == ({"duck": 2} as Dictionary[String, int]) and progress > 0.3 and progress < 1.0 \
 		and state.build.materials["scrap"] == before["scrap"] - put["scrap"], "材料和部件都投得进去：%.2f" % progress)
 	state.change_body("van")
 	_check(state.build.body == "taxi" and state.build.body_problem("van").begins_with("还差"), "没投满换不了：" + state.build.body_problem("van"))
@@ -537,6 +551,9 @@ func _test_synthesis() -> void:
 		again.load_data(_through_json({"weapon": made.to_dict()})["weapon"])
 		_check(again.to_dict() == made.to_dict(), "品质和词条能存档")
 	_check(kinds.size() >= 4, "同样的部件每次出的不一样：%s" % [kinds.keys()])
+	var fists := Weapon.new()
+	_check(fists.swing_seconds() > 0.7 and _weapon(["pipe"]).swing_seconds() > 0.6 and _weapon(["pipe", "engine"]).swing_seconds() <= Weapon.SWING_LIMITS.y, \
+		"挥一下有起手和收招，不会快得看不清：拳头 %.2f 秒" % fists.swing_seconds())
 
 	var state := _settled()
 	_check(state.synthesize() == null and state.synthesize_problem() != "", "没有部件合不出来")
@@ -579,10 +596,28 @@ func _weld_somewhere(assembly: Assembly, id: String, random: RandomNumberGenerat
 
 
 func _test_infection() -> void:
-	var state := GameState.new()
+	var early := GameState.new()
+	early.hurt(1.0, 9.0)
+	early.hurt(1.0, 9.0)
+	early.hurt(1.0, 9.0)
+	_check(early.infection < 15.0, "头几天咬了三口也不容易感染：%.0f" % early.infection)
+	for i in 60:
+		early.health = 100.0
+		early.hurt(1.0, 9.0)
+	_check(early.infection == GameState.SAFE_INFECTION and not early.must_choose(), "做不了血清以前，感染涨不满，不会被逼成丧尸")
+	early.infection = 100.0
+	_check(not early.must_choose(), "以前的存档感染满了也不逼")
+	early.infection = 60.0
+	early.health = early.max_health()
+	early.supplies["medkit"] = 1
+	_check(early.heal() and early.infection == 60.0 - GameState.MEDKIT_CLEAN and not early.heal(), "没受伤也能用急救包压感染")
+	early.infection = 100.0
+	early.supplies["serum"] = 1
+	_check(early.must_choose(), "手上有血清就要做选择")
+	var state := _settled()
 	for i in 20:
 		state.hurt(1.0, 9.0)
-	_check(state.must_choose(), "被咬多了必须做选择")
+	_check(state.must_choose(), "住进小屋以后，被咬多了必须做选择")
 	state.turn_into_zombie()
 	_check(state.is_zombie and not state.must_choose() and state.max_health() > 100.0, "变成丧尸能继续玩")
 	_check(state.weapon().is_empty() and state.salvage_seconds("chair") < Tech.salvage_seconds(state.lit, "chair", 1.0), "丧尸不能用武器，但拆东西更快")

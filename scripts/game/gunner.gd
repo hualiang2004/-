@@ -6,6 +6,8 @@ extends Node3D
 const _POWER := 1.6
 ## 准星离丧尸这么近就算瞄准了，单位是度。
 const _ASSIST := 7.0
+## 这么久没开火，炮台就自己打，按下攻击键再接过来。
+const _IDLE_SECONDS := 3.0
 
 @export var car: Car
 @export var controls: TouchControls
@@ -18,6 +20,7 @@ var slot := ""
 
 var _yaw := 0.0
 var _pitch := 0.0
+var _idle := 0.0
 var _camera := Camera3D.new()
 
 
@@ -31,6 +34,7 @@ func _ready() -> void:
 func start(gun: String) -> void:
 	slot = gun
 	battle.manned_slot = gun
+	_idle = 0.0
 	_yaw = rad_to_deg(car.rotation.y + car.turret(gun).rotation.y)
 	_pitch = -14.0
 	_camera.make_current()
@@ -57,10 +61,19 @@ func title() -> String:
 	return "%s（%s） %d 级" % [Catalog.MOUNTS[state.build.mounted[slot]]["name"], Catalog.SLOTS[slot], state.build.gun_levels[slot]]
 
 
-func tick(firing: bool) -> void:
+## 一直没开火，炮台正自己打。
+func is_auto() -> bool:
+	return _idle > _IDLE_SECONDS
+
+
+func tick(firing: bool, delta: float) -> void:
 	var look := controls.take_look()
 	_yaw -= look.x
 	_pitch = clampf(_pitch - look.y, -55.0, 12.0)
+	_idle = 0.0 if firing else _idle + delta
+	if is_auto() and battle.manned_slot != "":
+		hud.show_toast("炮台先自动开火，按住攻击键换你来")
+	battle.manned_slot = "" if is_auto() else slot
 	_aim()
 	if not firing or not battle.gun_ready(slot):
 		return
@@ -70,7 +83,8 @@ func tick(firing: bool) -> void:
 
 func _aim() -> void:
 	var head := car.turret(slot)
-	head.rotation.y = deg_to_rad(_yaw) - car.rotation.y
+	if not is_auto():
+		head.rotation.y = deg_to_rad(_yaw) - car.rotation.y
 	var turn := Basis.from_euler(Vector3(deg_to_rad(_pitch), deg_to_rad(_yaw), 0))
 	_camera.transform = Transform3D(turn, head.global_position + Vector3.UP * 1.55 + turn.z * 2.3)
 

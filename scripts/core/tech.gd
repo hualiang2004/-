@@ -46,7 +46,7 @@ const NODES: Dictionary[String, Dictionary] = {
 	"hut": {"name": "铁皮小屋", "line": "car", "era": 2, "needs": ["frame"], "icon": "body:taxi",
 		"cost": {"scrap": 44, "wood": 40, "glass": 8, "cloth": 10}, "gives": "给骨架装上墙和门，能进去、能住人、能布置"},
 	"van": {"name": "面包车", "line": "car", "era": 2, "needs": ["hut", "furnace"], "icon": "body:van", "plan": "plan_van",
-		"cost": {"steel": 16, "scrap": 40, "parts": 10}, "gives": "“改造”里能换面包车，车厢也能加长"},
+		"cost": {"steel": 8, "parts": 8}, "gives": "先焊好底盘，再到“改造”里装车壳换面包车，车厢也能加长"},
 	"storey": {"name": "加盖楼层", "line": "car", "era": 2, "needs": ["van"], "icon": "track:storey",
 		"cost": {"steel": 14, "wood": 60, "glass": 10}, "gives": "“改造”里能在车顶上盖第二层"},
 	"fire": {"name": "消防车", "line": "car", "era": 3, "needs": ["van"], "icon": "body:fire", "plan": "plan_fire",
