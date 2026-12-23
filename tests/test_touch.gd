@@ -581,14 +581,16 @@ func _test_gunner() -> void:
 	_check(main.gunner.slot == "gun2", "换到下一座")
 	await _tap(main.hud.button("context"))
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.battle.manned_slot == "", "离开炮台回到车里")
-	# 每一种都打一次，不出错。
+	# 每一种都打一次，不出错。霰弹的方向是随机的，站远了偶尔一发都不中，所以站近些，并把随机数定死。
+	var away: Dictionary[String, float] = {"scatter": 6.0, "flamer": 8.0}
 	for id: String in ["turret", "scatter", "flamer", "mortar", "tesla"]:
 		main.state.build.mounted["gun1"] = id
 		main.car.rebuild(main.state.build)
 		main.battle.clear()
-		foe = main.battle._spawn("fat", main.car.to_global(Vector3(0, 0, -11 if id != "flamer" else -8)))
+		foe = main.battle._spawn("fat", main.car.to_global(Vector3(0, 0, -away.get(id, 11.0))))
 		foe.stunned = 60.0
 		main.battle.visible = true
+		seed(0)
 		main.battle.fire_gun("gun1", foe, foe.chest(), 1.0)
 		await _seconds(1.2)
 		_check(foe.health < foe.max_health, "%s打得中" % Catalog.MOUNTS[id]["name"])

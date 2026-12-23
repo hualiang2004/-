@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""顶替 blender 命令：云端没有 Blender 程序，只有 pip install bpy 装的模块。
+
+.claude/skills 里 blender-* 的工具靠 run_in_blender.py 启动 Blender，这里认它会用到的几种参数：
+  BLENDER_EXE="$PWD/tools/dev/blender" python3 .claude/skills/blender-core/scripts/run_in_blender.py \
+      --blend <文件.blend 或 .glb> --tool qa_check -- --profile game
+比真的 Blender 多一样：--blend 可以直接给 .glb。
+"""
+import os
+import sys
+
+try:
+    import bpy
+except ImportError:
+    sys.exit("没有 bpy 模块，先运行 pip install bpy")
+
+
+def open_file(path):
+    if path.lower().endswith((".glb", ".gltf")):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
+    else:
+        bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
+
+
+def main():
+    args = sys.argv[1:]
+    own = args[:args.index("--")] if "--" in args else args
+    i = 0
+    while i < len(own):
+        arg = own[i]
+        if arg in ("-b", "--background", "--factory-startup"):
+            i += 1
+        elif arg == "--python-exit-code":
+            i += 2
+        elif arg == "--python-expr":
+            exec(own[i + 1], {"__name__": "__main__"})
+            i += 2
+        elif arg in ("-P", "--python"):
+            path = os.path.abspath(own[i + 1])
+            # 工具从 sys.argv 里找 “--” 后面的参数，再用 __file__ 找同目录的 _bpyx.py
+            scope = sys.modules["__main__"].__dict__
+            scope["__file__"] = path
+            with open(path, encoding="utf-8") as f:
+                exec(compile(f.read(), path, "exec"), scope)
+            i += 2
+        elif arg.startswith("-"):
+            sys.exit(f"tools/dev/blender 不认识参数 {arg}")
+        else:
+            open_file(arg)
+            i += 1
+
+
+main()
