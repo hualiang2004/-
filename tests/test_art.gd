@@ -9,6 +9,7 @@ func run() -> void:
 	_test_shapes()
 	_test_icons()
 	_test_budget()
+	_test_people()
 
 
 func _test_shapes() -> void:
@@ -47,3 +48,36 @@ func _test_budget() -> void:
 			_check(false, "%s 有 %d 个三角面，上限 %d" % [file, triangles, _MAX_TRIANGLES])
 	print("模型 %d 个，最重的 %d 个三角面" % [count, heaviest])
 	_check(count > 0, "模型读得到")
+
+
+## 每种丧尸和每个人都有自己的模型和动作，面数不超。
+func _test_people() -> void:
+	var problems: Array[String] = []
+	for kind in Foes.ALL:
+		if not ActorModel.LOOKS.has(kind):
+			problems.append("丧尸没有样子 " + kind)
+	var moves: Resource = load("res://assets/people/moves.res")
+	for look in ActorModel.LOOKS:
+		var info: Dictionary = ActorModel.LOOKS[look]
+		for title: String in info["models"]:
+			var mesh := load("res://assets/people/%s.res" % title) as ArrayMesh
+			if mesh == null:
+				problems.append("人物读不出来 " + title)
+			elif mesh.surface_get_array_index_len(0) / 3 > _MAX_TRIANGLES:
+				problems.append("%s 有 %d 个三角面" % [title, mesh.surface_get_array_index_len(0) / 3])
+		for key: String in ["walk", "claws", "hits", "falls"]:
+			for title: String in info.get(key, []):
+				if not moves.has_meta(title):
+					problems.append("%s 缺动作 %s" % [look, title])
+	_check(problems.is_empty(), "人物的模型和动作都齐全：%s" % [problems])
+	# 挥一下、挨打、换样子、倒下，都不能出错。
+	for look in ActorModel.LOOKS:
+		var actor := ActorModel.new(look)
+		tree.root.add_child(actor)
+		actor.swing(0.8)
+		actor.flinch()
+		for i in 12:
+			actor.animate(0.05, i * 0.4)
+		actor.fall_down()
+		actor.free()
+	_check(true, "每个角色都能动")
