@@ -9,6 +9,8 @@ var TEST_SAVE := "user://test_save_%d.json" % OS.get_process_id()
 var tree: SceneTree
 var checks := 0
 var failures := 0
+## 正在跑哪一项，失败时一起写出来。
+var where := ""
 
 
 func run() -> void:
@@ -19,7 +21,7 @@ func _check(passed: bool, what: String) -> void:
 	checks += 1
 	if not passed:
 		failures += 1
-		printerr("失败：", what)
+		printerr("失败：", where, what)
 
 
 ## 遮住画面的面积。按 20 像素一格数，准星和摇杆不算遮挡。

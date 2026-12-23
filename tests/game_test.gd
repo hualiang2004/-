@@ -46,6 +46,37 @@ func _until_ready() -> void:
 	await _frame()
 
 
+## 跳到中期：树全点亮，住着铁皮小屋，车停在镇上，料堆是空的。
+func _settle() -> void:
+	var state := GameState.new()
+	for id in Tech.CAR_PARTS:
+		state.build.fitted[id] = true
+	for id in Tech.NODES:
+		state.build.lit[id] = true
+	state.build.stage = CarBuild.Stage.HOME
+	state.build.on_tech()
+	state.build.give_turret()
+	state.gain_weapon(Weapon.of(["sign_pole", "knife"]))
+	state.car_health = state.build.durability()
+	state.step = Quests.index_of("sample")
+	state.foot = Vector3.INF
+	state.car_pose = Transform3D(Basis.IDENTITY, WorldMap.origin(WorldMap.zone_index(0)))
+	main._use_state(state)
+	await _until_ready()
+
+
+## 把车挪到一处停好，人坐在里面。
+func _park_at(at: Vector3, yaw := 0.0) -> void:
+	main.car.transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	main.state.car_pose = main.car.transform
+	main.flow.state = GameFlow.State.IN_CAR
+	main._park()
+	main._sit_inside()
+	main._arrive_here()
+	main.battle.clear()
+	await _seconds(0.2)
+
+
 # ---- 手指 ----
 
 func _press(finger: int, at: Vector2) -> void:
@@ -122,11 +153,6 @@ func _hold_attack(on: bool) -> void:
 
 
 # ---- 改造和拼装 ----
-
-## 自动巡航时，路边正好有够得着的东西。
-func _can_pick() -> bool:
-	var button := main.hud.button("pick")
-	return button != null and button.is_visible_in_tree() and not button.disabled
 
 
 ## 在改造界面里翻到那一页，点一下那一格。

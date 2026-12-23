@@ -85,6 +85,10 @@ func tile(id: String) -> Control:
 	return _tiles[id]["box"]
 
 
+func close_button() -> Label:
+	return _close
+
+
 func action_button() -> Label:
 	return _action
 

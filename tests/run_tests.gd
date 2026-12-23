@@ -17,7 +17,12 @@ func _initialize() -> void:
 	for group in _GROUPS:
 		if not only.is_empty() and not group in only:
 			continue
-		var test: RefCounted = load(_GROUPS[group]).new()
+		var script: GDScript = load(_GROUPS[group])
+		if script == null or not script.can_instantiate():
+			printerr("失败：%s 编译不过" % _GROUPS[group])
+			failures += 1
+			continue
+		var test: RefCounted = script.new()
 		test.tree = self
 		await test.run()
 		SaveFile.new(test.TEST_SAVE).erase()

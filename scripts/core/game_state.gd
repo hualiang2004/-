@@ -451,7 +451,7 @@ func next_car_part() -> String:
 
 ## 装上一样，七样齐了车就能开。
 func fit_car_part(id: String) -> bool:
-	if build.fitted.has(id) or car_part_problem(id) != "":
+	if build.fitted.has(id) or car_part_problem(id) != "" or id != "frame" and not build.fitted.has("frame"):
 		return false
 	var info := Tech.CAR_PARTS[id]
 	if info.has("cost"):

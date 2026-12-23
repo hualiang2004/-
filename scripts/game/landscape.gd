@@ -139,9 +139,12 @@ static func _grass_material(biome: int) -> ShaderMaterial:
 	return _grass_paint[biome]
 
 
-## 在主线程里先把共用的东西准备好，别的线程只读。
+## 在主线程里先把共用的东西准备好，别的线程只读：几个线程一起往里写会丢数据。
 static func warm_up() -> void:
 	Sculpts.warm_up()
+	WorldMap.arms(0)
+	for prop in Props.ALL:
+		Props.bounds(prop)
 	_tuft_mesh()
 	for title in FAR_TREES:
 		far_tree(title)

@@ -780,8 +780,8 @@ func _raise_ridge(bits: int) -> void:
 			_block(Vector3(x, 2.4, 0), Vector3(1.4, 4.8, 9.0), _S.CONCRETE)
 		_roof(Rect2(-6.3, -4.5, 12.6, 9.0), "tunnel", _S.CONCRETE, 0, _S.ROCK, 4.4)
 		_mark("tunnel", 0, 9.0)
-		_put("blockade", -2.6, 0.3, 74)
-		_put("blockade", 2.2, -0.3, 96)
+		_put("blockade", -2.85, 0.3, 74)
+		_put("blockade", 2.75, -0.3, 96)
 
 
 ## 平房有的加盖了一层。
