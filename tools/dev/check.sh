@@ -7,7 +7,7 @@ source "$(dirname "$0")/env.sh"
 role="${1:-}"
 groups=(rules world art ui touch)
 case "$role" in
-美术) mine='^(assets/(models|paint|sounds|icons)|scripts/(art|shaders)/|tools/(art/|bake_models|render_|make_sounds|icon_order)|tests/test_art)' ;;
+美术) mine='^(assets/(models|people|paint|sounds|icons)|scripts/(art|shaders)/|tools/(art/|bake_models|bake_people|render_|make_sounds|icon_order)|tests/test_art)' ;;
 界面) mine='^(assets/(fonts/|LICENSE-lucide)|scenes/ui/|scripts/(ui|panels)/|docs/ui\.md|tests/test_ui)' ;;
 地图)
 	mine='^(scripts/world/|tests/test_world)'

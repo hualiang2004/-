@@ -9,7 +9,7 @@ from people import A, ANK, BONES, DOWN, HIP, KNE
 # 名字：[原来的动作, 循环吗, 打中的时刻（秒）]
 CLIPS = {'idle': ['Idle', True], 'run': ['Running_A', True],
     'chop': ['1H_Melee_Attack_Chop', False, 0.64], 'slash': ['1H_Melee_Attack_Slice_Diagonal', False, 0.42], 'sweep': ['1H_Melee_Attack_Slice_Horizontal', False, 0.27],
-    'heavy': ['2H_Melee_Attack_Chop', False, 0.82], 'reap': ['2H_Melee_Attack_Slice', False, 0.42], 'stab': ['2H_Melee_Attack_Stab', False, 0.44], 'punch': ['Unarmed_Melee_Attack_Punch_A', False, 0.45], 'claw': ['Dualwield_Melee_Attack_Slice', False, 0.0],
+    'heavy': ['2H_Melee_Attack_Chop', False, 0.82], 'reap': ['2H_Melee_Attack_Slice', False, 0.42], 'stab': ['2H_Melee_Attack_Stab', False, 0.44], 'punch': ['Unarmed_Melee_Attack_Punch_A', False, 0.45], 'claw': ['Dualwield_Melee_Attack_Slice', False, 0.57],
     'hit': ['Hit_A', False], 'hit_b': ['Hit_B', False], 'aim': ['2H_Ranged_Aiming', True], 'sit': ['Sit_Chair_Idle', True], 'lie': ['Lie_Idle', True],
     'die': ['Death_A', False], 'die_b': ['Death_B', False], 'two': ['2H_Melee_Idle', True]}
 MAP = {'hips': 'hips', 'spine': 'spine', 'chest': 'chest', 'head': 'head', 'arm': 'upperarm', 'fore': 'lowerarm', 'hand': 'hand', 'leg': 'upperleg', 'shin': 'lowerleg', 'foot': 'foot'}
