@@ -11,7 +11,7 @@
 | 地图 | `scripts/world`，`tests/test_world.gd` | 大地图、每格摆什么、马路、地貌、天光、能拆的东西 |
 | 玩法 | `scripts/core`、`scripts/game`，`scenes/main.tscn`，其余 `tests/` | 战斗、造车、开车、修车铺、解锁树、工坊、任务、难度、存档 |
 | 策划 | `docs/design` 和 GDD | 方案、数值表、任务文案，不改代码 |
-| 主控 | `CLAUDE.md`、`README.md`、`docs/team.md`、`tools/dev`、`.github`，`project.godot`、`export_presets.cfg` | 拆任务、定先后、验收、排合并顺序、定版本号 |
+| 主控 | `CLAUDE.md`、`README.md`、`docs/team.md`、`tools/dev`、`.claude`、`.github`，`project.godot`、`export_presets.cfg` | 拆任务、定先后、验收、排合并顺序、定版本号 |
 
 容易弄混的几处：
 
@@ -40,6 +40,49 @@
 **借改**：非动别人的文件不可，且只有二十行以内，可以直接改，在拉取请求里点名。再多就告诉主控，由主控派给管那块的专员。
 
 **一件事要几位专员配合**时，按“策划 → 美术 → 玩法或地图 → 界面”的先后合并。先合外形再合清单，因为清单里有、外形没有的东西，测试不让过。互相等的时候，先用现成的模型或图标顶上。
+
+## 专员的 skill
+
+`.claude/skills` 里装了 16 个从 GitHub 挑来的 skill，拉到 `main` 就能用。开工时先打开自己那一行里和任务对得上的，不用全读。可用列表里看不到它们，就直接读 `.claude/skills/<名字>/SKILL.md`。来源、星数和许可证见 [.claude/skills/README.md](../.claude/skills/README.md)。
+
+| 专员 | skill | 用来做什么 |
+|---|---|---|
+| 美术 | `blender-core`、`blender-hardsurface-modeling`、`blender-asset-qa` | 用 bpy 建车和道具；倒角和拼接；查重叠面、悬空零件、翻面，拍多角度检查图 |
+| 美术 | `game-visuals`、`godot-shaders`、`create-game-assets` | 把“想要的感觉”变成光照和特效；写着色器；一批素材保持同一种画风 |
+| 界面 | `game-ui-ux`、`godot-ui-control` | HUD 层级、触摸热区、安全区、对比度；Godot 的容器和主题 |
+| 地图 | `level-design`、`procedural-gen`、`godot-3d-essentials`、`performance-optimization` | 地标、引导和松紧节奏；按种子撒东西、查连通；天光和环境；查掉帧 |
+| 玩法 | `survival-crafting`、`game-feel`、`godot-gdscript`、`performance-optimization` | 采集、制作、升级的循环；命中和拾取的手感；GDScript 写法；查掉帧 |
+| 策划 | `game-docs`、`survival-crafting`、`level-design` | 方案怎么写、数值只放一处；生存制作类的设计要点；关卡节奏 |
+
+没有找到又热门又合适的数值平衡 skill，策划的数值表还是照 `docs/design` 的要求写，用试玩机器人的结果核对。
+
+**和本项目的约定冲突时，听本项目的。** 会碰到的几处：
+
+- 画风已经定了：手绘质感、白线界面。skill 里“先定方向、换配色、换字体”的步骤跳过。
+- 按钮用自写的多指按钮，不用 Godot 的 `Button` 和 `VirtualJoystick`。游戏没有手柄，焦点导航那几节跳过。
+- 渲染器是 Mobile：没有 SSAO、SSR、SDFGI 和体积雾。
+- 模型由 `tools/art` 的脚本生成，没有 UV，单个不超过 4500 个三角面。skill 里的面数、材质数和 UV 要求不算数。
+- 策划一个系统一个文件，放在 `docs/design`，不建 `features/` 目录，也不搬动 GDD。
+- 验收以 `tools/dev/check.sh` 为准，skill 自带的检查只作参考。
+
+### 检查模型
+
+云端没有 Blender 程序，`tools/dev/blender` 用 bpy 模块顶替它，skill 里的命令因此能直接跑，还可以直接打开 `.glb`。第一次用先装：
+
+```
+pip install bpy
+apt-get update && apt-get install -y libegl1 mesa-vulkan-drivers   # 只有拍图要用
+```
+
+```
+python3 tools/art/vehicles.py /tmp/models      # 先建好这个目录
+export BLENDER_EXE="$PWD/tools/dev/blender"
+RUN=.claude/skills/blender-core/scripts/run_in_blender.py
+python3 $RUN --blend /tmp/models/sedan.glb --tool qa_check -- --profile game --no-uv
+python3 $RUN --blend /tmp/models/sedan.glb --tool review_shots -- --mode wire --out /tmp/models/sedan.png
+```
+
+skill 文里写的 `python skills/…` 都换成 `.claude/skills/…`。
 
 ## 验收
 
