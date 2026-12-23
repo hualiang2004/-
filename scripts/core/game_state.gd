@@ -670,7 +670,7 @@ func night_waves() -> Array[int]:
 		return [2, 3]
 	var strength := maxi(2, 2 + floori(mini(threat, 12) * 1.4) + (2 if build.body == "fire" else 0) - beaten * 2)
 	if siege:
-		return [maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1, strength + 2]
+		return [maxi(2, strength - 3), maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1]
 	return [strength, strength + 1, strength + 3]
 
 
