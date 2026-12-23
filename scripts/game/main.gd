@@ -8,6 +8,13 @@ const _FAINT_HEALTH := 40.0
 const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
 const _SLEEP_SPEED := 10.0
+## 拆东西大约多久抡一下。
+const _CHOP_SECONDS := 0.85
+## 收招的时候点了一下攻击，记住这么久，收完就接着打。
+const _TAP_MEMORY := 0.3
+## 合成机响着的时候离开研究所，过几秒就算丢下它了。
+const _LEAVE_SECONDS := 10.0
+const _RETRY := "备好了再守一夜，下次来的会少一些。"
 
 ## 背包对倒时的分类，按垃圾里最多的那种材料算。
 const _JUNK_KINDS: Array[Array] = [["metal", "金属"], ["wood", "木头"], ["plastic", "塑料"], ["other", "其他"]]
@@ -29,7 +36,15 @@ var _hud_feed := HudFeed.new(self)
 var _salvaging := -1
 ## 每件东西已经砸了几成，走开再回来接着砸。
 var _cracks: Dictionary[int, float] = {}
-var _clank_left := 0.0
+## 拆东西抡到哪儿了，每一下多长。
+var _chop_time := 0.0
+var _chop_beat := _CHOP_SECONDS
+## 收招时点的那一下还记着几秒。
+var _tap_left := 0.0
+## 感染快到顶的提醒说过了。
+var _fever_warned := false
+## 离开响着的合成机，还剩几秒。
+var _leave_left := _LEAVE_SECONDS
 ## 正躺着睡觉睡了几秒，睡着后时间过得快。
 var _slept := 0.0
 var _car_before_sleep := 0.0
@@ -235,7 +250,7 @@ func _process(delta: float) -> void:
 		GameFlow.State.EXPLORING when running:
 			battle.tick(delta)
 			_salvage(delta)
-			_fight()
+			_fight(delta)
 			_unload_bag()
 		GameFlow.State.DRIVING when running:
 			battle.tick(delta)
@@ -247,7 +262,7 @@ func _process(delta: float) -> void:
 			battle.tick(delta)
 			# 车可能就在这一下被拆烂，人已经不在炮台后面了。
 			if flow.state == GameFlow.State.GUNNING:
-				gunner.tick(_is_attacking())
+				gunner.tick(_is_attacking(), delta)
 		GameFlow.State.IN_CAR when running:
 			if _is_under_siege():
 				battle.tick(delta)
@@ -390,7 +405,7 @@ func _on_action(id: String) -> void:
 				player.set_look(state)
 				hud.show_toast("换上%s" % state.weapon().title())
 		"medkit":
-			_use(state.heal(), "生命恢复了", "不用包扎" if state.health >= state.max_health() else "没有急救包")
+			_use(state.heal(), "生命恢复了", "不用包扎" if state.health >= state.max_health() and state.infection <= 0.0 else "没有急救包")
 		"food":
 			_use(state.eat(), "吃了一份食物", "没有食物" if state.supplies["food"] <= 0 else "已经吃饱了")
 		"serum":
@@ -562,7 +577,7 @@ func _on_go_pressed(at: Vector3) -> void:
 	state.pin = at
 	hud.map_panel.close()
 	if state.siege:
-		hud.show_toast("你丢下合成机走了，得再守一夜才行")
+		hud.show_toast("一离开研究所，合成机就会停，今晚就白守了")
 	if flow.state == GameFlow.State.CRUISING or not state.build.is_home():
 		driver.set_route(at)
 		_route_total = maxf(1.0, driver.route_left())
@@ -739,23 +754,41 @@ func _salvage(delta: float) -> void:
 		_stop_salvage()
 		hud.show_toast(problem)
 		return
+	var whole := state.salvage_seconds(spot.prop)
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
-		_clank_left = 0.0
-	_cracks[near] = _cracks.get(near, 0.0) + delta / state.salvage_seconds(spot.prop)
+		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, 0.0)))
+		_chop_time = 0.0
+	_cracks[near] = _cracks.get(near, 0.0) + delta / whole
 	player.face(spot.position)
-	world.shake_spot(near, 0.025)
-	_clank_left -= delta
-	if _clank_left <= 0.0:
-		_clank_left = 0.42
-		player.swing(0.4)
-		Sounds.play("clank", -4.0, 0.2)
-		Sounds.buzz(15)
-		var dust: Color = Shapes.WOOD if Props.TRUNKS.has(spot.prop) else Shapes.WARM_GLOW
-		effects.burst(spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6), dust, 3, 0.05)
+	_chop(spot, delta)
 	if _cracks[near] >= 1.0:
 		_finish_salvage(spot)
+
+
+## 每一下多长：凑成整数下，最后一下打中的时候东西正好拆掉，总时间不变。
+static func _chop_seconds(left: float) -> float:
+	var times := maxi(1, roundi(left / _CHOP_SECONDS + 1.0 - Battle.HIT_AT))
+	return maxf(0.1, left / (times - 1.0 + Battle.HIT_AT))
+
+
+## 抡一下，打中的那一刻才有声音和火花，东西跟着晃一下。
+func _chop(spot: ZonePlan.Spot, delta: float) -> void:
+	var before := _chop_time / _chop_beat
+	_chop_time += delta
+	var now := _chop_time / _chop_beat
+	if before == 0.0 or floori(now) > floori(before):
+		player.swing(_chop_beat)
+	var since := fposmod(now - Battle.HIT_AT, 1.0) * _chop_beat if now >= Battle.HIT_AT else INF
+	world.shake_spot(spot.id, 0.06 * maxf(0.0, 1.0 - since / 0.18))
+	if floori(now + 1.0 - Battle.HIT_AT) <= floori(before + 1.0 - Battle.HIT_AT):
+		return
+	Sounds.play("clank", -4.0, 0.2)
+	Sounds.buzz(20)
+	player.shake(0.06)
+	var dust: Color = Shapes.WOOD if Props.TRUNKS.has(spot.prop) else Shapes.WARM_GLOW
+	effects.burst(spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6), dust, 5, 0.06)
 
 
 ## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
@@ -966,20 +999,32 @@ func _welcome_back(seconds: float) -> void:
 
 # ---- 打架和感染 ----
 
-func _fight() -> void:
-	if _is_attacking() and _salvaging < 0:
-		battle.player_attack()
+func _fight(delta: float) -> void:
+	_tap_left = _TAP_MEMORY if _is_attacking() and _salvaging < 0 else _tap_left - delta
+	if _tap_left > 0.0 and _salvaging < 0 and battle.player_attack():
+		_tap_left = 0.0
 	var gun := state.weapon().is_gun() and not state.is_zombie and state.supplies["ammo"] > 0
 	player.model.pose = ActorModel.Pose.AIM if gun and _salvaging < 0 and battle.locked_target() != null \
 		else (ActorModel.Pose.REACH if state.is_zombie else ActorModel.Pose.NORMAL)
 
 
 func _check_infection() -> void:
+	if state.infection >= GameState.SAFE_INFECTION and state.infection_cap() < GameState.TURN_AT and not state.is_zombie and not _fever_warned:
+		_fever_warned = true
+		hud.show_toast("伤口在发烧。急救包能压下去一些，在草床上睡一觉也管用")
+	elif state.infection < GameState.SAFE_INFECTION - 20.0:
+		_fever_warned = false
 	if not state.must_choose() or switching or hud.is_blocking() or not flow.is_on_foot() or player.is_resting():
 		return
 	var options: Array = []
 	if state.supplies["serum"] > 0:
 		options.append(["打血清（还有 %d 支）" % state.supplies["serum"], func() -> void:
+			state.use_serum()
+			player.set_look(state)
+			hud.show_toast("血清起效了，你还是人")])
+	elif state.recipe_problem("serum") == "":
+		options.append(["用手上的材料赶做一支血清", func() -> void:
+			state.make("serum")
 			state.use_serum()
 			player.set_look(state)
 			hud.show_toast("血清起效了，你还是人")])
@@ -996,6 +1041,9 @@ func _on_player_down() -> void:
 		return
 	var home := state.build.is_home()
 	var final := state.siege
+	if final:
+		# 守合成机的人倒下了，这一夜就不算数。
+		state.lose_siege()
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()
@@ -1008,7 +1056,8 @@ func _on_player_down() -> void:
 			state.dropped = {"at": [player.position.x, player.position.z], "bag": state.bag.duplicate()}
 			state.bag.clear()
 			_show_dropped()
-		battle.clear()
+		# 冲着车来的那一波还在外面，不会因为你昏倒就散了。
+		battle.clear(home)
 		for i in 20:
 			# 分成小步走，天黑天亮都不会漏掉。
 			_skip_hours(_FAINT_HOURS / 20.0)
@@ -1018,20 +1067,18 @@ func _on_player_down() -> void:
 			_sit_inside()
 		else:
 			_stand_at(Shop.at("straw") + Vector3(-1.6, 0, -1.2), 90.0)
-		_arrive_here()
-		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s" % [
-			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else ""], [["继续", func() -> void:
-				# 昏着的时候天亮了，疫苗也做好了。
-				if final and not state.siege:
-					_show_ending()]])
+		_arrive_here(home)
+		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
+			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
+			"\n\n没人看着，合成机停了。" + _RETRY if final else ""], [["继续", func() -> void: pass]])
 		_save())
 
 
 ## 突然到了一个远地方：先把周围摆好，再让人看见。
-func _arrive_here() -> void:
+func _arrive_here(keep_raiders := false) -> void:
 	world.watch = _focus()
 	world.finish_loading()
-	battle.populate()
+	battle.populate(keep_raiders)
 
 
 # ---- 昼夜 ----
@@ -1045,6 +1092,7 @@ func _is_time_running() -> bool:
 func _run_time(delta: float) -> void:
 	if not _is_time_running():
 		return
+	_guard_synth(delta)
 	var asleep := _is_sleeping()
 	if asleep and _slept > 0.5 and (state.car_health < _car_before_sleep - 1.0 or state.door < _door_before_sleep or state.health < _health_before_sleep - 1.0):
 		player.get_up()
@@ -1060,6 +1108,30 @@ func _run_time(delta: float) -> void:
 			_on_dusk()
 		"dawn":
 			_on_dawn()
+
+
+## 合成机响着的时候，人和车都得留在研究所。走开了先提醒，不回来就断了。
+func _guard_synth(delta: float) -> void:
+	if not state.siege or _at_lab(car.position) and _at_lab(_focus()):
+		_leave_left = _LEAVE_SECONDS
+		return
+	if _leave_left == _LEAVE_SECONDS:
+		hud.show_alert("快回研究所", true)
+		hud.show_toast("合成机没人守着，%d 秒后就会停" % _LEAVE_SECONDS)
+	_leave_left -= delta
+	if _leave_left > 0.0:
+		return
+	# 自己走开的不算输，下次来的不会变少。
+	state.siege = false
+	Sounds.play("lose")
+	hud.show_alert("合成机停了", true)
+	hud.show_toast("你离开了研究所，合成机停了，得再守一夜")
+	battle.start_night()
+	_save()
+
+
+static func _at_lab(at: Vector3) -> bool:
+	return WorldMap.zone_of(WorldMap.index_at(at)) == Quests.LAB_ZONE
 
 
 func _is_sleeping() -> bool:
@@ -1148,7 +1220,7 @@ func _on_car_wrecked() -> void:
 		battle.populate()
 		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n%s" % [
 			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
-			"\n合成机停了，下一个夜晚会重新响起来。" if retry else "",
+			"\n合成机停了。" + _RETRY if retry else "",
 			"天黑前把营地展开，护栏和炮台升上去，记得修车。" if home else "骨架车挡不住丧尸，夜里把它停在一边，人躲进铺子里。"], [["继续", func() -> void: pass]])
 		_save())
 
@@ -1198,9 +1270,22 @@ func _use_landmark(id: String) -> void:
 			if state.flags.has("vaccine"):
 				hud.show_toast("合成机还在生产疫苗")
 			elif state.flags.has("synth"):
-				hud.show_toast("合成机正在预热，天黑以后会响一整夜" if not state.siege else "合成机响着，守到天亮就好了")
+				if state.siege:
+					hud.show_toast("合成机响着，守到天亮就好了")
+				else:
+					_show_checklist("合成机正在预热，天黑以后会响一整夜。")
 			elif state.flags.has("sample") and state.flags.has("herb"):
-				_take("synth", "合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来，先把车收拾结实。")
+				_take("synth", "合成机启动了")
+				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+
+
+## 守最后一夜之前，还差什么一条条写清楚。
+func _show_checklist(opening: String) -> void:
+	var lines: Array[String] = []
+	for item in state.siege_checklist():
+		lines.append("%s　%s" % ["备好了" if item["ready"] else "还不够", item["text"]])
+	hud.show_dialog("守一夜", "%s\n车要停在研究所，人倒下、车烂了或者走开，都得重来。\n\n%s" % [opening, "\n".join(lines)],
+		[["知道了", func() -> void: pass]])
 
 
 func _take(flag: String, text: String) -> void:

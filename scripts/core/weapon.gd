@@ -27,6 +27,10 @@ const PERKS: Dictionary[String, Dictionary] = {
 	"seeker": {"name": "寻晶", "note": "掉晶体的机会多一半"},
 }
 const MAX_LEVEL := 10
+## 出手放慢以后，每一下相应打得更重，一秒打掉的血和原来差不多。
+const HEFT := 1.75
+## 挥一下最快、最慢要几秒，含起手和收招。
+const SWING_LIMITS := Vector2(0.5, 1.6)
 ## 每强化一级伤害加多少。
 const LEVEL_POWER := 0.1
 
@@ -48,7 +52,7 @@ const KINDS: Dictionary[String, Dictionary] = {
 	"spear": {"name": "长矛", "power": 1.15, "pace": 0.85, "reach": 2.8, "note": "离得远也能捅到"},
 	"scythe": {"name": "大镰刀", "power": 1.2, "pace": 1.1, "reach": 2.5, "targets": 6, "note": "一下割倒一片"},
 	"greatsword": {"name": "巨剑", "power": 1.35, "pace": 1.2, "reach": 2.6, "targets": 5, "note": "大范围横扫"},
-	"chainsaw": {"name": "链锯", "power": 0.55, "pace": 0.32, "reach": 1.9, "break": 2.0, "note": "不停地锯，拆东西最快"},
+	"chainsaw": {"name": "链锯", "power": 0.9, "pace": 0.55, "reach": 1.9, "break": 2.0, "note": "不停地锯，拆东西最快"},
 	"baton": {"name": "电棍", "power": 1.1, "pace": 0.8, "reach": 1.9, "shock": 5.0, "note": "一碰就麻"},
 	"gauntlet": {"name": "拳套", "power": 1.15, "pace": 0.6, "reach": 1.7, "stun": 0.3, "note": "连打带晕"},
 	"pistol": {"name": "手枪", "power": 0.7, "pace": 0.9, "reach": 1.8, "note": "轻便"},
@@ -294,12 +298,12 @@ func melee_damage() -> float:
 	for hit in hits:
 		total += hit * share
 		share *= _NEXT_SHARE
-	return total * info()["power"] * power()
+	return total * info()["power"] * power() * HEFT
 
 
 ## 挥一次要多少秒。越重越慢，弹簧能加快。
 func swing_seconds() -> float:
-	return clampf((0.40 + weight() * 0.06 - sum("speed")) * info()["pace"] * _pace(), 0.18, 1.5)
+	return clampf((0.76 + weight() * 0.07 - sum("speed") * HEFT) * info()["pace"] * _pace(), SWING_LIMITS.x, SWING_LIMITS.y)
 
 
 func _pace() -> float:
@@ -313,7 +317,7 @@ func targets() -> int:
 
 ## 拆东西的速度倍数。
 func break_speed() -> float:
-	return (1.0 + clampf(melee_damage() / 70.0, 0.0, 1.6)) * info().get("break", 1.0)
+	return (1.0 + clampf(melee_damage() / (70.0 * HEFT), 0.0, 1.6)) * info().get("break", 1.0)
 
 
 func shock() -> float:
