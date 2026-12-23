@@ -575,11 +575,26 @@ func _test_gunner() -> void:
 	main.gunner.look_at_point(foe.chest())
 	await _frame()
 	_check(main.gunner.aimed_at() == foe, "瞄得准")
+	# 准星对着的画红标，正后方的箭头朝下，右后方的朝右。
+	var camera := main.get_viewport().get_camera_3d()
+	var right := camera.global_basis.x
+	var back := Vector3(camera.global_basis.z.x, 0, camera.global_basis.z.z).normalized()
+	for threat: Array in [[foe.chest(), Vector2.ZERO], [camera.global_position + back * 8.0, Vector2.DOWN], [camera.global_position + right * 8.0 + back, Vector2.RIGHT]]:
+		main.hud.show_threats(camera, [{"at": threat[0], "on": "car", "fresh": 1.0}] as Array[Dictionary])
+		var arrows := main.hud.threat_marks.arrows()
+		_check(arrows.is_empty() if threat[1] == Vector2.ZERO else arrows.size() == 1 and arrows[0].way.normalized().dot(threat[1]) > 0.9, "谁在打车，指得对：%s" % threat[1])
 	var ammo := main.state.supplies["ammo"]
 	_hold_attack(true)
 	await _seconds(2.0)
 	_hold_attack(false)
 	_check(foe.health < foe.max_health and main.state.supplies["ammo"] < ammo, "按住攻击键开火：%d / %d" % [foe.health, foe.max_health])
+	# 几秒不开火，炮台自己打；按下攻击键又归人管。
+	await _seconds(Gunner._IDLE_SECONDS + 0.5)
+	_check(main.gunner.is_auto() and main.battle.manned_slot == "", "不开火的时候炮台自己打")
+	_hold_attack(true)
+	await _seconds(0.2)
+	_hold_attack(false)
+	_check(not main.gunner.is_auto() and main.battle.manned_slot == "gun1", "按住攻击键就接过来")
 	await _tap(main.hud.button("swap"))
 	_check(main.gunner.slot == "gun2", "换到下一座")
 	await _tap(main.hud.button("context"))
@@ -1018,8 +1033,8 @@ func _test_infection() -> void:
 	main.state.hurt(1.0, 100.0)
 	await _frame()
 	await _frame()
-	_check(main.hud.is_dialog_open(), "感染满了要做选择")
-	await _dialog()
+	_check(main.hud.is_dialog_open() and main.hud.dialog_text(0) == "用手上的材料赶做一支血清", "感染满了要做选择，有材料还能赶做血清")
+	await _dialog(1)
 	_check(main.state.is_zombie, "变成丧尸")
 	await _frame()
 	main.player.teleport(WorldMap.LANDMARKS["lin"] + Vector3(-1.2, 0, 0), 0.0, 0.0)
@@ -1102,7 +1117,7 @@ func _test_faint() -> void:
 
 
 ## 丧尸刚倒下就弹出对话框，模型释放以后再继续，不能崩溃。
-## 最后一夜昏过去，天亮了疫苗也做好了：先说昏倒，再放结局，之后照样能进改造。
+## 最后一夜人倒下了，拖到天亮也不算守住；醒着守到天亮才有结局，之后照样能进改造。
 func _test_faint_at_last_dawn() -> void:
 	var state := main.state
 	if main.flow.is_on_foot():
@@ -1113,10 +1128,30 @@ func _test_faint_at_last_dawn() -> void:
 	state.clock.hour = 5.0
 	main._on_player_down()
 	await _until_ready()
-	_check(not state.clock.is_night() and state.flags.has("vaccine") and main.hud.is_dialog_open(), "昏着的时候天亮，也算守住了")
+	_check(not state.clock.is_night() and not state.flags.has("vaccine") and not state.siege and state.siege_losses == 1 and main.hud.is_dialog_open(), "昏着的时候天亮，不算守住")
 	await _dialog()
 	await _frame()
-	_check(main.hud.is_dialog_open(), "关掉昏倒的说明，接着是结局")
+	_check(not main.hud.is_dialog_open(), "没有结局")
+	# 离开研究所：先提醒，过一会儿合成机就停。
+	await _menu("exit")
+	await _until_ready()
+	state.clock.hour = 1.0
+	state.siege = true
+	await _seconds(2.0)
+	_check(state.siege, "刚离开研究所还来得及回去")
+	await _seconds(main._LEAVE_SECONDS)
+	_check(not state.siege and not state.flags.has("vaccine") and state.siege_losses == 1, "一直不回来，合成机就停了，也不算输过")
+	main.battle.clear()
+	await _enter_car()
+	state.siege = true
+	state.clock.hour = DayClock.DAWN - 0.02
+	var end := clock + 8.0
+	while clock < end and not state.flags.has("vaccine"):
+		await _frame()
+	_check(state.flags.has("vaccine"), "守到天亮才有疫苗")
+	await _until_ready()
+	await _frame()
+	_check(main.hud.is_dialog_open(), "接着是结局")
 	await _dialog()
 	await _frame()
 	_check(not main.hud.is_dialog_open() and main.flow.state == GameFlow.State.IN_CAR, "看完结局坐在车里")

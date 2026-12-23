@@ -39,7 +39,7 @@ const BODIES: Dictionary[String, Dictionary] = {
 	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
 		"half": 1.23, "floor": 0.50, "height": 2.00, "grid": -1.30, "cab": 1.55,
 		"power": 5, "durability": 150, "tank": 60, "trunk": 60, "slots": ["gun1", "gun2", "gun3", "nose", "roof1", "roof2", "left", "right", "rear"],
-		"project": true, "cost": {"scrap": 110, "plastic": 40, "glass": 20, "parts": 25, "electronics": 10}, "comps": {"tire": 4, "engine": 1}, "tech": "van"},
+		"project": true, "cost": {"scrap": 80, "plastic": 26, "glass": 14, "electronics": 6}, "comps": {"tire": 2, "engine": 1}, "tech": "van"},
 	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 5, "rows": 10, "paint": 1,
 		"half": 1.48, "floor": 0.70, "height": 2.10, "grid": -1.60, "cab": 1.70,
 		"power": 8, "durability": 280, "tank": 90, "trunk": 100, "slots": ["gun1", "gun2", "gun3", "gun4", "nose", "roof1", "roof2", "left", "right", "rear"],

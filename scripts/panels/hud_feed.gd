@@ -13,6 +13,7 @@ func _init(main: Main) -> void:
 
 func refresh() -> void:
 	_main.hud.show_foes(_main.get_viewport().get_camera_3d(), _main.battle.foes if _main.battle.visible else ([] as Array[Zombie]))
+	_main.hud.show_threats(_main.get_viewport().get_camera_3d(), _main.battle.threats() if _main.battle.visible else ([] as Array[Dictionary]))
 	_status_left -= _main.get_process_delta_time()
 	if _status_left <= 0.0:
 		# 数字不用每帧都算。
