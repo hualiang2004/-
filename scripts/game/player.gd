@@ -10,6 +10,12 @@ const _INSIDE_SPEED := 1.8
 const _GRAVITY := 15.0
 const _FOLLOW_DISTANCE := 5.2
 const _TURN_SPEED := 12.0
+## 抡家伙的时候脚下慢下来。
+const _SWING_WALK := 0.6
+## 背后有东西挡着，镜头被顶到这么近就抬高，从头顶上看过去；再近就先不画人，免得头发挡住屏幕。
+const _TIGHT := Vector2(1.6, 3.4)
+const _LIFT := 0.85
+const _HIDE_AT := 1.3
 const _OUTSIDE_RADIUS := 0.3
 const _INSIDE_RADIUS := 0.2
 
@@ -32,6 +38,9 @@ var _camera := Camera3D.new()
 var _shake := 0.0
 var _facing_left := 0.0
 var _step_left := 0.0
+var _swing_left := 0.0
+## 镜头抬高了几成。
+var _lifted := 0.0
 ## 手电筒挂在人身上，进了车跟着人一起藏起来。
 var _torch := SpotLight3D.new()
 
@@ -176,6 +185,7 @@ func set_flashlight(on: bool) -> void:
 
 
 func swing(seconds: float) -> void:
+	_swing_left = seconds * Battle.HIT_AT
 	model.swing(seconds)
 
 
@@ -217,6 +227,7 @@ func _process(delta: float) -> void:
 	_camera.h_offset = randf_range(-0.12, 0.12) * _shake
 	_camera.v_offset = randf_range(-0.12, 0.12) * _shake
 
+	_clear_view(delta)
 	_facing_left -= delta
 	var direction := _direction()
 	if _inside:
@@ -235,12 +246,23 @@ func _process(delta: float) -> void:
 		Sounds.play("step", -14.0, 0.15)
 
 
+## 背靠着车或者墙的时候，不让自己的后脑勺挡住丧尸。
+func _clear_view(delta: float) -> void:
+	if _inside or _resting:
+		return
+	var room := _arm.get_hit_length()
+	_lifted = lerpf(_lifted, 1.0 - smoothstep(_TIGHT.x, _TIGHT.y, room), minf(1.0, delta * 8.0))
+	_arm.position.y = _STANDING_EYE + _LIFT * _lifted
+	model.visible = room > _HIDE_AT
+
+
 func _physics_process(delta: float) -> void:
 	if _resting:
 		if controls.get_move().length() > 0.4:
 			get_up()
 		return
-	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED)
+	_swing_left -= delta
+	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * (_SWING_WALK if _swing_left > 0.0 else 1.0))
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
 

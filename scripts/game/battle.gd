@@ -9,6 +9,10 @@ signal crystal_found(tier: String)
 
 ## 弹药打光以后，炮台只能慢慢点射。
 const _EMPTY_SLOWDOWN := 3.0
+## 挥到几成的时候打中，前面是起手，后面是收招。和 ActorModel 的动作对得上。
+const HIT_AT := 0.45
+## 出手慢了，打晕和电麻也留得久一点。
+const _MELEE_DAZE := 1.6
 ## 榴弹飞多久落地。
 const _SHELL_SECONDS := 0.8
 ## 站在升降架上开枪，伤害和射程多几成。
@@ -74,11 +78,14 @@ func is_night() -> bool:
 
 # ---- 场面 ----
 
-func clear() -> void:
+## keep_raiders 为真时，已经来了的尸潮留着。
+func clear(keep_raiders := false) -> void:
 	for foe in foes:
-		foe.queue_free()
-	foes.clear()
-	_to_spawn.clear()
+		if not keep_raiders or not foe.raider:
+			foe.queue_free()
+	foes = foes.filter(func(foe: Zombie) -> bool: return keep_raiders and foe.raider)
+	if not keep_raiders:
+		_to_spawn.clear()
 	_waves.clear()
 	_night_on = false
 	_out.clear()
@@ -88,11 +95,11 @@ func clear() -> void:
 
 
 ## 换了进度或者天亮以后，附近重新摆一批。
-func populate() -> void:
-	clear()
+func populate(keep_raiders := false) -> void:
+	clear(keep_raiders)
 	_roam(14.0)
 	if is_night():
-		start_night()
+		start_night(not keep_raiders)
 
 
 ## 人或者开着的车在哪里，丧尸围着这里摆。
@@ -181,14 +188,14 @@ func hurt_car(amount: float) -> void:
 		state.car_health = 1.0
 
 
-## 天黑了，或者夜里才到这个地方。已经过去的几波不补。
-func start_night() -> void:
+## 天黑了，或者夜里才到这个地方。skip_missed 为真时已经过去的几波不补。
+func start_night(skip_missed := true) -> void:
 	_night_on = true
 	_waves = state.night_waves()
 	# 最后一夜从干净的院子开始，难度只看尸潮。
 	if state.siege and state.waves_done == 0:
 		_send_away(42.0)
-	while state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
+	while skip_missed and state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
 	_trickle_left = 2.0
 	if state.flags.has("can_joined") and _mate == null:
@@ -239,6 +246,16 @@ func call_pack(caller: Zombie) -> void:
 			foe.alert()
 
 
+## 刚打中车、人或者护栏的丧尸，给屏幕边上的箭头用。at 是胸口的位置，on 是 car、player 或 fence，
+## fresh 刚打中是 1，慢慢降到 0。
+func threats() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for foe in foes:
+		if foe.alive and foe.struck_left > 0.0:
+			result.append({"at": foe.chest(), "on": foe.struck, "fresh": foe.struck_left / Zombie.MARK_SECONDS})
+	return result
+
+
 func hunting_count() -> int:
 	return foes.filter(func(foe: Zombie) -> bool: return foe.hunting).size()
 
@@ -278,10 +295,10 @@ func spacing(self_foe: Zombie) -> Vector3:
 
 # ---- 玩家 ----
 
-## 按住攻击键时每帧调用。有枪有弹药、目标够远就开枪，贴脸就砸。
-func player_attack() -> void:
+## 按住攻击键时每帧调用。有枪有弹药、目标够远就开枪，贴脸就砸。返回这一下出手了没有。
+func player_attack() -> bool:
 	if _attack_left > 0.0 or not player.is_outside():
-		return
+		return false
 	var weapon := state.weapon()
 	var gun := weapon.is_gun() and not state.is_zombie and state.supplies["ammo"] > 0
 	var high := player.is_high()
@@ -294,18 +311,19 @@ func player_attack() -> void:
 			_shoot(weapon, player.model.hand, target, player.position + Vector3.UP * 0.95, state.gun_power() * (_HIGH_POWER if high else 1.0), true)
 			_spend_ammo(weapon.ammo_per_shot())
 			noise(player.position, 24.0)
-			return
+			return true
 	if high:
 		# 在台子上抡不到地上的丧尸。
-		return
+		return false
 	_attack_left = state.swing_seconds()
 	player.swing(_attack_left)
-	Sounds.play("swing", -6.0)
+	get_tree().create_timer(_attack_left * HIT_AT * 0.6, false).timeout.connect(Sounds.play.bind("swing", -6.0))
 	var target := close if close != null else nearest(player.position, weapon.reach() + 1.4, false)
 	if target != null:
 		player.face(target.position)
 	# 等手挥下来再算打中。
-	get_tree().create_timer(minf(_attack_left * 0.45, 0.32), false).timeout.connect(_land_swing)
+	get_tree().create_timer(_attack_left * HIT_AT, false).timeout.connect(_land_swing)
+	return true
 
 
 ## 枪能不能打到东西，用来决定准星和提示。
@@ -352,6 +370,7 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
+	foe.mark("player")
 	_hurt_player(amount, bite)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
 		foe.shove(foe.position - player.position, 2.0)
@@ -369,6 +388,7 @@ func _hurt_player(amount: float, bite: float) -> void:
 
 
 func car_bitten(foe: Zombie, amount: float) -> void:
+	foe.mark("car")
 	Sounds.play("car_hit", -6.0)
 	effects.burst(car.nearest_point(foe.position) + Vector3.UP * 0.8, Shapes.STEEL, 3, 0.06)
 	var thorns := state.build.thorns()
@@ -379,6 +399,7 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
 func spit(foe: Zombie, target: Vector3, amount: float) -> void:
+	foe.mark("player" if player.is_outside() and not driving else "car")
 	Sounds.play("flame", -10.0)
 	target.y = 0.1
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
@@ -456,7 +477,7 @@ func _land_swing() -> void:
 	if hits > 0:
 		Sounds.play("hit", -2.0)
 		Sounds.buzz(25)
-		player.shake(0.12 + minf(amount, 80.0) * 0.004)
+		player.shake(0.12 + minf(amount, 140.0) * 0.0025)
 		if weapon.weight() > 3.0:
 			Sounds.play("clank", -8.0)
 
@@ -469,22 +490,22 @@ func _strike(foe: Zombie, amount: float, push: Vector3, weapon: Weapon, mine: bo
 	if weapon.has_perk("crit") and randf() < 0.25:
 		amount *= 2.0
 	if mine and weapon.has_perk("leech"):
-		state.health = minf(state.max_health(), state.health + minf(3.0, amount * 0.05))
+		state.health = minf(state.max_health(), state.health + minf(3.0 * Weapon.HEFT, amount * 0.05))
 	damage(foe, amount, push, false, weapon.has_perk("pierce"))
 	if not foe.alive and weapon.has_perk("blast"):
-		_explode(foe.position, minf(30.0, amount * 0.5), false)
+		_explode(foe.position, minf(30.0, amount * 0.5 / Weapon.HEFT), false)
 
 
 ## 电、火、震晕三种附加效果。
 func _elements(foe: Zombie, weapon: Weapon) -> void:
 	if weapon.shock() > 0.0:
-		foe.stunned = maxf(foe.stunned, 0.25 + weapon.shock() * 0.05)
+		foe.stunned = maxf(foe.stunned, (0.25 + weapon.shock() * 0.05) * _MELEE_DAZE)
 		effects.arc(foe.chest() + Vector3(0.3, 0.5, 0), foe.position)
 		Sounds.play("zap", -8.0)
 	if weapon.fire() > 0.0:
 		foe.burning = maxf(foe.burning, 1.5 + weapon.fire() * 0.25)
 	if weapon.stun() > 0.0:
-		foe.stunned = maxf(foe.stunned, weapon.stun())
+		foe.stunned = maxf(foe.stunned, weapon.stun() * _MELEE_DAZE)
 
 
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
@@ -615,7 +636,7 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	var tough := Foes.toughness(state.threat)
 	if kind == "brute":
 		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
-		tough *= 1.0 - state.beaten * 0.2
+		tough *= 1.0 - state.leniency() * 0.2
 	elif night:
 		tough *= Foes.NIGHT["health"]
 	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
@@ -796,6 +817,7 @@ func _run_spikes(delta: float) -> void:
 
 ## 丧尸啃护栏。
 func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
+	foe.mark("fence")
 	Sounds.play("car_hit", -10.0, 0.2)
 	effects.burst(camp.panel_point(index, foe.position) + Vector3.UP * 0.7, Shapes.WOOD if state.build.levels["fence"] == 1 else Shapes.STEEL, 3, 0.06)
 	camp.hit_panel(index, amount)

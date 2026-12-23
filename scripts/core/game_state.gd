@@ -10,6 +10,13 @@ const DAY_FOOD := 26.0
 const SERUM_DOSE := 100.0
 const TURN_AT := 100.0
 const MEDKIT_HEAL := 50.0
+## 急救包顺带消毒，压下去多少感染。
+const MEDKIT_CLEAN := 15.0
+## 住进小屋以前做不了血清，感染最多涨到这儿，不会把人逼成丧尸。
+const SAFE_INFECTION := 90.0
+## 还没有小屋的头几天手无寸铁，丧尸下手轻一些，咬了也不容易感染。
+const EARLY_DAMAGE := 0.6
+const EARLY_BITE := 0.35
 const FOOD_VALUE := 30.0
 ## 空手能背几件，走到车边或者修车铺会自动倒进料堆。
 const POCKETS := 6
@@ -30,13 +37,15 @@ const QUIET_NIGHTS := 2
 const VIGOR_SPEED := 0.06
 const VIGOR_HEALTH := 6.0
 const DOOR_HEALTH := 160.0
+## 守最后一夜，建议备多少弹药。
+const SIEGE_AMMO := 90
 ## 开局站在修车铺对面的马路上。
 const START := Vector3(-3.5, 0, 3.0)
 
 ## 不用拼装就能做的补给。
 const RECIPES: Dictionary[String, Dictionary] = {
 	"ammo": {"name": "弹药 ×15", "note": "枪和车上的炮台都要用", "gives": 15, "cost": {"scrap": 5, "parts": 1}},
-	"medkit": {"name": "急救包", "note": "恢复 50 点生命", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
+	"medkit": {"name": "急救包", "note": "恢复 50 点生命，感染 -15", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
 	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
 		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
 	"fuel": {"name": "土制燃油 ×10", "note": "车跑一公里用 9 份", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
@@ -96,6 +105,8 @@ var flags: Dictionary[String, bool] = {}
 var nights := 0
 ## 连着几夜没守住。下一夜来的丧尸会少一些，免得越输越起不来。
 var beaten := 0
+## 最后一夜输过几次。一直记到赢为止，每输一次，下一次就少来一些。
+var siege_losses := 0
 var kills := 0
 var salvaged := 0
 ## 今晚的尸潮来过几波。
@@ -276,7 +287,7 @@ func max_health() -> float:
 
 
 func melee_damage() -> float:
-	return (40.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
+	return (74.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
 
 
 ## 枪的伤害倍数，车顶的炮台不算人的枪法。
@@ -285,7 +296,7 @@ func gun_power() -> float:
 
 
 func swing_seconds() -> float:
-	return (0.42 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
+	return (0.78 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
 
 
 ## 用现在的工具拆这件东西要几秒。好武器、大力气、睡得饱都更快，丧尸力气大。
@@ -531,15 +542,20 @@ func mend_fence(amount: float) -> void:
 
 ## 受到攻击。丧尸咬伤会增加感染。
 func hurt(damage: float, bite: float) -> void:
-	# 还没有小屋的头几天手无寸铁，丧尸下手轻一些。
-	var mercy := 1.0 if build.is_home() else 0.6
-	health = maxf(0.0, health - damage * mercy)
+	var home := build.is_home()
+	health = maxf(0.0, health - damage * (1.0 if home else EARLY_DAMAGE))
 	if not is_zombie:
-		infection = minf(TURN_AT, infection + bite * mercy * maxf(0.2, 1.0 - hero.bonus("will")))
+		var worse := infection + bite * (1.0 if home else EARLY_BITE) * maxf(0.2, 1.0 - hero.bonus("will"))
+		infection = maxf(infection, minf(infection_cap(), worse))
+
+
+## 感染最多涨到多少。手上有血清，或者住进小屋做得了血清，才会涨满。
+func infection_cap() -> float:
+	return TURN_AT if build.is_home() or supplies["serum"] > 0 else SAFE_INFECTION
 
 
 func must_choose() -> bool:
-	return not is_zombie and infection >= TURN_AT
+	return not is_zombie and infection >= TURN_AT and infection_cap() >= TURN_AT
 
 
 func use_serum() -> bool:
@@ -558,13 +574,14 @@ func turn_into_zombie() -> void:
 	health = max_health()
 
 
-## 先用急救包；丧尸不能用急救包，吃东西回血。
+## 先用急救包，没受伤也能拿来压感染；丧尸不能用急救包，吃东西回血。
 func heal() -> bool:
-	if health >= max_health():
+	if health >= max_health() and (is_zombie or infection <= 0.0):
 		return false
 	if not is_zombie and supplies["medkit"] > 0:
 		supplies["medkit"] -= 1
 		health = minf(max_health(), health + MEDKIT_HEAL)
+		infection = maxf(0.0, infection - MEDKIT_CLEAN)
 		return true
 	return is_zombie and eat()
 
@@ -656,10 +673,37 @@ func wreck_car() -> Dictionary:
 			lost[material] = amount
 			build.materials[material] -= amount
 	car_health = build.durability() * (0.6 if siege else 0.35)
-	beaten = mini(beaten + 1, 3)
-	siege = false
+	if siege:
+		lose_siege()
+	else:
+		beaten = mini(beaten + 1, 3)
 	clock.skip_to_dawn()
 	return lost
+
+
+## 合成机停了：车烂了、人倒下了，或者走开了。下一个夜晚才会重新响起来。
+func lose_siege() -> void:
+	siege = false
+	siege_losses = mini(siege_losses + 1, 3)
+
+
+## 刚输过，这一夜该手下留情几分。
+func leniency() -> int:
+	return siege_losses if siege else beaten
+
+
+## 守最后一夜该备好哪些东西：每项写着现在有多少，ready 是够不够。
+func siege_checklist() -> Array[Dictionary]:
+	var guns := build.armed_slots()
+	var best := 0
+	for slot in guns:
+		best = maxi(best, build.gun_levels[slot])
+	return [
+		{"text": "弹药 %d / %d" % [supplies["ammo"], SIEGE_AMMO], "ready": supplies["ammo"] >= SIEGE_AMMO},
+		{"text": "车体 %d / %d" % [int(car_health), int(build.durability())], "ready": car_health >= build.durability() * 0.8},
+		{"text": "护栏 %s" % ("%d 级" % build.levels["fence"] if build.levels["fence"] > 0 else "还没造"), "ready": build.levels["fence"] > 0},
+		{"text": "炮台 %d 座，最高 %d 级" % [guns.size(), best], "ready": guns.size() >= 2 or best >= 3},
+	]
 
 
 ## 夜里有几波尸潮，每波几只。没有车的头几夜没有；骨架车的发动机声会引来一小波；
@@ -670,7 +714,7 @@ func night_waves() -> Array[int]:
 	if not build.is_home() or threat == 0 and not lit.has("turret"):
 		return [2, 3]
 	# 最后一夜来多少不跟着天数涨，回头多攒几天再来只会更轻松。
-	var strength := maxi(2, 2 + floori(mini(threat, 3 if siege else 12) * 1.4) + (2 if build.body == "fire" else 0) - beaten * 2)
+	var strength := maxi(2, 2 + floori(mini(threat, 3 if siege else 12) * 1.4) + (2 if build.body == "fire" else 0) - leniency() * 2)
 	if siege:
 		return [maxi(2, strength - 3), maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1]
 	return [strength, strength + 1, strength + 3]
@@ -701,7 +745,7 @@ func to_dict() -> Dictionary:
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
 		"factory": factory.to_dict(), "bag": bag, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
-		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "kills": kills,
+		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
 		"camp": camp_out, "fence": fence,
 		"taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
@@ -784,6 +828,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.flags[str(flag)] = true
 	state.nights = maxi(0, int(data.get("nights", 0)))
 	state.beaten = clampi(int(data.get("beaten", 0)), 0, 3)
+	state.siege_losses = clampi(int(data.get("siege_losses", 0)), 0, 3)
 	state.kills = maxi(0, int(data.get("kills", 0)))
 	state.salvaged = maxi(0, int(data.get("salvaged", 0)))
 	var gone: Variant = data.get("taken")
