@@ -9,7 +9,7 @@ const _KINDS: Dictionary[String, Shapes.Kind] = {
 	"metal": Shapes.Kind.METAL, "cloth": Shapes.Kind.CLOTH, "rubber": Shapes.Kind.RUBBER, "glass": Shapes.Kind.GLASS,
 	"stone": Shapes.Kind.STONE, "skin": Shapes.Kind.SKIN, "leaf": Shapes.Kind.LEAF}
 ## 游戏里正面朝 -Z 的，要转半圈。
-const _FLIPPED: Array[String] = ["head_", "body_", "arm_", "hand_", "leg_", "foot_", "cab_"]
+const _FLIPPED: Array[String] = ["cab_", "tow_", "old_trailer", "wreck_fire", "hut_armor"]
 
 
 ## 树的名字、叶子颜色（里、外、尖）、叶子贴图在 leaves.png 的哪一格、树皮最多多少面、放大几倍。
