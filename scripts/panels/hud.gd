@@ -16,6 +16,10 @@ const _STAGES: Dictionary[String, UiData.VehicleStage] = {
 	"taxi": UiData.VehicleStage.SEDAN, "van": UiData.VehicleStage.VAN, "fire": UiData.VehicleStage.RV}
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
 const _FAST := 1.6
+## 离屏幕边缘多近就算在画面外。
+const _EDGE := 24.0
+## 头顶的高度是胸口的几倍，见 Zombie.chest()。
+const _HEAD := 2.06
 const _SLOW := 0.4
 
 @export var controls: TouchControls
@@ -41,6 +45,8 @@ var _fade := ColorRect.new()
 
 var _bars_layer := Control.new()
 var _foe_bars: Array[Array] = []
+## 指出谁在打车，和血条一起显示、一起隐藏。
+var threat_marks := ThreatMarks.new()
 var _toast: Label
 var _toast_left := 0.0
 var _alert: Label
@@ -83,6 +89,8 @@ func _ready() -> void:
 	_root.add_child(_bars_layer)
 	_bars_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bars_layer.draw.connect(_draw_foe_bars)
+	_bars_layer.add_child(threat_marks)
+	threat_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_walking)
 	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stick.passive = true
@@ -450,6 +458,30 @@ func _draw_foe_bars() -> void:
 		var at: Vector2 = bar[0] - Vector2(wide * 0.5, 6.0)
 		_bars_layer.draw_rect(Rect2(at - Vector2(2, 2), Vector2(wide + 4, 10)), Color(0, 0, 0, 0.45))
 		_bars_layer.draw_rect(Rect2(at, Vector2(wide * bar[1], 6)), UiTheme.DANGER if bar[2] else UiTheme.TEXT)
+
+
+## 最近两秒真的打中了车、人或护栏的丧尸，格式见 Battle.threats()。
+func show_threats(camera: Camera3D, threats: Array[Dictionary]) -> void:
+	var hits: Array[ThreatMarks.Hit] = []
+	var frame := Rect2(Vector2.ZERO, _root.size).grow(-_EDGE)
+	for threat in threats:
+		var chest: Vector3 = threat["at"]
+		var hit := ThreatMarks.Hit.new()
+		hit.fence = threat["on"] == "fence"
+		hit.fresh = threat["fresh"]
+		if camera.is_position_behind(chest):
+			# 身后的只看水平方向：正左正右贴着两边，越靠正后方越朝下。
+			var flat := (chest - camera.global_position).rotated(Vector3.UP, -camera.global_rotation.y)
+			hit.way = Vector2(flat.x * _root.size.aspect(), maxf(flat.z, 0.01))
+		else:
+			var at := camera.unproject_position(chest)
+			hit.way = at - _root.size * 0.5
+			hit.seen = frame.has_point(at)
+			hit.at = camera.unproject_position(Vector3(chest.x, chest.y * _HEAD, chest.z))
+			# 贴着镜头时头顶在画面外，标记留在画面上沿。
+			hit.at.y = maxf(hit.at.y, _EDGE * 2.0)
+		hits.append(hit)
+	threat_marks.show_hits(hits)
 
 
 ## 目标的方位标。at 是屏幕位置，behind 表示在身后。

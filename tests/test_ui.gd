@@ -18,6 +18,7 @@ func run() -> void:
 	await _test_binding()
 	await _test_free_view()
 	await _test_compass()
+	await _test_threats()
 	await _test_fingers()
 	await _test_build()
 	await _test_event()
@@ -138,6 +139,57 @@ func _test_compass() -> void:
 	var compass: Compass = ui.explore.get_node("%Compass")
 	var goal: Label = ui.explore.get_node("%Objective")
 	_check(goal.get_global_rect().position.y >= compass.global_position.y + Compass.MARK_BOTTOM, "任务文字在方位条图标下面")
+
+
+func _hit(way: Vector2, fresh := 1.0, fence := false) -> ThreatMarks.Hit:
+	var hit := ThreatMarks.Hit.new()
+	hit.way = way
+	hit.fresh = fresh
+	hit.fence = fence
+	return hit
+
+
+## 谁在打车：画面外的用箭头，同方向合成一个，最多四个，不挡按键。
+func _test_threats() -> void:
+	var one := ThreatMarks.merge([_hit(Vector2.RIGHT, 0.4, true), _hit(Vector2.RIGHT.rotated(0.2), 0.9)])
+	_check(one.size() == 1 and is_equal_approx(one[0].fresh, 0.9) and not one[0].fence, "同一方向合成一个，按最近一次的深浅，打车盖过啃护栏")
+	_check(ThreatMarks.merge([_hit(Vector2.RIGHT, 1.0, true)])[0].fence, "只啃护栏的是橙色")
+	var ring: Array[ThreatMarks.Hit] = []
+	for i in 8:
+		ring.append(_hit(Vector2.RIGHT.rotated(TAU * i / 8.0), 0.2 + 0.1 * i))
+	var most := ThreatMarks.merge(ring)
+	_check(most.size() == ThreatMarks.MOST and is_equal_approx(most[-1].fresh, 0.6), "最多四个，留最新的")
+
+	mock.run("explore")
+	await _frames()
+	var marks := ThreatMarks.new()
+	ui.add_child(marks)
+	marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var seen := _hit(Vector2.UP)
+	seen.seen = true
+	marks.show_hits([seen, _hit(Vector2.LEFT)])
+	_check(marks.marks().size() == 1 and marks.arrows().size() == 1, "画面里的画红标，画面外的画箭头")
+	marks.show_hits([])
+	_check(marks.marks().is_empty() and marks.arrows().is_empty(), "没有人打就什么都不画")
+	var corner := Vector2(ui.explore.stick.global_position.x, ui.explore.stick.get_global_rect().end.y)
+	var stick := Rect2(corner + Vector2(30, -30 - StickArea.RADIUS * 2.0), Vector2.ONE * StickArea.RADIUS * 2.0)
+	for hud: Control in [ui.explore, ui.cruise]:
+		mock.run("explore" if hud == ui.explore else "cruise")
+		await _frames()
+		var solid: Array[Rect2] = [Rect2(marks.size * 0.5, Vector2.ZERO).grow(60.0)]
+		for node in hud.find_children("*", "Control", true, false):
+			if node is UiTouchable and not node is StickArea and node.is_visible_in_tree():
+				solid.append(node.get_global_rect())
+		if hud == ui.explore:
+			solid.append(stick)
+		var bad := {}
+		for degree in range(0, 360, 3):
+			var arrow := Rect2(marks.arrow_spot(Vector2.from_angle(deg_to_rad(degree))), Vector2.ZERO).grow(34.0)
+			for rect in solid:
+				if rect.intersects(arrow):
+					bad[degree] = rect
+		_check(bad.is_empty(), "%s的箭头不挡按键、摇杆和准星：%s" % [hud.name, bad])
+	marks.free()
 
 
 func _test_fingers() -> void:
