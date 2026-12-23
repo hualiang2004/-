@@ -173,7 +173,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, shop]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop]:
 		part.set("state", state)
 	gunner.stop()
 	driver.active = false
@@ -210,8 +210,9 @@ func _use_state(new_state: GameState) -> void:
 ## 车停在现在的位置，挡住走路。还没拼好的车不挡。
 func _park() -> void:
 	world.lift_car()
+	car.tow.arrange()
 	if state.build.stage != CarBuild.Stage.PARTS:
-		world.park_car(car.transform, car.outline_box())
+		world.park_car(car.parked_blocks())
 
 
 ## 人站在外面的某一处，第三人称。
@@ -517,6 +518,8 @@ func _on_context() -> void:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		_use_landmark(landmark)
+	elif _hitch_text() != "":
+		_toggle_hitch()
 	elif _at_bay():
 		_fit_next_part()
 	elif shop.nearest(player.position) != "":
@@ -531,6 +534,31 @@ func _on_context() -> void:
 				battle.calm()
 				_sit_inside()
 				_save())
+
+
+# ---- 后面的车厢 ----
+
+## 站在车钩边上能做什么。
+func _hitch_text() -> String:
+	return ("卸下车厢" if state.build.hitched else "挂上车厢") if car.tow.near_hook(player.position) else ""
+
+
+func _toggle_hitch() -> void:
+	if state.build.hitched:
+		car.tow.unhitch()
+		hud.show_toast("车厢卸在这儿了，车跑得快一些。回来停在它前面就能再挂上")
+	else:
+		var problem := car.tow.hitch_problem()
+		if problem != "":
+			hud.show_toast(problem)
+			return
+		car.tow.hitch()
+		hud.show_toast("车厢挂好了。倒车会顺着开过来的路退")
+	Sounds.play("clank", -4.0)
+	Sounds.buzz(40)
+	car.camp.refresh()
+	_park()
+	_save()
 
 
 func _step_outside() -> void:
@@ -617,7 +645,7 @@ func _hide_player() -> void:
 
 
 func _near_car() -> bool:
-	return state.build.stage != CarBuild.Stage.PARTS and not player.is_high() and car.distance_to(player.position) < Car.ENTER_DISTANCE
+	return state.build.stage != CarBuild.Stage.PARTS and not player.is_high() and car.cab_distance(player.position) < Car.ENTER_DISTANCE
 
 
 ## 站在能倒东西的地方：车边，或者修车铺的院子里。
@@ -1183,7 +1211,7 @@ func _on_dawn() -> void:
 	var lines := state.finish_night(not flow.is_on_foot())
 	shop.refresh()
 	car.camp.refresh()
-	var ground := car.outline_box()
+	var ground := car.camp_box()
 	if car.camp.is_out():
 		var space := car.camp.area().grow(0.5)
 		ground = AABB(Vector3(space.position.x, 0, space.position.y), Vector3(space.size.x, 1, space.size.y))
@@ -1655,6 +1683,8 @@ func _context_text() -> String:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]
+	if _hitch_text() != "":
+		return _hitch_text()
 	if player.is_high():
 		return "下来"
 	if car.camp.near_lift(player.position):

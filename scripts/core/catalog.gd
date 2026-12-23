@@ -78,6 +78,15 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "再往上盖一层，三层小楼", "project": true, "comfort": 8,
 			"cost": {"wood": 220, "scrap": 160, "glass": 60, "cloth": 50, "parts": 55, "electronics": 30}, "comps": {"plank": 12, "sheet": 6}, "tech": "fire"},
 	]},
+	"trailer": {"name": "车厢", "levels": [
+		{"name": "小拖斗", "note": "挂在车后面的拖斗，多带 30 件", "project": true, "wagons": ["cart"],
+			"cost": {"wood": 30, "scrap": 16}, "comps": {"tire": 2}},
+		{"name": "生活车厢", "note": "换成能住人的车厢，里面 2×3 米，车顶多 1 个炮位", "where": "绿谷农场有一节旧房车车厢", "wagons": ["cabin"], "cost": {}},
+		{"name": "第二节车厢", "note": "再挂一节，又多 2×3 米", "project": true, "wagons": ["cabin", "cabin"],
+			"cost": {"wood": 80, "scrap": 80, "plastic": 40, "steel": 10}, "comps": {"tire": 4}},
+		{"name": "钢板车厢", "note": "两节都包上钢板，整车耐久 +50", "project": true, "wagons": ["cabin", "cabin"], "durability": 50,
+			"cost": {"steel": 30, "parts": 20}},
+	]},
 	"battery": {"name": "电瓶组", "levels": [
 		{"note": "供电 +2", "power": 2, "cost": {"scrap": 9, "electronics": 9}},
 		{"note": "供电 +2", "power": 2, "cost": {"scrap": 15, "electronics": 20}, "tech": "circuit"},
@@ -124,6 +133,18 @@ const TRACKS: Dictionary[String, Dictionary] = {
 	]},
 }
 
+## 挂在车后面的车厢。坐标以车轴下面的地面为原点，前面是 -Z：
+## half 半宽    front、back 车厢前后沿    height 多高    hook 拖杆的钩子在前面多远    tail 后面给下一节留的钩子
+## columns、rows 能住人的才有，意思和车身一样    grid 摆放格从哪里开始    trunk 多带几件
+const WAGONS: Dictionary[String, Dictionary] = {
+	"cart": {"name": "小拖斗", "note": "没有顶，只装货，多带 30 件", "half": 0.80, "front": -1.15, "back": 1.25, "height": 1.05,
+		"hook": 1.95, "tail": 1.45, "trunk": 30},
+	"cabin": {"name": "生活车厢", "note": "能进去住，和车里一样摆东西，也多带 30 件", "half": 1.23, "front": -1.60, "back": 1.80, "height": 2.65,
+		"hook": 2.45, "tail": 2.00, "trunk": 30, "columns": 4, "rows": 6, "floor": 0.50, "room": 2.00, "grid": -1.40},
+}
+## 每挂一节，最高车速降几成。
+const WAGON_DRAG := 0.1
+
 ## 悬挂等级对应的晃动幅度。
 const SWAY: Array[float] = [1.0, 0.5, 0.15]
 
@@ -164,7 +185,7 @@ const FLOORINGS: Array[Dictionary] = [
 
 ## 车外挂载位。加长车厢后才有 roof3、roof4。
 const SLOTS: Dictionary[String, String] = {
-	"gun1": "车顶前", "gun2": "车顶后", "gun3": "车身左侧", "gun4": "车身右侧", "post1": "营地前角", "post2": "营地后角",
+	"gun1": "车顶前", "gun2": "车顶后", "gun3": "车身左侧", "gun4": "车身右侧", "gun5": "车厢顶", "post1": "营地前角", "post2": "营地后角",
 	"nose": "车头", "roof1": "车顶", "roof2": "车顶", "roof3": "车顶", "roof4": "车顶",
 	"left": "左侧", "right": "右侧", "rear": "车尾",
 }
@@ -348,6 +369,12 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 static func inner_span(body: String, rows: int) -> Vector2:
 	var info := BODIES[body]
 	return Vector2(info["grid"] - info["cab"], info["grid"] + rows * CELL + 0.1)
+
+
+## 车厢的外框，坐标见 WAGONS。
+static func wagon_box(id: String) -> AABB:
+	var info := WAGONS[id]
+	return AABB(Vector3(-info["half"], 0.25, info["front"]), Vector3(info["half"] * 2.0, info["height"] - 0.25, info["back"] - info["front"]))
 
 
 ## 楼上比底层少一个驾驶位，前面只留一小截放梯子。

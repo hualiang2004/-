@@ -536,14 +536,6 @@ func _test_driving() -> void:
 	main.state.car_health = main.state.build.durability()
 
 
-func _hold_pedal(id: String, on: bool) -> void:
-	var finger := 6 if id == "gas" else 7
-	if on and not main.hud.is_held(id):
-		_press(finger, main.hud.button(id).get_global_rect().get_center())
-	elif not on:
-		_lift(finger)
-
-
 ## 车厢里的一点在屏幕上的位置。
 func _screen_of(point: Vector3) -> Vector2:
 	return main.build_mode._camera.unproject_position(main.car.from_room(point))
@@ -683,7 +675,7 @@ func _test_camp() -> void:
 	_check(not main.player.is_high(), "能下来")
 	main.battle.clear()
 	state.health = 50.0
-	main.player.teleport(main.car.transform * (Camp.fire_spot(main.car.outline_box()) + Vector3(0, 0.05, 1.2)), 0.0, 0.0)
+	main.player.teleport(main.car.transform * (Camp.fire_spot(main.car.camp_box()) + Vector3(0, 0.05, 1.2)), 0.0, 0.0)
 	await _seconds(2.0)
 	_check(state.health > 52.0, "火堆边慢慢回血")
 	# 踩上地刺掉血。

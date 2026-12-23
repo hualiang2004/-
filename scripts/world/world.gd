@@ -503,17 +503,18 @@ func _show_card(cell: Cell, spot: ZonePlan.Spot, on: bool) -> void:
 		(card[0] as MultiMesh).set_instance_transform(card[1], _tree_pose(spot) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(spot.position.x, -40, spot.position.z)))
 
 
-## 车停到新位置，丧尸会绕着它走。box 是车身外框。
-func park_car(pose: Transform3D, box: AABB) -> void:
+## 车停到新位置，丧尸会绕着它走。每一截是 [姿势, 外框]，后面挂的车厢也算。
+func park_car(blocks: Array) -> void:
 	lift_car()
-	_parked = [pose, box]
-	grid.block_box(pose, box, 1)
+	_parked = blocks
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], 1)
 
 
 func lift_car() -> void:
-	if not _parked.is_empty():
-		grid.block_box(_parked[0], _parked[1], -1)
-		_parked.clear()
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], -1)
+	_parked = []
 
 
 ## 物理形状属于哪一件东西，墙和地面返回 -1。

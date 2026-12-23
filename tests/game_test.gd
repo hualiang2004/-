@@ -152,6 +152,15 @@ func _hold_attack(on: bool) -> void:
 		_lift(1)
 
 
+## 踩住或者松开油门 gas、刹车 brake。
+func _hold_pedal(id: String, on: bool) -> void:
+	var finger := 6 if id == "gas" else 7
+	if on and not main.hud.is_held(id):
+		_press(finger, main.hud.button(id).get_global_rect().get_center())
+	elif not on:
+		_lift(finger)
+
+
 # ---- 改造和拼装 ----
 
 

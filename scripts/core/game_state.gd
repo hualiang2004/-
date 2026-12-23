@@ -63,6 +63,10 @@ var clock := DayClock.new()
 var bag: Array[String] = []
 ## 车停在哪儿、朝哪边。开局是车棚底下那个空位。
 var car_pose := bay_pose()
+## 车走过的路，挂着的车厢沿着它走。
+var trail := Trail.new()
+## 车厢卸在路边时，每节停在哪儿。
+var wagons_at: Array[Transform3D] = []
 ## 解锁树上点亮了哪些，和车一起存档。
 var lit: Dictionary[String, bool]:
 	get:
@@ -756,6 +760,8 @@ func to_dict() -> Dictionary:
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
 		"factory": factory.to_dict(), "bag": bag, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
+		"trail": trail.to_array() if not build.wagons().is_empty() else [],
+		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
 		"camp": camp_out, "fence": fence,
@@ -782,6 +788,12 @@ static func from_dict(data: Dictionary) -> GameState:
 	var at := _list(data, "car_at")
 	if at.size() == 3:
 		state.car_pose = Transform3D(Basis(Vector3.UP, float(at[2])), Vector3(float(at[0]), 0, float(at[1])))
+	state.trail.from_array(data.get("trail"), state.car_pose)
+	for item: Variant in _list(data, "wagons_at"):
+		if item is Array and item.size() == 3:
+			state.wagons_at.append(Transform3D(Basis(Vector3.UP, float(item[2])), Vector3(float(item[0]), 0, float(item[1]))))
+	if state.wagons_at.size() < state.build.wagons().size():
+		state.build.hitched = true
 	var pockets: Variant = data.get("parts")
 	if pockets is Dictionary:
 		for id: String in pockets:

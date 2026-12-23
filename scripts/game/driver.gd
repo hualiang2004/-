@@ -79,7 +79,7 @@ func start(with_view := true) -> void:
 func stop() -> void:
 	if active:
 		state.car_pose = car.transform
-		world.park_car(car.transform, car.outline_box())
+		world.park_car(car.parked_blocks())
 	active = false
 	route.clear()
 	speed = 0.0
@@ -204,6 +204,8 @@ func _steer_by_hand(delta: float) -> void:
 func _advance(delta: float) -> bool:
 	if absf(speed) < 0.01:
 		return true
+	if speed < 0.0 and car.tow.is_hitched():
+		return _back_up(-speed * delta)
 	var turned := car.transform.rotated_local(Vector3.UP, -speed / _WHEELBASE * tan(deg_to_rad(_steer)) * delta)
 	var next := turned.translated_local(Vector3.FORWARD * speed * delta)
 	# 前面那一格还没摆好，等一下再开进去。
@@ -211,19 +213,53 @@ func _advance(delta: float) -> bool:
 		speed *= 0.5
 		return false
 	if _fits(next):
-		car.transform = next.orthonormalized()
-		for id in world.soft_spots_under(car.transform, car.outline_box()):
-			_smash(id)
+		_put_car(next)
 		return true
 	# 蹭着墙时顺着滑过去，正面撞上才停。
 	var move := next.origin - car.position
 	for slide: Transform3D in [Transform3D(turned.basis, car.position), car.transform.translated(Vector3(move.x, 0, 0)), car.transform.translated(Vector3(0, 0, move.z))]:
 		if _fits(slide) and not slide.origin.is_equal_approx(car.position):
-			car.transform = slide.orthonormalized()
+			_put_car(slide)
 			speed *= 1.0 - minf(1.0, delta * 3.0)
 			return true
 	_bump()
 	return false
+
+
+## 车挪到新位置，后面的车厢跟过来，压着的东西都碾掉。
+func _put_car(pose: Transform3D) -> void:
+	car.transform = pose.orthonormalized()
+	if speed > 0.0:
+		car.tow.follow()
+	else:
+		car.tow.back_free()
+	_roll_over()
+
+
+func _roll_over() -> void:
+	for block: Array in car.solids():
+		for id in world.soft_spots_under(block[0], block[1]):
+			_smash(id)
+	for i in car.tow.bodies.size() if car.tow.is_hitched() else 0:
+		for hit: Array in car.tow.blocks_at(i, car.tow.bodies[i].transform):
+			var id := world.spot_of_shape(hit[0], hit[1])
+			if id >= 0:
+				_smash(id)
+
+
+## 挂着车厢倒车：方向盘不管用，顺着开过来的路退回去。退到没走过的地方要看会不会撞墙。
+func _back_up(distance: float) -> bool:
+	var pose: Variant = car.tow.retrace(distance)
+	if pose == null:
+		speed = 0.0
+		if _bump_left <= 0.0:
+			_bump_left = 0.5
+			Sounds.play("car_hit", -8.0)
+		return false
+	car.transform = pose
+	car.tow.arrange()
+	_roll_over()
+	return true
 
 
 func _bump() -> void:
@@ -310,9 +346,11 @@ func _aim_camera(delta: float) -> void:
 	_view_yaw = lerp_angle(_view_yaw, car.rotation.y, minf(1.0, delta * 4.5))
 	_shake = move_toward(_shake, 0.0, delta * 2.0)
 	var box := car.outline_box()
-	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 + _look.y), heading(), 0))
+	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 - minf(9.0, car.tow.length() * 1.2) + _look.y), heading(), 0))
 	var center := car.position + Vector3.UP * (box.end.y * 0.75)
-	var distance := box.size.z * 0.5 + 5.2 + absf(speed) * 0.09
+	# 后面挂着车厢时退远一点、抬高一点，不然满屏都是车厢屁股。
+	var tail := car.tow.length()
+	var distance := box.size.z * 0.5 + 5.2 + tail * 0.75 + absf(speed) * 0.09
 	var from := center + turn.z * distance
 	var query := PhysicsRayQueryParameters3D.create(center, from, 1, car.rids())
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)

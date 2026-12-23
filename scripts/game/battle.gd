@@ -673,9 +673,9 @@ func _run_turrets(delta: float) -> void:
 			fire_gun(slot, target, target.chest(), 1.0)
 
 
-## 炮头转过去对着 aim。车可能停得歪，换算成车自己的方向。
+## 炮头转过去对着 aim。底座可能是歪的，换算成底座自己的方向。
 func _turn_head(head: Node3D, aim: Vector3, amount: float) -> void:
-	var local := car.global_basis.inverse() * aim
+	var local := (head.get_parent() as Node3D).global_basis.inverse() * aim
 	head.rotation.y = lerp_angle(head.rotation.y, atan2(-local.x, -local.z), minf(1.0, amount))
 
 
