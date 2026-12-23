@@ -1,0 +1,875 @@
+class_name Battle
+extends Node3D
+## 所有打斗：玩家出手、丧尸、炮台、队友和夜里的尸潮。
+
+signal player_down
+signal car_destroyed
+signal wave_started(index: int, total: int)
+signal crystal_found(tier: String)
+
+## 弹药打光以后，炮台只能慢慢点射。
+const _EMPTY_SLOWDOWN := 3.0
+## 榴弹飞多久落地。
+const _SHELL_SECONDS := 0.8
+## 站在升降架上开枪，伤害和射程多几成。
+const _HIGH_POWER := 1.3
+const _HIGH_RANGE := 1.3
+const _SPAWN_DISTANCE := 27.0
+const _MAX_ACTIVE := 32
+## 游荡的丧尸：离人这么近才摆出来，走远了就收走，同时最多这么多只。
+const _ROAM_NEAR := 62.0
+const _ROAM_FAR := 92.0
+const _ROAM_LIMIT := 22
+## 还没有小屋的时候，夜里最多几只在外面转悠。
+const _STRAYS := 4
+## 夜里第一波来的时候夜过了几成，最后一波最晚在几成。
+const _FIRST_WAVE := 0.06
+const _LAST_WAVE := 0.72
+## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
+const _TRICKLE_SECONDS := 6.0
+const _TRICKLE_LIMIT := Vector2i(5, 12)
+## 爆炸和酸液伤到车有多重。
+const _BURST_DAMAGE := 26.0
+
+@export var player: Player
+@export var car: Car
+@export var world: World
+@export var effects: Effects
+@export var shop: Shop
+
+var state: GameState
+## 玩家正在开车，丧尸会朝车跑过来。
+var driving := false
+var foes: Array[Zombie] = []
+## 玩家正守着哪座炮台，空的是没有。
+var manned_slot := ""
+var camp: Camp:
+	get:
+		return car.camp
+
+## 今晚的尸潮，每波几只；来过几波记在 GameState 里。
+var _waves: Array[int] = []
+var _night_on := false
+## 各格里游荡的丧尸，编号是格子编号 × 1000 + 第几只：打掉的天亮才回来，摆出来的是哪一只。
+var _dead: Dictionary[int, bool] = {}
+var _out: Dictionary[int, Zombie] = {}
+var _roam_left := 0.0
+var _to_spawn: Array[String] = []
+var _spawn_left := 0.0
+var _trickle_left := 0.0
+var _random := RandomNumberGenerator.new()
+var _attack_left := 0.0
+var _ammo_debt := 0.0
+var _turret_left: Dictionary[String, float] = {}
+var _turret_look: Dictionary[String, float] = {}
+var _turret_target: Dictionary[String, Variant] = {}
+var _spike_left := 0.0
+var _mate: ActorModel
+var _mate_left := 0.0
+
+
+func is_night() -> bool:
+	return state.clock.is_night()
+
+
+# ---- 场面 ----
+
+func clear() -> void:
+	for foe in foes:
+		foe.queue_free()
+	foes.clear()
+	_to_spawn.clear()
+	_waves.clear()
+	_night_on = false
+	_out.clear()
+	_dead.clear()
+	effects.clear()
+	_send_mate_home()
+
+
+## 换了进度或者天亮以后，附近重新摆一批。
+func populate() -> void:
+	clear()
+	_roam(14.0)
+	if is_night():
+		start_night()
+
+
+## 人或者开着的车在哪里，丧尸围着这里摆。
+func focus() -> Vector3:
+	return player.position if player.is_outside() and not driving else car.position
+
+
+## 走近了摆出来，走远了收走。closest 以内不凭空冒出来。
+func _roam(closest: float) -> void:
+	var here := focus()
+	for foe: Zombie in foes.duplicate():
+		if foe.position.distance_to(here) > _ROAM_FAR and not foe.raider:
+			_remove(foe)
+	for cell in world.cells():
+		var origin := cell.plan.origin
+		if absf(origin.x - here.x) > WorldMap.CELL.x * 0.5 + _ROAM_NEAR or absf(origin.z - here.z) > WorldMap.CELL.y * 0.5 + _ROAM_NEAR:
+			continue
+		for i in cell.plan.foes.size():
+			var id := cell.index * ZonePlan.ID_STEP + i
+			var spot := cell.plan.foes[i]
+			var away := spot.position.distance_to(here)
+			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT:
+				continue
+			var foe := _spawn(spot.kind, spot.position)
+			foe.set_meta("roam", id)
+			_out[id] = foe
+
+
+func _remove(foe: Zombie) -> void:
+	_out.erase(foe.get_meta("roam", -1))
+	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
+	foe.queue_free()
+
+
+## 尸潮这会儿是冲着车去，还是冲着人去：没有小屋，或者人离车太远，就来找人。
+func raids_car() -> bool:
+	return driving or state.build.is_home() and (not player.is_outside() or car.distance_to(player.position) < 45.0)
+
+
+## 白天上车以后丧尸不再追，走开一些，免得一下车就被围住。夜里没这么好的事。
+func calm() -> void:
+	if is_night():
+		return
+	for foe in foes:
+		foe.hunting = false
+		if car.distance_to(foe.position) < 12.0:
+			foe.position = foe.home
+	_send_away(8.0)
+
+
+## 离车不到几米的都散掉。
+func _send_away(distance: float) -> void:
+	for foe: Zombie in foes.duplicate():
+		if car.distance_to(foe.position) < distance:
+			_remove(foe)
+
+
+## 车撞上丧尸：越快越狠。返回撞倒几只。
+func run_over(speed: float) -> int:
+	var killed := 0
+	for foe in foes:
+		if not foe.alive or not car.covers(foe.position, foe.radius):
+			continue
+		var side := foe.position - car.position
+		if absf(speed) > 3.0:
+			damage(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
+			Sounds.play("hit", -2.0)
+			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
+			killed += int(not foe.alive)
+			if not "ram" in state.build.mounted.values():
+				hurt_car(1.0)
+		# 没撞死的推到车外面。
+		foe.position = car.push_out(foe.position, foe.radius)
+	return killed
+
+
+## 白天车不会彻底坏掉，只有夜里会被拆烂。
+func hurt_car(amount: float) -> void:
+	state.car_health -= amount
+	if state.car_health > 0.0:
+		return
+	if is_night():
+		state.car_health = 0.0
+		car_destroyed.emit()
+	else:
+		state.car_health = 1.0
+
+
+## 天黑了，或者夜里才到这个地方。已经过去的几波不补。
+func start_night() -> void:
+	_night_on = true
+	_waves = state.night_waves()
+	# 最后一夜从干净的院子开始，难度只看尸潮。
+	if state.siege and state.waves_done == 0:
+		_send_away(42.0)
+	while state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
+		state.waves_done += 1
+	_trickle_left = 2.0
+	if state.flags.has("can_joined") and _mate == null:
+		_mate = ActorModel.new("can")
+		_mate.pose = ActorModel.Pose.AIM
+		add_child(_mate)
+		_mate.position = car.to_global(Vector3(-car.half_width() - 1.2, 0, 1.0))
+		_mate.hold(Weapon.of(["nailer", "pipe"]))
+
+
+## 天亮了：尸潮散去，剩下的不再盯着车。
+func end_night() -> void:
+	_to_spawn.clear()
+	_waves.clear()
+	_night_on = false
+	_dead.clear()
+	_send_mate_home()
+	for foe: Zombie in foes.duplicate():
+		foe.raider = false
+		if foe.has_meta("night") and not (foe.hunting and player.is_outside() and foe.position.distance_to(player.position) < 14.0):
+			_remove(foe)
+
+
+func _send_mate_home() -> void:
+	if _mate != null:
+		_mate.queue_free()
+		_mate = null
+
+
+## 夜里还盯着车的有几只，加上马上要来的。
+func raiders_left() -> int:
+	return foes.filter(func(foe: Zombie) -> bool: return foe.raider).size() + _to_spawn.size()
+
+
+## 声响把附近的丧尸引过来。
+func noise(at: Vector3, distance: float) -> void:
+	if state.is_zombie:
+		return
+	for foe in foes:
+		if foe.position.distance_to(at) < distance:
+			foe.alert()
+
+
+## 一只狼发现了目标，附近的狼都扑过来。
+func call_pack(caller: Zombie) -> void:
+	for foe in foes:
+		if foe.kind == caller.kind and foe.position.distance_to(caller.position) < 18.0:
+			foe.alert()
+
+
+func hunting_count() -> int:
+	return foes.filter(func(foe: Zombie) -> bool: return foe.hunting).size()
+
+
+func tick(delta: float) -> void:
+	_attack_left -= delta
+	_roam_left -= delta
+	if _roam_left <= 0.0:
+		_roam_left = 0.4
+		_roam(42.0)
+	for foe in foes.duplicate():
+		if foe.alive:
+			foe.tick(delta)
+	if camp.is_out():
+		_run_spikes(delta)
+		camp.swing_gates(player.position if player.is_outside() else Vector3.INF)
+	_run_turrets(delta)
+	_run_mate(delta)
+	if is_night():
+		_run_night(delta)
+
+
+## 让挤在一起的丧尸散开。
+func spacing(self_foe: Zombie) -> Vector3:
+	var push := Vector3.ZERO
+	for other in foes:
+		if other == self_foe:
+			continue
+		var away := self_foe.position - other.position
+		var room := self_foe.radius + other.radius + 0.1
+		if absf(away.x) < room and absf(away.z) < room:
+			var distance := maxf(away.length(), 0.05)
+			if distance < room:
+				push += away / distance * (room - distance) * 2.0
+	return push
+
+
+# ---- 玩家 ----
+
+## 按住攻击键时每帧调用。有枪有弹药、目标够远就开枪，贴脸就砸。
+func player_attack() -> void:
+	if _attack_left > 0.0 or not player.is_outside():
+		return
+	var weapon := state.weapon()
+	var gun := weapon.is_gun() and not state.is_zombie and state.supplies["ammo"] > 0
+	var high := player.is_high()
+	var close := nearest(player.position, weapon.reach() + 0.4, false) if not high else null
+	if gun and close == null:
+		var target := nearest(player.position, weapon.fire_range() * (_HIGH_RANGE if high else 1.0), true)
+		if target != null:
+			_attack_left = weapon.fire_seconds()
+			player.face(target.position)
+			_shoot(weapon, player.model.hand, target, player.position + Vector3.UP * 0.95, state.gun_power() * (_HIGH_POWER if high else 1.0), true)
+			_spend_ammo(weapon.ammo_per_shot())
+			noise(player.position, 24.0)
+			return
+	if high:
+		# 在台子上抡不到地上的丧尸。
+		return
+	_attack_left = state.swing_seconds()
+	player.swing(_attack_left)
+	Sounds.play("swing", -6.0)
+	var target := close if close != null else nearest(player.position, weapon.reach() + 1.4, false)
+	if target != null:
+		player.face(target.position)
+	# 等手挥下来再算打中。
+	get_tree().create_timer(minf(_attack_left * 0.45, 0.32), false).timeout.connect(_land_swing)
+
+
+## 枪能不能打到东西，用来决定准星和提示。
+func locked_target() -> Zombie:
+	var weapon := state.weapon()
+	if state.is_zombie or not weapon.is_gun() or state.supplies["ammo"] <= 0:
+		return nearest(player.position, state.weapon().reach() + 1.4, false) if not player.is_high() else null
+	return nearest(player.position, weapon.fire_range() * (_HIGH_RANGE if player.is_high() else 1.0), true)
+
+
+func nearest(from: Vector3, distance: float, need_sight: bool) -> Zombie:
+	var best: Zombie = null
+	var best_distance := distance
+	for foe in foes:
+		if not foe.alive:
+			continue
+		var gap := foe.position.distance_to(from) - foe.radius
+		if gap < best_distance and (not need_sight or can_see(from + Vector3.UP * 1.2, foe.chest())):
+			best = foe
+			best_distance = gap
+	return best
+
+
+func can_see(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce := false) -> void:
+	if not foe.alive:
+		return
+	if not quiet and not pierce:
+		amount = foe.armored(amount)
+	foe.health -= amount
+	foe.hurt_left = 4.0
+	if not quiet:
+		foe.flash(Color.WHITE)
+		foe.shove(push, push.length())
+		effects.number(foe.chest() + Vector3.UP * 0.7, str(roundi(amount)), Color(1, 0.92, 0.55) if amount < 40 else Color(1, 0.5, 0.2))
+	elif randf() < 0.2:
+		effects.ember(foe.position + Vector3.UP * 0.5)
+	if foe.health <= 0.0:
+		_kill(foe)
+
+
+func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
+	_hurt_player(amount, bite)
+	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
+		foe.shove(foe.position - player.position, 2.0)
+
+
+func _hurt_player(amount: float, bite: float) -> void:
+	state.hurt(amount, bite)
+	player.shake(0.5)
+	player.model.flash(Color(1, 0.15, 0.1))
+	effects.burst(player.position + Vector3.UP, Shapes.RED, 4, 0.07)
+	Sounds.play("hurt", -4.0)
+	Sounds.buzz(60)
+	if state.health <= 0.0:
+		player_down.emit()
+
+
+func car_bitten(foe: Zombie, amount: float) -> void:
+	Sounds.play("car_hit", -6.0)
+	effects.burst(car.nearest_point(foe.position) + Vector3.UP * 0.8, Shapes.STEEL, 3, 0.06)
+	var thorns := state.build.thorns()
+	if thorns > 0.0:
+		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
+	hurt_car(amount)
+
+
+## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
+func spit(foe: Zombie, target: Vector3, amount: float) -> void:
+	Sounds.play("flame", -10.0)
+	target.y = 0.1
+	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
+		effects.burst(target + Vector3.UP * 0.2, Shapes.GOOD_GLOW, 6, 0.12)
+		_splash(target, 1.3, amount, 6.0, true))
+
+
+func scream(foe: Zombie) -> void:
+	effects.ring(foe.position, 6.0, Shapes.PINK_GLOW)
+	effects.number(foe.chest() + Vector3.UP, "尖叫！", Color(1.0, 0.5, 0.7))
+	for other in foes:
+		if other.position.distance_to(foe.position) < 26.0:
+			other.alert()
+
+
+func slam(foe: Zombie, amount: float) -> void:
+	Sounds.play("car_hit", -2.0)
+	effects.ring(foe.position, Foes.SLAM_REACH + foe.radius, Shapes.WARM_GLOW)
+	_splash(foe.position, Foes.SLAM_REACH + foe.radius, amount, 8.0)
+	camp.splash(foe.position, Foes.SLAM_REACH + foe.radius, amount * 1.5)
+
+
+## 一片范围里的人和车都受伤。站在升降架上只有酸液溅得到，焊了钢板的再挡掉一半。
+func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := false) -> void:
+	if state == null:
+		return
+	if player.is_outside() and not driving and Vector2(player.position.x - at.x, player.position.z - at.z).length() < reach:
+		if not player.is_high():
+			_hurt_player(amount, bite)
+		elif acid:
+			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite)
+	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
+		Sounds.play("car_hit", -6.0)
+		hurt_car(amount)
+
+
+## 爆尸炸开，丧尸也会被炸到，可以拿来清场。
+func _explode(at: Vector3, amount: float, hurts_us: bool) -> void:
+	Sounds.play("shotgun", -2.0)
+	effects.ring(at, Foes.BURST_REACH, Shapes.FIRE_GLOW)
+	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 12, 0.18)
+	for other: Zombie in foes.duplicate():
+		if other.alive and other.position.distance_to(at) < Foes.BURST_REACH + other.radius:
+			damage(other, amount * 2.0, other.position - at + Vector3(0.01, 0, 0))
+	if hurts_us:
+		_splash(at, Foes.BURST_REACH, amount, 6.0)
+		camp.splash(at, Foes.BURST_REACH, amount * 2.0)
+
+
+func _land_swing() -> void:
+	if state == null or not player.is_outside() or player.is_high():
+		return
+	var weapon := state.weapon()
+	var amount := state.melee_damage()
+	var reach := 1.7 if state.is_zombie else weapon.reach()
+	var forward := player.facing()
+	var hits := 0
+	for foe in foes:
+		var offset := foe.position - player.position
+		offset.y = 0.0
+		var distance := offset.length() - foe.radius
+		if distance > reach or distance > 0.5 and forward.dot(offset.normalized()) < 0.25:
+			continue
+		if not can_see(player.position + Vector3.UP * 1.1, foe.chest()):
+			continue
+		if state.is_zombie:
+			foe.provoke()
+		else:
+			_elements(foe, weapon)
+		_strike(foe, amount * randf_range(0.9, 1.1), offset.normalized() * (3.0 + weapon.weight() * 0.5), weapon, true)
+		effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
+		hits += 1
+		if hits >= weapon.targets():
+			break
+	if hits > 0:
+		Sounds.play("hit", -2.0)
+		Sounds.buzz(25)
+		player.shake(0.12 + minf(amount, 80.0) * 0.004)
+		if weapon.weight() > 3.0:
+			Sounds.play("clank", -8.0)
+
+
+## 武器打中一下：算上暴击、吸血、破甲和爆裂。mine 是玩家自己打的。
+func _strike(foe: Zombie, amount: float, push: Vector3, weapon: Weapon, mine: bool) -> void:
+	if state.is_zombie and mine:
+		damage(foe, amount, push)
+		return
+	if weapon.has_perk("crit") and randf() < 0.25:
+		amount *= 2.0
+	if mine and weapon.has_perk("leech"):
+		state.health = minf(state.max_health(), state.health + minf(3.0, amount * 0.05))
+	damage(foe, amount, push, false, weapon.has_perk("pierce"))
+	if not foe.alive and weapon.has_perk("blast"):
+		_explode(foe.position, minf(30.0, amount * 0.5), false)
+
+
+## 电、火、震晕三种附加效果。
+func _elements(foe: Zombie, weapon: Weapon) -> void:
+	if weapon.shock() > 0.0:
+		foe.stunned = maxf(foe.stunned, 0.25 + weapon.shock() * 0.05)
+		effects.arc(foe.chest() + Vector3(0.3, 0.5, 0), foe.position)
+		Sounds.play("zap", -8.0)
+	if weapon.fire() > 0.0:
+		foe.burning = maxf(foe.burning, 1.5 + weapon.fire() * 0.25)
+	if weapon.stun() > 0.0:
+		foe.stunned = maxf(foe.stunned, weapon.stun())
+
+
+## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
+func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, power: float, mine := false) -> void:
+	power *= weapon.power()
+	for muzzle in weapon.muzzles():
+		var core := Components.CORES[muzzle.core]
+		var from := holder.global_transform * muzzle.pose.origin if holder != null else fallback
+		var aim := target.chest()
+		match muzzle.core:
+			"flame":
+				Sounds.play("flame", -6.0)
+				effects.flame(from, aim)
+				for foe in foes:
+					var offset := foe.position - target.position
+					if offset.length() < 1.3:
+						foe.burning = maxf(foe.burning, 2.0)
+						damage(foe, core["damage"] * power, Vector3.ZERO, true)
+			"shock":
+				Sounds.play("zap", -4.0)
+				var chained := 0
+				var before := from
+				for foe in _by_distance(target.position):
+					if chained >= 3 or foe.position.distance_to(target.position) > 4.5:
+						break
+					effects.arc(before, foe.chest())
+					before = foe.chest()
+					foe.stunned = maxf(foe.stunned, 0.8)
+					_strike(foe, core["damage"] * power * (1.0 - chained * 0.25), Vector3.ZERO, weapon, mine)
+					chained += 1
+			_:
+				Sounds.play("shotgun" if muzzle.core == "shotgun" else "nail", -5.0)
+				var shots: int = core["shots"]
+				var dealt: Dictionary[Zombie, float] = {}
+				for i in shots:
+					var spread: float = core["spread"]
+					var direction := (aim - from).normalized() \
+						.rotated(Vector3.UP, deg_to_rad(randf_range(-spread, spread)))
+					var foe := _hit_by_ray(from, direction, weapon.fire_range() if holder != null else 24.0)
+					var end := foe.chest() if foe != null else from + direction * 14.0
+					effects.tracer(from, end, Shapes.WARM_GLOW, 0.03)
+					if foe != null:
+						dealt[foe] = dealt.get(foe, 0.0) + float(core["damage"]) * power
+				for foe in dealt:
+					if weapon.fire() > 0.0:
+						foe.burning = maxf(foe.burning, 1.5)
+					if weapon.has_perk("zap"):
+						foe.stunned = maxf(foe.stunned, 0.4)
+					_strike(foe, dealt[foe], (foe.position - from).normalized() * (4.0 if shots > 1 else 1.2), weapon, mine)
+	player.shake(0.06)
+
+
+## 子弹沿途第一个碰到的丧尸。
+func _hit_by_ray(from: Vector3, direction: Vector3, distance: float) -> Zombie:
+	var flat := Vector2(direction.x, direction.z).normalized()
+	var best: Zombie = null
+	var best_along := distance
+	for foe in foes:
+		if not foe.alive:
+			continue
+		var offset := Vector2(foe.position.x - from.x, foe.position.z - from.z)
+		var along := offset.dot(flat)
+		if along > 0.0 and along < best_along and absf(offset.cross(flat)) < foe.radius + 0.1:
+			best = foe
+			best_along = along
+	return best
+
+
+func _by_distance(at: Vector3) -> Array[Zombie]:
+	var sorted: Array[Zombie] = foes.filter(func(foe: Zombie) -> bool: return foe.alive)
+	sorted.sort_custom(func(a: Zombie, b: Zombie) -> bool:
+		return a.position.distance_squared_to(at) < b.position.distance_squared_to(at))
+	return sorted
+
+
+func _spend_ammo(amount: float) -> void:
+	_ammo_debt += amount
+	var whole := floori(_ammo_debt)
+	_ammo_debt -= whole
+	state.supplies["ammo"] = maxi(0, state.supplies["ammo"] - whole)
+
+
+func _kill(foe: Zombie) -> void:
+	foe.die()
+	# 马上从名单里去掉：倒下的模型过一会儿会被释放，留在名单里会让游戏崩溃。
+	# 换一个新数组，不影响正在遍历旧数组的地方。
+	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
+	if foe.has_meta("roam"):
+		_dead[foe.get_meta("roam")] = true
+		_out.erase(foe.get_meta("roam"))
+	state.kills += 1
+	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
+	_drop_crystals(foe)
+	if foe.kind == "bomber":
+		# 倒下以后过一小会儿才炸，来得及退开。
+		var at := foe.position
+		get_tree().create_timer(0.35, false).timeout.connect(func() -> void: _explode(at, _BURST_DAMAGE, true))
+	# 身上偶尔有能用的东西。
+	var luck := randf()
+	if luck < 0.22:
+		_drop(foe, {"ammo": 4})
+	elif luck < 0.30:
+		_drop(foe, {"food": 1})
+	elif luck < 0.34:
+		_drop(foe, {"medkit": 1})
+
+
+## 晶体弹起来，飞到玩家或者车上。
+func _drop_crystals(foe: Zombie) -> void:
+	var bonus := state.hero.bonus("luck") + (0.5 if state.weapon().has_perk("seeker") and not state.is_zombie else 0.0) \
+		+ (Foes.NIGHT["crystal"] - 1.0 if is_night() else 0.0)
+	var delay := 0.0
+	for tier in Foes.drops(foe.kind, foe.elite, bonus, _random):
+		state.gain_crystal(tier)
+		effects.collect(Effects.crystal_mesh(tier), foe.chest(), player if player.is_outside() and not driving else car, delay)
+		crystal_found.emit(tier)
+		delay += 0.15
+
+
+func _drop(foe: Zombie, amounts: Dictionary) -> void:
+	state.gain_supplies(amounts)
+	effects.number(foe.chest() + Vector3.UP * 1.1, "+" + GameState.describe_supplies(amounts), Color(0.6, 1.0, 0.7))
+	Sounds.play("pickup", -10.0)
+
+
+func _spawn(kind: String, at: Vector3) -> Zombie:
+	var night := is_night()
+	var tough := Foes.toughness(state.threat)
+	if kind == "brute":
+		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
+		tough *= 1.0 - state.beaten * 0.2
+	elif night:
+		tough *= Foes.NIGHT["health"]
+	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
+	var foe := Zombie.new(self, kind, tough, elite)
+	add_child(foe)
+	foe.position = Vector3(at.x, 0, at.z)
+	foe.home = foe.position
+	foe.rotation.y = randf() * TAU
+	foes.append(foe)
+	return foe
+
+
+# ---- 车和队友 ----
+
+## 车上和营地里的炮台各打各的。玩家正守着的那座归玩家管。
+func _run_turrets(delta: float) -> void:
+	for slot in state.build.armed_slots():
+		_turret_left[slot] = _turret_left.get(slot, 0.0) - delta
+		var head := car.turret(slot)
+		if head == null or slot == manned_slot:
+			continue
+		# 不用每帧都找目标，隔一会儿看一眼就行。
+		_turret_look[slot] = _turret_look.get(slot, 0.0) - delta
+		var target: Zombie = _turret_target.get(slot) if is_instance_valid(_turret_target.get(slot)) else null
+		if _turret_look[slot] <= 0.0 or target == null or not target.alive:
+			_turret_look[slot] = 0.25
+			target = _gun_target(slot, head)
+			_turret_target[slot] = target
+		if target == null:
+			continue
+		var aim := target.chest() - head.global_position
+		_turn_head(head, aim, delta * 9.0)
+		if _turret_left[slot] <= 0.0:
+			fire_gun(slot, target, target.chest(), 1.0)
+
+
+## 炮头转过去对着 aim。车可能停得歪，换算成车自己的方向。
+func _turn_head(head: Node3D, aim: Vector3, amount: float) -> void:
+	var local := car.global_basis.inverse() * aim
+	head.rotation.y = lerp_angle(head.rotation.y, atan2(-local.x, -local.z), minf(1.0, amount))
+
+
+func gun_range(slot: String) -> float:
+	var weapon := _custom_gun(slot)
+	var reach: float = Catalog.MOUNTS[state.build.mounted[slot]]["gun"]["range"]
+	if weapon != null:
+		reach = maxf(reach, weapon.fire_range())
+	return reach + (state.build.camp_value("beacon", "range") if camp.is_out() else 0.0)
+
+
+func _custom_gun(slot: String) -> Weapon:
+	return state.turret_gun() if slot == state.build.custom_slot() else null
+
+
+## 自动开火时打谁：最近的；榴弹炮不打贴脸的。
+func _gun_target(slot: String, head: Node3D) -> Zombie:
+	var too_close := 4.5 if state.build.mounted[slot] == "mortar" else 0.0
+	var best: Zombie = null
+	var best_distance := gun_range(slot)
+	var from := head.global_position
+	for foe in foes:
+		var away := Vector2(foe.position.x - from.x, foe.position.z - from.z).length()
+		if foe.alive and away < best_distance and away >= too_close and gun_sees(from, foe):
+			best = foe
+			best_distance = away
+	return best
+
+
+## 炮台架得高，自己的车身不算挡。
+func gun_sees(from: Vector3, foe: Zombie) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.0, foe.chest(), 1, car.rids())
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func gun_ready(slot: String) -> bool:
+	return _turret_left.get(slot, 0.0) <= 0.0
+
+
+## 一座炮台打一次。target 可以是空的，那就朝 at 放空枪。boost 是伤害倍数，玩家自己瞄准更狠。
+func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
+	var head := car.turret(slot)
+	var id := state.build.mounted[slot]
+	var info: Dictionary = Catalog.MOUNTS[id]["gun"]
+	var racked := state.build.has("ammo")
+	var faster := 1.4 if racked else 1.0
+	if state.supplies["ammo"] <= 0 and info["ammo"] > 0.0:
+		faster /= _EMPTY_SLOWDOWN
+	var thrift := 0.5 if racked else 1.0
+	var custom := _custom_gun(slot)
+	if custom != null and target != null:
+		var level: float = Catalog.GUN_POWER[state.build.gun_levels[slot] - 1]
+		_turret_left[slot] = custom.fire_seconds() / faster
+		_shoot(custom, head.get_node("Gun"), target, head.global_position, 1.35 * level * boost)
+		_spend_ammo(custom.ammo_per_shot() * 0.5 * thrift)
+		return
+	_turret_left[slot] = info["seconds"] / faster
+	_spend_ammo(info["ammo"] * thrift)
+	var amount := state.build.gun_damage(slot) * boost
+	var muzzle: Vector3 = head.global_transform * PartModels.GUNS[id]["muzzle"]
+	var way := (at - muzzle).normalized()
+	match id:
+		"turret":
+			effects.tracer(muzzle, at, Shapes.WARM_GLOW, 0.05)
+			effects.flash(muzzle, 0.22)
+			Sounds.play("nail", -10.0)
+			car.kick(slot, 0.05)
+			if target != null:
+				damage(target, amount, way * info["push"])
+		"scatter":
+			effects.flash(muzzle, 0.5)
+			Sounds.play("shotgun", -6.0)
+			car.kick(slot, 0.16)
+			var dealt: Dictionary[Zombie, float] = {}
+			for i in int(info["shots"]):
+				var direction := way.rotated(Vector3.UP, deg_to_rad(randf_range(-11, 11)))
+				var foe := _hit_by_ray(muzzle, direction, gun_range(slot))
+				effects.tracer(muzzle, foe.chest() if foe != null else muzzle + direction * 9.0, Shapes.WARM_GLOW, 0.04)
+				if foe != null:
+					dealt[foe] = dealt.get(foe, 0.0) + amount
+			for foe in dealt:
+				damage(foe, dealt[foe], (foe.position - muzzle).normalized() * info["push"])
+		"flamer":
+			effects.flame(muzzle, at)
+			Sounds.play("flame", -12.0)
+			for foe: Zombie in foes.duplicate():
+				if foe.alive and foe.position.distance_to(Vector3(at.x, 0, at.z)) < info["blast"] + foe.radius:
+					foe.burning = maxf(foe.burning, 2.0)
+					damage(foe, amount, Vector3.ZERO, true)
+		"mortar":
+			effects.flash(muzzle, 0.6)
+			Sounds.play("shotgun", -3.0, 0.3)
+			car.kick(slot, 0.22)
+			# 算好提前量：落地要一会儿，丧尸在走。
+			var land := Vector3(at.x, 0.1, at.z)
+			if target != null and target.hunting:
+				land += (camp.doorstep(target.position) - target.position).limit_length(target.speed() * _SHELL_SECONDS * 0.8)
+			effects.lob(muzzle, land, Shapes.FIRE_GLOW, _SHELL_SECONDS, _shell_lands.bind(land, amount, float(info["blast"]), float(info["push"])))
+		"tesla":
+			Sounds.play("zap", -5.0)
+			var before := muzzle
+			var hits := 0
+			var center := target.position if target != null else Vector3(at.x, 0, at.z)
+			for foe in _by_distance(center):
+				if hits >= int(info["chain"]) or foe.position.distance_to(center) > 5.0:
+					break
+				effects.arc(before, foe.chest())
+				before = foe.chest()
+				foe.stunned = maxf(foe.stunned, 0.5)
+				damage(foe, amount * (1.0 - hits * 0.15), Vector3.ZERO, false, true)
+				hits += 1
+			if hits == 0:
+				effects.arc(muzzle, at)
+
+
+func _shell_lands(at: Vector3, amount: float, blast: float, push: float) -> void:
+	if state == null:
+		return
+	Sounds.play("shotgun", 0.0)
+	effects.ring(at, blast, Shapes.FIRE_GLOW)
+	effects.burst(at + Vector3.UP * 0.5, Shapes.FIRE_GLOW, 10, 0.2)
+	for foe: Zombie in foes.duplicate():
+		var away := foe.position.distance_to(Vector3(at.x, 0, at.z))
+		if foe.alive and away < blast + foe.radius:
+			damage(foe, amount * (1.0 if away < blast * 0.5 else 0.6), (foe.position - at + Vector3(0.01, 0, 0)).normalized() * push)
+
+
+## 踩在地刺上的走不快，还一直掉血。
+func _run_spikes(delta: float) -> void:
+	_spike_left -= delta
+	var stab := _spike_left <= 0.0
+	if stab:
+		_spike_left = 0.5
+	for foe: Zombie in foes.duplicate():
+		foe.spiked = foe.alive and camp.on_spikes(foe.position)
+		if stab and foe.spiked:
+			damage(foe, state.build.camp_value("spikes", "damage") * 0.5, Vector3.ZERO, false, true)
+
+
+## 丧尸啃护栏。
+func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
+	Sounds.play("car_hit", -10.0, 0.2)
+	effects.burst(camp.panel_point(index, foe.position) + Vector3.UP * 0.7, Shapes.WOOD if state.build.levels["fence"] == 1 else Shapes.STEEL, 3, 0.06)
+	camp.hit_panel(index, amount)
+
+
+func door_bitten(foe: Zombie, amount: float) -> void:
+	Sounds.play("car_hit", -6.0, 0.2)
+	effects.burst(Shop.at("door") + Vector3.UP * 1.1, Shapes.WOOD, 4, 0.08)
+	foe.shove(foe.position - Shop.at("door"), 1.2)
+	shop.hit_door(amount)
+
+
+func _run_mate(delta: float) -> void:
+	if _mate == null:
+		return
+	_mate.animate(delta, 0.0)
+	_mate_left -= delta
+	var target := nearest(_mate.position, 16.0, true)
+	if target == null:
+		return
+	var aim := target.position - _mate.position
+	_mate.rotation.y = lerp_angle(_mate.rotation.y, atan2(-aim.x, -aim.z), minf(1.0, delta * 8.0))
+	if _mate_left <= 0.0:
+		_mate_left = 0.5
+		effects.tracer(_mate.position + Vector3.UP * 0.9, target.chest(), Shapes.WARM_GLOW)
+		Sounds.play("nail", -14.0)
+		damage(target, 9.0, aim.normalized())
+
+
+# ---- 夜里 ----
+
+## 第几波在夜过了几成时来。
+func _wave_time(index: int) -> float:
+	return lerpf(_FIRST_WAVE, _LAST_WAVE, float(index) / maxi(1, _waves.size() - 1))
+
+
+## 尸潮按时间来，不等上一波打完；中间不停有游荡的冒出来。
+func _run_night(delta: float) -> void:
+	if not _night_on:
+		start_night()
+	var home := state.build.is_home()
+	var wild: bool = ZonePlan.ZONES[WorldMap.biome(WorldMap.index_at(focus()))].get("wild", false)
+	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
+		var index := state.waves_done
+		state.waves_done += 1
+		_to_spawn.append_array(Foes.wave(state.threat, index, _waves[index], state.siege and index == _waves.size() - 1, wild))
+		Sounds.play("horde", -2.0)
+		wave_started.emit(index, _waves.size())
+	_spawn_left -= delta
+	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
+		_spawn_left = 0.55
+		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position))
+		foe.raider = not driving
+		foe.set_meta("night", true)
+		foe.alert()
+	_trickle_left -= delta
+	if _trickle_left <= 0.0:
+		# 刚输过的那几夜，路过的也少一些。
+		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.beaten * 0.5)
+		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.threat * 2, _TRICKLE_LIMIT.y) - state.beaten * 3, 2) if home else _STRAYS
+		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
+			var stray := _spawn(Foes.pick(state.threat, wild, _random) if home else "walker", _spawn_point(focus()))
+			stray.set_meta("night", true)
+			# 头几夜偶尔有一只摸到门口来。
+			if not home and not driving and state.nights > 0 and _random.randf() < 0.3 and raiders_left() == 0:
+				stray.raider = true
+
+
+## 从四周的空地冒出来，走得到车边或者人跟前才算数。
+func _spawn_point(center: Vector3) -> Vector3:
+	for attempt in 20:
+		var angle := randf() * TAU
+		var at := center + Vector3(cos(angle), 0, sin(angle)) * _SPAWN_DISTANCE
+		var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
+		if world.grid.is_free(at) and world.grid.path(at, goal).size() > 3:
+			return at
+	return world.grid.way_out(center + Vector3(0, 0, _SPAWN_DISTANCE))

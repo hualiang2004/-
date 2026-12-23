@@ -1,0 +1,36 @@
+extends SceneTree
+## 自动测试。运行：godot --headless --path . --script res://tests/run_tests.gd
+## 后面加 -- rules、-- world、-- art、-- ui、-- touch、-- story、-- late 或 -- end 只跑其中一组，几组可以同时运行。
+
+const _GROUPS: Dictionary[String, String] = {
+	"rules": "res://tests/test_rules.gd",
+	"world": "res://tests/test_world.gd",
+	"art": "res://tests/test_art.gd",
+	"ui": "res://tests/test_ui.gd",
+	"touch": "res://tests/test_touch.gd",
+	"story": "res://tests/test_story.gd",
+	"late": "res://tests/test_late.gd",
+	"end": "res://tests/test_end.gd",
+}
+
+
+func _initialize() -> void:
+	var only := OS.get_cmdline_user_args()
+	var checks := 0
+	var failures := 0
+	for group in _GROUPS:
+		if not only.is_empty() and not group in only:
+			continue
+		var script: GDScript = load(_GROUPS[group])
+		if script == null or not script.can_instantiate():
+			printerr("失败：%s 编译不过" % _GROUPS[group])
+			failures += 1
+			continue
+		var test: RefCounted = script.new()
+		test.tree = self
+		await test.run()
+		SaveFile.new(test.TEST_SAVE).erase()
+		checks += test.checks
+		failures += test.failures
+	print("%d 项检查，%d 项失败" % [checks, failures])
+	quit(1 if failures > 0 else 0)

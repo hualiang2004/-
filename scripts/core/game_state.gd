@@ -1,0 +1,798 @@
+class_name GameState
+extends RefCounted
+## 整局游戏需要存档的一切：车、部件、武器、身体状态、任务和地图上拆过什么。不碰画面。
+
+const MAX_WEAPONS := 8
+## 开一公里用多少油。没油了只能慢慢挪。
+const FUEL_PER_KM := 9.0
+## 一整天（白天加夜里）要吃掉多少饱食。
+const DAY_FOOD := 26.0
+const SERUM_DOSE := 100.0
+const TURN_AT := 100.0
+const MEDKIT_HEAL := 50.0
+const FOOD_VALUE := 30.0
+## 空手能背几件，走到车边或者修车铺会自动倒进料堆。
+const POCKETS := 6
+const CART_ROOM := 14
+const PACK_ROOM := 8
+## 修一次车，每片护栏顺带补多少。
+const FENCE_MEND := 80.0
+## 关掉游戏后，工坊最多替你干多久。
+const MAX_AWAY := 4.0 * 3600.0
+## 炉子一次最少、最多自动放几件部件。
+const FORGE_PARTS := Vector2i(3, 6)
+## 拆过的东西过几夜长回来：地里长的快，屋里的家具慢。
+const REGROW_NIGHTS := 3
+const RESTOCK_NIGHTS := 6
+## 头几夜没有尸潮，只有零星几只来敲门。
+const QUIET_NIGHTS := 2
+## 睡得好第二天有精神，每一级多几成手速、多几点生命。
+const VIGOR_SPEED := 0.06
+const VIGOR_HEALTH := 6.0
+const DOOR_HEALTH := 160.0
+## 开局站在修车铺对面的马路上。
+const START := Vector3(-3.5, 0, 3.0)
+
+## 不用拼装就能做的补给。
+const RECIPES: Dictionary[String, Dictionary] = {
+	"ammo": {"name": "弹药 ×15", "note": "枪和车上的炮台都要用", "gives": 15, "cost": {"scrap": 5, "parts": 1}},
+	"medkit": {"name": "急救包", "note": "恢复 50 点生命", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
+	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
+		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
+	"fuel": {"name": "土制燃油 ×10", "note": "车跑一公里用 9 份", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
+	"repair": {"name": "修车", "note": "车体耐久 +40，每片护栏也补 80", "gives": 40, "cost": {"scrap": 6}},
+}
+
+var build := CarBuild.new()
+var factory := Factory.new(build)
+var hero := Hero.new()
+var clock := DayClock.new()
+## 背在身上的垃圾，物件编号。
+var bag: Array[String] = []
+## 车停在哪儿、朝哪边。开局是车棚底下那个空位。
+var car_pose := bay_pose()
+## 解锁树上点亮了哪些，和车一起存档。
+var lit: Dictionary[String, bool]:
+	get:
+		return build.lit
+## 人在外面时站在哪儿，INF 是在车里。
+var foot := START
+## 问附近还有哪些没拆的东西，返回 Array[ZonePlan.Spot]，由 World 提供。不存档。
+var scout := Callable()
+## 上次存档的时刻，读档时用来补上离开这段时间的产出。
+var saved_at := 0.0
+var parts: Dictionary[String, int] = {}
+var weapons: Array[Weapon] = []
+var equipped := -1
+## 装到炮台上的武器，-1 用自带的机枪。
+var turret_weapon := -1
+
+var health := 100.0
+var food := 80.0
+var infection := 0.0
+var is_zombie := false
+var fuel := 15.0
+var car_health := 60.0
+var supplies: Dictionary[String, int] = {"food": 2, "medkit": 1, "serum": 0, "ammo": 0}
+## 车外营地展开着。
+var camp_out := false
+## 被啃过的护栏还剩多少：第几片 -> 耐久，没写的是完好的。
+var fence: Dictionary[int, float] = {}
+
+## 昏倒时背包掉在哪儿：{"at": [x, z], "bag": [...]}，没有是空的。
+var dropped: Dictionary = {}
+## 踏进过的格子，地图上才看得见。
+var seen: Dictionary[int, bool] = {}
+## 玩家在地图上标的目的地，没有是 INF。
+var pin := Vector3.INF
+## 修车铺的门板还剩多少耐久。
+var door := DOOR_HEALTH
+## 昨晚在家睡得多好，0 是没睡好。
+var vigor := 0
+## 有了能住的车以后守过几夜，尸潮按这个变强。
+var threat := 0
+var step := 0
+var flags: Dictionary[String, bool] = {}
+var nights := 0
+## 连着几夜没守住。下一夜来的丧尸会少一些，免得越输越起不来。
+var beaten := 0
+var kills := 0
+var salvaged := 0
+## 今晚的尸潮来过几波。
+var waves_done := 0
+## 今晚守着合成机，撑到天亮疫苗就好了。
+var siege := false
+## 拆掉的物件编号 -> 第几夜过后长回来，-1 是不会再来。
+var taken: Dictionary[int, int] = {}
+
+var _random := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	car_health = build.durability()
+
+
+## 车棚里那个空位，车头朝马路。
+static func bay_pose() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI * 0.5), WorldMap.LANDMARKS["bay"])
+
+
+func weapon() -> Weapon:
+	if is_zombie or equipped < 0 or equipped >= weapons.size():
+		return Weapon.fists()
+	return weapons[equipped]
+
+
+## 装到炮台上的武器，没有就是 null。
+func turret_gun() -> Weapon:
+	return weapons[turret_weapon] if turret_weapon >= 0 and turret_weapon < weapons.size() else null
+
+
+## 换到下一把武器。
+func next_weapon() -> void:
+	if not weapons.is_empty():
+		equipped = (equipped + 1) % weapons.size()
+
+
+## 把一把武器拆掉，随机收回一半部件。返回收回了什么。
+func scrap_weapon(index: int) -> Array[String]:
+	var pool := weapons[index].ids.duplicate()
+	var got: Array[String] = []
+	while got.size() < ceili(weapons[index].ids.size() * 0.5):
+		got.append(pool.pop_at(_random.randi_range(0, pool.size() - 1)))
+		gain_part(got[-1])
+	_forget_weapon(index)
+	return got
+
+
+## 合成的运气：人物属性加上工作台。
+func forge_luck() -> float:
+	return hero.bonus("luck") + (0.25 if build.has("workbench") else 0.0)
+
+
+## 随机合成一把武器。chosen 是玩家自己丢进炉子的，会从包里扣掉；空的就从包里随便抓几件。
+## 部件不够或者武器架满了返回 null。
+func synthesize(chosen: Array[String] = []) -> Weapon:
+	if synthesize_problem(chosen) != "":
+		return null
+	var made := Weapon.new()
+	for id in chosen:
+		if use_part(id):
+			made.add(id)
+	if chosen.is_empty():
+		for i in _random.randi_range(FORGE_PARTS.x, FORGE_PARTS.y):
+			var pool := parts.keys().filter(can_forge)
+			if pool.is_empty():
+				break
+			var id: String = pool[_random.randi_range(0, pool.size() - 1)]
+			use_part(id)
+			made.add(id)
+	made.roll(forge_luck(), _random)
+	made.quality = mini(made.quality, forge_cap())
+	made.trim_perks()
+	gain_weapon(made)
+	return made
+
+
+## 合成最好能出到哪一档品质，跟着解锁树走。
+func forge_cap() -> int:
+	return Weapon.QUALITIES.size() - 1 if lit.has("tesla") else (3 if lit.has("power") else (2 if lit.has("turret") else 1))
+
+
+## 这件部件现在能不能丢进炉子：还没点亮机枪塔时不会造枪。
+func can_forge(id: String) -> bool:
+	return lit.has("turret") or not Components.ALL[id].has("core")
+
+
+func synthesize_problem(chosen: Array[String] = []) -> String:
+	if not lit.has("forge"):
+		return "先在“成长”里点亮“合成炉”"
+	if not chosen.all(can_forge):
+		return "还不会造枪，先点亮“机枪塔”"
+	if weapons.size() >= MAX_WEAPONS:
+		return "武器架满了，先拆掉一把"
+	if chosen.is_empty() and parts.keys().filter(can_forge).reduce(func(total: int, id: String) -> int: return total + parts[id], 0) < FORGE_PARTS.x:
+		return "至少要 %d 件部件，去外面拆点东西" % FORGE_PARTS.x
+	return ""
+
+
+func part_count() -> int:
+	return parts.values().reduce(func(total: int, count: int) -> int: return total + count, 0)
+
+
+func strengthen_problem(index: int) -> String:
+	var price := weapons[index].upgrade_cost()
+	if price.is_empty():
+		return "已经强化到顶"
+	var short: int = price[1] - hero.crystals[price[0]]
+	return "" if short <= 0 else "还缺%s %d 颗，打丧尸会掉" % [Hero.CRYSTALS[price[0]]["name"], short]
+
+
+## 用晶体强化一把武器，有机会连品质一起升。返回品质升了没有。
+func strengthen(index: int) -> bool:
+	if strengthen_problem(index) != "":
+		return false
+	var price := weapons[index].upgrade_cost()
+	hero.crystals[price[0]] -= price[1]
+	return weapons[index].upgrade(forge_luck(), _random)
+
+
+## 直接得到一把武器，手上空着就拿起来。
+func gain_weapon(made: Weapon) -> void:
+	weapons.append(made)
+	if equipped < 0:
+		equipped = weapons.size() - 1
+
+
+func _forget_weapon(index: int) -> void:
+	weapons.remove_at(index)
+	if turret_weapon == index:
+		turret_weapon = -1
+	elif turret_weapon > index:
+		turret_weapon -= 1
+	if equipped >= index:
+		equipped = maxi(equipped - 1, 0 if not weapons.is_empty() else -1)
+
+
+## 换车身，拆下来的部件放回包里。
+func change_body(id: String) -> void:
+	var ratio := car_health / maxf(1.0, build.durability())
+	for part in build.change_body(id):
+		gain_part(part)
+	car_health = maxf(1.0, build.durability() * ratio)
+	fuel = minf(fuel, build.tank())
+
+
+## 测试包里的“测试加料”：树全点亮，材料装满。
+func gift() -> void:
+	for id in Tech.CAR_PARTS:
+		build.fitted[id] = true
+	for id in Tech.NODES:
+		if not lit.has(id):
+			Tech.light(self, id)
+	_fill_up()
+	factory.gain_experience(60)
+	for id in Catalog.FACILITIES:
+		if Catalog.is_found_item(id) and build.found.get(id, 0) == 0:
+			build.gain_found(id)
+	for id in Components.ALL:
+		parts[id] = maxi(parts.get(id, 0), 2)
+	for project in ["van", "fire"]:
+		build.invest("body:" + project, Catalog.BODIES[project], parts)
+	_fill_up()
+	supplies["ammo"] = maxi(supplies["ammo"], 120)
+	for tier in Hero.TIERS:
+		hero.crystals[tier] += 10
+
+
+func _fill_up() -> void:
+	for material in Catalog.MATERIALS:
+		build.materials[material] = maxi(build.materials[material], build.storage())
+
+
+func max_health() -> float:
+	var base := (160.0 if is_zombie else 100.0) + hero.bonus("body") + vigor * VIGOR_HEALTH
+	return base * (0.5 if food <= 0.0 else 1.0)
+
+
+func melee_damage() -> float:
+	return (40.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
+
+
+## 枪的伤害倍数，车顶的炮台不算人的枪法。
+func gun_power() -> float:
+	return 1.0 + hero.bonus("aim")
+
+
+func swing_seconds() -> float:
+	return (0.42 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
+
+
+## 用现在的工具拆这件东西要几秒。好武器、大力气、睡得饱都更快，丧尸力气大。
+func salvage_seconds(prop: String) -> float:
+	var helped := 1.5 if is_zombie else maxf(1.0, weapon().break_speed() * 0.6)
+	return Tech.salvage_seconds(lit, prop, helped * (1.0 + hero.bonus("power") + vigor * VIGOR_SPEED))
+
+
+func gain_crystal(tier: String) -> void:
+	hero.crystals[tier] += 1
+
+
+# ---- 拆东西 ----
+
+## 身上能背几件。手推车推着走，有了车以后就留在车上了。
+func bag_size() -> int:
+	return POCKETS + (PACK_ROOM if lit.has("pack") else 0) + (CART_ROOM if has_cart() else 0)
+
+
+## 手推车还在用。
+func has_cart() -> bool:
+	return lit.has("cart") and not build.is_home()
+
+
+## 现在拆不了的原因：工具不够、东西太沉，或者背包满了，免得垃圾白白丢掉。
+func bag_problem(prop: String) -> String:
+	var tool := Tech.tool_problem(lit, prop)
+	if tool != "" and not is_zombie:
+		return tool
+	if prop == "dead_sedan" and build.stage == CarBuild.Stage.PARTS and not lit.has("cart"):
+		return "发动机太沉，先造一辆手推车来拉"
+	if Props.ALL[prop]["cost"].is_empty() or bag.size() < bag_size():
+		return ""
+	return "背满了，回%s倒进料堆" % ("车边" if build.stage != CarBuild.Stage.PARTS else "修车铺")
+
+
+## 拆走一件，记下哪一夜以后长回来。
+func take_spot(spot: ZonePlan.Spot) -> void:
+	var gone := spot.hidden != "" or spot.fixed or spot.prop == "blockade"
+	if spot.prop == "blockade":
+		# 两辆都切开，隧道才算通。
+		flags["tunnel" if flags.has("tunnel_half") else "tunnel_half"] = true
+	taken[spot.id] = -1 if gone else nights + (REGROW_NIGHTS if spot.prop in Props.RAW else RESTOCK_NIGHTS)
+
+
+## 拆掉一件物件，返回 {junk, comps, supplies, found}。剩下的壳是垃圾，
+## 放进背包，in_car 时直接放进后备箱；junk 表示有没有带上垃圾。
+func salvage(prop: String, loot_seed: int, hidden := "", in_car := false) -> Dictionary:
+	salvaged += 1
+	var junk: bool = not Props.ALL[prop]["cost"].is_empty()
+	if junk and in_car:
+		junk = stow(prop)
+	elif junk:
+		bag.append(prop)
+	var result := {
+		"junk": junk,
+		"comps": Props.components(prop, loot_seed, build.extra_salvage()),
+		"supplies": Props.supplies(prop, loot_seed),
+		"found": hidden,
+	}
+	for id: String in result["comps"]:
+		gain_part(id)
+	gain_supplies(result["supplies"])
+	if hidden != "":
+		build.gain_found(hidden)
+	if Props.ALL[prop].has("kit"):
+		flags["kit_" + str(Props.ALL[prop]["kit"])] = true
+	return result
+
+
+## 一件垃圾倒进料堆：木头石头直接变成材料，工具越好得的越多；
+## 别的有分解机就排队等它拆，没有就自己动手拆开。放不下返回 false。
+func stow(prop: String) -> bool:
+	if prop in Props.RAW or not lit.has("grinder"):
+		var rate: float = Tech.YIELDS[Tech.tier(lit)] if prop in Props.RAW else 1.0
+		var made := {}
+		for material: String in Props.ALL[prop]["cost"]:
+			made[material] = maxi(1, roundi(Props.ALL[prop]["cost"][material] * rate))
+		if made.keys().all(func(material: String) -> bool: return build.materials[material] >= build.storage()):
+			return false
+		build.gain(made)
+		for material: String in made:
+			factory.totals[material] = factory.totals.get(material, 0) + made[material]
+		return true
+	return factory.store(prop)
+
+
+## 从背包里丢掉一件垃圾。
+func drop_junk(prop: String) -> void:
+	bag.erase(prop)
+
+
+## 部件用不上时敲碎成材料。返回得到了什么。
+func crush_part(id: String) -> Dictionary:
+	if not use_part(id):
+		return {}
+	var info := Components.ALL[id]
+	var kind: String = "electronics" if info.has("shock") else ("wood" if id in ["plank", "table_leg", "cabinet_door"] else ("plastic" if info["weight"] < 0.8 else "scrap"))
+	var made := {kind: maxi(1, roundi(info["weight"]))}
+	build.gain(made)
+	return made
+
+
+## 把背包里的一种垃圾存进后备箱，装不下的留在背包。返回存了几件。
+func store_junk(prop: String) -> int:
+	var moved := 0
+	while bag.has(prop) and stow(prop):
+		bag.erase(prop)
+		moved += 1
+	return moved
+
+
+## 从后备箱拿回背包，背不下的留在车上。返回拿了几件。
+func take_back(prop: String) -> int:
+	var moved := 0
+	while factory.trunk.has(prop) and bag.size() < bag_size():
+		factory.throw_away(prop)
+		bag.append(prop)
+		moved += 1
+	return moved
+
+
+## 把背包倒进料堆，返回倒进去的垃圾。放不下的留在身上。
+func unload() -> Array[String]:
+	var moved: Array[String] = []
+	for prop: String in bag.duplicate():
+		if stow(prop):
+			bag.erase(prop)
+			moved.append(prop)
+	return moved
+
+
+# ---- 拼第一辆车 ----
+
+## 还没装上去的部件编号，按装的顺序。
+func car_parts_left() -> Array[String]:
+	var left: Array[String] = []
+	left.assign(Tech.CAR_PARTS.keys().filter(func(id: String) -> bool: return not build.fitted.has(id)))
+	return left
+
+
+## 这样部件为什么还装不上，手上有就返回空。
+func car_part_problem(id: String) -> String:
+	var info := Tech.CAR_PARTS[id]
+	if info.has("kit"):
+		return "" if flags.has("kit_" + id) else info["where"]
+	if info.has("cost"):
+		var short := build.cost_problem(info["cost"])
+		return "" if short == "" else "%s，%s" % [info["where"], short]
+	var have: int = parts.get(info["comp"], 0)
+	return "" if have >= info["count"] else info["where"] + (" %d / %d" % [have, info["count"]] if info["count"] > 1 else "")
+
+
+## 接下来能装哪一样，没有返回空。车架要第一个装。
+func next_car_part() -> String:
+	for id in car_parts_left():
+		if car_part_problem(id) == "":
+			return id
+		if id == "frame":
+			return ""
+	return ""
+
+
+## 装上一样，七样齐了车就能开。
+func fit_car_part(id: String) -> bool:
+	if build.fitted.has(id) or car_part_problem(id) != "" or id != "frame" and not build.fitted.has("frame"):
+		return false
+	var info := Tech.CAR_PARTS[id]
+	if info.has("cost"):
+		build.pay(info["cost"])
+	elif info.has("comp"):
+		for i: int in info["count"]:
+			use_part(info["comp"])
+	build.fitted[id] = true
+	if car_parts_left().is_empty():
+		build.stage = CarBuild.Stage.FRAME
+		car_health = build.durability()
+		fuel = maxf(fuel, 15.0)
+		Tech.light(self, "frame")
+	return true
+
+
+func gain_part(id: String, count := 1) -> void:
+	parts[id] = parts.get(id, 0) + count
+
+
+func use_part(id: String) -> bool:
+	if parts.get(id, 0) <= 0:
+		return false
+	parts[id] -= 1
+	if parts[id] == 0:
+		parts.erase(id)
+	return true
+
+
+func gain_supplies(amounts: Dictionary) -> void:
+	for kind: String in amounts:
+		if kind == "fuel":
+			fuel = minf(build.tank(), fuel + amounts[kind])
+		else:
+			supplies[kind] = supplies.get(kind, 0) + amounts[kind]
+
+
+static func describe_supplies(amounts: Dictionary) -> String:
+	var texts: Array[String] = []
+	for kind: String in amounts:
+		texts.append("%s %d" % [Props.SUPPLIES[kind], amounts[kind]])
+	return "、".join(texts)
+
+
+# ---- 做补给 ----
+
+func recipe_problem(id: String) -> String:
+	if id == "repair" and car_health >= build.durability() and fence.is_empty():
+		return "车没有损坏"
+	if id == "fuel" and fuel >= build.tank():
+		return "油箱满了"
+	return build.cost_problem(RECIPES[id]["cost"])
+
+
+func make(id: String) -> bool:
+	if recipe_problem(id) != "":
+		return false
+	build.pay(RECIPES[id]["cost"])
+	var gives: int = RECIPES[id]["gives"]
+	if id == "repair":
+		car_health = minf(build.durability(), car_health + gives)
+		mend_fence(FENCE_MEND)
+	else:
+		gain_supplies({id: gives})
+	return true
+
+
+## 每片护栏补一点，补满的从名单里去掉。
+func mend_fence(amount: float) -> void:
+	for index: int in fence.keys():
+		fence[index] += amount
+		if fence[index] >= build.camp_value("fence", "health"):
+			fence.erase(index)
+
+
+# ---- 身体 ----
+
+## 受到攻击。丧尸咬伤会增加感染。
+func hurt(damage: float, bite: float) -> void:
+	# 还没有小屋的头几天手无寸铁，丧尸下手轻一些。
+	var mercy := 1.0 if build.is_home() else 0.6
+	health = maxf(0.0, health - damage * mercy)
+	if not is_zombie:
+		infection = minf(TURN_AT, infection + bite * mercy * maxf(0.2, 1.0 - hero.bonus("will")))
+
+
+func must_choose() -> bool:
+	return not is_zombie and infection >= TURN_AT
+
+
+func use_serum() -> bool:
+	if supplies["serum"] <= 0 or infection <= 0.0 and not is_zombie:
+		return false
+	supplies["serum"] -= 1
+	infection = 0.0
+	is_zombie = false
+	health = minf(health, max_health())
+	return true
+
+
+func turn_into_zombie() -> void:
+	is_zombie = true
+	infection = TURN_AT
+	health = max_health()
+
+
+## 先用急救包；丧尸不能用急救包，吃东西回血。
+func heal() -> bool:
+	if health >= max_health():
+		return false
+	if not is_zombie and supplies["medkit"] > 0:
+		supplies["medkit"] -= 1
+		health = minf(max_health(), health + MEDKIT_HEAL)
+		return true
+	return is_zombie and eat()
+
+
+func eat() -> bool:
+	if supplies["food"] <= 0 or food >= 100.0 and health >= max_health():
+		return false
+	supplies["food"] -= 1
+	food = minf(100.0, food + FOOD_VALUE)
+	health = minf(max_health(), health + (30.0 if is_zombie else 10.0))
+	return true
+
+
+# ---- 出车和过夜 ----
+
+## 开出去一段路，烧油。没油了返回 false。
+func burn_fuel(meters: float) -> bool:
+	fuel = maxf(0.0, fuel - meters * FUEL_PER_KM * 0.001)
+	return fuel > 0.0
+
+
+## 时间往前走：肚子会饿。天黑或者天亮的那一刻返回 dusk、dawn。
+func pass_time(delta: float) -> String:
+	food = maxf(0.0, food - delta * DAY_FOOD / (DayClock.DAY_SECONDS + DayClock.NIGHT_SECONDS))
+	health = minf(health, max_health())
+	var turned := clock.tick(delta)
+	if turned == "dusk":
+		waves_done = 0
+		siege = flags.has("synth") and not flags.has("vaccine") and is_near_lab()
+	return turned
+
+
+## 车停在研究所，夜里才守得住合成机。
+func is_near_lab() -> bool:
+	return build.is_home() and WorldMap.zone_of(WorldMap.index_at(car_pose.origin)) == Quests.LAB_ZONE
+
+
+## 撑到了天亮。in_car 是人在车里，能睡个好觉。返回给玩家看的几行字。
+func finish_night(in_car := true) -> Array[String]:
+	var lines: Array[String] = []
+	nights += 1
+	beaten = 0
+	threat += int(build.is_home())
+	door = DOOR_HEALTH
+	vigor = home_rest(in_car)
+	if _regrow() > 0:
+		lines.append("一些树和废品又长了出来")
+	var kitchen := _has("kitchen") or _has("water")
+	var grown := (1 if _has("planter") else 0) + (1 if _has("fridge") else 0)
+	if grown > 0:
+		supplies["food"] += grown
+		lines.append("种植箱和冰箱给了 %d 份食物" % grown)
+	if kitchen:
+		food = minf(100.0, food + 12.0)
+		lines.append("热水热饭，饱食 +12")
+	if in_car and build.is_home():
+		var rest := 60.0 if _has("bed") else 25.0
+		health = minf(max_health(), health + rest)
+		lines.append("%s，生命 +%d" % ["在床上打了个盹" if _has("bed") else "在座位上将就一夜", int(rest)])
+	if not build.is_home() and lit.has("straw") and not is_zombie and infection > 0.0:
+		infection = maxf(0.0, infection - 15.0)
+		lines.append("在草床上歇了一夜，感染 -15")
+	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
+		infection = maxf(0.0, infection - 20.0)
+		lines.append("好好休息，感染 -20")
+	if vigor > 0:
+		lines.append("在“%s”里醒来精神很好：手快 %d%%，生命上限 +%d" % [Catalog.HOME_LEVELS[vigor]["name"], roundi(vigor * VIGOR_SPEED * 100), int(vigor * VIGOR_HEALTH)])
+	if not fence.is_empty():
+		fence.clear()
+		lines.append("趁天亮把护栏修好了")
+	if flags.has("can_joined"):
+		car_health = minf(build.durability(), car_health + 60.0)
+		lines.append("阿灿修了车，耐久 +60")
+	return lines
+
+
+## 今晚睡一觉，明天精神有几级。车里得有床，家布置得越好越高。
+func home_rest(in_car: bool) -> int:
+	return build.home_level() if in_car and build.is_home() and _has("bed") else 0
+
+
+## 车被拆烂了：丧尸抢走四分之一的材料，天亮了才散。返回丢了什么。
+## 守合成机输了不抢东西，车也留得住大半，免得越输越没法再来。
+func wreck_car() -> Dictionary:
+	var lost := {}
+	for material in build.materials if not siege else {}:
+		var amount := build.materials[material] / 4
+		if amount > 0:
+			lost[material] = amount
+			build.materials[material] -= amount
+	car_health = build.durability() * (0.6 if siege else 0.35)
+	beaten = mini(beaten + 1, 3)
+	siege = false
+	clock.skip_to_dawn()
+	return lost
+
+
+## 夜里有几波尸潮，每波几只。没有车的头几夜没有；骨架车的发动机声会引来一小波；
+## 住进小屋以后每守一夜就更难。
+func night_waves() -> Array[int]:
+	if build.stage == CarBuild.Stage.PARTS or not build.is_home() and nights < QUIET_NIGHTS:
+		return []
+	if not build.is_home() or threat == 0 and not lit.has("turret"):
+		return [2, 3]
+	# 最后一夜来多少不跟着天数涨，回头多攒几天再来只会更轻松。
+	var strength := maxi(2, 2 + floori(mini(threat, 3 if siege else 12) * 1.4) + (2 if build.body == "fire" else 0) - beaten * 2)
+	if siege:
+		return [maxi(2, strength - 3), maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1]
+	return [strength, strength + 1, strength + 3]
+
+
+func _has(id: String) -> bool:
+	return build.has(id)
+
+
+## 到日子的东西长回来。返回一共几件。
+func _regrow() -> int:
+	var count := 0
+	for id: int in taken.keys():
+		if taken[id] >= 0 and nights >= taken[id]:
+			taken.erase(id)
+			count += 1
+	return count
+
+
+# ---- 存档 ----
+
+func to_dict() -> Dictionary:
+	return {
+		"car": build.to_dict(), "parts": parts,
+		"weapons": weapons.map(func(item: Weapon) -> Dictionary: return item.to_dict()),
+		"equipped": equipped, "turret": turret_weapon,
+		"health": health, "food": food, "infection": infection, "zombie": is_zombie,
+		"fuel": fuel, "car_health": car_health, "supplies": supplies,
+		"factory": factory.to_dict(), "bag": bag, "saved_at": Time.get_unix_time_from_system(),
+		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
+		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "kills": kills,
+		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
+		"camp": camp_out, "fence": fence,
+		"taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
+		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
+		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
+	}
+
+
+## JSON 里的数字都是小数，这里转回整数；缺的、坏的内容用初始值。
+static func from_dict(data: Dictionary) -> GameState:
+	var state := GameState.new()
+	if data.is_empty():
+		return state
+	var saved_car: Variant = data.get("car")
+	state.build = CarBuild.from_dict(saved_car if saved_car is Dictionary else {})
+	state.factory = Factory.new(state.build)
+	var saved_factory: Variant = data.get("factory")
+	if saved_factory is Dictionary:
+		state.factory.load_dict(saved_factory)
+	for prop: Variant in _list(data, "bag"):
+		if Props.ALL.has(str(prop)):
+			state.bag.append(str(prop))
+	var at := _list(data, "car_at")
+	if at.size() == 3:
+		state.car_pose = Transform3D(Basis(Vector3.UP, float(at[2])), Vector3(float(at[0]), 0, float(at[1])))
+	var pockets: Variant = data.get("parts")
+	if pockets is Dictionary:
+		for id: String in pockets:
+			if Components.ALL.has(id) and int(pockets[id]) > 0:
+				state.gain_part(id, int(pockets[id]))
+	state.weapons.clear()
+	for item: Variant in _list(data, "weapons"):
+		var weapon := Weapon.new()
+		for id in weapon.load_data(item):
+			state.gain_part(id)
+		if not weapon.is_empty() and state.weapons.size() < MAX_WEAPONS:
+			state.weapons.append(weapon)
+	state.equipped = clampi(int(data.get("equipped", -1)), -1, state.weapons.size() - 1)
+	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
+	state.hero.load_dict(data.get("hero"))
+	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
+	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
+	state.waves_done = maxi(0, int(data.get("waves", 0)))
+	state.siege = data.get("siege", false) == true
+	state.camp_out = data.get("camp", false) == true
+	var worn: Variant = data.get("fence")
+	if worn is Dictionary:
+		for index: Variant in worn:
+			state.fence[int(str(index))] = maxf(0.0, float(worn[index]))
+	state.is_zombie = data.get("zombie", false) == true
+	state.food = clampf(float(data.get("food", 80)), 0, 100)
+	state.health = clampf(float(data.get("health", 100)), 1, state.max_health())
+	state.infection = clampf(float(data.get("infection", 0)), 0, 100)
+	state.fuel = clampf(float(data.get("fuel", 15)), 0, state.build.tank())
+	state.car_health = clampf(float(data.get("car_health", 100)), 1, state.build.durability())
+	var stock: Variant = data.get("supplies")
+	if stock is Dictionary:
+		for kind in state.supplies:
+			state.supplies[kind] = maxi(0, int(stock.get(kind, 0)))
+	state.door = clampf(float(data.get("door", DOOR_HEALTH)), 0.0, DOOR_HEALTH)
+	state.vigor = clampi(int(data.get("vigor", 0)), 0, Catalog.HOME_LEVELS.size() - 1)
+	state.threat = maxi(0, int(data.get("threat", 0)))
+	for index: Variant in _list(data, "seen"):
+		state.seen[clampi(int(index), 0, WorldMap.count() - 1)] = true
+	var marked := _list(data, "pin")
+	if marked.size() == 2:
+		state.pin = Vector3(float(marked[0]), 0, float(marked[1]))
+	if data.has("foot"):
+		var stood := _list(data, "foot")
+		state.foot = Vector3(float(stood[0]), 0, float(stood[1])) if stood.size() == 2 else Vector3.INF
+	if not state.build.is_home() and state.foot == Vector3.INF:
+		state.foot = START
+	var bag_left: Variant = data.get("dropped")
+	if bag_left is Dictionary and bag_left.get("at") is Array and bag_left["at"].size() == 2 and bag_left.get("bag") is Array:
+		state.dropped = {"at": [float(bag_left["at"][0]), float(bag_left["at"][1])],
+			"bag": bag_left["bag"].filter(func(prop: Variant) -> bool: return Props.ALL.has(str(prop)))}
+	state.saved_at = float(data.get("saved_at", 0.0))
+	state.step = Quests.load_step(data.get("step"))
+	for flag: Variant in _list(data, "flags"):
+		state.flags[str(flag)] = true
+	state.nights = maxi(0, int(data.get("nights", 0)))
+	state.beaten = clampi(int(data.get("beaten", 0)), 0, 3)
+	state.kills = maxi(0, int(data.get("kills", 0)))
+	state.salvaged = maxi(0, int(data.get("salvaged", 0)))
+	var gone: Variant = data.get("taken")
+	if gone is Dictionary:
+		for id: Variant in gone:
+			state.taken[int(str(id))] = int(gone[id])
+	return state
+
+
+static func _list(data: Dictionary, key: String) -> Array:
+	var value: Variant = data.get(key)
+	return value if value is Array else []

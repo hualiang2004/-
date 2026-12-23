@@ -1,0 +1,138 @@
+class_name Quests
+extends RefCounted
+## 主线一步接一步，屏幕上永远告诉玩家下一步做什么、往哪走。
+## 每一步写清楚目标和要去的地方；是否完成由 _is_done 判断。
+
+## 合成机在哪个大地方。
+const LAB_ZONE := 3
+
+## at 是要去的地方，编号见 WorldMap.LANDMARKS；没写的就在手边做。
+const STEPS: Array[Dictionary] = [
+	{"id": "gather", "text": "捡点树枝和石头：走到旁边，按住攻击键"},
+	{"id": "unload", "text": "背着的东西带回修车铺，靠近就会倒进料堆", "at": "bay"},
+	{"id": "bench", "text": "点“成长”，往“木工作台”里投料"},
+	{"id": "stone", "text": "在“成长”里点亮“石斧石镐”，就能砍树了"},
+	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回铺子"},
+	{"id": "fire", "text": "点亮“篝火”和“草床”，夜里有地方睡"},
+	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
+	{"id": "night", "text": "待在铺子里，去草床边睡到天亮", "at": "straw"},
+	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，能背 20 件"},
+	{"id": "crowbar", "text": "捡铁皮、敲矿石，点亮“铁斧和撬棍”"},
+	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
+	{"id": "wrench", "text": "点亮“扳手”，才拆得动报废车"},
+	{"id": "engine", "text": "沿马路往南去镇子北口，拆黄色轿车里的发动机", "at": "engine"},
+	{"id": "battery", "text": "旁边的蓝色皮卡里还有一块好电瓶", "at": "battery"},
+	{"id": "frame", "text": "凑齐 7 样部件，在车棚里一样样装上去", "at": "bay"},
+	{"id": "drive", "text": "上车，沿着马路开一段试试"},
+	{"id": "hut", "text": "攒料点亮“铁皮小屋”，给骨架装上墙和门"},
+	{"id": "forge", "text": "点亮“合成炉”，把部件丢进去合成一把武器"},
+	{"id": "turret", "text": "点亮“机枪塔”，车顶就有火力了"},
+	{"id": "defend", "text": "天黑以后守着车，撑过一波波尸潮"},
+	{"id": "sample", "text": "去镇上的诊所，从冷柜里取出病毒样本", "at": "sample"},
+	{"id": "camp", "text": "点亮“护栏和地刺”，造好护栏，停车后展开营地"},
+	{"id": "farm", "text": "往北开去绿谷农场，找林婶", "at": "lin"},
+	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
+	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "at": "lin"},
+	{"id": "power", "text": "熔炉炼钢，点亮“电锯和切割机”，隧道才切得开"},
+	{"id": "van", "text": "去荒野公路的加油站找图纸，把小屋换成面包车", "at": "plan_van"},
+	{"id": "tunnel", "text": "开到采石岭隧道，把堵路的废车切开", "at": "tunnel"},
+	{"id": "lab", "text": "进研究所，把样本和草药放进合成机", "at": "synth"},
+	{"id": "final", "text": "合成机要响一整夜。车停在研究所，守到天亮", "at": "synth"},
+	{"id": "free", "text": "疫苗做好了，世界在恢复。继续把车养成你的家"},
+]
+
+## 支线：救出机械师阿灿。
+const CAN_COST := {"electronics": 10}
+
+
+static func step(state: GameState) -> Dictionary:
+	return STEPS[clampi(state.step, 0, STEPS.size() - 1)]
+
+
+## 完成了就推进，返回新完成的步数。
+static func advance(state: GameState) -> int:
+	var before := state.step
+	while state.step < STEPS.size() - 1 and _is_done(state, STEPS[state.step]["id"]):
+		state.step += 1
+	return state.step - before
+
+
+## 存档里存的是这一步的编号，以后插入新步骤也不会错位。
+static func load_step(saved: Variant) -> int:
+	return maxi(0, index_of(str(saved)))
+
+
+static func index_of(id: String) -> int:
+	for i in STEPS.size():
+		if STEPS[i]["id"] == id:
+			return i
+	return -1
+
+
+## 这一步要去的地方，世界坐标；不用去哪儿就是 null。
+static func target(state: GameState) -> Variant:
+	var now := step(state)
+	if now["id"] == "van" and state.flags.has("plan_van"):
+		return null
+	return WorldMap.LANDMARKS[now["at"]] if now.has("at") else null
+
+
+## 第二行提示：正在凑的部件，或者支线。
+static func side_text(state: GameState) -> String:
+	if state.build.stage == CarBuild.Stage.PARTS and state.step >= index_of("chassis"):
+		var names: Array[String] = []
+		for id in state.car_parts_left():
+			names.append(Tech.CAR_PARTS[id]["name"])
+		return "车还差：" + "、".join(names)
+	if state.flags.has("met_can") and not state.flags.has("can_joined"):
+		return "支线：带 10 个电子件去工地救阿灿，车里要有一张床"
+	return ""
+
+
+static func _is_done(state: GameState, id: String) -> bool:
+	if state.lit.has(id) and id in ["bench", "stone", "board", "crowbar", "wrench", "hut", "turret", "power"]:
+		return true
+	match id:
+		"gather":
+			return state.salvaged >= 4
+		"unload":
+			return state.build.materials["wood"] + state.build.materials["stone"] >= 4 or state.lit.has("bench")
+		"trees":
+			return state.flags.get("trees", false) or state.lit.has("crowbar")
+		"fire":
+			return state.lit.has("fire_pit") and state.lit.has("straw")
+		"night":
+			return state.clock.day >= 2
+		"cart":
+			return state.lit.has("cart")
+		"chassis":
+			return state.flags.has("kit_frame")
+		"engine":
+			return state.parts.get("engine", 0) > 0 or state.build.fitted.has("engine")
+		"battery":
+			return state.parts.get("battery", 0) > 0 or state.build.fitted.has("battery")
+		"frame":
+			return state.build.stage != CarBuild.Stage.PARTS
+		"drive":
+			return state.flags.has("drove") or state.build.is_home()
+		"forge":
+			return state.lit.has("forge") and state.weapons.any(func(weapon: Weapon) -> bool: return weapon.ids.size() >= 3) or state.lit.has("turret")
+		"defend":
+			return state.threat >= 1
+		"camp":
+			return state.flags.has("camp")
+		"sample", "filter":
+			return state.flags.has(id)
+		"farm":
+			return state.flags.has("met_lin")
+		"deliver":
+			return state.flags.has("herb")
+		"van":
+			return state.build.body != "taxi"
+		"tunnel":
+			return state.flags.has("tunnel")
+		"lab":
+			return state.flags.has("synth")
+		"final":
+			return state.flags.has("vaccine")
+	return false

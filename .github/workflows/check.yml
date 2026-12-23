@@ -1,0 +1,18 @@
+name: 验收
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/road-survival
+          key: godot-${{ hashFiles('tools/dev/env.sh') }}
+      - run: tools/dev/check.sh

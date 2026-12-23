@@ -1,0 +1,298 @@
+class_name Shop
+extends Node3D
+## 修车铺：开局的家。点亮了什么，铺子里就多出什么；封上门板，夜里丧尸得先砸门。
+## 房子本身由 World 摆，这里只管后来添的工作台、床、炉子、门板和料堆。
+
+signal door_broken
+
+## 站在旁边能用的东西：点亮的节点 -> 模型、按钮上的字、要不要挡路。
+const STATIONS: Dictionary[String, Dictionary] = {
+	"bench": {"action": "看成长", "size": Vector3(0.7, 1.0, 1.5)},
+	"straw": {"action": "躺下睡觉", "size": Vector3.ZERO},
+	"fire": {"action": "", "size": Vector3(0.8, 0.6, 0.8)},
+	"furnace": {"action": "看工坊", "size": Vector3(0.9, 1.6, 0.9)},
+	"grinder": {"action": "看工坊", "size": Vector3(0.8, 1.2, 0.8)},
+	"forge": {"action": "合成武器", "size": Vector3(1.0, 1.4, 1.0)},
+}
+## 站在篝火边每秒回多少生命。
+const WARMTH := 1.6
+const _REACH := 2.0
+const _FIRE_REACH := 3.2
+const _DOOR := Vector3(0.24, 2.3, ZonePlan.DOOR_WIDE)
+## 每种材料堆成一堆，攒多少多出一块。
+const _PILES: Dictionary[String, Dictionary] = {
+	"wood": {"at": Vector3(0, 0, -3.0), "each": 6}, "stone": {"at": Vector3(0, 0, -1.0), "each": 6},
+	"scrap": {"at": Vector3(0, 0, 1.0), "each": 6}, "steel": {"at": Vector3(0, 0, 3.0), "each": 3},
+}
+const _PILE_LIMIT := 12
+## 屋里的地方，世界坐标的 x 和 z。
+const _INSIDE := Rect2(10.4, -12.6, 10.8, 10.2)
+
+@export var world: World
+
+var state: GameState
+## 料堆的位置，背包里的东西往这里飞。
+var pile := Node3D.new()
+
+var _stations: Dictionary[String, Node3D] = {}
+var _body: StaticBody3D
+var _door: Node3D
+var _door_solid := false
+var _door_shape: CollisionShape3D
+var _flames: Node3D
+var _piles: Dictionary[String, MeshInstance3D] = {}
+var _shown: Dictionary[String, int] = {}
+var _time := 0.0
+var _grid: WalkGrid
+
+
+func _ready() -> void:
+	_body = StaticBody3D.new()
+	_body.collision_layer = 1
+	add_child(_body)
+	add_child(pile)
+	pile.position = at("piles")
+
+
+## 换了一份进度，全部重摆。
+func reset() -> void:
+	for id in _stations:
+		_stations[id].queue_free()
+	_stations.clear()
+	for child in _body.get_children():
+		child.free()
+	_flames = null
+	_grid = world.grid
+	_door = null
+	_door_solid = false
+	for id in _piles:
+		_piles[id].queue_free()
+	_piles.clear()
+	_shown.clear()
+	refresh()
+
+
+## 点亮了新东西以后补上。
+func refresh() -> void:
+	for id: String in STATIONS:
+		var node := "fire_pit" if id == "fire" else id
+		if state.lit.has(node) and not _stations.has(id):
+			_add_station(id)
+	if state.lit.has("board") and _door == null:
+		_door = Node3D.new()
+		_door.add_child(Shapes.model(_door_parts()))
+		add_child(_door)
+		_door.position = at("door")
+		# 挡视线，自己人走近时跟着门板一起让开。
+		_door_shape = Shapes.add_blocker(_body, at("door") + Vector3.UP * _DOOR.y * 0.5, _DOOR)
+	_set_door(has_door())
+
+
+static func at(id: String) -> Vector3:
+	return WorldMap.LANDMARKS[id]
+
+
+# ---- 摆设 ----
+
+func _add_station(id: String) -> void:
+	var place := Node3D.new()
+	add_child(place)
+	place.position = at(id)
+	place.add_child(Shapes.model(station_parts(id)))
+	_stations[id] = place
+	match id:
+		# 模型的正面朝 +X，转过来背靠着墙。
+		"bench":
+			place.rotation.y = PI
+			place.scale = Vector3.ONE * 1.35
+		"grinder":
+			place.rotation.y = -PI * 0.5
+			place.scale = Vector3.ONE * 1.6
+		"furnace", "forge":
+			place.rotation.y = PI
+			place.scale = Vector3.ONE * (1.7 if id == "furnace" else 1.0)
+		"fire":
+			_flames = Shapes.model([
+				[Vector3(0, 0.34, 0), Vector3(0.40, 0.62, 0.40), Shapes.FIRE_GLOW, Shapes.CONE],
+				[Vector3(0.09, 0.26, 0.06), Vector3(0.24, 0.42, 0.24), Shapes.WARM_GLOW, Shapes.CONE]])
+			place.add_child(_flames)
+			var light := OmniLight3D.new()
+			light.light_color = Shapes.FIRE_GLOW
+			light.light_energy = 1.8
+			light.omni_range = 9.0
+			light.position.y = 1.0
+			place.add_child(light)
+	var size: Vector3 = STATIONS[id]["size"]
+	if size != Vector3.ZERO:
+		Shapes.add_blocker(_body, place.position + Vector3.UP * size.y * 0.5, size)
+		_grid.block(Rect2(place.position.x - size.x * 0.5, place.position.z - size.z * 0.5, size.x, size.z), 1)
+
+
+static func station_parts(id: String) -> Array:
+	match id:
+		"board":
+			return _door_parts()
+		"bench":
+			return PartModels.FACILITIES["workbench"]
+		"grinder", "furnace":
+			var moving := PartModels.MOVING[id]
+			return PartModels.FACILITIES[id] + Shapes.posed(moving["parts"], Transform3D(Basis.IDENTITY, moving["at"]))
+		"fire":
+			return Camp.campfire_parts(1)
+		"straw":
+			return [
+				[Vector3(0, 0.12, 0), Vector3(1.05, 0.24, 2.0), Color(0.72, 0.58, 0.30), Shapes.SOFT],
+				[Vector3(0.05, 0.20, -0.35), Vector3(1.10, 0.14, 1.20), Shapes.DENIM, Shapes.SOFT],
+				[Vector3(0, 0.27, 0.72), Vector3(0.62, 0.16, 0.34), Shapes.CREAM, Shapes.SOFT],
+				[Vector3(0.62, 0.05, 0.55), Vector3(0.30, 0.06, 0.12), Color(0.72, 0.58, 0.30), Shapes.BOX, Vector3(0, 40, 0)],
+				[Vector3(-0.60, 0.05, -0.50), Vector3(0.34, 0.06, 0.12), Color(0.72, 0.58, 0.30), Shapes.BOX, Vector3(0, -30, 0)]]
+	return [
+		# 合成炉：石头底座、铁砧和一口烧红的炉膛。
+		[Vector3(0, 0.40, 0), Vector3(1.0, 0.80, 0.90), Shapes.ROCK],
+		[Vector3(0, 0.86, 0), Vector3(1.08, 0.12, 0.98), Shapes.CONCRETE],
+		[Vector3(0.51, 0.42, 0), Vector3(0.04, 0.42, 0.50), Shapes.BLACK],
+		[Vector3(0.53, 0.36, 0), Vector3(0.03, 0.26, 0.40), Shapes.FIRE_GLOW],
+		[Vector3(0.18, 1.02, 0.20), Vector3(0.24, 0.20, 0.30), Shapes.DARK_STEEL],
+		[Vector3(0.18, 1.15, 0.20), Vector3(0.30, 0.08, 0.52), Shapes.STEEL],
+		[Vector3(-0.28, 1.30, -0.20), Vector3(0.30, 0.80, 0.30), Shapes.RUST, Shapes.ROD],
+		[Vector3(-0.28, 1.74, -0.20), Vector3(0.44, 0.10, 0.44), Shapes.DARK_STEEL, Shapes.ROD],
+		[Vector3(0.62, 0.95, -0.36), Vector3(0.05, 0.60, 0.05), Shapes.WOOD, Shapes.ROD, Vector3(18, 0, 14)]]
+
+
+static func _door_parts() -> Array:
+	var parts: Array = []
+	for i in 6:
+		var z := lerpf(-0.66, 0.66, i / 5.0)
+		parts.append([Vector3(0, 1.08 + 0.03 * (i % 2), z), Vector3(0.08, 2.16 - 0.06 * (i % 2), 0.25), Shapes.WOOD.darkened([0.0, 0.14, 0.06][i % 3])])
+	for y: float in [0.45, 1.65]:
+		parts.append([Vector3(-0.07, y, 0), Vector3(0.07, 0.17, 1.58), Shapes.DARK_WOOD])
+	parts.append([Vector3(-0.08, 1.05, 0), Vector3(0.06, 0.16, 1.75), Shapes.DARK_WOOD, Shapes.BOX, Vector3(40, 0, 0)])
+	parts.append([Vector3(-0.12, 1.05, 0.52), Vector3(0.08, 0.20, 0.06), Shapes.STEEL])
+	return parts
+
+
+## 料堆跟着库存长高，一眼看得出攒了多少。
+func _show_piles() -> void:
+	for id in _PILES:
+		var count := mini(_PILE_LIMIT, ceili(state.build.materials[id] / float(_PILES[id]["each"])))
+		if _shown.get(id, 0) == count:
+			continue
+		_shown[id] = count
+		if not _piles.has(id):
+			_piles[id] = MeshInstance3D.new()
+			add_child(_piles[id])
+			_piles[id].position = at("piles") + _PILES[id]["at"]
+		_piles[id].mesh = Shapes.model_mesh(_pile_parts(id, count)) if count > 0 else null
+
+
+static func _pile_parts(id: String, count: int) -> Array:
+	var parts: Array = []
+	for i in count:
+		# 从下往上一层五块、四块、三块地码。
+		var row := 0
+		var order := i
+		while order >= 5 - row:
+			order -= 5 - row
+			row += 1
+		var side := (order - (4 - row) * 0.5)
+		match id:
+			"wood":
+				parts.append([Vector3(0, 0.12 + row * 0.20, side * 0.25), Vector3(0.24, 1.5 - 0.1 * (i % 3), 0.24), Shapes.WOOD.darkened(0.08 * (i % 3)), Shapes.ROD, Vector3(0, 0, 90)])
+			"stone":
+				parts.append([Vector3(0.12 * (i % 2), 0.15 + row * 0.24, side * 0.30), Vector3(0.40 - 0.05 * (i % 3), 0.30, 0.36), Shapes.ROCK.lightened(0.05 * (i % 3)), Shapes.BALL])
+			"scrap":
+				parts.append([Vector3(0.06 * (i % 3), 0.06 + row * 0.12, side * 0.28), Vector3(0.80, 0.05, 0.42), Shapes.RUST.darkened(0.10 * (i % 2)), Shapes.BOX, Vector3(6 * (i % 3) - 6, 17 * (i % 4), 5 * (i % 2))])
+			_:
+				parts.append([Vector3(0, 0.07 + row * 0.13, side * 0.22), Vector3(0.90, 0.12, 0.17), Shapes.STEEL])
+	return parts
+
+
+# ---- 门 ----
+
+## 门板立着，丧尸进不来。
+func has_door() -> bool:
+	return state != null and state.lit.has("board") and state.door > 0.0
+
+
+func _set_door(solid: bool) -> void:
+	if _door != null:
+		_door.visible = solid
+		_door_shape.disabled = not solid
+	if solid == _door_solid:
+		return
+	_door_solid = solid
+	var box := _door_area()
+	_grid.block(box, 1 if solid else -1)
+
+
+static func _door_area() -> Rect2:
+	var middle := at("door")
+	return Rect2(middle.x - _DOOR.x * 0.5, middle.z - _DOOR.z * 0.5, _DOOR.x, _DOOR.z)
+
+
+static func is_inside(point: Vector3) -> bool:
+	return _INSIDE.has_point(Vector2(point.x, point.z))
+
+
+## 一个在屋里一个在屋外，中间隔着门板。
+func separates(from: Vector3, to: Vector3) -> bool:
+	return _door_solid and is_inside(from) != is_inside(to)
+
+
+## 门外站人砸门的地方。
+static func doorstep() -> Vector3:
+	return at("door") + Vector3(-0.7, 0, 0)
+
+
+func hit_door(amount: float) -> void:
+	if not has_door():
+		return
+	state.door = maxf(0.0, state.door - amount)
+	_door.rotation.x = randf_range(-0.03, 0.03)
+	if state.door <= 0.0:
+		_set_door(false)
+		Sounds.play("break", 0.0)
+		door_broken.emit()
+
+
+## 站在篝火边每秒回多少血。
+func warmth(point: Vector3) -> float:
+	return WARMTH if _stations.has("fire") and _flat(point, at("fire")) < _FIRE_REACH else 0.0
+
+
+## 身边能用的东西，没有返回空。
+func nearest(point: Vector3) -> String:
+	var best := ""
+	var closest := _REACH
+	for id in _stations:
+		if STATIONS[id]["action"] == "":
+			continue
+		var away := _flat(point, at(id))
+		if away < closest:
+			closest = away
+			best = id
+	return best
+
+
+## 站在铺子里、车棚下或者院子里，背着的东西能倒进料堆。
+static func is_home(point: Vector3) -> bool:
+	return point.x > 7.0 and point.x < 25.0 and point.z > -14.0 and point.z < 13.0
+
+
+func tick(delta: float, player: Vector3) -> void:
+	_time += delta
+	if absf(player.x - at("bay").x) > 140.0 or absf(player.z - at("bay").z) > 140.0:
+		return
+	_show_piles()
+	if _flames != null:
+		_flames.scale = Vector3(1.0, 1.0 + sin(_time * 9.0) * 0.12, 1.0)
+		_flames.rotation.y += delta * 1.5
+	if _door != null and _door_solid:
+		# 自己人走近时门往旁边滑开，丧尸推不动。
+		var near := _flat(player, at("door")) < 1.6
+		_door_shape.disabled = near
+		_door.position.z = move_toward(_door.position.z, at("door").z - (1.55 if near else 0.0), delta * 6.0)
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()

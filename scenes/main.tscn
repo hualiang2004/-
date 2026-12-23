@@ -1,0 +1,112 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/game/shop.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/game/cart.gd" id="18"]
+[ext_resource type="Script" path="res://scripts/world/world.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/game/player.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/panels/touch_controls.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/panels/hud.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/game/build_mode.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/game/workshop.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/game/battle.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/art/effects.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/world/sky_light.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/art/sounds.gd" id="13"]
+[ext_resource type="Script" path="res://scripts/game/driver.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/game/forge.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/game/camp.gd" id="16"]
+[ext_resource type="Script" path="res://scripts/game/gunner.gd" id="17"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, 35, 0)
+
+[node name="SkyLight" type="WorldEnvironment" parent="." node_paths=PackedStringArray("sun")]
+script = ExtResource("12")
+sun = NodePath("../Sun")
+
+[node name="Sounds" type="Node" parent="."]
+script = ExtResource("13")
+
+[node name="TitleCamera" type="Camera3D" parent="."]
+fov = 55.0
+far = 230.0
+
+[node name="Car" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Camp" type="Node3D" parent="Car" node_paths=PackedStringArray("car", "world")]
+script = ExtResource("16")
+car = NodePath("..")
+world = NodePath("../../World")
+
+[node name="World" type="Node3D" parent="."]
+script = ExtResource("4")
+
+[node name="Shop" type="Node3D" parent="." node_paths=PackedStringArray("world")]
+script = ExtResource("3")
+world = NodePath("../World")
+
+[node name="Cart" type="Node3D" parent="."]
+script = ExtResource("18")
+
+[node name="Effects" type="Node3D" parent="."]
+script = ExtResource("11")
+
+[node name="TouchControls" type="Node" parent="." node_paths=PackedStringArray("hud")]
+script = ExtResource("6")
+hud = NodePath("../Hud")
+
+[node name="Player" type="CharacterBody3D" parent="." node_paths=PackedStringArray("controls")]
+script = ExtResource("5")
+controls = NodePath("../TouchControls")
+
+[node name="Battle" type="Node3D" parent="." node_paths=PackedStringArray("player", "car", "world", "effects", "shop")]
+script = ExtResource("10")
+shop = NodePath("../Shop")
+player = NodePath("../Player")
+car = NodePath("../Car")
+world = NodePath("../World")
+effects = NodePath("../Effects")
+
+[node name="Hud" type="CanvasLayer" parent="." node_paths=PackedStringArray("controls")]
+script = ExtResource("7")
+controls = NodePath("../TouchControls")
+
+[node name="BuildMode" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+script = ExtResource("8")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+
+[node name="Workshop" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+script = ExtResource("9")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+
+[node name="Forge" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+script = ExtResource("15")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+
+[node name="Driver" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "world", "battle", "effects")]
+script = ExtResource("14")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+world = NodePath("../World")
+battle = NodePath("../Battle")
+effects = NodePath("../Effects")
+
+[node name="Gunner" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "battle")]
+script = ExtResource("17")
+car = NodePath("../Car")
+controls = NodePath("../TouchControls")
+hud = NodePath("../Hud")
+battle = NodePath("../Battle")

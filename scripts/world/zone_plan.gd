@@ -1,0 +1,1073 @@
+class_name ZonePlan
+extends RefCounted
+## 大地图上一格的平面图。有名字的地方是路边两排地块，每块放一间屋子或一片院子；
+## 其余是野地，零星有几处人家。由种子生成，每次都一样，所以拆掉的东西能按编号记住。不碰画面。
+## 坐标全是世界坐标。
+
+const _S := preload("res://scripts/art/shapes.gd")
+
+const HALF_X := 54.0
+const HALF_Z := 72.0
+const ROAD_HALF := WorldMap.ROAD_HALF
+## 修车铺褪了色的青漆。
+const _SHOP_PAINT := Color(0.44, 0.56, 0.53)
+## 大地方的正中间留一块空地好停车。
+const PARKING := Rect2(-7, -13, 14, 26)
+## 物件编号是格子编号乘这个数，再加上格子里的第几件。
+const ID_STEP := 1000
+
+const _PLOT_ROWS := 7
+const _PLOT_STEP := 20.0
+const _COLUMNS: Array[float] = [7.0, 31.0]
+const _WALL := 0.24
+## 墙有多高，门和窗的上沿在哪里。
+const WALL_HEIGHT := 2.6
+const _DOOR_TOP := 2.1
+const _WINDOW_TOP := 2.0
+const _FLOOR := 2.5 ## 楼上每层多高
+
+## 修车铺：地块坐标里铺子占的地方、门有多宽、车棚里停车的位置。
+const SHOP := Rect2(-12.6, -14.2, 10.2, 10.8)
+const DOOR_WIDE := 1.6
+const BAY := Vector2(6.0, -9.0)
+
+## danger 几颗星    rich 多出什么    skyline 天边的影子    wild 荒郊野外：地块少，到处散着树和石头，狼多
+const ZONES: Array[Dictionary] = [
+	{"name": "废弃小镇", "note": "民居、商店和诊所，家具家电多", "seed": 11, "danger": 1, "rich": "家具、家电、布料", "skyline": "city",
+		"ground": _S.SAND, "sky": Color(0.30, 0.50, 0.76), "fog": Color(0.74, 0.82, 0.84),
+		"near": ["shop", "house", "home", "clinic", "house", "gym", "home",
+			"house", "park", "shop", "cars", "home", "house", "park"],
+		"far": ["home", "cars", "house", "park", "home", "house", "cars", "house"],
+		"street": ["sedan", "trash", "stop_sign", "lamp_post", "hydrant", "vending", "cones", "mailbox", "pickup",
+			"bench", "dumpster", "suitcase", "tires"],
+		"hidden": {"wardrobe": "bear", "bookcase": "record", "vending": "arcade"},
+		"foes": {"walker": 12, "runner": 3, "screamer": 1, "bomber": 1, "fat": 1}},
+	{"name": "绿谷农场", "note": "种着粮食，能补食物，有幸存者营地", "seed": 23, "danger": 2, "rich": "食物、木头", "skyline": "hills",
+		"ground": _S.GRASS, "sky": Color(0.27, 0.52, 0.80), "fog": Color(0.78, 0.86, 0.80),
+		"near": ["field", "camp", "greenhouse", "field", "barn", "greenhouse", "field",
+			"barn", "field", "home", "greenhouse", "field", "yard", "field"],
+		"far": ["field", "trees", "yard", "field", "trees", "field", "barn", "trees"],
+		"street": ["fence", "tree", "bush", "potatoes", "tires", "pickup", "barrel", "scarecrow", "suitcase"],
+		"hidden": {"scarecrow": "cactus", "farm_tools": "bear"},
+		"foes": {"walker": 8, "runner": 3, "worker": 2, "wolf": 3, "spitter": 2}},
+	{"name": "烂尾工地", "note": "钢铁、零件、工具和发电机多", "seed": 37, "danger": 3, "rich": "钢铁、零件", "skyline": "city",
+		"ground": _S.GRAVEL, "sky": Color(0.36, 0.50, 0.68), "fog": Color(0.78, 0.79, 0.76),
+		"near": ["frame", "stock", "shed", "frame", "stock", "filter", "cars",
+			"stock", "mechanic", "frame", "shed", "stock", "frame", "stock"],
+		"far": ["frame", "stock", "cars", "frame", "stock", "frame", "shed", "stock"],
+		"street": ["cones", "barrel", "bricks", "rebar_pile", "pickup", "tires", "pallet", "trash", "generator"],
+		"hidden": {"toolbox": "neon", "locker": "globe"},
+		"foes": {"worker": 12, "runner": 3, "fat": 2, "bomber": 3, "spitter": 2}},
+	{"name": "生物研究所", "note": "疫苗合成机在这里，丧尸最多", "seed": 53, "danger": 5, "rich": "电子件、武器", "skyline": "city",
+		"ground": _S.SOIL, "sky": Color(0.32, 0.46, 0.60), "fog": Color(0.62, 0.73, 0.73),
+		"near": ["lab", "server", "synth", "lab", "clinic", "server", "lab",
+			"cars", "lab", "server", "lab", "clinic", "park", "lab"],
+		"far": ["server", "lab", "cars", "lab", "park", "lab", "server", "lab"],
+		"street": ["sedan", "lamp_post", "cones", "dumpster", "generator", "gun_crate", "barrel", "bench", "vending"],
+		"hidden": {"server": "globe", "gun_crate": "neon"},
+		"foes": {"walker": 5, "worker": 4, "runner": 5, "riot": 5, "spitter": 3, "screamer": 2, "fat": 3}},
+	{"name": "荒野公路", "note": "没什么人家，加油站和汽车旅馆孤零零立在路边", "seed": 71, "danger": 2, "rich": "燃油、弹药、矿石", "skyline": "mesa", "wild": true,
+		"ground": Color(0.58, 0.49, 0.35), "sky": Color(0.24, 0.48, 0.78), "fog": Color(0.88, 0.80, 0.68),
+		"near": ["", "station", "", "rocks", "motel", "", "wreck",
+			"rocks", "", "plane", "", "campsite", "", "station"],
+		"far": ["", "rocks", "", "wreck", "rocks", "", "", "rocks"],
+		"street": ["pickup", "tires", "sedan", "barrel", "stop_sign", "suitcase", "cones", "trash"],
+		"scatter": {"bush": 26, "tree": 8, "ore": 9, "backpack": 5, "barrel": 5, "tires": 4, "suitcase": 4}, "rocks": 26,
+		"hidden": {"backpack": "cactus", "vending": "neon"},
+		"foes": {"walker": 5, "runner": 4, "wolf": 7, "bomber": 2, "spitter": 2, "riot": 1}},
+	{"name": "黑松山林", "note": "密林里藏着猎人小屋和哨塔，狼群出没", "seed": 89, "danger": 4, "rich": "大量木头、弹药", "skyline": "mountains", "wild": true,
+		"ground": Color(0.35, 0.36, 0.21), "sky": Color(0.28, 0.50, 0.74), "fog": Color(0.66, 0.78, 0.78), "road": _S.SOIL,
+		"near": ["cabin", "", "campsite", "", "tower", "", "lumber",
+			"", "lumber", "", "cabin", "", "rocks", "campsite"],
+		"far": ["", "cabin", "", "rocks", "", "tower", "", "cabin"],
+		"street": ["log_pile", "bush", "fence", "pickup", "backpack", "barrel"],
+		"scatter": {"pine": 95, "bush": 26, "log_pile": 7, "ore": 6, "backpack": 7}, "rocks": 20,
+		"hidden": {"backpack": "globe", "bookcase": "record"},
+		"foes": {"walker": 5, "wolf": 12, "runner": 3, "spitter": 3, "screamer": 2, "fat": 2, "brute": 1}},
+]
+
+
+## 大地方里房前屋后长的树，都能砍。
+const _ZONE_GREENS: Array[Dictionary] = [
+	{"tree": 26, "bush": 14, "branches": 7, "stones": 6}, {"tree": 18, "bush": 12, "branches": 6, "stones": 6},
+	{"tree": 8, "bush": 8, "branches": 4, "stones": 12}, {"pine": 26, "bush": 12, "branches": 4, "stones": 6},
+	{"branches": 5, "stones": 8}, {"branches": 9, "stones": 6}]
+
+## 野外按地貌长什么，顺序和 ZONES 一致。scatter 是一格里散着多少，foes 是一格里几只丧尸。
+const WILDS: Array[Dictionary] = [
+	{"name": "镇外荒地", "scatter": {"tree": 42, "bush": 20, "branches": 9, "stones": 8, "ore": 2, "tires": 2, "suitcase": 2, "barrel": 2}, "rocks": 7,
+		"foes": {"walker": 5, "runner": 1}},
+	{"name": "山谷草地", "scatter": {"tree": 46, "bush": 22, "branches": 8, "stones": 7, "ore": 3, "fence": 5, "backpack": 1}, "rocks": 7,
+		"foes": {"walker": 4, "wolf": 3}},
+	{"name": "碎石地", "scatter": {"tree": 18, "bush": 14, "branches": 5, "stones": 12, "ore": 8, "barrel": 4, "tires": 3, "bricks": 5}, "rocks": 18,
+		"foes": {"worker": 5, "runner": 2, "bomber": 1}},
+	{"name": "北部林地", "scatter": {"pine": 62, "bush": 18, "branches": 6, "stones": 7, "ore": 5, "backpack": 2}, "rocks": 12,
+		"foes": {"walker": 3, "riot": 2, "spitter": 2, "runner": 2}},
+	{"name": "干旱荒原", "scatter": {"tree": 9, "bush": 24, "branches": 6, "stones": 10, "ore": 7, "tires": 3, "barrel": 3, "backpack": 2}, "rocks": 20,
+		"foes": {"walker": 3, "runner": 2, "wolf": 3}},
+	{"name": "松林", "scatter": {"pine": 62, "bush": 22, "branches": 9, "stones": 8, "ore": 3, "log_pile": 2, "backpack": 1}, "rocks": 12,
+		"foes": {"walker": 3, "wolf": 5, "spitter": 1}},
+]
+## 野外路边会有的东西。
+const _ROADSIDE: Array[String] = ["tires", "sedan", "trash", "stop_sign", "barrel", "cones", "pickup", "suitcase", "lamp_post"]
+
+## 野地里的小地方：[种类, 离格子中心的 x、z, 正面朝向的角度]。0 度正面朝南，90 度朝东。
+const SITES: Dictionary[Vector2i, Array] = {
+	Vector2i(2, 4): [["cars", -7.0, 26.0, 90.0], ["campsite", 7.0, -24.0, -90.0]],
+	Vector2i(2, 2): [["cabin", -7.0, 24.0, 90.0]],
+	Vector2i(2, 1): [["lumber", 7.0, 20.0, -90.0], ["campsite", -7.0, -30.0, 90.0]],
+	Vector2i(2, 7): [["house", -7.0, -30.0, 90.0], ["yard", 30.0, 7.0, 180.0]],
+	Vector2i(3, 7): [["station", 0.0, -7.0, 0.0]],
+	Vector2i(4, 7): [["wreck", -20.0, -7.0, 0.0], ["rocks", 24.0, 7.0, 180.0]],
+	Vector2i(5, 5): [["campsite", -7.0, -30.0, 90.0], ["rocks", 7.0, 20.0, -90.0]],
+	Vector2i(5, 4): [["shed", -7.0, 28.0, 90.0]],
+	Vector2i(6, 4): [["stock", -26.0, -7.0, 0.0], ["cars", 22.0, 7.0, 180.0]],
+	Vector2i(7, 4): [["shed", 30.0, -7.0, 0.0]],
+	Vector2i(8, 4): [["frame", -30.0, 7.0, 180.0]],
+	Vector2i(8, 2): [["lab", 7.0, 0.0, -90.0], ["cars", -7.0, 30.0, 90.0]],
+	Vector2i(7, 6): [["stock", 7.0, 20.0, -90.0]],
+	Vector2i(6, 7): [["wreck", 10.0, 7.0, 180.0]],
+	Vector2i(3, 2): [["barn", 0.0, -7.0, 0.0], ["field", 26.0, 7.0, 180.0]],
+	Vector2i(4, 2): [["cabin", -16.0, 7.0, 180.0]],
+	Vector2i(5, 3): [["tower", 7.0, 10.0, -90.0]],
+	Vector2i(1, 5): [["lumber", 10.0, 4.0, 0.0]],
+	Vector2i(3, 5): [["campsite", -20.0, 20.0, 0.0]],
+	Vector2i(0, 3): [["barn", 0.0, 0.0, 0.0], ["field", 22.0, 0.0, 0.0]],
+	Vector2i(1, 1): [["tower", 0.0, 0.0, 0.0]],
+	Vector2i(0, 1): [["cabin", 10.0, -10.0, 90.0]],
+	Vector2i(3, 0): [["lumber", 0.0, 20.0, 0.0]],
+	Vector2i(4, 1): [["campsite", 0.0, 0.0, 0.0]],
+	Vector2i(0, 6): [["home", 0.0, 0.0, 90.0], ["yard", 0.0, 24.0, 90.0]],
+	Vector2i(4, 5): [["plane", 0.0, 0.0, 0.0]],
+	Vector2i(3, 4): [["greenhouse", -20.0, 0.0, 0.0], ["field", 4.0, 0.0, 0.0]],
+	Vector2i(6, 6): [["plane", 0.0, 10.0, 180.0]],
+	Vector2i(9, 4): [["frame", 0.0, 10.0, 90.0]],
+	Vector2i(7, 1): [["server", 10.0, 0.0, -90.0]],
+	Vector2i(9, 2): [["lab", 0.0, 0.0, 90.0]],
+	Vector2i(9, 6): [["wreck", 0.0, 0.0, 0.0], ["campsite", -24.0, -20.0, 0.0]],
+	Vector2i(8, 7): [["motel", 0.0, 0.0, 0.0]],
+}
+
+## 一件能拆的东西。
+class Spot:
+	var id: int
+	var prop: String
+	var position: Vector3
+	var yaw: float ## 角度
+	var loot_seed: int
+	var hidden := "" ## 藏在里面的装饰
+	var fixed := false ## 造第一辆车要用的，拆了不会再长出来
+
+	## 俯视占地，转了角度就取外框。
+	func area() -> Rect2:
+		var box := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), position) * Props.bounds(prop)
+		return Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+
+	## 真正挡路的那一块：树冠底下能走。
+	func foot() -> Rect2:
+		if not Props.TRUNKS.has(prop):
+			return area()
+		var half: float = Props.TRUNKS[prop]
+		return Rect2(position.x - half, position.z - half, half * 2.0, half * 2.0)
+
+
+class Block:
+	var box: AABB
+	var color: Color
+	var shape := _S.BOX ## 帐篷是圆锥形的，石头是圆的
+
+
+## 屋顶和楼上，单独一个模型：人走进去或者挡住镜头时藏起来。
+class Roof:
+	var pose: Transform3D
+	## 地块自己的坐标。
+	var box: AABB
+	var parts: Array = []
+
+
+class Foe:
+	var kind: String
+	var position: Vector3
+
+
+var index: int
+## 是六个大地方里的哪一个，野外是 -1。
+var zone := -1
+var biome := 0
+## 格子中心的世界坐标。
+var origin := Vector3.ZERO
+var spots: Array[Spot] = []
+## 挡路的墙。
+var walls: Array[Block] = []
+## 不挡路的地板、田垄、招牌。
+var decor: Array[Block] = []
+var roofs: Array[Roof] = []
+var foes: Array[Foe] = []
+## 任务地点。
+var landmarks: Dictionary[String, Vector3] = {}
+
+var _random := RandomNumberGenerator.new()
+var _plot := Transform3D.IDENTITY
+var _seed := 0
+var _arms := 0
+
+
+func _init(cell_index: int) -> void:
+	index = cell_index
+	zone = WorldMap.zone_of(index)
+	biome = WorldMap.biome(index)
+	origin = WorldMap.origin(index)
+	_arms = WorldMap.arms(index)
+	_seed = ZONES[zone]["seed"] if zone >= 0 else 500 + index
+	_random.seed = _seed
+	if zone >= 0:
+		_fill_zone(ZONES[zone])
+	else:
+		_fill_wild()
+	_shift()
+
+
+func _fill_zone(info: Dictionary) -> void:
+	for column in _COLUMNS.size():
+		var kinds: Array = info["near"] if column == 0 else info["far"]
+		var next := 0
+		for side: float in [1.0, -1.0]:
+			for row in _PLOT_ROWS:
+				# 远处那一排隔一块空一块，留出视野和空地。
+				if column == 1 and row % 2 == (0 if side > 0.0 else 1):
+					continue
+				if next >= kinds.size():
+					break
+				var z := (row - (_PLOT_ROWS - 1) * 0.5) * _PLOT_STEP
+				_plot = Transform3D(Basis(Vector3.UP, -PI * 0.5 * side), Vector3(side * _COLUMNS[column], 0, z))
+				_fill_plot(kinds[next])
+				next += 1
+	_plot = Transform3D.IDENTITY
+	if zone == 0:
+		_place_first_wrecks()
+	_fill_street(info["street"], 34)
+	_scatter(info.get("scatter", {}), info.get("rocks", 0))
+	_scatter(_ZONE_GREENS[zone], 0)
+	_hide_treasures(info["hidden"])
+	_place_foes(info["foes"])
+
+
+func _fill_wild() -> void:
+	var info := WILDS[biome]
+	var ridge := WorldMap.ridge(index)
+	if ridge != 0:
+		_raise_ridge(ridge)
+	if index == WorldMap.home_index():
+		_fill_home()
+	for site: Array in SITES.get(WorldMap.cell(index), []):
+		_plot = Transform3D(Basis(Vector3.UP, deg_to_rad(site[3])), Vector3(site[1], 0, site[2]))
+		_fill_plot(site[0])
+	_plot = Transform3D.IDENTITY
+	if _arms != 0:
+		_fill_street(_ROADSIDE, 4 if index == WorldMap.home_index() else 11)
+	_scatter(info["scatter"], info["rocks"])
+	if index != WorldMap.home_index():
+		_place_foes(info["foes"])
+	else:
+		_place_foes({"walker": 3})
+
+
+## 摆好以后整个搬到世界里的位置。
+func _shift() -> void:
+	var move := Transform3D(Basis.IDENTITY, origin)
+	for spot in spots:
+		spot.position += origin
+	for block in walls + decor:
+		block.box.position += origin
+	for roof in roofs:
+		roof.pose = move * roof.pose
+	for foe in foes:
+		foe.position += origin
+	for id in landmarks:
+		landmarks[id] += origin
+
+
+## 按编号找一件东西。
+func spot(id: int) -> Spot:
+	return spots[id % ID_STEP]
+
+
+func is_open(area: Rect2) -> bool:
+	if zone >= 0 and PARKING.intersects(area):
+		return false
+	for wall in walls:
+		if area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)):
+			return false
+	return not spots.any(func(spot: Spot) -> bool: return spot.area().intersects(area))
+
+
+# ---- 地块：正面朝 +Z（马路），往 -Z 深入 18 米，左右各 9 米 ----
+
+func _fill_plot(kind: String) -> void:
+	match kind:
+		"house":
+			_house(_S.PLASTER, _S.WOOD)
+			_put("bed", -5.4, -12.4)
+			_put("wardrobe", -2.6, -13.3)
+			_put("toilet", 5.9, -13.0)
+			_put("sink", 4.4, -13.3)
+			_put("bathtub", 5.2, -10.6, 180)
+			_put("sofa", -4.6, -7.9, 180)
+			_put("tv", -4.6, -4.2, 0)
+			_put("bookcase", -0.6, -8.6)
+			_put("fan", -6.3, -5.2)
+			_put("trash", 8.2, -2.6)
+		"home":
+			_house(_S.BRICK, _S.TILE)
+			_put("fridge", 6.2, -9.0, -90)
+			_put("stove", 6.2, -7.4, -90)
+			_put("cabinet", 6.3, -5.6, -90)
+			_put("table", 3.0, -6.6)
+			_put("chair", 3.0, -5.5, 180)
+			_put("washer", 5.8, -13.1)
+			_put("toilet", 3.6, -13.1)
+			_put("bed", -5.4, -12.4)
+			_put("desk", -2.4, -13.2)
+			_put("dumbbells" if _random.randf() < 0.4 else "sofa", -5.6, -6.0, 90)
+		"shop":
+			_ruin(Rect2(-8, -14, 16, 11), _S.CONCRETE, _S.TILE, [[-1.6, 3.2, "door"], [-6.4, 3.6, "window"], [2.8, 3.6, "window"]])
+			_roof(Rect2(-8, -14, 16, 11), "flat", _S.PLASTER, 1 + spots.size() % 2)
+			_sign(Vector3(0, 2.7, -2.86), Vector3(6, 0.8, 0.14), _S.ORANGE)
+			for i in 3:
+				_put("shelf", -5.0 + i * 3.4, -8.0, 90)
+				if i != 1:
+					_put("shelf", -5.0 + i * 3.4, -11.4, 90)
+			_put("cabinet", 5.6, -5.0, 180)
+			_put("fridge", 7.2, -10.0, -90)
+			_put("vending", -7.2, -5.0, 90)
+		"clinic":
+			_ruin(Rect2(-8, -15, 16, 12), _S.WHITE, _S.TILE, [[-1.4, 2.8, "door"], [-6.0, 3.0, "window"], [3.0, 3.0, "window"]])
+			_roof(Rect2(-8, -15, 16, 12), "flat", _S.WHITE, 1)
+			_sign(Vector3(0, 2.7, -2.86), Vector3(2.4, 0.5, 0.14), _S.RED)
+			_sign(Vector3(0, 2.7, -2.84), Vector3(0.5, 1.5, 0.14), _S.RED)
+			_wall_line(Vector2(-8, -9), Vector2(8, -9), [[5.0, 2.0, "door"]], _S.WHITE)
+			_put("medcab", -6.6, -5.0, 90)
+			_put("medcab", -6.4, -10.4, 90)
+			_put("lab_bench", 4.2, -13.6)
+			_put("bed", 6.0, -6.4)
+			_put("sink", 1.0, -14.2)
+			_put("locker", -3.0, -14.2)
+			_put("desk", 3.0, -4.6, 180)
+			if zone == 0:
+				_mark("sample", -0.8, -11.8)
+		"gym":
+			_ruin(Rect2(-8, -14, 16, 11), _S.BLUE, _S.ASPHALT, [[-1.6, 3.2, "door"], [3.0, 3.4, "window"]])
+			_roof(Rect2(-8, -14, 16, 11), "broken", _S.BLUE)
+			_put("dumbbells", -5.6, -6.0, 90)
+			_put("dumbbells", -5.6, -9.0, 90)
+			_put("locker", 5.6, -13.2)
+			_put("locker", 4.4, -13.2)
+			_put("fan", 0, -12.6)
+			_put("bench", 2.0, -8.0, 90)
+			_put("tv", 6.6, -7.0, -90)
+		"park":
+			_floor(Rect2(-8, -16, 16, 13), _S.GRASS)
+			for at: Vector2 in [Vector2(-6, -13), Vector2(5, -14), Vector2(6, -6)]:
+				_put("tree", at.x, at.y)
+			_put("bench", -2, -6, 0)
+			_put("bench", 3, -9, 90)
+			_put("trash", -4, -5)
+			_put("bush", 0, -13)
+			_put("bush", -6.4, -7)
+			_put("suitcase", 1.2, -6.4, 30)
+		"cars":
+			_floor(Rect2(-8, -16, 16, 14), _S.ASPHALT)
+			_put("sedan", -5.4, -9, 4)
+			_put("pickup", -0.6, -9.4, 180)
+			_put("sedan", 5.0, -8.6, 172)
+			_put("tires", 2.2, -14)
+			_put("barrel", 3.4, -14.4)
+			_put("lamp_post", -7.4, -14.6)
+		"camp":
+			_floor(Rect2(-8.5, -17, 17, 15), _S.SOIL)
+			for x: float in [-7.2, -4.8, 4.8, 7.2]:
+				_put("fence", x, -2.4)
+			_tent(Vector2(-5, -11), _S.CREAM)
+			_tent(Vector2(5, -12), _S.ORANGE)
+			_put("potatoes", -2.2, -14)
+			_put("potatoes", -1.0, -14.2)
+			_put("bench", 0, -10.5)
+			_put("barrel", 6.4, -6)
+			_decor_box(Vector3(0, 0.12, -8), Vector3(0.9, 0.24, 0.9), _S.DARK_WOOD)
+			_decor_box(Vector3(0, 0.40, -8), Vector3(0.4, 0.5, 0.4), _S.FIRE_GLOW)
+			_mark("lin", 1.8, -7.0)
+		"field":
+			_floor(Rect2(-8.6, -17, 17.2, 14), _S.SOIL)
+			var crop: String = ["tomatoes", "pumpkins"][_random.randi_range(0, 1)]
+			for i in 5:
+				var z := -5.0 - i * 2.4
+				_decor_box(Vector3(0, 0.08, z), Vector3(16, 0.16, 1.0), _S.DARK_WOOD)
+				for j in 3:
+					if _random.randf() < 0.62:
+						_put(crop, -6.0 + j * 6.0 + _random.randf_range(-1.6, 1.6), z)
+			_put("scarecrow", 0, -8.6, _random.randf_range(-30, 30))
+			_put("fence", -6, -2.6)
+			_put("fence", 6, -2.6)
+		"greenhouse":
+			_floor(Rect2(-6, -16, 12, 13), _S.SOIL)
+			for i in 5:
+				var z := -3.4 - i * 3.0
+				for x: float in [-5.8, 5.8]:
+					_block(Vector3(x, 1.1, z), Vector3(0.14, 2.2, 0.14), _S.WHITE)
+				_decor_box(Vector3(0, 2.75, z), Vector3(5.0, 0.12, 0.12), _S.WHITE)
+				for x: float in [-4.2, 4.2]:
+					_decor_box(Vector3(x, 2.45, z), Vector3(3.3, 0.12, 0.12), _S.WHITE)
+			for x: float in [-5.8, 5.8]:
+				_block(Vector3(x, 0.4, -9.4), Vector3(0.10, 0.8, 12.0), _S.WATER)
+			for i in 4:
+				for x: float in [-3.4, 3.4]:
+					_put("tomatoes" if i % 2 == 0 else "pumpkins", x, -5.0 - i * 2.8)
+			_put("farm_tools", 0, -15)
+			_put("potatoes", 1.8, -14.6)
+		"barn":
+			_ruin(Rect2(-7, -15, 14, 12), _S.RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
+			_roof(Rect2(-7, -15, 14, 12), "gable", _S.RED, 0, _S.DARK_STEEL, 3.4)
+			_put("tractor", 3.6, -9.0, 200)
+			_put("farm_tools", -5.0, -14)
+			_put("pallet", -5.4, -10.6)
+			_put("barrel", -6.0, -5.0)
+			_put("generator", -4.8, -7.4, 90)
+			_put("potatoes", 0.5, -14)
+		"yard":
+			_put("tractor", -3, -10, 30)
+			_put("pickup", 4, -9, 160)
+			_put("tires", 0.6, -14)
+			_put("barrel", 6.6, -14)
+			_put("fence", -6, -3)
+			_put("tree", 7.4, -5)
+			_put("farm_tools", -6.6, -15)
+		"trees":
+			for i in 6:
+				_put("tree", _random.randf_range(-8, 8), -3.0 - i * 2.4)
+			_put("bush", 0, -6)
+			_put("bush", -4, -12)
+		"frame":
+			_floor(Rect2(-8, -16, 16, 13), _S.CONCRETE)
+			for x: float in [-7.4, 0.0, 7.4]:
+				for z: float in [-4.0, -9.6, -15.4]:
+					_block(Vector3(x, 1.6, z), Vector3(0.6, 3.2, 0.6), _S.CONCRETE)
+			_block(Vector3(-3.7, 0.55, -15.4), Vector3(6.8, 1.1, 0.3), _S.BRICK)
+			_block(Vector3(7.4, 0.8, -12.5), Vector3(0.3, 1.6, 5.2), _S.BRICK)
+			for z: float in [-4.0, -9.6, -15.4]:
+				_decor_box(Vector3(0, 3.35, z), Vector3(15.4, 0.4, 0.5), _S.CONCRETE)
+			_roof(Rect2(-7.7, -15.7, 15.4, 12), "broken", _S.CONCRETE, 0, _S.CONCRETE, 3.5)
+			_put("rebar_pile", -4.2, -6.4, 90)
+			_put("bricks", 3.6, -5.6)
+			_put("mixer", 4.0, -12.4, 180)
+			_put("pallet", -3.6, -11.8)
+			_put("cones", 0, -6.2)
+		"stock":
+			_put("rebar_pile", -5.4, -8, 0)
+			_put("rebar_pile", -3.6, -8, 0)
+			_put("bricks", 0, -6)
+			_put("bricks", 1.8, -6.2)
+			_put("pallet", 5.0, -7)
+			_put("pallet", 5.2, -10)
+			_put("barrel", -6, -13)
+			_put("barrel", -5, -13.4)
+			_put("generator", 1.0, -13)
+			_put("mixer", -1.6, -12.4, 150)
+		"shed":
+			_ruin(Rect2(-6, -13, 12, 9), _S.STEEL, _S.DARK_STEEL, [[-1.4, 2.8, "door"], [2.6, 2.4, "window"]])
+			_roof(Rect2(-6, -13, 12, 9), "flat", _S.STEEL)
+			if zone >= 0:
+				_mark("plan_fire", 0.4, -9.4)
+			_put("toolbox", -4.4, -12.4)
+			_put("toolbox", 1.6, -12.4)
+			_put("locker", 5.2, -10.6, -90)
+			_put("desk", -4.8, -6.4, 90)
+			_put("gun_crate", 3.6, -8.0, -90)
+			_put("generator", 7.6, -8, 90)
+		"mechanic":
+			_floor(Rect2(-8, -16, 16, 13), _S.ASPHALT)
+			_ruin(Rect2(-7, -15, 14, 8), _S.YELLOW, _S.CONCRETE, [[-3.0, 6.0, "door"]])
+			_roof(Rect2(-7, -15, 14, 8), "flat", _S.YELLOW)
+			_put("sedan", 4.4, -11, 180)
+			_put("toolbox", -5.6, -14.4)
+			_put("tires", -3.4, -14.2)
+			_put("tires", -6.2, -9.4)
+			_put("cones", -5.4, -4.6)
+			_put("cones", 5.4, -4.6)
+			_mark("can", -1.6, -10.6)
+		"filter":
+			_ruin(Rect2(-8, -16, 16, 13), _S.CAR_BODY, _S.CONCRETE, [[-1.6, 3.2, "door"], [4.0, 2.4, "window"]])
+			_roof(Rect2(-8, -16, 16, 13), "broken", _S.CAR_BODY)
+			_sign(Vector3(0, 2.6, -2.86), Vector3(5.0, 0.6, 0.14), _S.BLUE)
+			for x: float in [-6.0, 6.0]:
+				_block(Vector3(x, 1.1, -13.8), Vector3(2.2, 2.2, 2.2), _S.BLUE)
+			_put("locker", -7.2, -8, 90)
+			_put("barrel", 7.0, -9.6)
+			_put("generator", 5.4, -5.2, 180)
+			_put("server", -5.0, -4.2, 180)
+			_mark("filter", 0, -13.4)
+		"lab":
+			_ruin(Rect2(-8, -15, 16, 12), _S.WHITE, _S.TILE, [[-1.4, 2.8, "door"], [-6.4, 3.4, "window"], [3.0, 3.4, "window"]])
+			_roof(Rect2(-8, -15, 16, 12), "flat", _S.WHITE, 1 + spots.size() % 2)
+			_put("lab_bench", -5.0, -6.4)
+			_put("lab_bench", -5.0, -9.6)
+			_put("lab_bench", 5.0, -6.4)
+			_put("medcab", 7.0, -12.0, -90)
+			_put("server", -6.8, -14.0)
+			_put("desk", 3.0, -14.2)
+			_put("sink", 0.4, -14.4)
+			_put("locker", -3.4, -14.4)
+		"server":
+			_ruin(Rect2(-7, -14, 14, 10), _S.DARK_STEEL, _S.ASPHALT, [[-1.4, 2.8, "door"]])
+			_roof(Rect2(-7, -14, 14, 10), "flat", _S.DARK_STEEL)
+			if zone >= 0:
+				_mark("plan_tesla", 0, -7.0)
+			for i in 3:
+				_put("server", -5.0 + i * 1.4, -9.0)
+				_put("server", 2.0 + i * 1.4, -9.0)
+			_put("generator", -4.8, -13, 0)
+			_put("gun_crate", 4.8, -12.6)
+			_put("fan", 0, -12.8)
+		"synth":
+			_ruin(Rect2(-8.5, -17, 17, 14), _S.WHITE, _S.TILE, [[-2.4, 4.8, "door"], [-7.0, 3.0, "window"], [4.0, 3.0, "window"]])
+			_roof(Rect2(-8.5, -17, 17, 14), "flat", _S.WHITE, 2)
+			_sign(Vector3(0, 2.7, -2.86), Vector3(7, 0.7, 0.14), _S.BLUE)
+			_put("lab_bench", -5.6, -7)
+			_put("lab_bench", 5.6, -7)
+			_put("medcab", -7.6, -11, 90)
+			_put("medcab", 7.6, -11, -90)
+			_put("server", -6.8, -16)
+			_put("server", 6.8, -16)
+			_mark("synth", 0, -12.6)
+		_:
+			_fill_wild_plot(kind)
+
+
+## 荒郊野外的地块。
+func _fill_wild_plot(kind: String) -> void:
+	match kind:
+		"station":
+			_floor(Rect2(-8.6, -17, 17.2, 16), _S.ASPHALT)
+			_ruin(Rect2(-8, -16.5, 10, 7), _S.WHITE, _S.TILE, [[-3.4, 2.4, "door"], [-7.0, 2.4, "window"]])
+			_roof(Rect2(-8, -16.5, 10, 7), "flat", _S.RED)
+			# 加油棚：四根柱子撑一块大顶。
+			for x: float in [-4.4, 4.4]:
+				_block(Vector3(x, 1.9, -5.0), Vector3(0.4, 3.8, 0.4), _S.WHITE)
+			_roof(Rect2(-6.4, -7.6, 12.8, 5.2), "canopy", _S.RED, 0, _S.WHITE, 3.8)
+			_put("gas_pump", -2.2, -5.0)
+			_put("gas_pump", 2.2, -5.0)
+			_put("shelf", -5.8, -13.6, 90)
+			_put("shelf", -3.4, -13.6, 90)
+			_put("fridge", 0.8, -14.6, -90)
+			_put("vending", 3.0, -10.2)
+			if zone >= 0:
+				_mark("plan_van", -1.2, -12.2)
+			_put("tires", 5.6, -13.0)
+			_put("barrel", 7.0, -12.0)
+			_put("sedan", 6.0, -8.4, 176)
+		"motel":
+			_floor(Rect2(-8.8, -17, 17.6, 15), _S.ASPHALT)
+			_ruin(Rect2(-8.8, -16, 17.6, 6.5), _S.PLASTER, _S.CLOTH.darkened(0.3),
+				[[-7.8, 1.4, "door"], [-5.9, 1.6, "window"], [-1.9, 1.4, "door"], [0.0, 1.6, "window"], [4.0, 1.4, "door"], [5.9, 1.6, "window"]])
+			_wall_line(Vector2(-3.0, -14.6), Vector2(-3.0, -9.5), [], _S.PLASTER)
+			_wall_line(Vector2(2.9, -14.6), Vector2(2.9, -9.5), [], _S.PLASTER)
+			_roof(Rect2(-8.8, -16, 17.6, 6.5), "gable", _S.PLASTER, 0, _S.RUST)
+			_sign(Vector3(7.6, 2.4, -3.4), Vector3(0.24, 4.8, 0.24), _S.STEEL)
+			_sign(Vector3(7.6, 4.6, -3.4), Vector3(2.4, 1.2, 0.3), _S.PINK_GLOW)
+			for i in 3:
+				_put("bed", -7.4 + i * 5.9, -14.2)
+				_put("tv" if i != 1 else "wardrobe", -4.6 + i * 5.9, -14.9)
+			_put("pickup", -5.0, -5.6, 178)
+			_put("vending", 0.4, -8.8)
+			_put("suitcase", 3.0, -7.0, 20)
+		"wreck":
+			_put("sedan", -5.8, -6.6, 38)
+			_put("sedan", -0.4, -10.0, -64)
+			_put("pickup", 5.4, -7.2, 118)
+			_put("suitcase", 1.0, -5.6, 50)
+			_put("suitcase", -2.2, -4.0, -20)
+			_put("backpack", -1.6, -13.6)
+			_put("tires", -6.6, -12.4)
+			_put("gun_crate", 5.4, -13.0, 14)
+			_decor_box(Vector3(-1.4, 0.012, -7.4), Vector3(6.4, 0.02, 4.4), _S.BLACK.lightened(0.12))
+		"plane":
+			# 一架摔成两截的小飞机。
+			_block(Vector3(-2.2, 1.2, -9.0), Vector3(6.6, 2.4, 2.4), _S.WHITE)
+			walls[-1].shape = _S.BALL
+			_block(Vector3(5.2, 0.9, -11.4), Vector3(3.6, 1.8, 1.8), _S.WHITE)
+			walls[-1].shape = _S.BALL
+			_decor_box(Vector3(-2.6, 1.3, -9.0), Vector3(1.8, 0.16, 11.0), _S.STEEL)
+			_decor_box(Vector3(6.6, 2.0, -11.4), Vector3(1.0, 1.9, 0.14), _S.RED)
+			_decor_box(Vector3(-3.0, 1.9, -9.0), Vector3(2.6, 0.34, 2.44), _S.BLUE)
+			_decor_box(Vector3(1.6, 0.012, -10.2), Vector3(9.0, 0.02, 3.6), _S.BLACK.lightened(0.10))
+			_put("gun_crate", 1.8, -6.6, 24)
+			_put("suitcase", 2.6, -13.0, 70)
+			_put("suitcase", -6.6, -6.2, -30)
+			_put("backpack", 0.6, -13.6)
+			_put("generator", 7.4, -7.4, -40)
+			_put("barrel", -6.8, -13.0)
+		"campsite":
+			_tent(Vector2(-4.6, -10.4), _S.BLUE)
+			_tent(Vector2(4.8, -11.0), _S.ORANGE)
+			_decor_box(Vector3(0, 0.10, -7.6), Vector3(1.0, 0.20, 1.0), _S.ROCK)
+			_decor_box(Vector3(0, 0.26, -7.6), Vector3(0.7, 0.16, 0.2), _S.BLACK)
+			_put("bench", 0, -10.2)
+			_put("backpack", -2.0, -8.8, 40)
+			_put("backpack", 2.4, -8.6, -30)
+			_put("log_pile", 7.0, -6.2, 80)
+			_put("barrel", -7.0, -6.6)
+		"cabin":
+			_floor(Rect2(-7, -15.5, 14, 13), _S.SOIL)
+			_ruin(Rect2(-5.5, -14, 11, 8.5), _S.WOOD, _S.DARK_WOOD, [[-0.9, 1.8, "door"], [-4.4, 2.0, "window"], [2.4, 2.0, "window"]])
+			_roof(Rect2(-5.5, -14, 11, 8.5), "gable", _S.WOOD, 0, _S.DARK_WOOD, WALL_HEIGHT)
+			_put("bed", -4.2, -12.4)
+			_put("bookcase", -1.8, -13.4)
+			_put("stove", 4.4, -12.6, -90)
+			_put("table", 2.6, -9.0)
+			_put("gun_crate", -4.2, -7.2, 90)
+			_put("farm_tools", 6.6, -10.0, 90)
+			_put("log_pile", -7.0, -9.4)
+		"tower":
+			# 猎人哨塔：四条腿、平台和小屋都在头顶上。
+			for x: float in [-1.8, 1.8]:
+				for z: float in [-11.8, -8.2]:
+					_block(Vector3(x, 2.4, z), Vector3(0.3, 4.8, 0.3), _S.DARK_WOOD)
+			_roof(Rect2(-2.4, -12.4, 4.8, 4.8), "hut", _S.WOOD, 0, _S.DARK_WOOD, 4.8)
+			for i in 11:
+				_decor_box(Vector3(0, 0.3 + i * 0.42, -8.1), Vector3(0.8, 0.07, 0.08), _S.WOOD)
+			for x: float in [-0.42, 0.42]:
+				_decor_box(Vector3(x, 2.4, -8.1), Vector3(0.08, 4.8, 0.08), _S.WOOD)
+			_put("gun_crate", 0, -10.4)
+			_put("backpack", -3.6, -7.4, 25)
+			_put("log_pile", 5.0, -11.6, 30)
+		"lumber":
+			_floor(Rect2(-8, -16, 16, 13), _S.DARK_WOOD.lightened(0.08))
+			for x: float in [-5.8, -2.6]:
+				_put("log_pile", x, -6.0)
+				_put("log_pile", x, -9.4)
+			for x: float in [2.0, 7.0]:
+				for z: float in [-13.8, -7.2]:
+					_block(Vector3(x, 1.4, z), Vector3(0.26, 2.8, 0.26), _S.DARK_WOOD)
+			_roof(Rect2(1.4, -14.4, 6.2, 7.8), "gable", _S.WOOD, 0, _S.STEEL, 2.8)
+			_put("toolbox", 4.6, -13.4)
+			_put("generator", 3.4, -9.6, 90)
+			_put("pallet", -4.4, -13.4)
+			_put("pickup", 0.2, -13.0, 170)
+		"rocks":
+			for i in 5:
+				_rock(Vector2(_random.randf_range(-7, 7), -4.0 - i * 2.8), _random.randf_range(1.4, 3.4))
+			_put("ore", _random.randf_range(-3, 3), -2.4)
+			_put("ore", 7.6, -8.0)
+
+
+func _rock(at: Vector2, size: float) -> void:
+	var tall := size * _random.randf_range(0.55, 0.95)
+	var color := _S.ROCK if biome != 4 else _S.RUST.lerp(_S.SAND, 0.45)
+	_block(Vector3(at.x, tall * 0.36, at.y), Vector3(size, tall, size * _random.randf_range(0.7, 1.0)), color.darkened(_random.randf_range(0.0, 0.18)))
+	walls[-1].shape = _S.BALL
+
+
+## 散在野地里的树、石头和零碎，避开房子、马路和停车的地方。
+func _scatter(counts: Dictionary, rocks: int) -> void:
+	for i in rocks:
+		var size := _random.randf_range(0.8, 3.2)
+		var at := _open_spot(size * 0.6 + 0.4)
+		if at != Vector2.INF:
+			_rock(at, size)
+	for prop: String in counts:
+		var reach := maxf(Props.bounds(prop).size.x, Props.bounds(prop).size.z) * (0.36 if Props.TRUNKS.has(prop) else 0.5) + 0.5
+		for i: int in counts[prop]:
+			var at := _open_spot(reach)
+			if at != Vector2.INF:
+				_put(prop, at.x, at.y, _random.randf_range(0, 360))
+
+
+## 找一块空地，reach 是要空出多大。找不到返回 INF。
+func _open_spot(reach: float) -> Vector2:
+	for attempt in 14:
+		var at := Vector2(_random.randf_range(-HALF_X, HALF_X), _random.randf_range(-HALF_Z, HALF_Z))
+		var area := Rect2(at - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
+		if WorldMap.local_road_distance(_arms, at) > ROAD_HALF + 1.4 + reach * 0.7 and is_open(area) \
+				and not roofs.any(func(roof: Roof) -> bool:
+				var box := roof.pose * roof.box
+				return area.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(1.2))):
+			return at
+	return Vector2.INF
+
+
+# ---- 修车铺 ----
+
+## 开局的家：路东边一间铺子、一个车棚和一个堆着废铁的后院。
+func _fill_home() -> void:
+	_plot = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(7, 0, 0))
+	_floor(Rect2(-13, -17, 26, 16.5), _S.CONCRETE)
+	# 铺子没有后门，封上前门就是一间安全屋。
+	_floor(SHOP, _S.TILE)
+	var a := SHOP.position
+	var b := SHOP.end
+	_wall_line(Vector2(a.x, b.y), Vector2(b.x, b.y), [[1.0, 2.4, "window"], [5.4, DOOR_WIDE, "door"]], _SHOP_PAINT)
+	_wall_line(Vector2(a.x, a.y), Vector2(b.x, a.y), [[3.2, 2.0, "window"]], _SHOP_PAINT)
+	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[3.4, 1.8, "window"]], _SHOP_PAINT)
+	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [], _SHOP_PAINT)
+	_roof(SHOP, "flat", _SHOP_PAINT)
+	_sign(Vector3(-7.2, 2.72, -3.36), Vector3(6.4, 0.9, 0.14), _S.YELLOW)
+	# 车棚：四根柱子撑一块大顶，车就在底下一点点拼起来。
+	for x: float in [1.0, 11.0]:
+		for z: float in [-4.4, -14.6]:
+			_block(Vector3(x, 1.9, z), Vector3(0.36, 3.8, 0.36), _S.STEEL)
+	_roof(Rect2(0.4, -15.4, 11.2, 11.6), "canopy", _S.RUST, 0, _S.WHITE, 3.8)
+	_mark("bay", BAY.x, BAY.y)
+	_mark("bench", -11.6, -12.6)
+	_mark("fire", -9.6, -1.4)
+	_mark("straw", -3.8, -12.2)
+	_mark("furnace", -3.0, -1.6)
+	_mark("forge", -0.8, -1.6)
+	_mark("door", SHOP.position.x + 5.4 + DOOR_WIDE * 0.5, SHOP.end.y)
+	_mark("piles", 6.0, -13.4)
+	_mark("grinder", -11.6, -8.2)
+	_put("shelf", -8.0, -13.0)
+	_put("cabinet", -3.6, -8.4, -90)
+	_put("locker", -6.2, -13.2)
+	_put("tires", 12.4, -16.6)
+	_put("tires", 10.6, -17.4)
+	# 后院。
+	_mark("scrap", 5.4, -18.0)
+	_put("scrap_pile", 5.4, -20.6)
+	spots[-1].fixed = true
+	_put("barrel", 0.6, -19.4)
+	_put("barrel", 1.8, -20.0)
+	_put("pallet", -6.0, -19.6)
+	_put("trash", -12.4, -1.6)
+	_put("trash", 9.6, -1.4)
+	_put("fence", -12, -23)
+	_put("fence", -9.4, -23)
+	_put("fence", 12, -24)
+	_put("suitcase", -1.0, -18.6, 40)
+	_plot = Transform3D.IDENTITY
+	# 开局第一眼就看得到能捡、能砍的。
+	for at: Vector2 in [Vector2(-8.4, -6), Vector2(-9.6, 3), Vector2(-7.8, 10)]:
+		_put("branches", at.x, at.y, at.y * 20.0)
+	for at: Vector2 in [Vector2(-8.6, -1.6), Vector2(-10.4, 7)]:
+		_put("stones", at.x, at.y, at.y * 30.0)
+	for at: Vector2 in [Vector2(-12, 0), Vector2(-14, 6), Vector2(-13, -8), Vector2(-17, -3), Vector2(-18, 9)]:
+		_put("pine" if at.y < 2.0 else "tree", at.x, at.y, at.x * 40.0)
+
+
+## 造第一辆车要的发动机和电瓶，在镇子北口，从修车铺过来第一眼就能看到。
+func _place_first_wrecks() -> void:
+	_mark("engine", 1.6, -54.0)
+	_mark("battery", -1.6, -46.0)
+	_put("dead_sedan", 4.4, -56.0, 24)
+	spots[-1].fixed = true
+	_put("dead_pickup", -4.6, -47.0, 200)
+	spots[-1].fixed = true
+
+
+## 一道石头山脊，隧道那里留一个口子，用报废车堵着。
+func _raise_ridge(bits: int) -> void:
+	for arm: int in [WorldMap.Arm.NORTH, WorldMap.Arm.EAST, WorldMap.Arm.SOUTH, WorldMap.Arm.WEST]:
+		if not bits & arm:
+			continue
+		var way := Vector2(WorldMap.WAYS[arm])
+		var reach := absf(way.dot(WorldMap.CELL)) * 0.5
+		var along := 8.4 if index == WorldMap.index_of(WorldMap.TUNNEL) else 0.0
+		while along < reach + 2.0:
+			var at := way * along + way.orthogonal() * _random.randf_range(-0.8, 0.8)
+			var size := Vector3(6.6, _random.randf_range(4.6, 8.4), 6.6) + Vector3(way.abs().y, 0, way.abs().x) * 2.0
+			_block(Vector3(at.x, size.y * 0.24, at.y), size, _S.ROCK.darkened(_random.randf_range(0.0, 0.2)))
+			walls[-1].shape = _S.BALL
+			along += 4.2
+	if index == WorldMap.index_of(WorldMap.TUNNEL):
+		# 隧道口：两侧水泥墙，头顶一块板。
+		for x: float in [-5.6, 5.6]:
+			_block(Vector3(x, 2.4, 0), Vector3(1.4, 4.8, 9.0), _S.CONCRETE)
+		_roof(Rect2(-6.3, -4.5, 12.6, 9.0), "tunnel", _S.CONCRETE, 0, _S.ROCK, 4.4)
+		_mark("tunnel", 0, 9.0)
+		_put("blockade", -2.85, 0.3, 74)
+		_put("blockade", 2.75, -0.3, 96)
+
+
+## 平房有的加盖了一层。
+func _house(wall: Color, inside: Color) -> void:
+	_roof(Rect2(-7, -14, 14, 11), "gable", wall, 1 if spots.size() % 3 == 0 else 0, _S.RUST if wall == _S.PLASTER else _S.DARK_STEEL)
+	_ruin(Rect2(-7, -14, 14, 11), wall, inside, [[-0.9, 1.8, "door"], [-5.6, 2.2, "window"], [2.8, 2.4, "window"]])
+	_wall_line(Vector2(-7, -9.4), Vector2(7, -9.4), [[2.6, 1.6, "door"], [8.8, 1.4, "door"]], wall)
+	_wall_line(Vector2(1.0, -14), Vector2(1.0, -9.4), [], wall)
+
+
+## 四面墙的房间，正面墙可以开门窗，背面留一个豁口，免得被堵在里面。屋顶另外用 _roof 盖。
+## 门窗位置从地块中线算起。
+func _ruin(area: Rect2, wall: Color, inside: Color, front: Array) -> void:
+	_floor(area, inside)
+	var a := area.position
+	var b := area.end
+	var shifted: Array = []
+	for opening: Array in front:
+		shifted.append([opening[0] - a.x, opening[1], opening[2]])
+	_wall_line(Vector2(a.x, b.y), Vector2(b.x, b.y), shifted, wall)
+	_wall_line(Vector2(a.x, a.y), Vector2(b.x, a.y), [[area.size.x * 0.5 - 0.2, 2.0, "gap"]], wall)
+	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[area.size.y * 0.55, 1.8, "window"]], wall)
+	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [[area.size.y * 0.3, 1.8, "window"]], wall)
+
+
+## 一段墙。openings 是 [离起点多远, 多宽, door / window / gap]，要按顺序写。
+func _wall_line(from: Vector2, to: Vector2, openings: Array, color: Color) -> void:
+	var length := from.distance_to(to)
+	var direction := (to - from) / length
+	var cursor := 0.0
+	var ordered := openings.duplicate()
+	ordered.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for opening: Array in ordered:
+		_wall_part(from, direction, cursor, opening[0], color, 0.0)
+		if opening[2] == "window":
+			_wall_part(from, direction, opening[0], opening[0] + opening[1], color, 0.9)
+			_lintel(from, direction, opening[0], opening[0] + opening[1], color, _WINDOW_TOP)
+		elif opening[2] == "gap":
+			_wall_part(from, direction, opening[0], opening[0] + 0.5, color, 0.7)
+			_lintel(from, direction, opening[0], opening[0] + opening[1], color, _DOOR_TOP)
+		else:
+			_lintel(from, direction, opening[0], opening[0] + opening[1], color, _DOOR_TOP)
+		cursor = opening[0] + opening[1]
+	_wall_part(from, direction, cursor, length, color, 0.0)
+
+
+## 门窗上面那一截墙，不挡路。
+func _lintel(from: Vector2, direction: Vector2, start: float, end: float, color: Color, low: float) -> void:
+	var middle := from + direction * (start + end) * 0.5
+	var size := direction.abs() * (end - start) + Vector2.ONE * _WALL
+	_decor_box(Vector3(middle.x, (low + WALL_HEIGHT) * 0.5, middle.y), Vector3(size.x, WALL_HEIGHT - low, size.y), color)
+
+
+# ---- 屋顶 ----
+
+## 盖屋顶。floors 是下面还有几层进不去的楼。
+## kind：gable 人字顶    flat 平顶    broken 塌了几块的平顶    canopy 加油棚    hut 哨塔上的小屋
+func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST, base := WALL_HEIGHT) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([_seed, roofs.size()])
+	var roof := Roof.new()
+	roof.pose = _plot
+	var parts := roof.parts
+	var center := area.get_center()
+	var size := area.size + Vector2.ONE * _WALL
+	var y := base
+	for i in floors:
+		parts.append([Vector3(center.x, y + _FLOOR * 0.5, center.y), Vector3(size.x, _FLOOR, size.y), wall.darkened(0.05 * (i + 1)), _S.SLAB])
+		parts.append([Vector3(center.x, y + 0.06, center.y), Vector3(size.x + 0.16, 0.16, size.y + 0.16), wall.darkened(0.3), _S.SLAB])
+		_upper_windows(parts, random, center, size, y + 1.35)
+		y += _FLOOR
+	match kind:
+		"gable":
+			_gable(parts, center, size, y, wall, tile)
+		"hut":
+			parts.append([Vector3(center.x, y, center.y), Vector3(size.x, 0.2, size.y), _S.WOOD, _S.SLAB])
+			for side: float in [-1.0, 1.0]:
+				parts.append([Vector3(center.x + side * size.x * 0.46, y + 0.5, center.y), Vector3(0.12, 0.9, size.y), wall, _S.SLAB])
+				parts.append([Vector3(center.x, y + 0.5, center.y + side * size.y * 0.46), Vector3(size.x, 0.9, 0.12), wall, _S.SLAB])
+				for other: float in [-1.0, 1.0]:
+					parts.append([Vector3(center.x + side * size.x * 0.44, y + 1.2, center.y + other * size.y * 0.44), Vector3(0.16, 2.4, 0.16), tile, _S.SLAB])
+			_gable(parts, center, size, y + 2.3, wall, tile)
+		"tunnel":
+			parts.append([Vector3(center.x, y + 0.5, center.y), Vector3(size.x, 1.0, size.y), wall, _S.SLAB])
+			for i in 4:
+				parts.append([Vector3(center.x + (i - 1.5) * 3.2, y + 1.6, center.y), Vector3(5.0, 4.4, size.y * 0.9), tile.darkened(0.06 * i), _S.BALL])
+		"canopy":
+			parts.append([Vector3(center.x, y + 0.3, center.y), Vector3(size.x, 0.6, size.y), tile])
+			parts.append([Vector3(center.x, y + 0.3, center.y), Vector3(size.x + 0.06, 0.24, size.y + 0.06), wall])
+			for x: float in [-0.25, 0.25]:
+				parts.append([Vector3(center.x + size.x * x, y - 0.03, center.y), Vector3(1.2, 0.05, 0.4), _S.WARM_GLOW, _S.SLAB])
+		"broken":
+			# 九宫格的楼板，塌掉几块，露出梁。
+			for i in 4:
+				parts.append([Vector3(center.x - size.x * 0.5 + size.x * i / 3.0, y - 0.08, center.y), Vector3(0.18, 0.20, size.y), _S.DARK_STEEL, _S.SLAB])
+			for i in 9:
+				if random.randf() < 0.30:
+					continue
+				var at := Vector2((i % 3 - 1) * size.x / 3.0, (i / 3 - 1) * size.y / 3.0) + center
+				var tilt := Vector3(random.randf_range(-7, 7), 0, random.randf_range(-7, 7)) if random.randf() < 0.25 else Vector3.ZERO
+				parts.append([Vector3(at.x, y + 0.08, at.y), Vector3(size.x / 3.0 - 0.04, 0.16, size.y / 3.0 - 0.04), wall.lerp(_S.CONCRETE, 0.6).darkened(random.randf_range(0, 0.15)), _S.SLAB, tilt])
+		"flat":
+			parts.append([Vector3(center.x, y + 0.08, center.y), Vector3(size.x + 0.2, 0.18, size.y + 0.2), _S.CONCRETE.darkened(0.25), _S.SLAB])
+			for side: float in [-1.0, 1.0]:
+				parts.append([Vector3(center.x + side * (size.x * 0.5), y + 0.34, center.y), Vector3(0.22, 0.42, size.y + 0.2), wall, _S.SLAB])
+				parts.append([Vector3(center.x, y + 0.34, center.y + side * (size.y * 0.5)), Vector3(size.x + 0.2, 0.42, 0.22), wall, _S.SLAB])
+			_roof_clutter(parts, random, center, size, y + 0.17)
+	roof.box = AABB(Vector3(area.position.x, base - 0.1, area.position.y), Vector3(area.size.x, y - base + (2.6 if kind == "gable" else 1.2), area.size.y))
+	roofs.append(roof)
+
+
+## 两片斜面加两头的三角墙。屋脊顺着房子的长边。
+static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall: Color, tile: Color) -> void:
+	var rise := size.y * 0.24
+	var half := size.y * 0.5
+	var angle := rad_to_deg(atan2(rise, half))
+	var reach := Vector2(half, rise).length() + 0.5
+	for side: float in [-1.0, 1.0]:
+		var turn := Basis(Vector3.RIGHT, deg_to_rad(angle * side))
+		var down := turn * Vector3(0, 0, side)
+		parts.append([Vector3(center.x, y + rise + 0.10, center.y) + down * reach * 0.5, Vector3(size.x + 0.7, 0.14, reach), tile, _S.SLAB, turn])
+		# 几道横纹，看得出是瓦片。
+		for i in 4:
+			parts.append([Vector3(center.x, y + rise + 0.18, center.y) + down * reach * (0.14 + i * 0.25), Vector3(size.x + 0.72, 0.06, 0.12), tile.darkened(0.22), _S.SLAB, turn])
+		for i in 5:
+			var wide := size.y * (1.0 - (i + 0.5) / 5.0)
+			parts.append([Vector3(center.x + side * (size.x * 0.5 - _WALL * 0.5), y + rise * (i + 0.5) / 5.0, center.y), Vector3(_WALL, rise / 5.0 + 0.01, wide), wall, _S.SLAB])
+	parts.append([Vector3(center.x, y + rise + 0.16, center.y), Vector3(size.x + 0.74, 0.16, 0.34), tile.darkened(0.3), _S.SLAB])
+	parts.append([Vector3(center.x + size.x * 0.28, y + rise + 0.3, center.y - half * 0.35), Vector3(0.7, 1.5, 0.7), _S.BRICK, _S.SLAB])
+
+
+## 楼上的窗户，有的钉了木板。
+static func _upper_windows(parts: Array, random: RandomNumberGenerator, center: Vector2, size: Vector2, y: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		for axis in 2:
+			var length := size.x if axis == 0 else size.y
+			var count := floori(length / 3.0)
+			for i in count:
+				var along := length * ((i + 0.5) / count - 0.5)
+				var out := side * ((size.y if axis == 0 else size.x) * 0.5 + 0.02)
+				var at := Vector3(center.x + along, y, center.y + out) if axis == 0 else Vector3(center.x + out, y, center.y + along)
+				var wide := Vector3(1.3, 1.2, 0.08) if axis == 0 else Vector3(0.08, 1.2, 1.3)
+				parts.append([at, wide, _S.GLASS, _S.SLAB])
+				parts.append([at + Vector3(0, -0.66, 0), wide * Vector3(1.0, 0, 1.0) + Vector3(0.14, 0.12, 0.14), _S.CONCRETE, _S.SLAB])
+				if random.randf() < 0.3:
+					for j in 2:
+						parts.append([at + Vector3(0, -0.25 + j * 0.5, 0), wide * Vector3(1.0, 0, 1.0) + Vector3(0.12, 0.20, 0.12), _S.WOOD, _S.SLAB])
+
+
+## 平顶上的水箱、空调外机和天线。
+static func _roof_clutter(parts: Array, random: RandomNumberGenerator, center: Vector2, size: Vector2, y: float) -> void:
+	for i in random.randi_range(2, 4):
+		var at := Vector3(center.x + random.randf_range(-0.36, 0.36) * size.x, y, center.y + random.randf_range(-0.36, 0.36) * size.y)
+		match random.randi_range(0, 2):
+			0:
+				parts.append([at + Vector3(0, 0.85, 0), Vector3(1.4, 1.5, 1.4), _S.WOOD, _S.ROD])
+				parts.append([at + Vector3(0, 1.75, 0), Vector3(1.6, 0.5, 1.6), _S.DARK_WOOD, _S.CONE])
+			1:
+				parts.append([at + Vector3(0, 0.4, 0), Vector3(1.2, 0.8, 0.9), _S.STEEL])
+				parts.append([at + Vector3(0, 0.82, 0), Vector3(0.7, 0.06, 0.7), _S.DARK_STEEL, _S.ROD])
+			2:
+				parts.append([at + Vector3(0, 1.2, 0), Vector3(0.07, 2.4, 0.07), _S.DARK_STEEL, _S.ROD])
+				parts.append([at + Vector3(0, 2.0, 0), Vector3(1.1, 0.05, 0.05), _S.DARK_STEEL])
+
+
+## height 为 0 时是整面墙。
+func _wall_part(from: Vector2, direction: Vector2, start: float, end: float, color: Color, height: float) -> void:
+	if end - start < 0.05:
+		return
+	var tall := height if height > 0.0 else WALL_HEIGHT
+	var middle := from + direction * (start + end) * 0.5
+	var size := direction.abs() * (end - start) + Vector2.ONE * _WALL
+	_block(Vector3(middle.x, tall * 0.5, middle.y), Vector3(size.x, tall, size.y), color)
+
+
+func _tent(at: Vector2, color: Color) -> void:
+	_decor_box(Vector3(at.x, 1.3, at.y), Vector3(4.0, 2.6, 4.0), color)
+	decor[-1].shape = _S.CONE
+	_decor_box(Vector3(at.x, 0.7, at.y + 1.35), Vector3(0.8, 1.4, 0.5), _S.BLACK)
+	_decor_box(Vector3(at.x, 2.75, at.y), Vector3(0.08, 0.7, 0.08), _S.WOOD)
+	_block(Vector3(at.x, 0.7, at.y - 0.2), Vector3(2.6, 1.4, 2.6), color)
+
+
+func _floor(area: Rect2, color: Color) -> void:
+	var center := area.get_center()
+	_decor_box(Vector3(center.x, 0.015, center.y), Vector3(area.size.x, 0.03, area.size.y), color)
+
+
+func _sign(center: Vector3, size: Vector3, color: Color) -> void:
+	_decor_box(center, size, color)
+
+
+func _block(center: Vector3, size: Vector3, color: Color) -> void:
+	walls.append(_make_block(center, size, color))
+
+
+func _decor_box(center: Vector3, size: Vector3, color: Color) -> void:
+	decor.append(_make_block(center, size, color))
+
+
+func _make_block(center: Vector3, size: Vector3, color: Color) -> Block:
+	var block := Block.new()
+	block.box = _plot * AABB(center - size * 0.5, size)
+	block.color = color
+	return block
+
+
+func _mark(landmark: String, x: float, z: float) -> void:
+	if not landmarks.has(landmark):
+		landmarks[landmark] = _plot * Vector3(x, 0, z)
+
+
+func _put(prop: String, x: float, z: float, yaw := 0.0) -> void:
+	var spot := Spot.new()
+	spot.id = index * ID_STEP + spots.size()
+	spot.prop = prop
+	spot.position = _plot * Vector3(x, 0, z)
+	spot.yaw = yaw + rad_to_deg(_plot.basis.get_euler().y)
+	spot.loot_seed = hash([_seed, spot.id])
+	# 任务地点周围留空。
+	for landmark in landmarks:
+		if spot.area().grow(0.8).has_point(Vector2(landmarks[landmark].x, landmarks[landmark].z)):
+			return
+	spots.append(spot)
+
+
+# ---- 街道、藏品、丧尸 ----
+
+func _fill_street(kinds: Array, count: int) -> void:
+	for i in count:
+		var prop: String = kinds[i % kinds.size()]
+		for attempt in 12:
+			# 车和路锥停在路边，中间留得出一条车道，自动巡航不会撞上。
+			var on_road := prop in ["sedan", "pickup", "cones"]
+			var side := -1.0 if _random.randf() < 0.5 else 1.0
+			var out := _random.randf_range(4.4, 5.0) if on_road else _random.randf_range(5.6, 6.6)
+			if zone >= 0 and not on_road and _random.randf() < 0.35:
+				out = _random.randf_range(27.0, 29.5)
+			var way := _pick_way()
+			var along := _random.randf_range(8.0, absf(way.dot(WorldMap.CELL)) * 0.5 - 4.0)
+			var at := way * along + way.orthogonal() * out * side
+			var yaw := rad_to_deg(atan2(-way.x, -way.y)) + _random.randf_range(-14, 14) if on_road \
+				else rad_to_deg(atan2(way.orthogonal().x * -side, way.orthogonal().y * -side))
+			var probe := Spot.new()
+			probe.prop = prop
+			probe.position = Vector3(at.x, 0, at.y)
+			probe.yaw = yaw
+			if WorldMap.local_road_distance(_arms, at) > (4.0 if on_road else 5.2) and is_open(probe.area().grow(0.9)):
+				var before := spots.size()
+				_put(prop, at.x, at.y, yaw)
+				if spots.size() > before:
+					break
+
+
+## 随便挑一个马路通的方向。
+func _pick_way() -> Vector2:
+	var ways: Array[Vector2] = []
+	for arm in WorldMap.WAYS:
+		if _arms & arm:
+			ways.append(Vector2(WorldMap.WAYS[arm]))
+	return ways[_random.randi_range(0, ways.size() - 1)]
+
+
+## 每件装饰藏在离车较远的同类物件里。
+func _hide_treasures(hidden: Dictionary) -> void:
+	for prop: String in hidden:
+		var candidates := spots.filter(func(spot: Spot) -> bool: return spot.prop == prop)
+		if not candidates.is_empty():
+			candidates[_random.randi_range(0, candidates.size() - 1)].hidden = hidden[prop]
+
+
+func _place_foes(counts: Dictionary) -> void:
+	for kind: String in counts:
+		for i: int in counts[kind]:
+			for attempt in 40:
+				var at := Vector2(_random.randf_range(-48, 48), _random.randf_range(-HALF_Z + 6, HALF_Z - 6))
+				# 修车铺一带要走远一点才有。
+				var safe: bool = at.length() > (45.0 if index == WorldMap.home_index() else 22.0) and is_open(Rect2(at - Vector2.ONE * 0.6, Vector2.ONE * 1.2))
+				# 幸存者营地附近没有丧尸。
+				if landmarks.has("lin") and at.distance_to(Vector2(landmarks["lin"].x, landmarks["lin"].z)) < 22.0:
+					safe = false
+				if safe:
+					var foe := Foe.new()
+					foe.kind = kind
+					foe.position = Vector3(at.x, 0, at.y)
+					foes.append(foe)
+					break
