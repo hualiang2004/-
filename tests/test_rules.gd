@@ -270,9 +270,10 @@ func _test_quiet_nights() -> void:
 	state.nights = 3
 	var small := state.night_waves()
 	state.build.stage = CarBuild.Stage.HOME
+	state.lit["turret"] = true
 	var first := state.night_waves()
 	state.threat = 8
-	_check(small.size() == 2 and small[0] < first[0] and first[-1] < state.night_waves()[-1], "骨架车引来一小波，小屋以后越来越难：%s、%s、%s" % [small, first, state.night_waves()])
+	_check(small.size() == 2 and first.size() == 3 and first[-1] < state.night_waves()[-1], "骨架车引来一小波，小屋以后越来越难：%s、%s、%s" % [small, first, state.night_waves()])
 
 
 ## 清单里每样东西都有外形、造价合理、编号认得出来。

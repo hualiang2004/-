@@ -5,20 +5,23 @@ extends "res://tests/test_late.gd"
 func _begin() -> void:
 	await super()
 	var state := main.state
-	for id: String in ["fence", "furnace", "grinder", "lathe", "power", "van", "pack", "train"]:
+	for id: String in ["fence", "furnace", "grinder", "lathe", "power", "van", "pack", "train", "scatter"]:
 		Tech.light(state, id)
 	state.build.invested["body:van"] = Catalog.BODIES["van"]["cost"].merged(Catalog.BODIES["van"].get("comps", {}))
 	state.change_body("van")
-	state.build.levels["fence"] = 1
+	# 照着 test_late 跑完时的家底来。
+	state.build.levels.merge({"fence": 1, "campfire": 1}, true)
+	state.build.gun_levels["gun1"] = 3
+	state.build.materials.merge({"wood": 70, "stone": 100, "plastic": 80, "cloth": 50, "glass": 40, "electronics": 15, "steel": 20}, true)
 	state.gain_weapon(Weapon.of(["dumbbell", "pipe", "plank"]))
 	state.equipped = state.weapons.size() - 1
 	for flag: String in ["plan_van", "sample", "met_lin", "filter", "herb", "camp"]:
 		state.flags[flag] = true
 	state.step = Quests.index_of("tunnel")
-	state.supplies["ammo"] = 90
+	state.supplies.merge({"ammo": 90, "food": 10, "medkit": 4}, true)
 	state.clock.day = 8
-	state.nights = 7
-	state.threat = 4
+	state.nights = 6
+	state.threat = 3
 	state.fuel = 40.0
 	main._use_state(state)
 	await _until_ready()

@@ -228,6 +228,7 @@ func _process(delta: float) -> void:
 		$TitleCamera.global_transform = _title_view()
 		sky.show_time(state.clock.hour, WorldMap.biome(WorldMap.index_at(car.position)), car.position)
 		shop.tick(delta, player.position)
+		cart.visible = false
 		return
 	var running := not switching and not hud.is_blocking()
 	match flow.state:

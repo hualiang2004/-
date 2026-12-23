@@ -608,6 +608,8 @@ func _prepare(level: int) -> void:
 	await _craft_weapon()
 	await _spend_crystals()
 	await _go_inside()
+	if level > 1:
+		await _invest_spare()
 	await _menu("build")
 	if build.power_used() >= build.power_supply():
 		await _build_item("track:battery")
@@ -798,10 +800,24 @@ func _repair(times: int) -> void:
 	await _tap(main.hud.build_panel.button("done"))
 
 
+## 手上多的料往武器和防御那条线上投。
+func _invest_spare() -> void:
+	var state := main.state
+	await _menu("tree")
+	for id: String in ["scatter", "steel_fence", "lathe", "flamer"]:
+		if Tech.is_open(state.lit, id) and not state.lit.has(id):
+			await _tap(main.hud.tech_panel.tile(id))
+			await _tap(main.hud.tech_panel.action_button())
+	await _tap(main.hud.tech_panel.close_button())
+
+
 ## 坐车去地图上的一处；还没有小屋时骨架车也行。
 func _travel(at: Vector3) -> void:
 	if main.car.position.distance_to(at) < 25.0:
 		return
+	if main.state.build.is_home() and main.state.clock.seconds_left() < 60.0:
+		await _prepare(1)
+		await _wait_for_night()
 	await _spend_night()
 	await _go_inside()
 	await _auto_drive(at)

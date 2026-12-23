@@ -9,6 +9,8 @@ const _S := preload("res://scripts/game/shapes.gd")
 const HALF_X := 54.0
 const HALF_Z := 72.0
 const ROAD_HALF := WorldMap.ROAD_HALF
+## 修车铺褪了色的青漆。
+const _SHOP_PAINT := Color(0.44, 0.56, 0.53)
 ## 大地方的正中间留一块空地好停车。
 const PARKING := Rect2(-7, -13, 14, 26)
 ## 物件编号是格子编号乘这个数，再加上格子里的第几件。
@@ -93,13 +95,13 @@ const _ZONE_GREENS: Array[Dictionary] = [
 
 ## 野外按地貌长什么，顺序和 ZONES 一致。scatter 是一格里散着多少，foes 是一格里几只丧尸。
 const WILDS: Array[Dictionary] = [
-	{"name": "镇外荒地", "scatter": {"tree": 26, "bush": 20, "branches": 9, "stones": 8, "ore": 2, "tires": 2, "suitcase": 2, "barrel": 2}, "rocks": 7,
+	{"name": "镇外荒地", "scatter": {"tree": 42, "bush": 20, "branches": 9, "stones": 8, "ore": 2, "tires": 2, "suitcase": 2, "barrel": 2}, "rocks": 7,
 		"foes": {"walker": 5, "runner": 1}},
-	{"name": "山谷草地", "scatter": {"tree": 30, "bush": 22, "branches": 8, "stones": 7, "ore": 3, "fence": 5, "backpack": 1}, "rocks": 7,
+	{"name": "山谷草地", "scatter": {"tree": 46, "bush": 22, "branches": 8, "stones": 7, "ore": 3, "fence": 5, "backpack": 1}, "rocks": 7,
 		"foes": {"walker": 4, "wolf": 3}},
-	{"name": "碎石地", "scatter": {"tree": 12, "bush": 14, "branches": 5, "stones": 12, "ore": 8, "barrel": 4, "tires": 3, "bricks": 5}, "rocks": 18,
+	{"name": "碎石地", "scatter": {"tree": 18, "bush": 14, "branches": 5, "stones": 12, "ore": 8, "barrel": 4, "tires": 3, "bricks": 5}, "rocks": 18,
 		"foes": {"worker": 5, "runner": 2, "bomber": 1}},
-	{"name": "北部林地", "scatter": {"pine": 44, "bush": 18, "branches": 6, "stones": 7, "ore": 5, "backpack": 2}, "rocks": 12,
+	{"name": "北部林地", "scatter": {"pine": 62, "bush": 18, "branches": 6, "stones": 7, "ore": 5, "backpack": 2}, "rocks": 12,
 		"foes": {"walker": 3, "riot": 2, "spitter": 2, "runner": 2}},
 	{"name": "干旱荒原", "scatter": {"tree": 9, "bush": 24, "branches": 6, "stones": 10, "ore": 7, "tires": 3, "barrel": 3, "backpack": 2}, "rocks": 20,
 		"foes": {"walker": 3, "runner": 2, "wolf": 3}},
@@ -702,11 +704,11 @@ func _fill_home() -> void:
 	_floor(SHOP, _S.TILE)
 	var a := SHOP.position
 	var b := SHOP.end
-	_wall_line(Vector2(a.x, b.y), Vector2(b.x, b.y), [[1.0, 2.4, "window"], [5.4, DOOR_WIDE, "door"]], _S.BLUE)
-	_wall_line(Vector2(a.x, a.y), Vector2(b.x, a.y), [[3.2, 2.0, "window"]], _S.BLUE)
-	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[3.4, 1.8, "window"]], _S.BLUE)
-	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [], _S.BLUE)
-	_roof(SHOP, "flat", _S.BLUE)
+	_wall_line(Vector2(a.x, b.y), Vector2(b.x, b.y), [[1.0, 2.4, "window"], [5.4, DOOR_WIDE, "door"]], _SHOP_PAINT)
+	_wall_line(Vector2(a.x, a.y), Vector2(b.x, a.y), [[3.2, 2.0, "window"]], _SHOP_PAINT)
+	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[3.4, 1.8, "window"]], _SHOP_PAINT)
+	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [], _SHOP_PAINT)
+	_roof(SHOP, "flat", _SHOP_PAINT)
 	_sign(Vector3(-7.2, 2.72, -3.36), Vector3(6.4, 0.9, 0.14), _S.YELLOW)
 	# 车棚：四根柱子撑一块大顶，车就在底下一点点拼起来。
 	for x: float in [1.0, 11.0]:

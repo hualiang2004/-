@@ -25,7 +25,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 │  ├─ ExploreHUD              explore_hud.tscn
 │  │  ├─ Stick                左下：虚拟摇杆
 │  │  ├─ StatBars、Status     左上和右上
-│  │  ├─ Top/Compass          顶部中央：方位条，下面是载具的方向和米数
+│  │  ├─ Top/Compass          顶部中央：方位条，下面是载具的方向和米数，再下面是现在的目标
 │  │  ├─ Crosshair            准星
 │  │  ├─ Prompt/Interact      浮动按钮“拾取 [物品名]”，靠近才出现
 │  │  ├─ Quick                底部中央：手上的武器、下一把武器、急救包、食物、血清
@@ -70,6 +70,13 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 
 在这个游戏里，`scripts/game/hud.gd` 和 `scripts/game/build_panel.gd` 就是中间的翻译：把 `GameState` 写进 `UiData`，把信号转成 `main.gd`、`build_mode.gd` 认识的动作。换掉 3D 部分时只改这两个文件。
 
+## 整屏的几页
+
+背包、改造、工坊、武器、地图和成长这几页由 `scripts/game/*_panel.gd` 自己画，都是一样的规矩：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
+
+- 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
+- 成长 `tech_panel.gd`：一行一条线，一列一个时代，节点写在 `scripts/core/tech.gd`。`invest_pressed` 把手上的材料投进去，投满就点亮。
+
 ## 触摸
 
 - 所有控件的 `mouse_filter` 都是 `IGNORE`，不会挡住 3D 射线。只有继承 `UiTouchable` 的按钮、摇杆和格子收手指。
@@ -83,7 +90,7 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 - 颜色和线框写在 `scripts/ui/ui_theme.gd`，`scenes/ui/wasteland_theme.tres` 是同一套数值，测试会核对两边一致。
 - `TouchButton` 自己挑样子：有图标的是白圈，只有字的是左边带白线的横条，`slot` 是底部的格子（选中时四角有直角），`tab` 是分类标签。
 - `UiGlyph` 的线条图标由 Lucide 转成折线，写在代码里。
-- 顶部方位条是 `Compass`，黄色标记指着自己的车。
+- 顶部方位条是 `Compass`，黄色三角指着自己的车，下面的小图标是修车铺、任务和地图上标的点。
 - 新文案用到字体里没有的字，`-- ui` 测试会报出来。
 
 酸雨、路障和掠夺者目前只在演示场景里有，正式游戏还没有这些玩法。

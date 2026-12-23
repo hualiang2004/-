@@ -185,6 +185,9 @@ func hurt_car(amount: float) -> void:
 func start_night() -> void:
 	_night_on = true
 	_waves = state.night_waves()
+	# 最后一夜从干净的院子开始，难度只看尸潮。
+	if state.siege and state.waves_done == 0:
+		_send_away(42.0)
 	while state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
 	_trickle_left = 2.0
@@ -609,7 +612,12 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
-	var tough := Foes.toughness(state.threat) * (Foes.NIGHT["health"] if night else 1.0)
+	var tough := Foes.toughness(state.threat)
+	if kind == "brute":
+		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
+		tough *= 1.0 - state.beaten * 0.2
+	elif night:
+		tough *= Foes.NIGHT["health"]
 	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
 	var foe := Zombie.new(self, kind, tough, elite)
 	add_child(foe)
@@ -845,8 +853,9 @@ func _run_night(delta: float) -> void:
 		foe.alert()
 	_trickle_left -= delta
 	if _trickle_left <= 0.0:
-		_trickle_left = _TRICKLE_SECONDS
-		var limit := mini(_TRICKLE_LIMIT.x + state.threat * 2, _TRICKLE_LIMIT.y) if home else _STRAYS
+		# 刚输过的那几夜，路过的也少一些。
+		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.beaten * 0.5)
+		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.threat * 2, _TRICKLE_LIMIT.y) - state.beaten * 3, 2) if home else _STRAYS
 		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
 			var stray := _spawn(Foes.pick(state.threat, wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)
