@@ -78,6 +78,16 @@ static func fade_box() -> StyleBoxTexture:
 	return style
 
 
+## 压在天空、白墙上的小字：一圈深色描边，外面再一圈很淡的影子，看不出底板。
+static func halo(label: Label) -> void:
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color(DARK, 0.85))
+	label.add_theme_constant_override("shadow_outline_size", 16)
+	label.add_theme_constant_override("shadow_offset_x", 0)
+	label.add_theme_constant_override("shadow_offset_y", 0)
+	label.add_theme_color_override("font_shadow_color", Color(DARK, 0.3))
+
+
 ## 几行小字背后的一片暗色，四边淡出，不显出底板的形状。不占位置，字不会挪动。
 static func shade_box() -> StyleBoxTexture:
 	if _shade == null:
