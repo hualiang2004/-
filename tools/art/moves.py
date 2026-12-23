@@ -4,14 +4,14 @@ python moves.py <Skeleton_Minion.glb> <输出目录>，得到 moves.json，再�
 import json, struct, sys
 sys.path.insert(0, __file__.rsplit('/', 1)[0]); GLB, OUT = sys.argv[1], sys.argv[2] + '/'; sys.argv = ['people', OUT, '-']
 import numpy as np
-from people import A, ANK, BONES, HIP, KNE
+from people import A, ANK, BONES, DOWN, HIP, KNE
 
 # 名字：[原来的动作, 循环吗, 打中的时刻（秒）]
-CLIPS = {'idle': ['Idle', True], 'walk': ['Walking_A', True], 'run': ['Running_A', True], 'back': ['Walking_Backwards', True],
+CLIPS = {'idle': ['Idle', True], 'run': ['Running_A', True],
     'chop': ['1H_Melee_Attack_Chop', False, 0.64], 'slash': ['1H_Melee_Attack_Slice_Diagonal', False, 0.42], 'sweep': ['1H_Melee_Attack_Slice_Horizontal', False, 0.27],
-    'heavy': ['2H_Melee_Attack_Chop', False, 0.82], 'reap': ['2H_Melee_Attack_Slice', False, 0.42], 'stab': ['2H_Melee_Attack_Stab', False, 0.44], 'punch': ['Unarmed_Melee_Attack_Punch_A', False, 0.45],
+    'heavy': ['2H_Melee_Attack_Chop', False, 0.82], 'reap': ['2H_Melee_Attack_Slice', False, 0.42], 'stab': ['2H_Melee_Attack_Stab', False, 0.44], 'punch': ['Unarmed_Melee_Attack_Punch_A', False, 0.45], 'claw': ['Dualwield_Melee_Attack_Slice', False, 0.0],
     'hit': ['Hit_A', False], 'hit_b': ['Hit_B', False], 'aim': ['2H_Ranged_Aiming', True], 'sit': ['Sit_Chair_Idle', True], 'lie': ['Lie_Idle', True],
-    'die': ['Death_A', False], 'die_b': ['Death_B', False], 'shamble': ['Walking_D_Skeletons', True], 'two': ['2H_Melee_Idle', True]}
+    'die': ['Death_A', False], 'die_b': ['Death_B', False], 'two': ['2H_Melee_Idle', True]}
 MAP = {'hips': 'hips', 'spine': 'spine', 'chest': 'chest', 'head': 'head', 'arm': 'upperarm', 'fore': 'lowerarm', 'hand': 'hand', 'leg': 'upperleg', 'shin': 'lowerleg', 'foot': 'foot'}
 
 b = open(GLB, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; G = json.loads(b[20:20 + n]); B = b[28 + n:]; ND = G['nodes']
@@ -72,4 +72,47 @@ for title, (src, loop, *land) in CLIPS.items():
     print(f"{title:8} {end:.2f}s 格{N:3} 脚最低{low - ANK[1]:+.3f} 步速{pace:+.2f} 手最快{T[np.argmax(hv)]:.2f} 武器尖最快{T[np.argmax(tv)]:.2f} 尖最前{T[np.argmin(tip[:, 2])]:.2f}({tip[:, 2].min():.2f}) 尖最低{T[np.argmin(tip[:, 1])]:.2f}")
     out[title] = {'seconds': round(float(end), 4), 'loop': loop, 'frames': N, 'pace': round(pace, 3), 'land': round(land[0] / float(end), 3) if land else 0.0,
         'turns': np.round(np.stack([L[k] for k in names], 1).reshape(-1), 4).tolist(), 'hips': np.round(move, 4).reshape(-1).tolist()}
+
+# ---- 走路。素材里的走都是高抬腿，这几个照真人的步态写：脚跟先着地，脚贴着地往前带，胳膊垂着轻轻摆 ----
+
+def curve(keys, t):
+    """一圈里的关键角度（时刻 0 到 1，度），首尾相接地平滑连起来。"""
+    from scipy.interpolate import CubicSpline
+    k = sorted(keys.items()); x = [a for a, _ in k] + [1 + k[0][0]]; y = [b for _, b in k] + [k[0][1]]
+    return np.radians(CubicSpline(x, y, bc_type='periodic')(np.mod(t - x[0], 1) + x[0]))
+
+def spin(axis, a): axis = np.array(axis, float) / np.linalg.norm(axis); return np.concatenate([np.sin(a / 2)[:, None] * axis, np.cos(a / 2)[:, None]], 1)
+
+# 迈步时大腿、膝盖、脚踝的角度。0 是脚跟着地，0.6 离地。
+STEP = {'leg': {0: 25, .12: 21, .30: 4, .50: -14, .60: -8, .72: 14, .85: 27}, 'shin': {0: -4, .13: -15, .38: -4, .52: -14, .62: -36, .73: -54, .87: -20}, 'foot': {0: 8, .08: -3, .3: 5, .47: 11, .60: -14, .74: -2, .9: 6}}
+# 拖着的那条腿：膝盖不怎么弯，脚尖耷拉着蹭地。
+DRAG = {'leg': {0: 14, .30: 0, .55: -20, .75: -8, .9: 10}, 'shin': {0: -8, .30: -12, .55: -20, .72: -30, .88: -14}, 'foot': {0: -4, .30: 6, .55: 4, .70: -14, .88: -10}}
+
+def gait(title, seconds, left, right, big=1.0, crouch=0, swing=16, elbow=16, lean=3, roll=2, sway=.010, twist=5, hang=16, wide=0):
+    """big 是步子大小，crouch 是一直弯着多少，roll 和 sway 是身子左右晃，wide 是两腿撇开多少。角度都是度。"""
+    N = round(seconds * 30) + 1; t = np.linspace(0, 1, N); L = {k: np.tile([0, 0, 0, 1.], (N, 1)) for k in names}; c = lambda a, ph=0: np.cos(2 * np.pi * (t - ph)) * np.radians(a)
+    X, Y, Z = [1, 0, 0], [0, 1, 0], [0, 0, 1]; one = np.ones(N)
+    L['hips'] = mul(spin(Y, c(-twist)), spin(Z, np.sin(2 * np.pi * (t + .02)) * np.radians(roll)))
+    L['spine'] = mul(spin(X, one * np.radians(-lean)), spin(Y, c(twist))); L['chest'] = mul(spin(Y, c(twist * .9)), spin(Z, -np.sin(2 * np.pi * (t + .02)) * np.radians(roll * 1.2)))
+    L['head'] = mul(spin(Y, c(-twist * .9)), spin(X, np.radians(lean * .6) + np.cos(4 * np.pi * t) * .012))
+    for s, m, ph, step in (('_L', 1, 0, left), ('_R', -1, .5, right)):
+        u = t - ph; k = {b: curve(v, u) for b, v in step.items()}; bend = np.radians(crouch)
+        L['leg' + s] = mul(spin(Z, -one * m * np.radians(wide) - np.sin(2 * np.pi * (t + .02)) * np.radians(roll)), spin(X, k['leg'] * big + bend)); L['shin' + s] = spin(X, k['shin'] * (.4 + .6 * big) - bend * 1.9); L['foot' + s] = mul(spin(X, k['foot'] + bend * .9), spin(Z, one * m * np.radians(wide)))
+        # 胳膊和对侧的腿一起往前，往后摆的时候肘子伸直
+        a = -c(swing, ph) + np.radians(2); L['arm' + s] = mul(spin(X, a), spin(Z, one * m * np.radians(hang)))
+        L['fore' + s] = spin(np.cross(DOWN * [m, 1, 1], [0, 0, -1]), np.radians(elbow) + np.clip(-c(1, ph - .06) * 57.3, -1, 1) * np.radians(elbow * .5)); L['hand' + s] = spin(X, a * .3)
+    # 胯的高低由踩着地的那只脚定
+    move = np.zeros((N, 3)); move[:, 0] = -np.sin(2 * np.pi * (t + .02)) * sway; W, P = {}, {}
+    for k in names:
+        u = BONES[k][0]; W[k] = mul(W[u], L[k]) if u else L[k]; P[k] = P[u] + turn(W[u], rest[k] - rest[u]) if u else rest[k] + move
+    sole = lambda s: np.min([(P['foot' + s] + turn(W['foot' + s], np.array(o)))[:, 1] for o in ([0, -.085, .055], [0, -.085, -.085], [0, -.078, -.14])], 0)
+    low = np.minimum(sole('_L'), sole('_R')); k = np.array([.25, .5, .25]); f = np.concatenate([low[-2:-1], low, low[1:2]]); move[:, 1] = -np.convolve(f, k, 'valid') + .001
+    f = P['foot_L'][:, 2]; g = P['foot_R'][:, 2]; pace = float(((f[:-1].max() - f.min()) + (g.max() - g.min())) / (1.16 * seconds))
+    print(f'{title:8} {seconds}s 步速 {pace:.2f} 胯 {move[:, 1].min():+.3f} 到 {move[:, 1].max():+.3f}')
+    out[title] = {'seconds': seconds, 'loop': True, 'frames': N, 'pace': round(pace, 3), 'land': 0.0, 'turns': np.round(np.stack([L[k] for k in names], 1).reshape(-1), 4).tolist(), 'hips': np.round(move, 4).reshape(-1).tolist()}
+
+gait('walk', .9, STEP, STEP)
+gait('shamble', 1.5, STEP, DRAG, .75, crouch=8, swing=5, elbow=14, lean=10, roll=6, sway=.030, twist=8, hang=12)
+gait('lurch', .9, STEP, DRAG, 1.35, crouch=10, swing=10, elbow=20, lean=14, roll=7, sway=.030, twist=11, hang=10)
+gait('stomp', 1.0, STEP, STEP, .95, crouch=6, swing=14, elbow=30, lean=5, roll=9, sway=.045, twist=11, hang=-4, wide=7)
 json.dump(out, open(OUT + 'moves.json', 'w'))

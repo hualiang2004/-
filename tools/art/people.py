@@ -1,4 +1,4 @@
-"""人物。用法：python people.py <输出目录> [名字…]，每人出一个 .json（网格）和两张 .png（颜色、法线），
+"""主角，和大家共用的骨架、头、手脚。其他人在 crowd.py。用法：python people.py <输出目录>，每人出一个 .json（网格）和两张 .png（颜色、法线），
 再由 tools/bake_people.gd 转成游戏用的。捏人的工具在 clay.py。"""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from clay import *
@@ -7,12 +7,17 @@ OUT = sys.argv[1] + '/'; ONLY = sys.argv[2:]
 
 # 骨头：上一级、关节位置。胳膊斜着向下放，肩膀和腋下变形最小。
 A = math.radians(52); DOWN = np.array([-math.cos(A), -math.sin(A), 0])
-SHO = np.array([-.128, .905, .005]); ELB = SHO + DOWN * .180; WRI = ELB + DOWN * .165; TIP = WRI + DOWN * .085
-HIP = np.array([-.072, .545, .0]); KNE = np.array([-.082, .305, -.004]); ANK = np.array([-.088, .085, .012])
-BONES = {'hips': ['', 0, .565, 0], 'spine': ['hips', 0, .665, 0], 'chest': ['spine', 0, .775, 0], 'head': ['chest', 0, .975, .008]}
-for s, m in (('_L', 1), ('_R', -1)):
-    for b, up, at in (('arm', 'chest', SHO), ('fore', 'arm', ELB), ('hand', 'fore', WRI), ('leg', 'hips', HIP), ('shin', 'leg', KNE), ('foot', 'shin', ANK)):
-        BONES[b + s] = [up if up in ('chest', 'hips') else up + s, float(at[0] * m), float(at[1]), float(at[2])]
+BONES = {}
+def frame(wide=0.0, hips=0.0):
+    """搭骨架。wide 是肩膀比主角宽多少，hips 是两腿分开多少，胖子和大块头用。"""
+    global SHO, ELB, WRI, HIP, KNE, ANK
+    SHO = np.array([-.128 - wide, .905, .005]); ELB = SHO + DOWN * .180; WRI = ELB + DOWN * .165
+    HIP = np.array([-.072 - hips, .545, .0]); KNE = np.array([-.082 - hips, .305, -.004]); ANK = np.array([-.088 - hips, .085, .012])
+    BONES.clear(); BONES.update({'hips': ['', 0, .565, 0], 'spine': ['hips', 0, .665, 0], 'chest': ['spine', 0, .775, 0], 'head': ['chest', 0, .975, .008]})
+    for s, m in (('_L', 1), ('_R', -1)):
+        for b, up, at in (('arm', 'chest', SHO), ('fore', 'arm', ELB), ('hand', 'fore', WRI), ('leg', 'hips', HIP), ('shin', 'leg', KNE), ('foot', 'shin', ANK)):
+            BONES[b + s] = [up if up in ('chest', 'hips') else up + s, float(at[0] * m), float(at[1]), float(at[2])]
+frame()
 
 
 # ---- 骨骼权重 ----
@@ -26,7 +31,7 @@ def arm_skin(p, side='_L'):
 def torso_skin(p):
     y = p[:, 1]; up = smooth(.62, .72, y); top = smooth(.73, .83, y); w = {'hips': 1 - up, 'spine': up * (1 - top), 'chest': up * top}
     for side, m in (('_L', 1), ('_R', -1)):
-        q = p * vec(m, 1, 1); t = (q - SHO.astype(F)) @ DOWN.astype(F); s = smooth(-.03, .055, t) * smooth(-.085, -.135, q[:, 0])
+        q = p * vec(m, 1, 1); t = (q - SHO.astype(F)) @ DOWN.astype(F); s = smooth(-.03, .055, t) * smooth(SHO[0] + .043, SHO[0] - .007, q[:, 0])
         for k in list(w): w[k] = w[k] * (1 - s)
         for k, v in arm_skin(q, side).items(): w[k] = v * s
     return w
@@ -64,7 +69,8 @@ def almond(x, y, grow=0.0):
     u = x / (.037 + grow); y = y - .10 * x
     return np.minimum((.0245 + grow) * (1 - np.abs(u) ** 2.4) - y, y + (.0195 + grow) * (1 - np.abs(u) ** 2.0))
 
-def face_paint(skin, iris, brow, zombie=False):
+def face_paint(skin, iris, brow, who='hero'):
+    """who 是 hero（胡茬、疤和创可贴）、lin（皱纹）或 can（雀斑）。"""
     skin, iris, brow = rgb(skin), rgb(iris), rgb(brow)
     def f(p, n, bend):
         x, y = np.abs(p[:, 0]), p[:, 1]; s = np.sign(p[:, 0]); front = smooth(-.03, -.07, p[:, 2])
@@ -73,7 +79,7 @@ def face_paint(skin, iris, brow, zombie=False):
         c = mix(c, c * vec(1.10, .72, .66), .34 * front * blot(.092, 1.085, .036)) # 脸颊发红
         c = mix(c, c * vec(1.10, .76, .70), .3 * front * blot(0, 1.096, .018)); c = mix(c, c * vec(1.05, .74, .70), .5 * smooth(.145, .165, x))
         c = mix(c, c * vec(.80, .66, .68), .45 * front * blot(EYE[0], EYE[1] - .006, .050)) # 眼圈
-        c = mix(c, c * vec(.86, .80, .82), .55 * front * smooth(1.075, 1.03, y) * smooth(.012, .04, np.hypot(x, y - 1.055))) # 胡茬
+        if who == 'hero': c = mix(c, c * vec(.86, .80, .82), .55 * front * smooth(1.075, 1.03, y) * smooth(.012, .04, np.hypot(x, y - 1.055))) # 胡茬
         c = mix(c, c * vec(.72, .60, .62), smooth(1.02, .985, y))
         # 眼睛
         ex, ey = x - EYE[0], y - EYE[1]; a = almond(ex, ey); inside = smooth(-.0006, .0010, a) * front
@@ -95,10 +101,14 @@ def face_paint(skin, iris, brow, zombie=False):
         # 嘴
         m = np.abs(y - 1.0578 - .25 * np.abs(p[:, 0]) ** 1.5 * 0 + .16 * x ** 1.3); c = mix(c, rgb('5e2a28'), front * smooth(.0022, .0007, m) * smooth(.030, .024, x)); c = mix(c, c * vec(.98, .70, .68), front * .7 * smooth(.011, .004, np.hypot(x * .42, y - 1.050)))
         c = mix(c, c * .55, front * smooth(.0036, .0014, np.hypot(x - .0068, (y - 1.0835) * 1.3))) # 鼻孔
-        # 左脸一道旧疤，鼻梁上贴了块创可贴
-        k = p[:, 0] + .098 + (y - 1.09) * .35; c = mix(c, c * vec(1.12, .70, .66), front * .8 * smooth(.0028, .0008, np.abs(k)) * smooth(.022, .016, np.abs(y - 1.092)))
-        bx = p[:, 0] * .985 + (y - 1.116) * .17; bz = (y - 1.116) * .985 - p[:, 0] * .17; b = np.maximum(np.abs(bx) - .023, np.abs(bz) - .0065); tape = front * smooth(.0008, -.0004, b)
-        t2 = np.tile(rgb('d9a877'), (len(p), 1)); t2 = mix(t2, t2 * 1.13, smooth(.009, .008, np.abs(bx))); c = mix(c, t2, tape); c = mix(c, c * .6, front * .6 * smooth(.0016, .0002, np.abs(b)))
+        if who == 'hero': # 左脸一道旧疤，鼻梁上贴了块创可贴
+            k = p[:, 0] + .098 + (y - 1.09) * .35; c = mix(c, c * vec(1.12, .70, .66), front * .8 * smooth(.0028, .0008, np.abs(k)) * smooth(.022, .016, np.abs(y - 1.092)))
+            bx = p[:, 0] * .985 + (y - 1.116) * .17; bz = (y - 1.116) * .985 - p[:, 0] * .17; b = np.maximum(np.abs(bx) - .023, np.abs(bz) - .0065); tape = front * smooth(.0008, -.0004, b)
+            t2 = np.tile(rgb('d9a877'), (len(p), 1)); t2 = mix(t2, t2 * 1.13, smooth(.009, .008, np.abs(bx))); c = mix(c, t2, tape); c = mix(c, c * .6, front * .6 * smooth(.0016, .0002, np.abs(b)))
+        if who == 'lin': # 眼角和嘴边的皱纹
+            w = np.abs((y - 1.123) - (x - .108) * .35 * np.sign(y - 1.123)) ; c = mix(c, c * vec(.72, .60, .58), front * .6 * smooth(.0022, .0006, w) * smooth(.106, .110, x) * smooth(.128, .120, x))
+            w = np.abs(x - .040 - (1.095 - y) * .42); c = mix(c, c * vec(.72, .60, .58), front * .65 * smooth(.0030, .0008, w) * smooth(.036, .024, np.abs(y - 1.072))); c = mix(c, c * vec(.8, .7, .68), front * .5 * smooth(.0022, .0006, np.abs(np.abs(y - 1.210) - .006)) * smooth(.06, .03, x))
+        if who == 'can': c = mix(c, c * vec(.74, .55, .46), front * .75 * smooth(.62, .74, noise(p + 1, 170)) * smooth(.030, .012, np.abs(y - 1.092)) * smooth(.105, .085, x))
         dirt = smooth(.56, .74, fbm(p + 2, (26, 20, 26))); c = mix(c, c * vec(.70, .62, .58), .38 * dirt)
         return np.concatenate([c, mix(np.full((len(p), 1), .62, F), np.full((len(p), 1), .18, F), inside)], 1)
     return f
@@ -136,8 +146,8 @@ def hair_part(locks, tone, cap, tris, line=0.0):
         shine = np.exp(-((a - .46 - .10 * (strand - .5)) / .11) ** 2) * smooth(1.0, .3, np.abs(s)) * smooth(-.1, .7, n[:, 1] + .4)
         c = mix(c, c * 1.45 + vec(.05, .055, .06), on * shine * .75)
         return np.concatenate([c, np.full((len(p), 1), .72, F)], 1)
-    P = np.concatenate([np.array(l[0]) for l in locks]); m = .05
-    return Part('hair', shape, P.min(0) - m, P.max(0) + m, tris, paint, rigid('head'), .8, res=.0035, edge=.15)
+    P = np.concatenate([np.array(l[0]) for l in locks]); m = .05; low = np.minimum(P.min(0) - m, (-.19, 1.0, -.19)); high = np.maximum(P.max(0) + m, (.19, 1.40, .21))
+    return Part('hair', shape, low, high, tris, paint, rigid('head'), .8, res=.0035, edge=.15)
 
 def hair_mass(p):
     """头发的整体：头顶厚，两侧和后脑剃薄，发际线从额角斜到耳后。发绺都从它上面鼓出来。"""
@@ -319,9 +329,11 @@ def hero():
         Part('pack', pack_shape, (-.15, .65, -.15), (.15, 1.00, .25), 440, pack_paint, rigid('chest'), .8, res=.0035),
     ]
 
-ALL = {'hero': (hero, 1024)}
-if __name__ == '__main__':
+def main(people):
     # 名字后面可以带冒号和几块泥的名字，只捏那几块，改样子时看得快
     want = dict(o.partition(':')[::2] for o in ONLY)
-    for name, (make, size) in ALL.items():
-        if not ONLY or name in want: build([p for p in make() if not want.get(name) or p.name in want[name].split(',')], size, OUT + name, BONES)
+    for name, (make, size) in people.items():
+        if ONLY and name not in want: continue
+        frame(); parts = make(); build([p for p in parts if not want.get(name) or p.name in want[name].split(',')], size, OUT + name, BONES)
+
+if __name__ == '__main__': main({'hero': (hero, 1024)})

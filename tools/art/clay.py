@@ -131,9 +131,14 @@ def slope(f, p, e=.0025):
 def _drop_hidden(o, part, others):
     import bmesh
     me = o.data; c = np.array([v.co for v in me.vertices], F); n = np.array([v.normal for v in me.vertices], F)
-    deep = np.min([q.near(c + n * .003) for q in others], 0) < -.005
-    m = np.array([f.center for f in me.polygons], F); fn = np.array([f.normal for f in me.polygons], F)
-    mid = np.min([q.near(m + fn * .003) for q in others], 0) < -.005
+    def hidden(p):
+        # 一边一只的，两边都看不见才算
+        d = np.min([q.near(p) for q in others], 0)
+        return (np.maximum(d, np.min([q.near(p * vec(-1, 1, 1)) for q in others], 0)) if part.twin else d) < -.005
+    deep = hidden(c + n * .003)
+    # 长条的面光看角不够，中间和三条边上也要看
+    fn = np.array([f.normal for f in me.polygons], F); t = c[np.array([list(f.vertices) for f in me.polygons])]
+    mid = np.all([hidden(np.einsum('i,nij->nj', vec(*w), t) + fn * .003) for w in ((1/3, 1/3, 1/3), (.5, .5, 0), (.5, 0, .5), (0, .5, .5), (.25, .75, 0), (.75, .25, 0), (.25, 0, .75), (.75, 0, .25), (0, .25, .75), (0, .75, .25))], 0)
     gone = [f.index for f in me.polygons if mid[f.index] and all(deep[v] for v in f.vertices)]
     bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context='FACES'); bm.to_mesh(me); bm.free()
@@ -162,6 +167,7 @@ def build(parts, size, out, bones):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objs = [_reduce(p) for p in parts]
     for i, o in enumerate(objs): _drop_hidden(o, parts[i], [q for j, q in enumerate(parts) if j != i])
+    for o in objs: assert o.data.polygons, o.name + " 整块都看不见"
     for o, part in zip(objs, parts):
         bpy.context.view_layer.objects.active = o; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
         o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons)); o.data.uv_layers.new(name='UV')
