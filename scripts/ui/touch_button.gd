@@ -170,7 +170,7 @@ func _refresh() -> void:
 	if active:
 		line = Color.WHITE
 	if tab and not active:
-		ink = UiTheme.DIM
+		ink = Color(UiTheme.DIM, 0.9)
 	var style := _style(line)
 	if look == Look.PRIMARY:
 		style.bg_color = Color(UiTheme.TEXT, 0.92)

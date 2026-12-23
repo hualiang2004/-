@@ -19,8 +19,6 @@ const WIDTH := 624.0
 
 const _SIZE := 138.0
 const _GAP := 10.0
-const _TILE_COLOR := Color(0.30, 0.36, 0.42, 0.85)
-const _CHOSEN_COLOR := Color(0.16, 0.50, 0.76, 0.95)
 
 var _boxes: Array[Dictionary] = []
 var _tiles: Array[Tile] = []
@@ -37,11 +35,13 @@ func _init(ui: TouchUi, parent: Control, top: float) -> void:
 		var box: Panel = label.get_parent()
 		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		label.clip_text = true
+		TouchUi.outline(label)
 		var badge := TouchUi.add_text(box, Control.PRESET_TOP_LEFT, Rect2(6, 2, _SIZE - 14, 30), 24)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		TouchUi.outline(badge)
 		var icon := TouchUi.add_icon(box, Rect2(12, 12, _SIZE - 24, _SIZE - 20))
 		badge.move_to_front()
+		box.draw.connect(_draw_chosen.bind(box, i))
 		_boxes.append({"box": box, "icon": icon, "title": label, "badge": badge})
 	var bottom := top + 4 * (_SIZE + 38) + 4
 	for step: int in [-1, 1]:
@@ -83,7 +83,15 @@ func _refresh() -> void:
 		view["title"].modulate = tile.color
 		view["badge"].text = tile.badge
 		view["box"].modulate = Color.WHITE if tile.bright else Color(0.62, 0.62, 0.66)
-		TouchUi.tint(view["box"], _CHOSEN_COLOR if tile.key == _chosen else _TILE_COLOR)
+		TouchUi.highlight(view["title"], tile.key == _chosen)
+		view["box"].queue_redraw()
+
+
+## 选中的格子四角加直角，和底部快捷栏一样。
+func _draw_chosen(box: Panel, slot: int) -> void:
+	var index := _page * PER_PAGE + slot
+	if index < _tiles.size() and _tiles[index].key == _chosen:
+		UiTheme.draw_corners(box, Rect2(Vector2.ZERO, box.size).grow(3.0))
 
 
 func _press(index: int) -> void:
