@@ -9,6 +9,12 @@ const _MARKS: Dictionary[String, Array] = {
 	"pin": ["place", UiTheme.GOOD], "bag": ["bag", UiTheme.DANGER]}
 ## 每度占多少像素。
 const _SCALE := 5.4
+## 白线离顶上多远。线下面留给小图标，下一行字从图标下面开始。
+const _LINE_Y := 42.0
+const _MARK_SIZE := 24.0
+## 小图标的下沿。
+const MARK_BOTTOM := _LINE_Y + 3.0 + _MARK_SIZE
+const _HEIGHT := MARK_BOTTOM + 3.0
 
 ## 镜头朝哪边，0 是北，90 是东。
 var heading := 0.0:
@@ -37,11 +43,12 @@ var show_home := false:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size.y = _HEIGHT
 
 
 func _draw() -> void:
 	var half := size.x * 0.5
-	var bottom := size.y - 2.0
+	var bottom := _LINE_Y
 	var line := PackedVector2Array([Vector2(0, bottom), Vector2(half, bottom), Vector2(size.x, bottom)])
 	draw_polyline_colors(line, PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)]), 2.0)
 	for degree in range(0, 360, 15):
@@ -55,7 +62,7 @@ func _draw() -> void:
 			draw_line(Vector2(half + away, bottom - 16.0), Vector2(half + away, bottom - 4.0), Color(ink, ink.a * 0.75), 2.0)
 	for id: String in bearings:
 		var x := half + clampf(wrapf(bearings[id], -180.0, 180.0) * _SCALE, -half + 14.0, half - 14.0)
-		UiGlyph.paint(self, _MARKS[id][0], Rect2(x - 12, bottom + 3, 24, 24), _MARKS[id][1], 0.0, true)
+		UiGlyph.paint(self, _MARKS[id][0], Rect2(x - _MARK_SIZE * 0.5, bottom + 3.0, _MARK_SIZE, _MARK_SIZE), _MARKS[id][1], 0.0, true)
 	if show_home:
 		var at := half + clampf(wrapf(home, -180.0, 180.0) * _SCALE, -half + 14.0, half - 14.0)
 		draw_rect(Rect2(at - 1.5, bottom - 6.0, 3, 8), UiTheme.WARN)

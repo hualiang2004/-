@@ -19,6 +19,10 @@ const DARK := Color("12171c")
 const SHADOW := Color(0, 0, 0, 0.5)
 const CORNER := 2
 
+const _SHADE_EDGE := 64
+
+static var _shade: ImageTexture
+
 
 ## 衬底加一圈细边框。
 static func box(color := PANEL, border := BORDER, corner := CORNER, line := 1) -> StyleBoxFlat:
@@ -56,8 +60,8 @@ static func draw_text(canvas: Control, at: Vector2, text: String, font_size: int
 ## 屏幕底部往上淡出的暗色，衬着一排格子。超出安全区一直铺到屏幕边。
 static func fade_box() -> StyleBoxTexture:
 	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	ramp.colors = PackedColorArray([Color(DARK, 0.0), Color(DARK, 0.55), Color(DARK, 0.8)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.22, 1.0])
+	ramp.colors = PackedColorArray([Color(DARK, 0.0), Color(DARK, 0.62), Color(DARK, 0.8)])
 	var picture := GradientTexture2D.new()
 	picture.gradient = ramp
 	picture.width = 4
@@ -68,7 +72,26 @@ static func fade_box() -> StyleBoxTexture:
 	style.expand_margin_left = 300
 	style.expand_margin_right = 300
 	style.expand_margin_bottom = 80
+	# 淡出的那一段放在上面，第一行字已经在暗处。
+	style.expand_margin_top = 56
 	style.set_content_margin_all(8)
+	return style
+
+
+## 几行小字背后的一片暗色，四边淡出，不显出底板的形状。不占位置，字不会挪动。
+static func shade_box() -> StyleBoxTexture:
+	if _shade == null:
+		var picture := Image.create_empty(_SHADE_EDGE * 2 + 1, _SHADE_EDGE * 2 + 1, false, Image.FORMAT_RGBA8)
+		for x in picture.get_width():
+			for y in picture.get_height():
+				var away := Vector2(absi(x - _SHADE_EDGE), absi(y - _SHADE_EDGE)).length() / _SHADE_EDGE
+				picture.set_pixel(x, y, Color(DARK, 0.56 * (1.0 - smoothstep(0.0, 1.0, away))))
+		_shade = ImageTexture.create_from_image(picture)
+	var style := StyleBoxTexture.new()
+	style.texture = _shade
+	style.set_texture_margin_all(_SHADE_EDGE)
+	style.set_content_margin_all(0)
+	style.set_expand_margin_all(_SHADE_EDGE * 0.7)
 	return style
 
 

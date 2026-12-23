@@ -17,6 +17,7 @@ func run() -> void:
 	await _test_modes()
 	await _test_binding()
 	await _test_free_view()
+	await _test_compass()
 	await _test_fingers()
 	await _test_build()
 	await _test_event()
@@ -126,6 +127,17 @@ func _test_free_view() -> void:
 	# 画面空白处不能有控件把鼠标事件截走。
 	var blockers := ui.find_children("*", "Control", true, false).filter(func(node: Control) -> bool: return node.mouse_filter != Control.MOUSE_FILTER_IGNORE)
 	_check(blockers.is_empty(), "没有控件偷偷拦截：%s" % [blockers])
+
+
+## 方位条下面的小图标和下一行字不重叠。
+func _test_compass() -> void:
+	mock.run("explore")
+	ui.data.bearings = {"home": 0.0, "goal": -40.0}
+	ui.data.objective = "捡点树枝和石头"
+	await _frames()
+	var compass: Compass = ui.explore.get_node("%Compass")
+	var goal: Label = ui.explore.get_node("%Objective")
+	_check(goal.get_global_rect().position.y >= compass.global_position.y + Compass.MARK_BOTTOM, "任务文字在方位条图标下面")
 
 
 func _test_fingers() -> void:

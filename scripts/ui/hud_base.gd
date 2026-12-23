@@ -13,6 +13,11 @@ var _buttons: Dictionary[String, TouchButton] = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 左上角的数值和小字压在天空、白墙上也要看得清。
+	var bars: Control = get_node_or_null("%StatBars")
+	if bars != null:
+		var shade := UiTheme.shade_box()
+		bars.draw.connect(func() -> void: bars.draw_style_box(shade, Rect2(Vector2.ZERO, bars.size)))
 
 
 func bind(new_data: UiData) -> void:
