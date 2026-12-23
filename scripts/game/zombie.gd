@@ -380,6 +380,7 @@ func shove(direction: Vector3, power: float) -> void:
 
 func flash(color: Color) -> void:
 	_model.flash(color)
+	_model.flinch()
 
 
 func die() -> void:

@@ -1,36 +1,62 @@
 class_name ActorModel
 extends Node3D
-## 大头小身子的人物，主角、同伴和丧尸共用。每人十块网格：头、身体，上臂、前臂、大腿、小腿各一对，
-## 模型在 assets/models，动作全部用代码算。正面朝 -Z，原点在脚底。
+## 人物，主角、同伴和丧尸共用。每人一张带骨骼的网格，在 assets/people，由 tools/art 的 people.py 和 crowd.py 捏出来。
+## 动作来自 assets/people/moves.res，这里负责挑动作、混合和过渡。正面朝 -Z，原点在脚底。
 
-const _HIP_Y := 0.52
-const _HEAD := Vector3(0, 0.75, 0) ## 头的中心，从胯算起
-const _SHOULDER := Vector3(0.175, 0.41, 0)
-const _LEG_X := 0.085
-const _ELBOW := Vector3(0, -0.17, 0)
-const _KNEE := Vector3(0, -0.19, 0)
-const _PALM := Vector3(0, -0.21, -0.03)
-const _BEAST_Y := 0.40
-const _BEAST_HEAD := Vector3(0, 0.26, -0.46)
+## 挥一下的时候，在全程的哪一刻打中。伤害、声音和火花都等到这一刻。
+const HIT_AT := 0.45
 
-## 各个角色的样子。models 是模型名字的后缀，有几个就随机挑一个；shoulder 是胖子把肩膀撑宽多少；
-## beast 是四条腿的。
+## 各个角色的样子，没写的按 _DEFAULT。
+## models 是模型，有几个就随机挑一个；walk 是慢走和快走的动作，shift 是从慢走换到快走的速度；
+## claws 是空手时怎么打；stoop 是驼背多少，tilt 是歪头多少；reach 是伸手时左右胳膊各往下垂多少；
+## tuck 是胳膊往里收多少，胖子要撑开；beast 是四条腿的。
 const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"]},
-	"zombie_hero": {"models": ["zombie_hero"]},
 	"lin": {"models": ["lin"]},
 	"can": {"models": ["can"]},
-	"walker": {"models": ["walker", "walker_b"]},
-	"worker": {"models": ["worker"]},
-	"runner": {"models": ["runner"]},
-	"spitter": {"models": ["spitter"]},
-	"screamer": {"models": ["screamer"]},
-	"bomber": {"models": ["bomber"], "shoulder": 0.04},
-	"riot": {"models": ["riot"], "shoulder": 0.03},
-	"fat": {"models": ["fat"], "shoulder": 0.08},
-	"brute": {"models": ["brute"], "shoulder": 0.13},
-	"wolf": {"models": ["wolf"], "beast": true},
+	"zombie_hero": {"models": ["zombie_hero"], "walk": ["shamble", "run"], "shift": Vector2(1.6, 3.0), "claws": ["slash", "claw"], "stoop": 0.16, "tilt": 0.12, "reach": Vector2(0.30, 0.10)},
+	"walker": {"models": ["walker", "walker_b"], "walk": ["shamble", "lurch"], "claws": ["claw", "slash"], "stoop": 0.12, "tilt": 0.30, "reach": Vector2(0.12, 0.34)},
+	"worker": {"models": ["worker"], "walk": ["shamble", "lurch"], "claws": ["chop", "claw"], "stoop": 0.16, "tilt": -0.20, "reach": Vector2(1.60, 0.10)},
+	"runner": {"models": ["runner"], "walk": ["lurch", "run"], "shift": Vector2(1.2, 2.4), "claws": ["claw", "slash"], "stoop": 0.34, "reach": Vector2(0.55, 0.40)},
+	"spitter": {"models": ["spitter"], "walk": ["shamble", "lurch"], "claws": ["slash"], "stoop": 0.30, "tilt": 0.14, "reach": Vector2(1.90, 1.50)},
+	"screamer": {"models": ["screamer"], "walk": ["shamble", "lurch"], "claws": ["claw"], "stoop": 0.05, "tilt": -0.38, "reach": Vector2(0.55, 0.95)},
+	"bomber": {"models": ["bomber"], "walk": ["stomp", "stomp"], "claws": ["claw"], "stoop": -0.06, "tilt": 0.16, "reach": Vector2(0.60, 0.70), "tuck": 0.05},
+	"riot": {"models": ["riot"], "walk": ["shamble", "stomp"], "claws": ["chop", "slash"], "stoop": 0.10, "reach": Vector2(0.45, 1.30), "tuck": 0.08},
+	"fat": {"models": ["fat"], "walk": ["stomp", "stomp"], "claws": ["claw", "slash"], "stoop": -0.05, "tilt": 0.10, "reach": Vector2(0.80, 0.55), "tuck": -0.12},
+	"brute": {"models": ["brute"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.12, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
+	"wolf": {"models": ["wolf"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
 }
+const _DEFAULT := {
+	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
+	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "beast": false,
+}
+## 摆这么久的架势，就是砸地、炸开这类大招，两手举过头顶。
+const _SLAM_SECONDS := 1.4
+## 离镜头多远以后动作算得稀一点。
+const _FAR := 13.0
+const _VERY_FAR := 26.0
+
+## 每种武器怎么挥，几个动作轮着来。没列出来的和空手一样。
+const _SWINGS: Dictionary[String, Array] = {
+	"club": ["chop", "slash"], "mace": ["chop", "slash"], "baton": ["slash", "chop"], "machete": ["slash", "chop"],
+	"axe": ["heavy", "slash"], "hammer": ["heavy"], "greatsword": ["reap", "heavy"], "scythe": ["reap"],
+	"chainsaw": ["reap"], "spear": ["stab"], "staff": ["stab", "reap"],
+}
+
+const _HIPS := 0
+const _SPINE := 1
+const _CHEST := 2
+const _HEAD := 3
+const _ARM: Array[int] = [4, 10]
+const _FORE: Array[int] = [5, 11]
+const _HAND: Array[int] = [6, 12]
+const _LEG: Array[int] = [7, 13]
+const _BONES := 16
+## 一只胳膊自然垂下的方向，人的左边。骨骼摆正时胳膊就朝这儿。
+const _DOWN := Vector3(-0.6157, -0.7880, 0)
+
+## 武器是照 1.7 米的人做的，拿在手里缩一点。
+const _WEAPON_SCALE := 0.86
 
 ## SIT 坐着握方向盘，LIE 躺平。
 enum Pose { NORMAL, REACH, AIM, SIT, LIE }
@@ -39,64 +65,89 @@ var pose := Pose.NORMAL
 ## 手里的东西挂在这里，自身 +Z 是武器前方。
 var hand := Node3D.new()
 
-var _hips := Node3D.new()
-var _head := Node3D.new()
-## 左右各一条，0 是左。
-var _legs: Array[Node3D] = []
-var _shins: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _forearms: Array[Node3D] = []
-var _meshes: Array[MeshInstance3D] = []
-var _walk := 0.0
+var _skeleton := Skeleton3D.new()
+var _mesh := MeshInstance3D.new()
+var _hips_rest := Vector3.ZERO
+var _turns: Array[Quaternion] = []
+var _hips := Vector3.ZERO
+
+var _look: Dictionary = _DEFAULT
+var _armed := false
+var _speed := 0.0
+var _stride := 0.0
+var _clock := randf() * 5.0
+var _raised := 0.0 ## 举枪或伸手举到几成
+var _swings: Array = _DEFAULT["claws"]
+var _swing: Dictionary = {}
+var _swing_index := 0
 var _swing_left := 0.0
 var _swing_total := 1.0
-var _swing_side := 1.0
+var _flinch := 1.0
+var _flinch_clip := "hit"
+var _facing := 0.0
+var _tilt := 0.0
 var _flash := 0.0
-## 四条腿的，前腿就是“胳膊”。
-var _beast := false
 ## 一直罩着的颜色，精英丧尸用。
 var _aura: ShaderMaterial
+## 离得远，攒着还没算的时间和还要跳过几次。
+var _late := 0.0
+var _skip := randi() % 4
 
+static var _moves: Dictionary[String, Dictionary] = {}
+static var _skins: Dictionary[String, Skin] = {}
+static var _paints: Dictionary[String, ShaderMaterial] = {}
 static var _flash_material: ShaderMaterial
 
 
 func _init(look := "hero") -> void:
-	_beast = LOOKS[look].get("beast", false)
-	add_child(_hips)
-	_hips.position.y = _HIP_Y
-	_hips.add_child(_head)
-	_head.position = _HEAD
-	var shoulder: float = _SHOULDER.x + LOOKS[look].get("shoulder", 0.0)
-	for side: float in [-1.0, 1.0]:
-		_legs.append(_joint(self, Vector3(side * _LEG_X, _HIP_Y - 0.02, 0)))
-		_shins.append(_joint(_legs[-1], _KNEE))
-		_arms.append(_joint(_hips, Vector3(side * shoulder, _SHOULDER.y, 0)))
-		_forearms.append(_joint(_arms[-1], _ELBOW))
-	if _beast:
-		_hips.position.y = _BEAST_Y
-		_head.position = _BEAST_HEAD
-		for i in 2:
-			_legs[i].position = Vector3(i * 0.24 - 0.12, _BEAST_Y, 0.30)
-			_arms[i].position = Vector3(i * 0.26 - 0.13, 0, -0.28)
-	_forearms[1].add_child(hand)
-	hand.position = _PALM
+	add_child(_skeleton)
+	_skeleton.add_child(_mesh)
+	_skeleton.add_child(hand)
+	_turns.resize(_BONES)
 	set_look(look)
-	Shapes.add_blob_shadow(self, 0.42)
+	Shapes.add_blob_shadow(self, 0.36 if not _look["beast"] else 0.5)
+
+
+func _ready() -> void:
+	animate(0.0, 0.0)
 
 
 func set_look(look: String) -> void:
-	for mesh in _meshes:
-		mesh.free()
-	_meshes.clear()
-	var models: Array = LOOKS[look]["models"]
+	_look = _DEFAULT.merged(LOOKS[look], true)
+	if not _armed:
+		_swings = _look["claws"]
+	var models: Array = _look["models"]
 	var title: String = models[randi() % models.size()]
-	_add(_head, "head_" + title)
-	_add(_hips, "body_" + title)
-	for i in 2:
-		_add(_legs[i], "leg_" + title)
-		_add(_shins[i], "foot_" + title)
-		_add(_arms[i], ("leg_" if _beast else "arm_") + title)
-		_add(_forearms[i], ("foot_" if _beast else "hand_") + title)
+	var mesh: ArrayMesh = load("res://assets/people/%s.res" % title)
+	_set_bones(mesh.get_meta("bones"))
+	if not _skins.has(title):
+		_skins[title] = _skeleton.create_skin_from_rest_transforms()
+	if not _paints.has(title):
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://scripts/shaders/person.gdshader")
+		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
+		paint.set_shader_parameter("bumps", load("res://assets/people/%s_n.png" % title))
+		_paints[title] = paint
+	_mesh.mesh = mesh
+	_mesh.skin = _skins[title]
+	_mesh.skeleton = NodePath("..")
+	_mesh.material_override = _paints[title]
+
+
+## 骨头都是那 16 根，胖子的肩宽、狼的腿长不一样，换样子时重新摆。
+func _set_bones(bones: Array) -> void:
+	for bone: Array in bones:
+		var i := _skeleton.find_bone(bone[0])
+		if i < 0:
+			i = _skeleton.add_bone(bone[0])
+			if bone[1] != "":
+				_skeleton.set_bone_parent(i, _skeleton.find_bone(bone[1]))
+		var at := Vector3(bone[2], bone[3], bone[4])
+		if bone[1] != "":
+			at -= _skeleton.get_bone_global_rest(_skeleton.find_bone(bone[1])).origin
+		_skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, at))
+		_skeleton.set_bone_pose_position(i, at)
+	_hips_rest = _skeleton.get_bone_rest(_HIPS).origin
 
 
 ## 一直发光，精英丧尸用。
@@ -108,105 +159,212 @@ func set_aura(color: Color) -> void:
 func hold(weapon: Weapon) -> void:
 	for child in hand.get_children():
 		child.queue_free()
+	_swings = _look["claws"]
+	_armed = false
 	if weapon != null and not weapon.is_empty():
 		hand.add_child(WeaponModels.build(weapon))
+		_swings = _SWINGS.get(weapon.kind(), _look["claws"])
+		_armed = true
 
 
 ## speed 是移动速度，步子快慢跟着它变。
 func animate(delta: float, speed: float) -> void:
-	_walk += delta * minf(speed, 6.0) * 2.6
-	var stride := clampf(speed / 3.0, 0.0, 1.0)
-	var phase := _walk * 1.6
-	var step := sin(phase) * 0.72 * stride
-	for i in 2:
-		var side := 1.0 if i == 0 else -1.0
-		_legs[i].rotation.x = step * side
-		# 腿往前摆的时候膝盖弯起来，落地时伸直。
-		_shins[i].rotation.x = -maxf(0.0, cos(phase) * side) * 1.05 * stride - 0.06
-	var breath := sin(Time.get_ticks_msec() * 0.003)
-	_hips.position.y = (_BEAST_Y if _beast else _HIP_Y) + absf(cos(phase)) * 0.05 * stride + breath * 0.005
-	_head.rotation.z = sin(_walk * 0.8) * 0.05 * stride
-
-	if _beast:
-		_animate_beast(delta, step)
+	_late += delta
+	if _skip > 0:
+		_skip -= 1
+		_fade_flash(delta)
 		return
+	_skip = _rest_frames()
+	delta = _late
+	_late = 0.0
+	_clock += delta
+	# 起步和停下都有个过程，不会一帧就换姿势。
+	_speed = lerpf(_speed, speed, 1.0 - exp(-delta * 11.0))
+	_walk(delta)
+	_raise(delta)
+	_strike(delta)
+	_react(delta)
+	for i in _BONES:
+		_skeleton.set_bone_pose_rotation(i, _turns[i])
+	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
+	_place_hand()
+	_fade_flash(delta)
 
-	# 上臂抬多高、前臂弯多少，左右各一个。
-	var lift := Vector2(-step, step) * 0.85
-	var bend := Vector2.ONE * (0.25 + 0.75 * stride)
-	var spread := Vector2(-0.12, 0.12)
-	var twist := 0.0
-	var lean := -0.10 * stride
-	var grip := Basis.from_euler(Vector3(-0.5, PI, 0))
-	match pose:
-		Pose.REACH:
-			lift = Vector2(1.25 + sin(_walk * 1.1) * 0.14, 1.38 - sin(_walk * 1.3) * 0.14)
-			bend = Vector2(0.30, 0.18 + sin(_walk * 0.7) * 0.12)
-			lean = -0.14
-			_head.rotation.z = sin(_walk * 0.6) * 0.16
-			_head.rotation.x = 0.06
-		Pose.AIM:
-			lift = Vector2(1.10, 0.62)
-			bend = Vector2(0.42, 0.95)
-			spread = Vector2(0.52, 0.20)
-		Pose.SIT:
-			lift = Vector2(1.05, 1.05)
-			bend = Vector2(0.45, 0.45)
-			spread = Vector2(0.16, -0.16)
-			for i in 2:
-				_legs[i].rotation.x = 1.42
-				_shins[i].rotation.x = -1.15
-		Pose.LIE:
-			lift = Vector2(0.05, 0.05)
-			bend = Vector2(0.15, 0.15)
-	if _swing_left > 0.0:
-		_swing_left -= delta
-		# 前三分之一举起，后面快速砸下。
-		var t := 1.0 - maxf(_swing_left, 0.0) / _swing_total
-		var raised := smoothstep(0.0, 0.32, t)
-		var fall := smoothstep(0.32, 0.62, t)
-		var recover := smoothstep(0.70, 1.0, t)
-		lift.y = lerpf(lerpf(lerpf(lift.y, 2.6, raised), 0.55, fall), lift.y, recover)
-		bend.y = lerpf(lerpf(lerpf(bend.y, 1.0, raised), 0.15, fall), bend.y, recover)
-		lift.x = lerpf(lift.x, 1.0, raised * (1.0 - recover))
-		twist = (0.55 * raised - 1.1 * fall) * (1.0 - recover) * _swing_side
-		lean -= 0.22 * fall * (1.0 - recover)
+
+## 远处的动作隔几帧才算一次，近看不出来。丧尸一来几十只，这样省一大半。
+func _rest_frames() -> int:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return 0
+	var away := camera.global_position.distance_squared_to(global_position)
+	if away < _FAR * _FAR:
+		return 0
+	if away > _VERY_FAR * _VERY_FAR or camera.is_position_behind(global_position):
+		return 3
+	return 1
+
+
+## 站、走、跑按速度混在一起。走和跑都从左脚最靠前开始，脚步对得上。
+func _walk(delta: float) -> void:
+	if pose == Pose.SIT or pose == Pose.LIE:
+		_play("sit" if pose == Pose.SIT else "idle", _clock)
+		_hips = Vector3.ZERO
+		if pose == Pose.SIT:
+			_reach_arms(1.0, 0.55, 0.45, 0.10)
+		return
+	var walk := _move(_look["walk"][0])
+	var run := _move(_look["walk"][1])
+	var shift: Vector2 = _look["shift"]
+	var moving := smoothstep(0.05, 0.7, _speed)
+	var running := smoothstep(shift.x, shift.y, _speed)
+	var length := lerpf(walk["pace"] * walk["seconds"], run["pace"] * run["seconds"], running)
+	_stride = fposmod(_stride + delta * _speed / length, 1.0)
+	if moving < 1.0:
+		_play("two" if _armed else _look["idle"], _clock)
+	if moving > 0.0:
+		if running < 1.0:
+			_play(walk["name"], _stride * walk["seconds"], moving)
+		if running > 0.0:
+			_play(run["name"], _stride * run["seconds"], running if moving >= 1.0 else moving * running)
+	if not _look["beast"]:
+		# 原来的动作是给宽肩膀的人做的，胳膊往里收一点。
+		var tuck: float = _look["tuck"] * (1.0 - 0.5 * running)
+		for i in 2:
+			_turns[_ARM[i]] = Quaternion(Vector3.BACK, tuck if i == 0 else -tuck) * _turns[_ARM[i]]
+		var stoop: float = _look["stoop"]
+		if stoop != 0.0:
+			_turns[_SPINE] *= Quaternion(Vector3.RIGHT, -stoop * 0.6)
+			_turns[_CHEST] *= Quaternion(Vector3.RIGHT, -stoop * 0.6)
+			_turns[_HEAD] *= Quaternion(Vector3.RIGHT, stoop * 0.9)
+		if _look["tilt"] != 0.0:
+			_turns[_HEAD] *= Quaternion(Vector3.BACK, _look["tilt"])
+	# 转弯的时候身子往里倒一点。
+	var turned := angle_difference(_facing, rotation.y) / maxf(delta, 0.001)
+	_facing = rotation.y
+	_tilt = lerpf(_tilt, clampf(turned * _speed * 0.008, -0.20, 0.20), 1.0 - exp(-delta * 7.0))
+	_turns[_HIPS] = Quaternion(Vector3.BACK, _tilt) * _turns[_HIPS]
+	_turns[_HEAD] = Quaternion(Vector3.BACK, -_tilt * 0.6) * _turns[_HEAD]
+
+
+## 举枪、丧尸伸手。只管上半身，腿照走。
+func _raise(delta: float) -> void:
+	var up := pose == Pose.AIM or pose == Pose.REACH
+	_raised = move_toward(_raised, 1.0 if up else 0.0, delta * 6.0)
+	if _raised <= 0.0 or _look["beast"] or pose == Pose.SIT or pose == Pose.LIE:
+		return
+	var weight := smoothstep(0.0, 1.0, _raised)
+	if pose == Pose.REACH:
+		var drop: Vector2 = _look["reach"]
+		_reach_arms(weight, drop.x + sin(_clock * 2.1) * 0.10, drop.y + sin(_clock * 1.7 + 1.0) * 0.12, 0.08)
+		_turns[_HEAD] *= Quaternion(Vector3.BACK, sin(_clock * 1.3) * 0.16 * weight)
+	else:
+		_play("aim", 0.5, weight, _SPINE, _LEG[0])
+		_play("aim", 0.5, weight, _ARM[1], _LEG[1])
+
+
+## 两只胳膊往前伸，left、right 是各往下垂多少，wide 是分开多少。
+func _reach_arms(weight: float, left: float, right: float, wide: float) -> void:
 	for i in 2:
-		_arms[i].rotation = Vector3(lift[i], 0, spread[i])
-		_forearms[i].rotation.x = bend[i]
-	_hips.rotation = Vector3(lean, twist, 0)
+		var side := -1.0 if i == 0 else 1.0
+		var rest := Vector3(_DOWN.x * -side, _DOWN.y, 0)
+		var drop := left if i == 0 else right
+		var aim := Vector3(side * wide, -drop, -1).normalized()
+		_turns[_ARM[i]] = _turns[_ARM[i]].slerp(Quaternion(rest, aim), weight)
+		_turns[_FORE[i]] = _turns[_FORE[i]].slerp(Quaternion(rest, (rest + Vector3(-side * 0.18, 0.30, 0)).normalized()), weight)
+
+
+## 挥武器：起手、打中、收招。走动时腿不停，站着时全身一起使劲。
+func _strike(delta: float) -> void:
+	if _swing_left <= 0.0:
+		return
+	_swing_left -= delta
+	var t := 1.0 - maxf(_swing_left, 0.0) / _swing_total
+	var land: float = _swing["land"]
+	# 动作里打中的那一刻对准 HIT_AT，打中后顿一下再收。
+	var at := pow(t / HIT_AT, 1.25) * land if t < HIT_AT else lerpf(land, 1.0, pow((t - HIT_AT) / (1.0 - HIT_AT), 1.35))
+	var weight := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.76, 1.0, t))
+	var legs := weight * (1.0 - smoothstep(0.3, 1.4, _speed))
+	var time: float = at * _swing["seconds"]
+	_play(_swing["name"], time, weight, _SPINE, _LEG[0])
+	_play(_swing["name"], time, weight, _ARM[1], _LEG[1])
+	_play(_swing["name"], time, legs, _HIPS, _SPINE)
+	_play(_swing["name"], time, legs, _LEG[0], _ARM[1])
+	_play(_swing["name"], time, legs, _LEG[1], _BONES)
+
+
+## 挨打往后一缩，叠在别的动作上面。
+func _react(delta: float) -> void:
+	if _flinch >= 1.0:
+		return
+	_flinch += delta / 0.42
+	var clip := _move(_flinch_clip)
+	var last: int = clip["frames"] - 1
+	var frame := mini(int(minf(_flinch, 1.0) * last), last)
+	var turns: Array[Quaternion] = clip["poses"]
+	var weight := 1.0 - smoothstep(0.55, 1.0, _flinch)
+	for i in _LEG[1]:
+		if i < _LEG[0] or i >= _ARM[1]:
+			_turns[i] *= Quaternion.IDENTITY.slerp(turns[i].inverse() * turns[frame * _BONES + i], weight)
+
+
+## 把动作在 time 秒的样子按 weight 混进来，只管 from 到 to 之间的骨头。
+func _play(title: String, time: float, weight := 1.0, from := 0, to := _BONES) -> void:
+	if weight <= 0.0:
+		return
+	var clip := _move(title)
+	var last: int = clip["frames"] - 1
+	var at := clampf(time / clip["seconds"], 0.0, 1.0) * last if not clip["loop"] else fposmod(time / clip["seconds"], 1.0) * last
+	var frame := mini(int(at), last - 1)
+	var part := at - frame
+	var turns: Array[Quaternion] = clip["poses"]
+	var now := frame * _BONES
+	var next := now + _BONES
+	if weight >= 1.0:
+		for i in range(from, to):
+			_turns[i] = turns[now + i].slerp(turns[next + i], part)
+	else:
+		for i in range(from, to):
+			_turns[i] = _turns[i].slerp(turns[now + i].slerp(turns[next + i], part), weight)
+	if from == _HIPS:
+		var steps: Array[Vector3] = clip["steps"]
+		_hips = _hips.lerp(steps[frame].lerp(steps[frame + 1], part), weight)
+
+
+func _place_hand() -> void:
+	if hand.get_child_count() == 0:
+		return
+	var wrist := _skeleton.get_bone_global_pose(_HAND[1])
+	# 手心里握住的地方，武器从虎口伸出去，刃口朝手指那边。
+	var out := Vector3(-_DOWN.x, _DOWN.y, 0)
+	var palm := Vector3(_DOWN.y, _DOWN.x, 0)
+	var grip := Basis(Vector3.FORWARD.cross(out), -out, Vector3.FORWARD)
+	var turn := (wrist.basis * grip).orthonormalized()
+	hand.position = wrist * (out * 0.052 + palm * 0.020)
 	if pose == Pose.AIM and _swing_left <= 0.0:
 		# 不管胳膊怎么弯，枪口都朝正前方。
-		grip = (_hips.basis * _arms[1].basis * _forearms[1].basis).inverse() * Basis(Vector3.UP, PI)
-	hand.basis = grip
-	_fade_flash(delta)
+		turn = turn.slerp(Basis(Vector3.UP, PI), smoothstep(0.0, 1.0, _raised))
+	hand.basis = turn.scaled(Vector3.ONE * _WEAPON_SCALE)
 
 
-## 四条腿对角迈步；咬人时头往前一探。
-func _animate_beast(delta: float, step: float) -> void:
-	for i in 2:
-		_arms[i].rotation.x = -_legs[i].rotation.x
-		_forearms[i].rotation.x = -absf(step) * 0.5
-	var bite := 0.0
-	if _swing_left > 0.0:
-		_swing_left -= delta
-		bite = sin((1.0 - maxf(_swing_left, 0.0) / _swing_total) * PI)
-	_head.position = _BEAST_HEAD + Vector3(0, -0.10, -0.18) * bite
-	_head.rotation.x = bite * 0.5
-	_fade_flash(delta)
-
-
-func _fade_flash(delta: float) -> void:
-	if _flash > 0.0:
-		_flash -= delta
-		if _flash <= 0.0:
-			_set_overlay(null)
-
-
+## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。
 func swing(seconds: float) -> void:
-	_swing_total = clampf(seconds, 0.25, 0.8)
+	_swing_total = clampf(seconds, 0.3, 1.6)
 	_swing_left = _swing_total
-	_swing_side = -_swing_side
+	_swing_index += 1
+	_swing = _move(_swings[_swing_index % _swings.size()])
+	if _swing_total >= _SLAM_SECONDS and not _armed and not _look["beast"]:
+		_swing = _move("heavy")
+	# 出手要让人看见，马上算。
+	_skip = 0
+
+
+## 挨打时身子一缩。
+func flinch() -> void:
+	if _flinch < 0.35:
+		return
+	_flinch = 0.0
+	_flinch_clip = _look["hits"].pick_random()
+	_skip = 0
 
 
 func flash(color: Color) -> void:
@@ -220,10 +378,44 @@ func flash(color: Color) -> void:
 ## 倒地，然后沉进地里。
 func fall_down() -> void:
 	set_process(false)
+	_swing = _move(_look["falls"].pick_random())
 	var tween := create_tween()
-	tween.tween_property(self, "rotation:x", PI * 0.48, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tween.tween_interval(1.6)
-	tween.tween_property(self, "position:y", position.y - 0.8, 0.8)
+	tween.tween_method(_topple, 0.0, 1.0, 0.75)
+	tween.tween_interval(1.3)
+	tween.tween_property(self, "position:y", position.y - 0.6, 0.8)
+
+
+func _topple(t: float) -> void:
+	_play(_swing["name"], t * _swing["seconds"], smoothstep(0.0, 0.2, t))
+	for i in _BONES:
+		_skeleton.set_bone_pose_rotation(i, _turns[i])
+	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
+	_place_hand()
+
+
+func _fade_flash(delta: float) -> void:
+	if _flash > 0.0:
+		_flash -= delta
+		if _flash <= 0.0:
+			_set_overlay(null)
+
+
+static func _move(title: String) -> Dictionary:
+	if not _moves.has(title):
+		var clip: Dictionary = (load("res://assets/people/moves.res") as Resource).get_meta(title).duplicate()
+		var turns: PackedFloat32Array = clip["turns"]
+		var steps: PackedFloat32Array = clip["hips"]
+		var poses: Array[Quaternion] = []
+		for i in range(0, turns.size(), 4):
+			poses.append(Quaternion(turns[i], turns[i + 1], turns[i + 2], turns[i + 3]).normalized())
+		var moved: Array[Vector3] = []
+		for i in range(0, steps.size(), 3):
+			moved.append(Vector3(steps[i], steps[i + 1], steps[i + 2]))
+		clip["poses"] = poses
+		clip["steps"] = moved
+		clip["name"] = title
+		_moves[title] = clip
+	return _moves[title]
 
 
 static func _rim(color: Color, base: float) -> ShaderMaterial:
@@ -235,20 +427,4 @@ static func _rim(color: Color, base: float) -> ShaderMaterial:
 
 
 func _set_overlay(material: Material) -> void:
-	for mesh in _meshes:
-		mesh.material_overlay = material if material != null else _aura
-
-
-func _add(parent: Node3D, title: String) -> void:
-	var part := Shapes.add_mesh(parent, Sculpts.mesh(title))
-	# 丧尸一来就是几十只，影子里少画手臂看不出来。
-	if parent in _arms or parent in _forearms:
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if title.ends_with("_hero") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_meshes.append(part)
-
-
-static func _joint(parent: Node3D, at: Vector3) -> Node3D:
-	var joint := Node3D.new()
-	parent.add_child(joint)
-	joint.position = at
-	return joint
+	_mesh.material_overlay = material if material != null else _aura
