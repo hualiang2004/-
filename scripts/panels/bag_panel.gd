@@ -20,8 +20,6 @@ const _DETAIL := 900.0
 const _GAP := 24.0
 const _GRID := TileGrid.WIDTH + 20.0
 const _DIM := Color(0.75, 0.82, 0.88)
-const _BLUE := Color(0.12, 0.38, 0.56, 0.95)
-const _RED := Color(0.50, 0.18, 0.13, 0.95)
 const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"food": "吃掉恢复 30 点饱食和一点生命。",
 	"medkit": "包扎伤口，恢复生命。",
@@ -91,7 +89,7 @@ func _ready() -> void:
 	for i in 3:
 		_actions.append(_ui.add_button(card, corner, Rect2(40 + i * 278, 484, 262, 108), _press_action.bind(i), 36))
 	_hero = TouchUi.add_text(card, corner, Rect2(40, 622, _DETAIL - 80, 160), 29)
-	_hero.modulate = Color(0.80, 0.90, 0.80)
+	_hero.modulate = _DIM
 	_close = _ui.add_button(body, corner, Rect2(width - 220, 30, 220, 92), closed.emit, 40)
 	_close.text = "关闭"
 	_transfer = _ui.add_button(body, corner, Rect2(width - 500, 30, 264, 92), transfer_pressed.emit, 36)
@@ -254,7 +252,7 @@ func _show_detail() -> void:
 			_name.text = "%s  %d" % [Props.SUPPLIES[id], state.supplies[id]]
 			_note.text = _SUPPLY_NOTES[id]
 			if id != "ammo":
-				_add_action("用一份", TouchUi.GOOD_COLOR, func() -> void:
+				_add_action("用一份", TouchButton.Look.PRIMARY, func() -> void:
 					use_pressed.emit(id)
 					_done())
 		"junk":
@@ -264,7 +262,7 @@ func _show_detail() -> void:
 			_note.text = Components.describe(id)
 			_detail.text = "丢进合成炉能做武器，也能焊到车上。\n焊到车上：" + Components.describe_on_car(id)
 			if _near_car:
-				_add_action("敲成材料", _BLUE, func() -> void:
+				_add_action("敲成材料", TouchButton.Look.NORMAL, func() -> void:
 					Sounds.play("break", -8.0)
 					state.crush_part(id)
 					_done())
@@ -290,10 +288,10 @@ func _show_weapon(index: int) -> void:
 	_note.text = weapon.perk_text() if not weapon.perks.is_empty() else str(weapon.info()["note"])
 	_detail.text = weapon.summary()
 	if index != state.equipped:
-		_add_action("拿在手上", TouchUi.GOOD_COLOR, func() -> void:
+		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
 			state.equipped = index
 			_done())
-	_add_action("拆成部件", _RED, func() -> void:
+	_add_action("拆成部件", TouchButton.Look.DANGER, func() -> void:
 		Sounds.play("break", -6.0)
 		state.scrap_weapon(index)
 		_done())
@@ -304,7 +302,7 @@ func _show_junk(prop: String) -> void:
 	_note.text = "分解机能拆出：" + Catalog.describe(Props.ALL[prop]["cost"])
 	if _tab == Tab.BAG:
 		_detail.text = "背着走到车边会自动倒进后备箱。" if not _near_car or state.bag.is_empty() else "后备箱满了，等分解机腾地方。"
-		_add_action("丢掉一件", _RED, func() -> void:
+		_add_action("丢掉一件", TouchButton.Look.DANGER, func() -> void:
 			state.drop_junk(prop)
 			_done())
 		return
@@ -312,10 +310,10 @@ func _show_junk(prop: String) -> void:
 	if not _near_car:
 		return
 	if state.factory.urgent != prop:
-		_add_action("先分解它", TouchUi.GOOD_COLOR, func() -> void:
+		_add_action("先分解它", TouchButton.Look.PRIMARY, func() -> void:
 			state.factory.put_first(prop)
 			_done())
-	_add_action("丢掉一件", _RED, func() -> void:
+	_add_action("丢掉一件", TouchButton.Look.DANGER, func() -> void:
 		state.factory.throw_away(prop)
 		_done())
 
@@ -332,7 +330,7 @@ func _show_stat(stat: String) -> void:
 	_note.text += "\n下一级：" + hero.describe(stat, level + 1)
 	var problem := hero.upgrade_problem(stat)
 	_detail.text = "升级要%s %d 颗，手上有 %d 颗。" % [Hero.CRYSTALS[price[0]]["name"], price[1], hero.crystals[price[0]]]
-	_add_action("升级", TouchUi.GOOD_COLOR, func() -> void:
+	_add_action("升级", TouchButton.Look.PRIMARY, func() -> void:
 		if hero.upgrade(stat):
 			Sounds.play("win", -8.0)
 			_done(), problem == "")
@@ -348,7 +346,7 @@ func _show_crystal(tier: String) -> void:
 		var next: String = Hero.CRYSTALS[Hero.TIERS[Hero.TIERS.find(tier) + 1]]["name"]
 		if _detail.text == "":
 			_detail.text = "%d 颗能合成一颗%s。" % [Hero.MERGE, next]
-		_add_action("合成" + next, _BLUE, func() -> void:
+		_add_action("合成" + next, TouchButton.Look.NORMAL, func() -> void:
 			if hero.merge(tier):
 				Sounds.play("weld", -8.0)
 				_done(), hero.merge_problem(tier) == "")
@@ -363,11 +361,10 @@ func _show_hero() -> void:
 		"  ".join(Hero.TIERS.map(func(tier: String) -> String: return "%s %d" % [Hero.CRYSTALS[tier]["name"], state.hero.crystals[tier]]))]
 
 
-func _add_action(text: String, color: Color, act: Callable, enabled := true) -> void:
+func _add_action(text: String, look: TouchButton.Look, act: Callable, enabled := true) -> void:
 	var label := _actions[_calls.size()]
 	TouchUi.set_button(label, text)
-	TouchUi.tint(label.get_parent(), color)
-	label.modulate = Color.WHITE if enabled else TouchUi.DIM_TEXT
+	TouchUi.set_look(label, look, enabled)
 	_calls.append(act)
 
 
