@@ -575,6 +575,14 @@ func _test_gunner() -> void:
 	main.gunner.look_at_point(foe.chest())
 	await _frame()
 	_check(main.gunner.aimed_at() == foe, "瞄得准")
+	# 准星对着的画红标，正后方的箭头朝下，右后方的朝右。
+	var camera := main.get_viewport().get_camera_3d()
+	var right := camera.global_basis.x
+	var back := Vector3(camera.global_basis.z.x, 0, camera.global_basis.z.z).normalized()
+	for threat: Array in [[foe.chest(), Vector2.ZERO], [camera.global_position + back * 8.0, Vector2.DOWN], [camera.global_position + right * 8.0 + back, Vector2.RIGHT]]:
+		main.hud.show_threats(camera, [{"at": threat[0], "on": "car", "fresh": 1.0}] as Array[Dictionary])
+		var arrows := main.hud.threat_marks.arrows()
+		_check(arrows.is_empty() if threat[1] == Vector2.ZERO else arrows.size() == 1 and arrows[0].way.normalized().dot(threat[1]) > 0.9, "谁在打车，指得对：%s" % threat[1])
 	var ammo := main.state.supplies["ammo"]
 	_hold_attack(true)
 	await _seconds(2.0)
