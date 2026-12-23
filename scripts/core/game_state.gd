@@ -39,6 +39,9 @@ const VIGOR_HEALTH := 6.0
 const DOOR_HEALTH := 160.0
 ## 守最后一夜，建议备多少弹药。
 const SIEGE_AMMO := 90
+## 最后一夜的丧尸最凶到第几夜的样子，和每一波来几只。
+const SIEGE_DANGER := 2
+const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
 const START := Vector3(-3.5, 0, 3.0)
 
@@ -687,6 +690,11 @@ func lose_siege() -> void:
 	siege_losses = mini(siege_losses + 1, 3)
 
 
+## 今晚的丧尸有多凶。最后一夜不跟着天数涨，回头多攒几天再来只会更轻松。
+func danger() -> int:
+	return mini(threat, SIEGE_DANGER) if siege else threat
+
+
 ## 刚输过，这一夜该手下留情几分。
 func leniency() -> int:
 	return siege_losses if siege else beaten
@@ -713,10 +721,13 @@ func night_waves() -> Array[int]:
 		return []
 	if not build.is_home() or threat == 0 and not lit.has("turret"):
 		return [2, 3]
-	# 最后一夜来多少不跟着天数涨，回头多攒几天再来只会更轻松。
-	var strength := maxi(2, 2 + floori(mini(threat, 3 if siege else 12) * 1.4) + (2 if build.body == "fire" else 0) - leniency() * 2)
+	var bigger := 2 if build.body == "fire" else 0
 	if siege:
-		return [maxi(2, strength - 3), maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1]
+		var waves: Array[int] = []
+		for count in SIEGE_WAVES:
+			waves.append(maxi(2, count + bigger - leniency()))
+		return waves
+	var strength := maxi(2, 2 + floori(mini(danger(), 12) * 1.4) + bigger - leniency() * 2)
 	return [strength, strength + 1, strength + 3]
 
 

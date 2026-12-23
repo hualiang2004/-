@@ -127,6 +127,10 @@ func _test_foes() -> void:
 	state.siege = false
 	state.finish_night()
 	_check(state.beaten == 0 and state.siege_losses == 1 and GameState.from_dict(_through_json(state.to_dict())).siege_losses == 1, "中间守住普通的一夜，最后一夜输过几次还记得")
+	state.threat = 9
+	state.siege = true
+	_check(state.danger() == GameState.SIEGE_DANGER, "拖几天再守最后一夜，丧尸不会更凶")
+	state.siege = false
 	_check(state.siege_checklist().size() == 4 and state.siege_checklist().any(func(item: Dictionary) -> bool: return not item["ready"]), "守最后一夜前说得出还差什么")
 
 

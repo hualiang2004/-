@@ -633,7 +633,7 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
-	var tough := Foes.toughness(state.threat)
+	var tough := Foes.toughness(state.danger())
 	if kind == "brute":
 		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
 		tough *= 1.0 - state.leniency() * 0.2
@@ -863,7 +863,7 @@ func _run_night(delta: float) -> void:
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done
 		state.waves_done += 1
-		_to_spawn.append_array(Foes.wave(state.threat, index, _waves[index], state.siege and index == _waves.size() - 1, wild))
+		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild))
 		Sounds.play("horde", -2.0)
 		wave_started.emit(index, _waves.size())
 	_spawn_left -= delta
@@ -876,10 +876,10 @@ func _run_night(delta: float) -> void:
 	_trickle_left -= delta
 	if _trickle_left <= 0.0:
 		# 刚输过的那几夜，路过的也少一些。
-		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.beaten * 0.5)
-		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.threat * 2, _TRICKLE_LIMIT.y) - state.beaten * 3, 2) if home else _STRAYS
+		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.leniency() * 0.5)
+		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2, _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
 		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
-			var stray := _spawn(Foes.pick(state.threat, wild, _random) if home else "walker", _spawn_point(focus()))
+			var stray := _spawn(Foes.pick(state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)
 			# 头几夜偶尔有一只摸到门口来。
 			if not home and not driving and state.nights > 0 and _random.randf() < 0.3 and raiders_left() == 0:
