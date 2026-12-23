@@ -82,6 +82,18 @@ static func highlight(label: Label, active: bool) -> void:
 	style.border_width_bottom = 4 if active else 2
 
 
+## 和 HUD 上的按钮同一套样子：主要的是白底黑字，会丢东西的是红线红字，其余是深色加白线。
+static func set_look(label: Label, look: TouchButton.Look, enabled := true) -> void:
+	var primary := look == TouchButton.Look.PRIMARY
+	var danger := look == TouchButton.Look.DANGER
+	var panel: Panel = label.get_parent()
+	tint(panel, Color(UiTheme.TEXT, 0.92) if primary else BUTTON_COLOR)
+	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
+	style.border_color = UiTheme.DANGER if danger else Color(UiTheme.LINE, 0.5)
+	label.add_theme_color_override("font_color", UiTheme.DARK if primary else (UiTheme.DANGER.lightened(0.45) if danger else UiTheme.TEXT))
+	panel.modulate.a = 1.0 if enabled else 0.45
+
+
 static func tint(panel: Panel, color: Color) -> void:
 	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
 	style.bg_color = color

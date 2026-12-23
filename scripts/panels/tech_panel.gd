@@ -1,6 +1,6 @@
 class_name TechPanel
 extends Control
-## 成长树：一行一条线，一列一个时代。够得着的写清楚要什么，后面的只露个影子。
+## 成长树：一行一条线，一列一个时代。够得着的是彩色，后面的是灰色，但看得出是什么。
 ## 点一个节点看详情，按“投料”把手上的材料放进去，放满就点亮。
 
 signal closed
@@ -16,11 +16,18 @@ const _TILE := Vector2(100, 150)
 const _SIDE := 1440.0
 const _LIT := Color("b9f29b")
 const _READY := Color("ffc247")
+## 没够着的节点：图标去掉颜色，压暗一点。
+const _LOCKED := Color(0.82, 0.86, 0.90, 0.72)
+const _GRAY := "shader_type canvas_item;
+void fragment() {
+	COLOR.rgb = vec3(dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)) * 0.75 + 0.16);
+}"
 
 var _ui := TouchUi.new()
 var _body := Control.new()
 var _wires := Control.new()
 ## 节点 -> {box, icon, title, bar}
+var _gray := ShaderMaterial.new()
 var _tiles: Dictionary[String, Dictionary] = {}
 var _chosen := ""
 var _state: GameState
@@ -45,6 +52,8 @@ func _ready() -> void:
 	_wires.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_wires.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wires.draw.connect(_draw_wires)
+	_gray.shader = Shader.new()
+	_gray.shader.code = _GRAY
 	_build_tree()
 	_build_side()
 
@@ -103,8 +112,9 @@ func refresh() -> void:
 		var lit := _state.lit.has(id)
 		var near := id in open_nodes or Tech.is_open(_state.lit, id)
 		var progress := 1.0 if lit else _state.build.project_progress("tech:" + id, info) if near and not info.get("auto", false) else 0.0
-		tile["icon"].modulate = Color.WHITE if lit or near else Color(0.10, 0.13, 0.16, 0.9)
-		tile["title"].modulate = _LIT if lit else (Color.WHITE if near else Color(1, 1, 1, 0.42))
+		tile["icon"].modulate = Color.WHITE if lit or near else _LOCKED
+		tile["icon"].material = null if lit or near else _gray
+		tile["title"].modulate = _LIT if lit else (Color.WHITE if near else Color(1, 1, 1, 0.66))
 		tile["bar"].size.x = maxf(0.0, (_TILE.x - 12.0) * progress)
 		tile["bar"].visible = progress > 0.0
 		var style: StyleBoxFlat = tile["box"].get_theme_stylebox("panel")

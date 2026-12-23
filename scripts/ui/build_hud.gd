@@ -67,6 +67,7 @@ func _ready() -> void:
 	%DetailUndo.pressed.connect(detail_undone.emit)
 	set_categories(CATEGORIES)
 	show_detail(null)
+	%StockPanel.add_theme_stylebox_override("panel", UiTheme.shade_box())
 	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
 

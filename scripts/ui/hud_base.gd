@@ -13,6 +13,9 @@ var _buttons: Dictionary[String, TouchButton] = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var supplies: Label = get_node_or_null("%Supplies")
+	if supplies != null:
+		UiTheme.halo(supplies)
 
 
 func bind(new_data: UiData) -> void:
