@@ -1030,7 +1030,8 @@ func _test_infection() -> void:
 	_check(main.state.health < health, "打了它会还手")
 	main.battle.clear()
 	main.state.supplies["serum"] = 1
-	await _frame()
+	# 状态栏隔 0.15 秒才刷新一次。
+	await _seconds(0.3)
 	await _tap(main.hud.button("serum"))
 	_check(not main.state.is_zombie and main.state.infection == 0.0, "血清变回人")
 	await _tap(main.hud.button("context"))
