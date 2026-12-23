@@ -146,6 +146,12 @@ static func roll_quality(luck: float, random: RandomNumberGenerator) -> int:
 	return 0
 
 
+## 品质被压低以后，多出来的词条去掉。
+func trim_perks() -> void:
+	while perks.size() > QUALITIES[quality]["perks"]:
+		perks.pop_back()
+
+
 func _roll_perks(random: RandomNumberGenerator) -> void:
 	while perks.size() > QUALITIES[quality]["perks"]:
 		perks.pop_back()

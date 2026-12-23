@@ -2,7 +2,7 @@ class_name Props
 extends RefCounted
 ## 场景里能拆的东西。拆开后得到具体部件、里面装着的补给，剩下的壳是垃圾，带回车上分解成材料。
 ##
-## time 徒手拆要几秒    noise 拆的时候多远的丧尸会听见（米）
+## time 拆起来多费劲，换算成秒数见 Tech.salvage_seconds    noise 拆的时候多远的丧尸会听见（米）
 ## cost 垃圾能分解出的材料    comps 拆下的部件，见 Components    holds 里面装着的补给
 ## parts 外形：原点在地面中心，正面朝 +Z，写法见 Shapes    walk 为 true 时不挡路
 
@@ -183,11 +183,11 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.05, 0.32, 0.03), Vector3(0.68, 0.21, 0.68), Color.WHITE, "tire"],
 			[Vector3(-0.03, 0.53, 0.0), Vector3(0.69, 0.21, 0.69), Color.WHITE, "tire"],
 			[Vector3(0.46, 0.33, 0.16), Vector3(0.66, 0.21, 0.66), Color.WHITE, "tire", Vector3(0, 25, 72)]]},
-	"tree": {"name": "大树", "time": 2.0, "noise": 10, "cost": {"wood": 6}, "comps": ["plank"],
+	"tree": {"name": "大树", "time": 2.6, "noise": 8, "cost": {"wood": 3}, "comps": ["plank"],
 		"parts": [[Vector3(-0.077, 3.260, -0.053), Vector3(3.671, 7.006, 4.220), Color.WHITE, "tree_b"]]},
-	"pine": {"name": "松树", "time": 2.2, "noise": 11, "cost": {"wood": 8}, "comps": ["plank", "plank"],
+	"pine": {"name": "松树", "time": 3.3, "noise": 9, "cost": {"wood": 4}, "comps": ["plank", "plank"],
 		"parts": [[Vector3(0.024, 3.423, -0.208), Vector3(4.945, 7.317, 4.538), Color.WHITE, "pine_a"]]},
-	"log_pile": {"name": "原木堆", "time": 1.6, "noise": 8, "cost": {"wood": 10}, "comps": ["plank", "hoe"],
+	"log_pile": {"name": "原木堆", "time": 1.6, "noise": 8, "cost": {"wood": 6}, "comps": ["plank", "hoe"],
 		"parts": [[Vector3(-0.42, 0.21, 0), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
 			[Vector3(0, 0.21, 0.05), Vector3(0.42, 1.90, 0.42), _S.DARK_WOOD, _S.ROD, Vector3(90, 0, 0)],
 			[Vector3(0.42, 0.21, -0.05), Vector3(0.42, 1.90, 0.42), _S.WOOD, _S.ROD, Vector3(90, 0, 0)],
@@ -203,12 +203,42 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0, 1.74, 0), Vector3(0.70, 0.20, 0.48), _S.WHITE],
 			[Vector3(0.38, 0.92, 0), Vector3(0.10, 0.34, 0.12), _S.BLACK],
 			[Vector3(0.40, 0.50, 0.06), Vector3(0.06, 0.60, 0.06), _S.BLACK, _S.ROD]]},
-	"ore": {"name": "矿石堆", "time": 2.4, "noise": 14, "cost": {"scrap": 8, "glass": 3}, "comps": ["brick"],
+	"ore": {"name": "矿石堆", "time": 2.4, "noise": 14, "cost": {"scrap": 4, "stone": 3}, "comps": ["brick"],
 		"parts": [[Vector3(-0.20, 0.36, 0), Vector3(1.00, 0.80, 0.90), _S.ROCK, _S.BALL],
 			[Vector3(0.40, 0.26, 0.16), Vector3(0.70, 0.60, 0.66), Color(0.40, 0.36, 0.33), _S.BALL],
 			[Vector3(-0.10, 0.60, 0.26), Vector3(0.22, 0.30, 0.22), _S.WATER, _S.CONE, Vector3(24, 0, 10)],
 			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
 			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
+	"branches": {"name": "枯树枝", "time": 0.5, "noise": 2, "cost": {"wood": 2}, "comps": [], "walk": true,
+		"parts": [[Vector3(-0.12, 0.10, 0.02), Vector3(0.13, 1.30, 0.13), _S.WOOD, _S.ROD, Vector3(90, 18, 0)],
+			[Vector3(0.14, 0.09, -0.05), Vector3(0.11, 1.10, 0.11), _S.DARK_WOOD, _S.ROD, Vector3(90, -24, 0)],
+			[Vector3(0.02, 0.22, 0.04), Vector3(0.10, 1.16, 0.10), _S.WOOD, _S.ROD, Vector3(84, 62, 0)],
+			[Vector3(0.24, 0.24, 0.24), Vector3(0.06, 0.46, 0.06), _S.DARK_WOOD, _S.ROD, Vector3(40, -30, 0)],
+			[Vector3(-0.30, 0.20, -0.24), Vector3(0.06, 0.40, 0.06), _S.DARK_WOOD, _S.ROD, Vector3(-46, 20, 0)]]},
+	"stones": {"name": "碎石堆", "time": 0.6, "noise": 3, "cost": {"stone": 2}, "comps": [], "walk": true,
+		"parts": [[Vector3(-0.18, 0.13, 0), Vector3(0.44, 0.30, 0.38), _S.ROCK, _S.BALL],
+			[Vector3(0.20, 0.11, 0.12), Vector3(0.36, 0.26, 0.32), Color(0.46, 0.44, 0.42), _S.BALL],
+			[Vector3(0.08, 0.10, -0.24), Vector3(0.30, 0.22, 0.28), _S.ROCK, _S.BALL],
+			[Vector3(0.00, 0.28, 0.02), Vector3(0.28, 0.20, 0.24), Color(0.46, 0.44, 0.42), _S.BALL]]},
+	"scrap_pile": {"name": "废铁堆", "time": 4.0, "noise": 14, "cost": {"scrap": 10, "parts": 2}, "comps": ["sheet", "pipe"], "kit": "frame",
+		"parts": [[Vector3(-0.62, 0.42, 0), Vector3(0.12, 0.14, 3.6), _S.RUST, _S.BOX, Vector3(-7, 0, 0)],
+			[Vector3(0.62, 0.42, 0), Vector3(0.12, 0.14, 3.6), _S.RUST, _S.BOX, Vector3(-7, 0, 0)],
+			[Vector3(0, 0.62, -1.4), Vector3(1.30, 0.12, 0.12), _S.RUST],
+			[Vector3(0, 0.44, 0.1), Vector3(1.30, 0.12, 0.12), _S.RUST],
+			[Vector3(0, 0.26, 1.5), Vector3(1.30, 0.12, 0.12), _S.RUST],
+			[Vector3(0.9, 0.22, 0.6), Vector3(0.9, 0.06, 1.3), _S.STEEL, _S.BOX, Vector3(12, 30, -14)],
+			[Vector3(-0.9, 0.26, -0.7), Vector3(1.0, 0.06, 0.9), _S.CAR_BODY, _S.BOX, Vector3(-10, 14, 18)],
+			[Vector3(0.2, 0.18, -0.2), Vector3(0.9, 0.36, 0.8), _S.DARK_STEEL, _S.BOX, Vector3(8, 40, 6)],
+			[Vector3(-0.7, 0.34, 1.0), Vector3(0.70, 0.22, 0.70), Color.WHITE, "tire", Vector3(30, 0, 16)]]},
+	"dead_sedan": {"name": "引擎还能用的轿车", "time": 4.0, "noise": 16, "cost": {"scrap": 6, "glass": 2, "parts": 2, "plastic": 2}, "comps": ["engine", "steering"],
+		"parts": [[Vector3(0.000, 0.673, 0.000), Vector3(2.080, 1.480, 4.470), Color(0.72, 0.52, 0.20), "sedan"],
+			[Vector3(0, 1.32, 1.42), Vector3(1.50, 0.06, 1.10), Color(0.72, 0.52, 0.20), _S.BOX, Vector3(-52, 0, 0)]]},
+	"dead_pickup": {"name": "电瓶还有电的皮卡", "time": 4.0, "noise": 16, "cost": {"scrap": 6, "glass": 2, "parts": 2, "plastic": 2}, "comps": ["battery", "horn"], "holds": ["fuel", "fuel"],
+		"parts": [[Vector3(0.000, 0.774, 0.005), Vector3(2.080, 1.682, 4.920), Color(0.26, 0.42, 0.56), "pickup"],
+			[Vector3(0, 1.46, 1.62), Vector3(1.50, 0.06, 1.05), Color(0.26, 0.42, 0.56), _S.BOX, Vector3(-52, 0, 0)]]},
+	"blockade": {"name": "堵路的废车", "time": 6.0, "noise": 18, "cost": {"scrap": 14, "parts": 4, "glass": 2}, "comps": ["hood", "car_door", "exhaust"],
+		"parts": [[Vector3(0.000, 0.673, 0.000), Vector3(2.080, 1.480, 4.470), Color(0.36, 0.30, 0.26), "sedan"],
+			[Vector3(0.1, 1.82, -0.2), Vector3(2.0, 1.30, 4.1), Color(0.50, 0.24, 0.16), "sedan", Vector3(3, 9, -4)]]},
 	"bush": {"name": "灌木", "time": 0.6, "noise": 3, "cost": {"wood": 1}, "comps": [], "walk": true,
 		"parts": [[Vector3(0.027, 0.445, 0.007), Vector3(1.532, 1.265, 1.572), Color.WHITE, "bush_a"]]},
 	"suitcase": {"name": "行李箱", "time": 0.6, "noise": 3, "cost": {"cloth": 3, "plastic": 2}, "comps": ["umbrella"], "holds": ["medkit"], "walk": true,
@@ -226,7 +256,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"parts": [[Vector3(-0.20, 0.10, 0), Vector3(0.10, 2.40, 0.10), _S.RUST, _S.ROD, Vector3(90, 0, 0)], [Vector3(0, 0.10, 0.1), Vector3(0.10, 2.40, 0.10), _S.RUST, _S.ROD, Vector3(90, 0, 0)],
 			[Vector3(0.20, 0.10, -0.1), Vector3(0.10, 2.40, 0.10), _S.RUST, _S.ROD, Vector3(90, 0, 0)], [Vector3(-0.10, 0.22, 0), Vector3(0.10, 2.40, 0.10), _S.RUST, _S.ROD, Vector3(90, 4, 0)],
 			[Vector3(0.10, 0.22, 0), Vector3(0.10, 2.40, 0.10), _S.RUST, _S.ROD, Vector3(90, -4, 0)]]},
-	"bricks": {"name": "砖垛", "time": 1.0, "noise": 6, "cost": {}, "comps": ["brick", "brick"],
+	"bricks": {"name": "砖垛", "time": 1.0, "noise": 6, "cost": {"stone": 4}, "comps": ["brick", "brick"],
 		"parts": [[Vector3(0, 0.07, 0), Vector3(1.10, 0.14, 0.90), _S.WOOD],
 			[Vector3(0, 0.40, 0), Vector3(1.00, 0.52, 0.80), _S.BRICK], [Vector3(-0.15, 0.74, 0), Vector3(0.66, 0.16, 0.76), _S.BRICK]]},
 	"toolbox": {"name": "工具柜", "time": 1.6, "noise": 9, "cost": {"parts": 4, "scrap": 2, "plastic": 1}, "comps": ["nailer", "hammer", "saw_blade", "nails"],
@@ -295,10 +325,19 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0, 1.40, 0.41), Vector3(0.60, 0.24, 0.01), _S.DARK_STEEL], [Vector3(0, 1.00, 0.41), Vector3(0.60, 0.24, 0.01), _S.DARK_STEEL]]},
 }
 
-## 开车路过时能从路边捡走的东西。
-const ROADSIDE: Array[String] = [
-	"tires", "trash", "hydrant", "bench", "suitcase", "barrel", "toilet", "fridge", "sofa",
-	"washer", "cones", "pallet", "tv", "mailbox", "dumbbells", "sink"]
+## 地里长的、地上捡的：不用分解机，倒进料堆就是材料，工具越好一次得的越多。
+const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "log_pile", "bricks"]
+## 要第几档工具才拆得动，没写的是 1（石斧石镐）。0 徒手，2 铁斧和撬棍，3 电锯和切割机。
+const TOOL: Dictionary[String, int] = {
+	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,
+	"tomatoes": 0, "pumpkins": 0, "potatoes": 0, "mailbox": 0, "fan": 0,
+	"locker": 2, "fridge": 2, "stove": 2, "washer": 2, "vending": 2, "dumpster": 2, "toolbox": 2, "tires": 2, "gas_pump": 2,
+	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 1, "scrap_pile": 2,
+	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,
+	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3,
+}
+## 光有撬棍不行，还要一把扳手。
+const WRENCH: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 
 ## 补给种类。
 const SUPPLIES: Dictionary[String, String] = {
@@ -310,7 +349,7 @@ const _AMOUNTS: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 1, "
 const _CHANCES: Dictionary[String, float] = {"food": 0.6, "medkit": 0.45, "serum": 0.5, "ammo": 0.55, "fuel": 0.7}
 
 ## 太重，开车撞不动，除非车头装了防撞刺。
-const HEAVY: Array[String] = ["sedan", "pickup", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile"]
+const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile"]
 ## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
 const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 
@@ -333,6 +372,10 @@ static func painted(id: String, lot: int) -> Array:
 	var body: Array = parts[0].duplicate()
 	body[2] = _PAINTS[id][lot % _PAINTS[id].size()]
 	return [body]
+
+
+static func paint_count(id: String) -> int:
+	return _PAINTS[id].size() if _PAINTS.has(id) else 1
 
 
 static func bounds(id: String) -> AABB:

@@ -1,0 +1,330 @@
+class_name WorldMap
+extends RefCounted
+## 整张大地图：10 列 8 行的格子，每格 120 × 150 米，修车铺在世界原点。
+## 哪一格是什么地方、马路怎么走都写在这里。不碰画面，格子里具体摆什么见 ZonePlan。
+
+const COLUMNS := 10
+const ROWS := 8
+const CELL := Vector2(120.0, 150.0)
+const HOME := Vector2i(2, 5)
+const ROAD_HALF := 5.0
+## 转弯处弯道的半径。
+const BEND := 26.0
+
+## 六个有名字的地方在哪一格，顺序和 ZonePlan.ZONES 一致。
+const ZONE_CELLS: Array[Vector2i] = [
+	Vector2i(2, 6), Vector2i(2, 3), Vector2i(7, 5), Vector2i(8, 1), Vector2i(5, 6), Vector2i(2, 0)]
+
+## 每一格的地貌，数字是 ZonePlan.ZONES 里的编号。北边在上。
+const _BIOMES: Array[String] = [
+	"5555553333",
+	"5555553333",
+	"5551153333",
+	"1111142233",
+	"1111142222",
+	"0000044222",
+	"0000444222",
+	"0000444444",
+]
+
+## 马路经过的格子，挨着的两格之间有路相连。
+const _ROADS: Array[Array] = [
+	[Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 3), Vector2i(2, 4), Vector2i(2, 5), Vector2i(2, 6), Vector2i(2, 7),
+		Vector2i(3, 7), Vector2i(4, 7), Vector2i(5, 7), Vector2i(5, 6), Vector2i(5, 5), Vector2i(5, 4), Vector2i(6, 4), Vector2i(7, 4),
+		Vector2i(8, 4), Vector2i(8, 3), Vector2i(8, 2), Vector2i(8, 1), Vector2i(8, 0)],
+	[Vector2i(7, 4), Vector2i(7, 5), Vector2i(7, 6), Vector2i(7, 7), Vector2i(6, 7), Vector2i(5, 7)],
+	[Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4)],
+]
+
+## 山脊：开车翻不过去，只有隧道那一格留了口子。每条是连起来的格子中心。
+const _RIDGE: Array[Vector2i] = [
+	Vector2i(6, 0), Vector2i(6, 1), Vector2i(6, 2), Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3), Vector2i(9, 3)]
+const TUNNEL := Vector2i(8, 3)
+
+## 任务地点和修车铺里各处的世界坐标，test_rules 会核对它们和平面图一致。
+const LANDMARKS: Dictionary[String, Vector3] = {
+	"plan_tesla": Vector3(734.0, 0, -640.0),
+	"synth": Vector3(739.6, 0, -620.0),
+	"lin": Vector3(14.0, 0, -338.2),
+	"tunnel": Vector3(720.0, 0, -291.0),
+	"bay": Vector3(16.0, 0, 6.0),
+	"bench": Vector3(19.6, 0, -11.6),
+	"fire": Vector3(8.4, 0, -9.6),
+	"straw": Vector3(19.2, 0, -3.8),
+	"furnace": Vector3(8.6, 0, -3.0),
+	"grinder": Vector3(15.2, 0, -11.6),
+	"scrap": Vector3(25.0, 0, 5.4),
+	"plan_fire": Vector3(616.4, 0, -19.6),
+	"filter": Vector3(620.4, 0, 40.0),
+	"can": Vector3(582.4, 0, -38.4),
+	"sample": Vector3(18.8, 0, 149.2),
+	"engine": Vector3(1.6, 0, 96.0),
+	"battery": Vector3(-1.6, 0, 104.0),
+	"plan_van": Vector3(379.2, 0, 108.8),
+}
+
+enum Arm { NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8 }
+
+const WAYS: Dictionary[int, Vector2i] = {
+	Arm.NORTH: Vector2i(0, -1), Arm.EAST: Vector2i(1, 0), Arm.SOUTH: Vector2i(0, 1), Arm.WEST: Vector2i(-1, 0)}
+
+static var _arms: PackedInt32Array
+
+
+static func count() -> int:
+	return COLUMNS * ROWS
+
+
+static func index_of(cell: Vector2i) -> int:
+	return cell.y * COLUMNS + cell.x
+
+
+static func cell(index: int) -> Vector2i:
+	return Vector2i(index % COLUMNS, index / COLUMNS)
+
+
+static func has_cell(at: Vector2i) -> bool:
+	return at.x >= 0 and at.x < COLUMNS and at.y >= 0 and at.y < ROWS
+
+
+## 格子中心的世界坐标。
+static func origin(index: int) -> Vector3:
+	var at := cell(index) - HOME
+	return Vector3(at.x * CELL.x, 0, at.y * CELL.y)
+
+
+static func area(index: int) -> Rect2:
+	var middle := origin(index)
+	return Rect2(Vector2(middle.x, middle.z) - CELL * 0.5, CELL)
+
+
+## 整张地图的范围。
+static func bounds() -> Rect2:
+	return area(0).merge(area(count() - 1))
+
+
+## 世界坐标落在哪一格，出了地图取最近的。
+static func index_at(at: Vector3) -> int:
+	var inside := Vector2i(floori(at.x / CELL.x + 0.5), floori(at.z / CELL.y + 0.5)) + HOME
+	return index_of(inside.clamp(Vector2i.ZERO, Vector2i(COLUMNS - 1, ROWS - 1)))
+
+
+## 六个大地方之一，不是的话返回 -1。
+static func zone_of(index: int) -> int:
+	return ZONE_CELLS.find(cell(index))
+
+
+static func zone_index(zone: int) -> int:
+	return index_of(ZONE_CELLS[zone])
+
+
+static func home_index() -> int:
+	return index_of(HOME)
+
+
+static func biome(index: int) -> int:
+	var at := cell(index)
+	return _BIOMES[at.y].unicode_at(at.x) - 48
+
+
+## 这一格的名字：大地方有自己的名字，野外按地貌叫。
+static func title(index: int) -> String:
+	if index == home_index():
+		return "修车铺"
+	if cell(index) == TUNNEL:
+		return "采石岭隧道"
+	var zone := zone_of(index)
+	return ZonePlan.ZONES[zone]["name"] if zone >= 0 else ZonePlan.WILDS[biome(index)]["name"]
+
+
+# ---- 马路 ----
+
+## 这一格的路往哪几个方向通，Arm 按位相加，没有路是 0。
+static func arms(index: int) -> int:
+	if _arms.is_empty():
+		var found := PackedInt32Array()
+		found.resize(count())
+		for road in _ROADS:
+			for i in road.size() - 1:
+				var step: Vector2i = road[i + 1] - road[i]
+				for arm: int in WAYS:
+					if WAYS[arm] == step:
+						found[index_of(road[i])] |= arm
+					elif WAYS[arm] == -step:
+						found[index_of(road[i + 1])] |= arm
+		_arms = found
+	return _arms[index]
+
+
+## 是不是转弯的一格：正好两个方向，而且不在一条直线上。
+static func is_bend(arm_bits: int) -> bool:
+	return arm_bits in [Arm.NORTH | Arm.EAST, Arm.EAST | Arm.SOUTH, Arm.SOUTH | Arm.WEST, Arm.WEST | Arm.NORTH]
+
+
+## 离最近的路中线多远。只看自己这一格。
+static func road_distance(at: Vector3) -> float:
+	var index := index_at(at)
+	var middle := origin(index)
+	return local_road_distance(arms(index), Vector2(at.x - middle.x, at.z - middle.z))
+
+
+## 着色器 ground.gdshader 里有一份一样的算法。
+static func local_road_distance(bits: int, at: Vector2) -> float:
+	if bits == 0:
+		return INF
+	if is_bend(bits):
+		var turn := Vector2(1.0 if bits & Arm.EAST else -1.0, 1.0 if bits & Arm.SOUTH else -1.0)
+		var local := at * turn
+		if local.x < BEND and local.y < BEND:
+			return absf(local.distance_to(Vector2(BEND, BEND)) - BEND)
+		return minf(absf(local.x) if local.y >= BEND else INF, absf(local.y) if local.x >= BEND else INF)
+	var best := INF
+	for arm: int in WAYS:
+		if bits & arm:
+			var way := Vector2(WAYS[arm])
+			best = minf(best, (at - way * maxf(0.0, at.dot(way))).length())
+	return best
+
+
+## 沿着路从一处开到另一处要经过的点，弯道已经磨圆。起点和终点先接到最近的路上。
+static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var start := _nearest_road_cell(from)
+	var goal := _nearest_road_cell(to)
+	var cells := _road_cells(start, goal)
+	var points := PackedVector3Array()
+	points.append(nearest_on_road(from, start))
+	for i in cells.size():
+		if i > 0:
+			var border := (origin(cells[i - 1]) + origin(cells[i])) * 0.5
+			_append_leg(points, cells[i - 1], border)
+	_append_leg(points, goal, nearest_on_road(to, goal))
+	return points
+
+
+## 从最后一个点沿着这一格的路走到 target，中间经过格子中心时按弯道走。
+static func _append_leg(points: PackedVector3Array, index: int, target: Vector3) -> void:
+	var middle := origin(index)
+	var from := points[-1] - middle
+	var to := target - middle
+	var straight := absf(from.x) < 1.0 and absf(to.x) < 1.0 or absf(from.z) < 1.0 and absf(to.z) < 1.0
+	if not straight:
+		if is_bend(arms(index)):
+			var bits := arms(index)
+			var turn := Vector3(1.0 if bits & Arm.EAST else -1.0, 0, 1.0 if bits & Arm.SOUTH else -1.0)
+			var center := turn * BEND
+			var a := _bend_angle(from, turn)
+			var b := _bend_angle(to, turn)
+			var steps := maxi(1, ceili(absf(b - a) * BEND / 4.0))
+			for i in steps + 1:
+				var angle := lerpf(a, b, float(i) / steps)
+				points.append(middle + center - Vector3(cos(angle) * turn.x, 0, sin(angle) * turn.z) * BEND)
+		else:
+			# 路口：离中心几米时就开始拐。
+			var before := from.limit_length(minf(from.length(), 9.0))
+			var after := to.limit_length(minf(to.length(), 9.0))
+			for i in 7:
+				var t := i / 6.0
+				points.append(middle + before * (1.0 - t) * (1.0 - t) + after * t * t)
+	points.append(target)
+
+
+## 弯道上的一点对应圆弧的多少度：0 是南北向那一头，90 度是东西向那一头。
+static func _bend_angle(at: Vector3, turn: Vector3) -> float:
+	var local := Vector2(at.x * turn.x, at.z * turn.z)
+	if local.y >= BEND:
+		return 0.0
+	if local.x >= BEND:
+		return PI * 0.5
+	return clampf(atan2(BEND - local.y, BEND - local.x), 0.0, PI * 0.5)
+
+
+## 路上离 at 最近的一点。
+static func nearest_on_road(at: Vector3, index: int) -> Vector3:
+	var middle := origin(index)
+	var bits := arms(index)
+	var local := Vector2(at.x - middle.x, at.z - middle.z).clamp(-CELL * 0.5, CELL * 0.5)
+	if is_bend(bits):
+		var turn := Vector2(1.0 if bits & Arm.EAST else -1.0, 1.0 if bits & Arm.SOUTH else -1.0)
+		var folded := local * turn
+		if folded.x < BEND and folded.y < BEND:
+			var center := Vector2(BEND, BEND)
+			folded = center + (folded - center).normalized() * BEND
+		elif folded.y >= BEND and (folded.x < folded.y or folded.x < BEND):
+			folded.x = 0.0
+		else:
+			folded.y = 0.0
+		var there := folded * turn
+		return middle + Vector3(there.x, 0, there.y)
+	var best := Vector2.ZERO
+	var nearest := INF
+	for arm: int in WAYS:
+		if bits & arm:
+			var way := Vector2(WAYS[arm])
+			var spot := way * maxf(0.0, local.dot(way))
+			if spot.distance_to(local) < nearest:
+				nearest = spot.distance_to(local)
+				best = spot
+	return middle + Vector3(best.x, 0, best.y)
+
+
+static func _nearest_road_cell(at: Vector3) -> int:
+	var here := index_at(at)
+	if arms(here) != 0:
+		return here
+	var best := home_index()
+	var nearest := INF
+	for i in count():
+		if arms(i) != 0:
+			var away := nearest_on_road(at, i).distance_to(at)
+			if away < nearest:
+				nearest = away
+				best = i
+	return best
+
+
+## 广度优先，经过的格子最少。
+static func _road_cells(start: int, goal: int) -> Array[int]:
+	var came: Dictionary[int, int] = {start: start}
+	var line: Array[int] = [start]
+	while not line.is_empty() and not came.has(goal):
+		var here: int = line.pop_front()
+		for arm: int in WAYS:
+			if arms(here) & arm:
+				var next := index_of(cell(here) + WAYS[arm])
+				if not came.has(next):
+					came[next] = here
+					line.append(next)
+	var cells: Array[int] = [goal]
+	while cells[0] != start:
+		cells.push_front(came[cells[0]])
+	return cells
+
+
+## 从一处到另一处的路要不要穿过隧道。
+static func crosses_tunnel(points: PackedVector3Array) -> bool:
+	var gate := origin(index_of(TUNNEL))
+	for i in points.size() - 1:
+		if Geometry3D.get_closest_point_to_segment(gate, points[i], points[i + 1]).distance_to(gate) < 3.0:
+			return true
+	return false
+
+
+# ---- 山脊 ----
+
+## 这一格里的山脊往哪几个方向延伸，没有是 0。
+static func ridge(index: int) -> int:
+	var at := _RIDGE.find(cell(index))
+	if at < 0:
+		return 0
+	var bits := 0
+	for other: int in [at - 1, at + 1]:
+		var step := Vector2i.ZERO
+		if other >= 0 and other < _RIDGE.size():
+			step = _RIDGE[other] - _RIDGE[at]
+		else:
+			# 两头一直通到地图边上。
+			step = _RIDGE[at] - _RIDGE[at + 1 if other < 0 else at - 1]
+		for arm: int in WAYS:
+			if WAYS[arm] == step:
+				bits |= arm
+	return bits

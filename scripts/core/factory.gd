@@ -1,30 +1,36 @@
 class_name Factory
 extends RefCounted
-## 车上的工坊。捡来的垃圾放进后备箱，机器一刻不停地把它们分解成材料、再加工成成品；
-## 守夜、开车、关掉游戏时也照样干活。干得越多工坊等级越高，能造的机器越多，仓库越大。
+## 工坊。捡来的垃圾放进料堆或后备箱，机器一刻不停地把它们分解成材料、再加工成成品；
+## 守夜、开车、关掉游戏时也照样干活。干得越多工坊等级越高，仓库越大，机器能升得越高。
 ## 不碰画面。想调产量和节奏，只改这个文件。
 
-## level 工坊几级解锁    seconds 一级时做一份要多久    takes 用掉什么    gives 做出什么
+## 哪台机器什么时候能用看解锁树，见 Tech。
+## seconds 一级时做一份要多久    takes 用掉什么    gives 做出什么
 const MACHINES: Dictionary[String, Dictionary] = {
-	"grinder": {"level": 1, "seconds": 1.6},
-	"lathe": {"level": 2, "seconds": 10.0, "takes": {"scrap": 3, "plastic": 1}, "gives": {"parts": 2}},
-	"circuit": {"level": 3, "seconds": 14.0, "takes": {"plastic": 3, "glass": 1, "parts": 1}, "gives": {"electronics": 2}},
-	"press": {"level": 3, "seconds": 14.0, "takes": {"scrap": 3, "parts": 1}, "gives": {"ammo": 12}},
-	"refinery": {"level": 4, "seconds": 16.0, "takes": {"plastic": 4, "wood": 2}, "gives": {"fuel": 4}},
-	"lab": {"level": 4, "seconds": 30.0, "takes": {"cloth": 4, "glass": 2}, "gives": {"medkit": 1}},
-	"drone": {"level": 5, "seconds": 26.0},
+	"grinder": {"seconds": 1.6},
+	"furnace": {"seconds": 9.0, "takes": {"scrap": 3, "wood": 2}, "gives": {"steel": 1}},
+	"lathe": {"seconds": 10.0, "takes": {"scrap": 3, "plastic": 1}, "gives": {"parts": 2}},
+	"circuit": {"seconds": 14.0, "takes": {"plastic": 3, "glass": 1, "parts": 1}, "gives": {"electronics": 2}},
+	"press": {"seconds": 14.0, "takes": {"scrap": 3, "parts": 1}, "gives": {"ammo": 12}},
+	"refinery": {"seconds": 16.0, "takes": {"plastic": 4, "wood": 2}, "gives": {"fuel": 4}},
+	"lab": {"seconds": 30.0, "takes": {"cloth": 4, "glass": 2}, "gives": {"medkit": 1}},
+	"drone": {"seconds": 26.0},
 }
 ## 成品最多存多少，免得机器把材料全吃光。燃油看油箱。
 const SUPPLY_LIMITS: Dictionary[String, int] = {"ammo": 120, "medkit": 5}
 
 ## 加工用的原材料至少留下这么多，不会把你要用的也吃光。
-const RESERVE := 12
+const RESERVE := 8
+## 点亮以后就立在修车铺里的机器，不用摆进车里也在干活。
+const AT_SHOP: Array[String] = ["grinder", "furnace"]
 
 const MAX_LEVEL := 8
 ## 机器每升一级，速度乘这么多。
 const SPEED_STEP := 1.35
 ## 分解机每升一级，多分解出一成材料。
 const YIELD_STEP := 0.1
+## 机器拆得比手拆干净，多得三成。
+const YIELD_BASE := 1.3
 const STORAGE_PER_LEVEL := 20
 ## 升到每一级一共要多少经验。
 const LEVELS: Array[int] = [0, 25, 70, 140, 240, 380, 560, 800]
@@ -114,16 +120,16 @@ func level_progress() -> float:
 
 
 ## 升到这一级会得到什么。
-static func unlocks(workshop: int) -> String:
-	var names: Array[String] = []
-	for id in MACHINES:
-		if MACHINES[id]["level"] == workshop and workshop > 1:
-			names.append(Catalog.FACILITIES[id]["name"])
-	var text := "仓库上限 +%d" % STORAGE_PER_LEVEL
-	return text if names.is_empty() else "解锁%s，%s" % ["、".join(names), text]
+static func unlocks(_workshop: int) -> String:
+	return "仓库上限 +%d，机器能再升一级" % STORAGE_PER_LEVEL
 
 
 # ---- 机器 ----
+
+## 有没有这台机器。
+func owns(id: String) -> bool:
+	return build.has(id) or id in AT_SHOP and build.lit.has(id)
+
 
 func speed(id: String) -> float:
 	return pow(SPEED_STEP, levels[id] - 1)
@@ -146,7 +152,7 @@ func upgrade_problem(id: String) -> String:
 
 
 func upgrade(id: String) -> bool:
-	if not build.has(id) or upgrade_problem(id) != "":
+	if not owns(id) or upgrade_problem(id) != "":
 		return false
 	build.pay(upgrade_cost(id))
 	levels[id] += 1
@@ -159,7 +165,7 @@ func progress(id: String) -> float:
 
 
 func is_working(id: String) -> bool:
-	return build.has(id) and jobs.has(id) and not paused.has(id)
+	return owns(id) and jobs.has(id) and not paused.has(id)
 
 
 ## 为什么开不了工，能开工返回空。
@@ -168,9 +174,9 @@ func stall(id: String, state: GameState) -> String:
 		return "已停机"
 	match id:
 		"grinder":
-			return "后备箱空了，去捡点垃圾" if trunk.is_empty() else ""
+			return "没有垃圾了，去捡一点" if trunk.is_empty() else ""
 		"drone":
-			if state.plan == null:
+			if state.scout.is_null():
 				return "停车后才能飞"
 			if trunk_count() >= build.trunk():
 				return "后备箱满了"
@@ -215,7 +221,7 @@ func tick(delta: float, state: GameState) -> Array[Dictionary]:
 	_run_orders(delta)
 	var events: Array[Dictionary] = []
 	for id in MACHINES:
-		if build.has(id) and not paused.has(id):
+		if owns(id) and not paused.has(id):
 			_run(id, delta * speed(id), state, events)
 	return events
 
@@ -271,7 +277,7 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 			event["item"] = job["item"]
 			var cost: Dictionary = Props.ALL[job["item"]]["cost"]
 			for material: String in cost:
-				var amount: float = cost[material] * (1.0 + YIELD_STEP * (levels[id] - 1)) + _crumbs.get(material, 0.0)
+				var amount: float = cost[material] * (YIELD_BASE + YIELD_STEP * (levels[id] - 1)) + _crumbs.get(material, 0.0)
 				_crumbs[material] = amount - floorf(amount)
 				made[material] = floori(amount)
 			# 仓库装不下的送给过路的人，换成经验。
@@ -282,7 +288,7 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 			var spot := _next_spot(state)
 			if spot == null or trunk_count() >= build.trunk():
 				return
-			state.taken[state.zone][spot.id] = true
+			state.take_spot(spot)
 			event["spot"] = spot.id
 			event["item"] = spot.prop
 			store(spot.prop)
@@ -364,14 +370,15 @@ func _take_junk(prop: String) -> void:
 		trunk.erase(prop)
 
 
-## 无人机从离车最近的捡起，藏着装饰的留给玩家自己找。
+## 无人机从离车最近的捡起，藏着装饰的和造第一辆车要的留给玩家自己找。
 func _next_spot(state: GameState) -> ZonePlan.Spot:
-	if state.plan == null:
+	if state.scout.is_null():
 		return null
 	var best: ZonePlan.Spot = null
 	var best_distance := INF
-	for spot in state.plan.spots:
-		if spot.hidden != "" or state.taken[state.zone].has(spot.id) or Props.ALL[spot.prop]["cost"].is_empty():
+	for spot: ZonePlan.Spot in state.scout.call():
+		if spot.hidden != "" or spot.fixed or state.taken.has(spot.id) or Props.ALL[spot.prop]["cost"].is_empty() \
+				or spot.prop == "blockade" or Tech.tool_problem(state.lit, spot.prop) != "":
 			continue
 		var distance := spot.position.distance_squared_to(state.car_pose.origin)
 		if distance < best_distance:

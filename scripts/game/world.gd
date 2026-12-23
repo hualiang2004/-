@@ -1,13 +1,24 @@
 class_name World
 extends Node3D
-## 当前可步行的区域。同一时刻只存在一个，在黑屏时整体替换。
-## 平面图来自 ZonePlan；这里负责摆出模型、碰撞，以及拆掉以后清理干净。
+## 整张大地图。走到哪里就把附近几格摆出来，走远的收掉，中间没有黑屏。
+## 平面图来自 ZonePlan，在别的线程里算好；这里负责摆出模型、碰撞，以及拆掉以后清理干净。
+
+## 一格摆好了，里面的丧尸可以出来了；一格收掉了。
+signal cell_ready(index: int)
+signal cell_gone(index: int)
 
 const REACH := 1.5
 const LANDMARK_REACH := 2.2
+## 离格子边缘多近开始摆，多远收掉。
+const LOAD_DISTANCE := 88.0
+const DROP_DISTANCE := 125.0
+## 近到这个程度还没摆好，就停下来等它摆完，免得走进空地。
+const _MUST_DISTANCE := 14.0
+## 一帧最多花几毫秒摆东西。
+const _BUDGET := 2.5
 
-const _SHOW_DISTANCE := 62.0
-const _TALL_DISTANCE := 95.0
+const _SHOW_DISTANCE := 58.0
+const _TALL_DISTANCE := 92.0
 ## 同一种树有两个样子，按编号轮着用。
 const _TREES: Dictionary[String, Array] = {
 	"pine": ["pine_a", "pine_c"],
@@ -38,71 +49,352 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
 
-var plan: ZonePlan
+
+## 摆出来的一格。
+class Cell:
+	var index := 0
+	var plan: ZonePlan
+	var patch: WalkGrid.Patch
+	var body: StaticBody3D
+	var models: Dictionary[int, MeshInstance3D] = {}
+	var colliders: Dictionary[int, CollisionShape3D] = {}
+	## 物件编号 -> [哪一片远树, 第几棵]
+	var cards: Dictionary[int, Array] = {}
+	var roofs: Array[MeshInstance3D] = []
+	var landmarks: Dictionary[String, Node3D] = {}
+
+
+## 别的线程算出来的一格，摆完就丢掉。
+class Draft:
+	var index := 0
+	## 已经拆掉、先不摆的编号。
+	var skip: Dictionary[int, bool] = {}
+	var plan: ZonePlan
+	var patch: WalkGrid.Patch
+	var walls: ArrayMesh
+	var flat: ArrayMesh
+	var roofs: Array[ArrayMesh] = []
+	## 还没有的物件外形，键是 _look_key。
+	var known: Dictionary[String, bool] = {}
+	var looks: Dictionary[String, Mesh] = {}
+	var grass: Array = []
+	## 树的品种 -> [MultiMesh, 编号列表]
+	var woods: Dictionary[String, Array] = {}
+	var with_grass := true
+	var task := -1
+	## 摆到第几件了，-1 是还没开始摆。
+	var placed := -1
+	var cell: Cell
+
+
 ## 镜头盯着的人或者车，每帧由 Main 更新。
 var watch := Vector3.INF
-var grid: WalkGrid
+var grid := WalkGrid.new()
 
-var _body: StaticBody3D
 var _state: GameState
-var _models: Dictionary[int, MeshInstance3D] = {}
-var _colliders: Dictionary[int, CollisionShape3D] = {}
-var _landmarks: Dictionary[String, Node3D] = {}
+var _cells: Dictionary[int, Cell] = {}
+var _drafts: Dictionary[int, Draft] = {}
+var _looks: Dictionary[String, Mesh] = {}
 var _highlighted := -1
-var _roofs: Array[MeshInstance3D] = []
 ## 车停着时挡住的格子，开走时要还回去。
 var _parked: Array = []
+var _look_left := 0.0
 
 
-func unload() -> void:
-	_parked.clear()
-	_models.clear()
-	_colliders.clear()
-	_landmarks.clear()
-	_roofs.clear()
-	_highlighted = -1
-	plan = null
-	if _body != null:
-		_body.free()
-		_body = null
-
-
-func load_zone(index: int, state: GameState) -> void:
-	unload()
-	_state = state
-	plan = ZonePlan.new(index)
-	grid = WalkGrid.new()
-	_body = StaticBody3D.new()
-	_body.name = "Ground"
-	add_child(_body)
-
-	Shapes.add_blocker(_body, Vector3(0, -0.5, 0), Vector3(400, 1, 400))
+func _ready() -> void:
+	Landscape.warm_up()
+	Landscape.add_ground(self)
+	var body := StaticBody3D.new()
+	body.name = "Ground"
+	add_child(body)
+	var space := WorldMap.bounds()
+	var middle := Vector3(space.get_center().x, 0, space.get_center().y)
+	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40))
+	# 地图的边：看不见的墙，外面是密林。
 	for side: float in [-1.0, 1.0]:
-		Shapes.add_blocker(_body, Vector3(side * ZonePlan.HALF_X, 5, 0), Vector3(1, 12, ZonePlan.HALF_Z * 2))
-		Shapes.add_blocker(_body, Vector3(0, 5, side * ZonePlan.HALF_Z), Vector3(ZonePlan.HALF_X * 2, 12, 1))
-	_add_scenery()
-	for spot in plan.spots:
-		if not state.taken[index].has(spot.id):
-			_add_spot(spot)
-	refresh_landmarks()
+		Shapes.add_blocker(body, middle + Vector3(side * (space.size.x * 0.5 - 1.0), 6, 0), Vector3(2, 14, space.size.y))
+		Shapes.add_blocker(body, middle + Vector3(0, 6, side * (space.size.y * 0.5 - 1.0)), Vector3(space.size.x, 14, 2))
+	_add_border_woods(space)
 
 
-## 人走进屋里，或者屋顶挡在镜头和人之间时，把那个屋顶藏起来。
-func _process(_delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
-	if plan == null or camera == null or _roofs.is_empty():
+func _exit_tree() -> void:
+	_wait_all()
+
+
+# ---- 边走边摆 ----
+
+## 换一份进度：全部收掉，从 at 附近重新摆。
+func start(state: GameState, at: Vector3) -> void:
+	_wait_all()
+	_drafts.clear()
+	for index: int in _cells.keys():
+		_drop(index)
+	_parked.clear()
+	grid = WalkGrid.new()
+	_highlighted = -1
+	_state = state
+	watch = at
+	finish_loading()
+
+
+## 把附近该有的几格一口气摆完。开局、读档和测试里用，平时不停顿。
+func finish_loading() -> void:
+	_look_around()
+	for draft: Draft in _drafts.values():
+		_wait(draft)
+		_assemble(draft, INF)
+
+
+func _process(delta: float) -> void:
+	if _state == null:
 		return
-	var eye := camera.global_position
-	# 镜头盯着的那个人或者那辆车，大致在镜头前面几米。
-	var watched := watch if watch != Vector3.INF else eye
-	for i in _roofs.size():
-		var roof := plan.roofs[i]
-		var into := roof.pose.affine_inverse()
-		var from := into * eye
-		var to := into * watched
-		var box := roof.box.grow(0.05 if _roofs[i].visible else 0.4)
-		var inside := to.x > box.position.x and to.x < box.end.x and to.z > box.position.z and to.z < box.end.z
-		_roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
+	_look_left -= delta
+	if _look_left <= 0.0:
+		_look_left = 0.25
+		_look_around()
+	_build_some()
+	_hide_roofs()
+
+
+func is_loaded(index: int) -> bool:
+	return _cells.has(index)
+
+
+func cells() -> Array[Cell]:
+	return _cells.values()
+
+
+func _look_around() -> void:
+	if watch == Vector3.INF:
+		return
+	for index: int in _cells.keys():
+		if _gap(index) > DROP_DISTANCE:
+			_drop(index)
+	for index in WorldMap.count():
+		if not _cells.has(index) and not _drafts.has(index) and _gap(index) < LOAD_DISTANCE:
+			_begin(index)
+
+
+## watch 离这一格的边缘多远。
+func _gap(index: int) -> float:
+	var at := Vector2(watch.x, watch.z)
+	var area := WorldMap.area(index)
+	return at.distance_to(at.clamp(area.position, area.end))
+
+
+func _begin(index: int) -> void:
+	var draft := Draft.new()
+	draft.index = index
+	draft.with_grass = DisplayServer.get_name() != "headless"
+	for id in _state.taken:
+		if id / ZonePlan.ID_STEP == index:
+			draft.skip[id] = true
+	for key in _looks:
+		draft.known[key] = true
+	_drafts[index] = draft
+	draft.task = WorkerThreadPool.add_task(_prepare.bind(draft), true, "map cell")
+
+
+func _wait(draft: Draft) -> void:
+	if draft.task >= 0:
+		WorkerThreadPool.wait_for_task_completion(draft.task)
+		draft.task = -1
+
+
+func _wait_all() -> void:
+	for draft: Draft in _drafts.values():
+		_wait(draft)
+		if draft.cell != null and not _cells.has(draft.index):
+			draft.cell.body.free()
+
+
+## 每帧摆一点，先摆近的。
+func _build_some() -> void:
+	var next: Draft = null
+	for draft: Draft in _drafts.values():
+		if draft.task >= 0 and not WorkerThreadPool.is_task_completed(draft.task) and _gap(draft.index) > _MUST_DISTANCE:
+			continue
+		if next == null or _gap(draft.index) < _gap(next.index):
+			next = draft
+	if next != null:
+		_wait(next)
+		_assemble(next, INF if _gap(next.index) < _MUST_DISTANCE else _BUDGET)
+
+
+## 在别的线程里跑：只算数据、合成网格，不碰场景。
+static func _prepare(draft: Draft) -> void:
+	var plan := ZonePlan.new(draft.index)
+	draft.plan = plan
+	draft.patch = WalkGrid.Patch.new(draft.index)
+	var walls: Array = []
+	for wall in plan.walls:
+		var box := wall.box
+		if wall.shape == Shapes.BALL:
+			# 石头用雕好的模型，每块样子和朝向不同。
+			var lot := absi(hash(box.position.snappedf(0.1)))
+			walls.append([box.get_center(), box.size * Vector3(1.05, 1.0, 1.05), wall.color, ["rock_a", "rock_b", "rock_c"][lot % 3], Vector3(0, 90.0 * (lot % 2) * 2.0, 0)])
+		else:
+			walls.append([box.get_center(), box.size, wall.color, wall.shape])
+		if wall.shape == Shapes.BOX:
+			# 墙脚压一条深色，和地面分得开。
+			walls.append([box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
+				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
+		draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+	if not walls.is_empty():
+		draft.walls = Shapes.merge(walls, false)
+	for roof in plan.roofs:
+		draft.roofs.append(Shapes.merge(roof.parts, false))
+	var flat: Array = []
+	if plan.zone >= 0 and not ZonePlan.ZONES[plan.zone].get("wild", false):
+		for side: float in [-1.0, 1.0]:
+			# 一块块的人行道砖，每隔几米有道缝。
+			for i in ceili(ZonePlan.HALF_Z * 2 / 3.0):
+				flat.append([plan.origin + Vector3(side * 5.35, 0.05, -ZonePlan.HALF_Z + 1.5 + i * 3.0), Vector3(1.3, 0.12, 2.96), Shapes.CONCRETE])
+	for block in plan.decor:
+		flat.append([block.box.get_center(), block.box.size, block.color, block.shape if block.shape != Shapes.BOX or block.box.size.y >= 0.1 else Shapes.SLAB])
+	if not flat.is_empty():
+		draft.flat = Shapes.merge(flat, false)
+	var woods: Dictionary[String, Array] = {}
+	for spot in plan.spots:
+		if draft.skip.has(spot.id):
+			continue
+		if not Props.ALL[spot.prop].get("walk", false):
+			draft.patch.block(spot.foot(), 1)
+		if _TREES.has(spot.prop):
+			var title: String = _TREES[spot.prop][spot.id % 2]
+			if title in Landscape.FAR_TREES:
+				var kept: Array = woods.get_or_add(title, [[], []])
+				kept[0].append(_tree_pose(spot))
+				kept[1].append(spot.id)
+			continue
+		var key := _look_key(spot)
+		if not draft.known.has(key) and not draft.looks.has(key):
+			draft.looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
+	for title in woods:
+		var places: Array[Transform3D] = []
+		places.assign(woods[title][0])
+		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
+	if draft.with_grass:
+		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan))
+
+
+## 有马路、房子、地板的地方，一米一格，不长草。
+static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
+	var mask := PackedByteArray()
+	var wide := int(WorldMap.CELL.x)
+	var tall := int(WorldMap.CELL.y)
+	mask.resize(wide * tall)
+	var verge := 6.3 if plan.zone >= 0 and not ZonePlan.ZONES[plan.zone].get("wild", false) else 5.4
+	var arms := WorldMap.arms(plan.index)
+	if arms != 0:
+		for y in tall:
+			for x in wide:
+				if WorldMap.local_road_distance(arms, Vector2(x + 0.5 - wide * 0.5, y + 0.5 - tall * 0.5)) < verge:
+					mask[y * wide + x] = 1
+	var corner := WorldMap.area(plan.index).position
+	for block in plan.walls + plan.decor:
+		for x in range(maxi(0, floori(block.box.position.x - corner.x)), mini(wide, ceili(block.box.end.x - corner.x))):
+			for y in range(maxi(0, floori(block.box.position.z - corner.y)), mini(tall, ceili(block.box.end.z - corner.y))):
+				mask[y * wide + x] = 1
+	return mask
+
+
+## 同一种东西、同一种漆色共用一个网格。
+static func _look_key(spot: ZonePlan.Spot) -> String:
+	return "%s:%d" % [spot.prop, spot.id % Props.paint_count(spot.prop)]
+
+
+## 同一种树大小略有不同。
+static func _tree_pose(spot: ZonePlan.Spot) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.yaw)).scaled(Vector3.ONE * (0.82 + 0.07 * (spot.loot_seed % 6))), spot.position)
+
+
+## 把算好的一格摆进场景，超过 budget 毫秒就留到下一帧。摆完了才一起露面。
+func _assemble(draft: Draft, budget: float) -> void:
+	var began := Time.get_ticks_usec()
+	var plan := draft.plan
+	if draft.placed < 0:
+		draft.placed = 0
+		_looks.merge(draft.looks)
+		var fresh := Cell.new()
+		fresh.index = draft.index
+		fresh.plan = plan
+		fresh.patch = draft.patch
+		fresh.body = StaticBody3D.new()
+		draft.cell = fresh
+		if draft.walls != null:
+			Shapes.add_mesh(fresh.body, draft.walls)
+		if draft.flat != null:
+			Shapes.add_mesh(fresh.body, draft.flat)
+		for i in plan.roofs.size():
+			var model := Shapes.add_mesh(fresh.body, draft.roofs[i])
+			model.transform = plan.roofs[i].pose
+			fresh.roofs.append(model)
+		for title in draft.woods:
+			var woods := MultiMeshInstance3D.new()
+			woods.multimesh = draft.woods[title][0]
+			woods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fresh.body.add_child(woods)
+			var ids: Array = draft.woods[title][1]
+			for i in ids.size():
+				fresh.cards[ids[i]] = [woods.multimesh, i]
+		for wall in plan.walls:
+			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
+		Landscape.add_grass(fresh.body, draft.index, draft.grass)
+	var cell := draft.cell
+	while draft.placed < plan.spots.size():
+		if (Time.get_ticks_usec() - began) * 0.001 > budget:
+			return
+		var spot := plan.spots[draft.placed]
+		draft.placed += 1
+		if draft.skip.has(spot.id):
+			continue
+		if _state.taken.has(spot.id):
+			_forget_spot(cell, spot)
+			continue
+		_add_spot(cell, spot, false)
+	_cells[cell.index] = cell
+	_drafts.erase(cell.index)
+	grid.add_patch(cell.index, cell.patch)
+	add_child(cell.body)
+	refresh_landmarks()
+	cell_ready.emit(cell.index)
+
+
+func _drop(index: int) -> void:
+	var cell := _cells[index]
+	_cells.erase(index)
+	grid.remove_patch(index)
+	if _highlighted / ZonePlan.ID_STEP == index:
+		_highlighted = -1
+	cell.body.queue_free()
+	cell_gone.emit(index)
+
+
+# ---- 找东西 ----
+
+## 按编号找一件东西；所在的格子没摆出来时是 null。
+func spot(id: int) -> ZonePlan.Spot:
+	var cell: Cell = _cells.get(id / ZonePlan.ID_STEP) if id >= 0 else null
+	return cell.plan.spot(id) if cell != null else null
+
+
+func has_spot(id: int) -> bool:
+	var cell: Cell = _cells.get(id / ZonePlan.ID_STEP) if id >= 0 else null
+	return cell != null and cell.models.has(id)
+
+
+func cell_at(at: Vector3) -> Cell:
+	return _cells.get(WorldMap.index_at(at))
+
+
+## 还没拆的东西，所有摆出来的格子都算。
+func standing_spots() -> Array[ZonePlan.Spot]:
+	var result: Array[ZonePlan.Spot] = []
+	for cell: Cell in _cells.values():
+		for id in cell.models:
+			result.append(cell.plan.spot(id))
+	return result
 
 
 ## 最近的、还没拆的东西；够不着返回 -1。
@@ -111,51 +403,94 @@ func nearest_spot(from: Vector3, toward := Vector3.ZERO, current := -1) -> int:
 	var best := -1
 	var best_score := INF
 	var at := Vector2(from.x, from.z)
-	for id in _models:
-		var spot := plan.spots[id]
-		if absf(spot.position.x - from.x) > 5.0 or absf(spot.position.z - from.z) > 5.0:
+	for cell: Cell in _cells.values():
+		if not WorldMap.area(cell.index).grow(5.0).has_point(at):
 			continue
-		var area := spot.area()
-		var distance := at.distance_to(at.clamp(area.position, area.end))
-		if distance >= REACH:
-			continue
-		if id == current:
-			return id
-		var score := distance - toward.dot((spot.position - from).normalized()) * 0.6
-		if score < best_score:
-			best_score = score
-			best = id
+		for id in cell.models:
+			var spot := cell.plan.spot(id)
+			if absf(spot.position.x - from.x) > 5.0 or absf(spot.position.z - from.z) > 5.0:
+				continue
+			var area := spot.area() if not Props.TRUNKS.has(spot.prop) else spot.foot().grow(0.3)
+			var distance := at.distance_to(at.clamp(area.position, area.end))
+			if distance >= REACH:
+				continue
+			if id == current:
+				return id
+			var score := distance - toward.dot((spot.position - from).normalized()) * 0.6
+			if score < best_score:
+				best_score = score
+				best = id
 	return best
 
 
-## 要拆的那一件罩上蓝光。
-func highlight(id: int) -> void:
-	if id == _highlighted:
-		return
-	if _models.has(_highlighted):
-		_models[_highlighted].material_overlay = null
-	_highlighted = id
-	if _models.has(id):
-		_models[id].material_overlay = Shapes.highlight()
+func _model(id: int) -> MeshInstance3D:
+	var cell: Cell = _cells.get(id / ZonePlan.ID_STEP) if id >= 0 else null
+	return cell.models.get(id) if cell != null else null
+
+
+## 要拆的那一件罩上蓝光，tone 换颜色，表示现在还拆不动。
+func highlight(id: int, blocked := false) -> void:
+	var model := _model(id)
+	if id != _highlighted:
+		var before := _model(_highlighted)
+		if before != null:
+			before.material_overlay = null
+		_highlighted = id
+	if model != null:
+		model.material_overlay = Shapes.highlight() if not blocked else null
 
 
 ## 拆的时候晃一晃，amount 为 0 时摆正。
 func shake_spot(id: int, amount: float) -> void:
-	if _models.has(id):
-		var spot := plan.spots[id]
-		_models[id].position = spot.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount
+	var model := _model(id)
+	if model != null:
+		model.position = spot(id).position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * amount
 
 
+## 拆掉一件，过几夜会长回来的记在存档里。
 func remove_spot(id: int) -> void:
-	_state.taken[plan.index][id] = true
-	if not _models.has(id):
+	var cell: Cell = _cells.get(id / ZonePlan.ID_STEP)
+	if cell == null:
 		return
-	_models[id].queue_free()
-	_models.erase(id)
-	if _colliders.has(id):
-		_colliders[id].queue_free()
-		_colliders.erase(id)
-		grid.block(plan.spots[id].foot(), -1)
+	var spot := cell.plan.spot(id)
+	_state.take_spot(spot)
+	if not cell.models.has(id):
+		return
+	if Props.TRUNKS.get(spot.prop, 0.0) == 0.2:
+		_fell(cell.models[id])
+	else:
+		cell.models[id].queue_free()
+	cell.models.erase(id)
+	if cell.colliders.has(id):
+		cell.colliders[id].queue_free()
+		cell.colliders.erase(id)
+	_forget_spot(cell, spot)
+
+
+## 树慢慢倒下去再消失。
+func _fell(tree: MeshInstance3D) -> void:
+	tree.material_overlay = null
+	var way := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	var pose := tree.transform
+	var tween := tree.create_tween()
+	tween.tween_method(func(turned: float) -> void:
+		tree.transform = Transform3D(Basis(way, turned) * pose.basis, pose.origin), 0.0, PI * 0.48, 0.8).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_interval(0.5)
+	tween.tween_property(tree, "scale", Vector3.ONE * 0.02, 0.25)
+	tween.tween_callback(tree.queue_free)
+
+
+## 路通了，远处的树片也收掉。
+func _forget_spot(cell: Cell, spot: ZonePlan.Spot) -> void:
+	if not Props.ALL[spot.prop].get("walk", false):
+		cell.patch.block(spot.foot(), -1, grid.moving())
+	_show_card(cell, spot, false)
+
+
+func _show_card(cell: Cell, spot: ZonePlan.Spot, on: bool) -> void:
+	if cell.cards.has(spot.id):
+		var card: Array = cell.cards[spot.id]
+		(card[0] as MultiMesh).set_instance_transform(card[1], _tree_pose(spot) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(spot.position.x, -40, spot.position.z)))
 
 
 ## 车停到新位置，丧尸会绕着它走。box 是车身外框。
@@ -172,8 +507,10 @@ func lift_car() -> void:
 
 
 ## 物理形状属于哪一件东西，墙和地面返回 -1。
-func spot_of_shape(shape: int) -> int:
-	var node: Node = _body.shape_owner_get_owner(_body.shape_find_owner(shape))
+func spot_of_shape(body: Object, shape: int) -> int:
+	if not body is StaticBody3D:
+		return -1
+	var node: Node = body.shape_owner_get_owner(body.shape_find_owner(shape))
 	return node.get_meta("spot", -1)
 
 
@@ -181,94 +518,54 @@ func spot_of_shape(shape: int) -> int:
 func soft_spots_under(pose: Transform3D, box: AABB) -> Array[int]:
 	var inverse := pose.affine_inverse()
 	var result: Array[int] = []
-	for id in _models:
-		if _colliders.has(id):
+	var at := Vector2(pose.origin.x, pose.origin.z)
+	for cell: Cell in _cells.values():
+		if not WorldMap.area(cell.index).grow(6.0).has_point(at):
 			continue
-		var local := inverse * plan.spots[id].position
-		if local.x > box.position.x and local.x < box.end.x and local.z > box.position.z and local.z < box.end.z:
-			result.append(id)
+		for id in cell.models:
+			if cell.colliders.has(id):
+				continue
+			var local := inverse * cell.plan.spot(id).position
+			if local.x > box.position.x and local.x < box.end.x and local.z > box.position.z and local.z < box.end.z:
+				result.append(id)
 	return result
 
 
-## 过了一夜，把重新出现的东西摆回来；压在车底下的先不摆。
-func refresh_spots(car_area: Rect2) -> void:
-	for spot in plan.spots:
-		if not _models.has(spot.id) and not _state.taken[plan.index].has(spot.id):
-			if car_area.intersects(spot.area()):
-				_state.taken[plan.index][spot.id] = true
-			else:
-				_add_spot(spot)
+## 过了一夜，把重新长出来的东西摆回来；压在车底下、人身边的先不摆。
+func refresh_spots(busy: Rect2) -> void:
+	for cell: Cell in _cells.values():
+		for spot in cell.plan.spots:
+			if not cell.models.has(spot.id) and not _state.taken.has(spot.id):
+				if busy.intersects(spot.area()):
+					_state.take_spot(spot)
+				else:
+					_add_spot(cell, spot, true)
 
 
 func spots_left() -> int:
-	return _models.size()
+	return _cells.values().reduce(func(total: int, cell: Cell) -> int: return total + cell.models.size(), 0)
 
 
-## 身边能互动的任务地点，没有返回空。
-func nearest_landmark(from: Vector3) -> String:
-	for id in _landmarks:
-		if _landmarks[id].position.distance_to(from) < LANDMARK_REACH + (0.8 if id == "synth" else 0.0):
-			return id
-	return ""
-
-
-## 按任务进度决定哪些地点还在。
-func refresh_landmarks() -> void:
-	if plan == null:
-		return
-	for id in plan.landmarks:
-		var wanted := _landmark_wanted(id)
-		if wanted == _landmarks.has(id):
-			continue
-		if wanted:
-			_add_landmark(id)
-		else:
-			_landmarks[id].queue_free()
-			_landmarks.erase(id)
-
-
-func _landmark_wanted(id: String) -> bool:
-	match id:
-		"sample":
-			return plan.index == 0 and not _state.flags.has("sample")
-		"filter":
-			return not _state.flags.has("filter")
-		"can":
-			return not _state.flags.has("can_joined")
-	return true
-
-
-func _add_landmark(id: String) -> void:
-	var info := LANDMARKS[id]
-	var place := Node3D.new()
-	_body.add_child(place)
-	place.position = plan.landmarks[id]
-	_landmarks[id] = place
-	if info.has("look"):
-		var person := ActorModel.new(info["look"])
-		place.add_child(person)
-		person.animate(0.0, 0.0)
-	else:
-		place.add_child(Shapes.model(info["parts"]))
-	# 面朝马路。
-	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > 0.0 else 1.0) + (PI if info.has("look") else 0.0)
-	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
-	Shapes.add_blocker(_body, place.position + Vector3.UP * 0.8, size)
-
-
-func _add_spot(spot: ZonePlan.Spot) -> void:
+func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 	var info := Props.ALL[spot.prop]
-	var model: MeshInstance3D
+	var model := MeshInstance3D.new()
 	if not _TREES.has(spot.prop):
-		model = Shapes.model(Props.painted(spot.prop, spot.id))
+		var key := _look_key(spot)
+		if not _looks.has(key):
+			_looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
+		model.mesh = _looks[key]
 		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
+		model.position = spot.position
+		model.rotation_degrees.y = spot.yaw
 	else:
 		var title: String = _TREES[spot.prop][spot.id % 2]
-		model = _tree(title) if title in Landscape.FAR_TREES else Shapes.add_mesh(null, Sculpts.mesh(title))
-	model.position = spot.position
-	model.rotation_degrees.y = spot.yaw
-	_body.add_child(model)
-	_models[spot.id] = model
+		model.mesh = Sculpts.mesh(title)
+		model.visibility_range_end = Landscape.NEAR + 1.0 if title in Landscape.FAR_TREES else _SHOW_DISTANCE
+		model.transform = _tree_pose(spot)
+	cell.body.add_child(model)
+	cell.models[spot.id] = model
+	if late:
+		_show_card(cell, spot, true)
 	if info.get("walk", false):
 		return
 	var box := Props.bounds(spot.prop)
@@ -277,146 +574,136 @@ func _add_spot(spot: ZonePlan.Spot) -> void:
 		var half: float = Props.TRUNKS[spot.prop]
 		box = AABB(Vector3(-half, 0, -half), Vector3(half * 2, 2.4, half * 2))
 	var turn := Basis(Vector3.UP, deg_to_rad(spot.yaw))
-	var collider := Shapes.add_blocker(_body, spot.position + turn * box.get_center(), box.size)
+	var collider := Shapes.add_blocker(cell.body, spot.position + turn * box.get_center(), box.size)
 	collider.basis = turn
 	collider.set_meta("spot", spot.id)
-	_colliders[spot.id] = collider
-	grid.block(spot.foot(), 1)
+	cell.colliders[spot.id] = collider
+	if late:
+		cell.patch.block(spot.foot(), 1, grid.moving())
 
 
-## 墙、地板和远景合成几个大网格，一次画完。
-func _add_scenery() -> void:
-	var walls: Array = []
-	for wall in plan.walls:
-		walls.append([wall.box.get_center(), wall.box.size, wall.color, wall.shape])
-		if wall.shape == Shapes.BOX:
-			# 墙脚压一条深色，和地面分得开。
-			walls.append([wall.box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
-			Vector3(wall.box.size.x + 0.05, 0.16, wall.box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
-		Shapes.add_blocker(_body, wall.box.get_center(), wall.box.size)
-		grid.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
-	if not walls.is_empty():
-		Shapes.add_mesh(_body, Shapes.merge(walls, false))
+# ---- 任务地点 ----
 
-	for roof in plan.roofs:
-		var model := Shapes.add_mesh(_body, Shapes.merge(roof.parts, false))
-		model.transform = roof.pose
-		_roofs.append(model)
+## 任务地点在世界里的位置，没摆出来的格子也查得到。
+static func landmark_position(id: String) -> Vector3:
+	return WorldMap.LANDMARKS[id]
 
-	var info := ZonePlan.ZONES[plan.index]
-	var wild: bool = info.get("wild", false)
-	var look := Landscape.ZONES[plan.index]
-	var ground := Landscape.add_ground(_body, look, Vector2(420, 420), info.get("road", Shapes.ASPHALT) == Shapes.ASPHALT)
-	ground.position.y = 0.02
 
-	var flat: Array = []
-	if not wild:
-		for side: float in [-1.0, 1.0]:
-			# 一块块的人行道砖，每隔几米有道缝。
-			for i in ceili(ZonePlan.HALF_Z * 2 / 3.0):
-				flat.append([Vector3(side * 5.35, 0.05, -ZonePlan.HALF_Z + 1.5 + i * 3.0), Vector3(1.3, 0.12, 2.96), Shapes.CONCRETE])
-	for block in plan.decor:
-		flat.append([block.box.get_center(), block.box.size, block.color, block.shape if block.shape != Shapes.BOX or block.box.size.y >= 0.1 else Shapes.SLAB])
+## 身边能互动的任务地点，没有返回空。
+func nearest_landmark(from: Vector3) -> String:
+	var best := ""
+	var nearest := INF
+	for cell: Cell in _cells.values():
+		for id in cell.landmarks:
+			var away := cell.landmarks[id].position.distance_to(from)
+			if away < LANDMARK_REACH + (0.8 if id == "synth" else 0.0) and away < nearest:
+				nearest = away
+				best = id
+	return best
+
+
+## 按任务进度决定哪些地点还在。
+func refresh_landmarks() -> void:
+	for cell: Cell in _cells.values():
+		for id in cell.plan.landmarks:
+			var wanted := LANDMARKS.has(id) and _landmark_wanted(id)
+			if wanted == cell.landmarks.has(id):
+				continue
+			if wanted:
+				_add_landmark(cell, id)
+			else:
+				cell.landmarks[id].queue_free()
+				cell.landmarks.erase(id)
+
+
+func _landmark_wanted(id: String) -> bool:
+	match id:
+		"sample":
+			return not _state.flags.has("sample")
+		"filter":
+			return not _state.flags.has("filter")
+		"can":
+			return not _state.flags.has("can_joined")
+	return true
+
+
+func _add_landmark(cell: Cell, id: String) -> void:
+	var info := LANDMARKS[id]
+	var place := Node3D.new()
+	cell.body.add_child(place)
+	place.position = cell.plan.landmarks[id]
+	cell.landmarks[id] = place
+	if info.has("look"):
+		var person := ActorModel.new(info["look"])
+		place.add_child(person)
+		person.animate(0.0, 0.0)
+	else:
+		place.add_child(Shapes.model(info["parts"]))
+	# 面朝马路。
+	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > cell.plan.origin.x else 1.0) + (PI if info.has("look") else 0.0)
+	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
+	Shapes.add_blocker(cell.body, place.position + Vector3.UP * 0.8, size)
+
+
+# ---- 房顶和边界 ----
+
+## 人走进屋里，或者屋顶挡在镜头和人之间时，把那个屋顶藏起来。
+func _hide_roofs() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var eye := camera.global_position
+	# 镜头盯着的那个人或者那辆车，大致在镜头前面几米。
+	var watched := watch if watch != Vector3.INF else eye
+	for cell: Cell in _cells.values():
+		if _gap(cell.index) > 25.0:
+			continue
+		for i in cell.roofs.size():
+			var roof := cell.plan.roofs[i]
+			if roof.pose.origin.distance_squared_to(watched) > 1600.0:
+				cell.roofs[i].visible = true
+				continue
+			var into := roof.pose.affine_inverse()
+			var from := into * eye
+			var to := into * watched
+			var box := roof.box.grow(0.05 if cell.roofs[i].visible else 0.4)
+			var inside := to.x > box.position.x and to.x < box.end.x and to.z > box.position.z and to.z < box.end.z
+			cell.roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
+
+
+## 地图外面围两圈远树，看着像走不进去的密林。
+func _add_border_woods(space: Rect2) -> void:
 	var random := RandomNumberGenerator.new()
-	random.seed = 900 + plan.index
-	_add_skyline(flat, random)
-	Shapes.add_mesh(_body, Shapes.merge(flat, false))
-	var bare := _bare_ground()
-	_add_woods(look, random, bare)
-	var verge := 5.0 if wild else 6.2
-	Landscape.add_grass(_body, look, Rect2(-ZonePlan.HALF_X - 8, -ZonePlan.HALF_Z - 6, ZonePlan.HALF_X * 2 + 16, ZonePlan.HALF_Z * 2 + 12), random,
-		func(at: Vector2) -> bool: return absf(at.x) > verge and not bare.has(Vector2i(at.floor())))
+	random.seed = 5
+	var length := (space.size.x + space.size.y) * 2.0
+	const STRETCH := 150.0
+	for part in ceili(length / STRETCH):
+		var kinds: Dictionary[String, Array] = {}
+		for i in 34:
+			var along := part * STRETCH + random.randf() * STRETCH
+			var at := _around(space.grow(3.0 + pow(random.randf(), 1.3) * 26.0), along / length)
+			var pine := WorldMap.biome(WorldMap.index_at(at)) in [3, 5]
+			var title: String = Landscape.FAR_TREES[(0 if pine else 2) + random.randi() % 2]
+			kinds.get_or_add(title, []).append(Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.5)), at))
+		for title in kinds:
+			var places: Array[Transform3D] = []
+			places.assign(kinds[title])
+			var woods := MultiMeshInstance3D.new()
+			woods.multimesh = Landscape.far_woods(title, places)
+			woods.material_override = Landscape.border_material()
+			woods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(woods)
 
 
-## 一棵树，走远了换成画片。
-static func _tree(title: String) -> MeshInstance3D:
-	var tree := Shapes.add_mesh(null, Sculpts.mesh(title))
-	tree.visibility_range_end = Landscape.NEAR
-	var far := Shapes.add_mesh(tree, Landscape.far_tree(title))
-	far.visibility_range_begin = Landscape.NEAR
-	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return tree
-
-
-## 边界外面围一圈树：靠里的是真的树，会投影子；靠外的是画片。
-func _add_woods(look: Dictionary, random: RandomNumberGenerator, bare: Dictionary[Vector2i, bool]) -> void:
-	var kinds: Array = look["woods"]
-	# 区域里面房前屋后的树，树干挡路，但是拆不了。
-	for i in look["inside"]:
-		var at := Vector2(random.randf_range(8.5, ZonePlan.HALF_X - 1.0) * signf(random.randf() - 0.5), random.randf_range(-ZonePlan.HALF_Z + 1.0, ZonePlan.HALF_Z - 1.0))
-		var room := Rect2(at - Vector2.ONE * 1.6, Vector2.ONE * 3.2)
-		if range(-2, 3).any(func(x: int) -> bool: return range(-2, 3).any(func(z: int) -> bool: return bare.has(Vector2i(at.floor()) + Vector2i(x, z)))) \
-				or plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return room.intersects(spot.area())) \
-				or plan.landmarks.values().any(func(mark: Vector3) -> bool: return Vector2(mark.x, mark.z).distance_to(at) < 5.0):
-			continue
-		var tree := _tree(kinds[random.randi() % kinds.size()])
-		_body.add_child(tree)
-		tree.position = Vector3(at.x, 0, at.y)
-		tree.rotation.y = random.randf() * TAU
-		tree.scale = Vector3.ONE * random.randf_range(0.7, 1.05)
-		Shapes.add_blocker(_body, Vector3(at.x, 1.2, at.y), Vector3(0.5, 2.4, 0.5))
-		grid.block(Rect2(at - Vector2.ONE * 0.25, Vector2.ONE * 0.5), 1)
-	var far: Dictionary[String, Array] = {}
-	for i in look["count"]:
-		var title: String = kinds[random.randi() % kinds.size()]
-		var out := pow(random.randf(), 1.4) * 34.0
-		var along := random.randf_range(-1.0, 1.0)
-		var at := Vector3(signf(random.randf() - 0.5) * (ZonePlan.HALF_X + 2.0 + out), 0, along * (ZonePlan.HALF_Z + 30.0))
-		if random.randf() < 0.38:
-			at = Vector3(along * (ZonePlan.HALF_X + 24.0), 0, signf(random.randf() - 0.5) * (ZonePlan.HALF_Z + 2.0 + out))
-			if absf(at.x) < 9.0:
-				at.x = 9.0 * signf(at.x + 0.01) + at.x
-		var pose := Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.85, 1.35)), at)
-		if out < 9.0:
-			var tree := _tree(title)
-			_body.add_child(tree)
-			tree.transform = pose
-			continue
-		if not far.has(title):
-			far[title] = []
-		far[title].append(pose)
-	for title in far:
-		var places: Array[Transform3D] = []
-		places.assign(far[title])
-		Landscape.add_far_woods(_body, title, places)
-
-
-## 有房子、地板的格子，一米一格，不长草也不长树。
-func _bare_ground() -> Dictionary[Vector2i, bool]:
-	var bare: Dictionary[Vector2i, bool] = {}
-	for block in plan.walls + plan.decor:
-		for x in range(floori(block.box.position.x), ceili(block.box.end.x)):
-			for z in range(floori(block.box.position.z), ceili(block.box.end.z)):
-				bare[Vector2i(x, z)] = true
-	return bare
-
-
-## 天边的影子：城里是矮坡和几栋楼，乡下是矮坡，荒野是平顶山，山林是雪山。
-func _add_skyline(parts: Array, random: RandomNumberGenerator) -> void:
-	var kind: String = ZonePlan.ZONES[plan.index]["skyline"]
-	for i in 26:
-		var angle := TAU * i / 26.0
-		var far := random.randf_range(88, 118)
-		var at := Vector3(cos(angle) * far, 0, sin(angle) * far)
-		var wide := random.randf_range(9, 18)
-		match kind:
-			"city":
-				parts.append([at * 1.1, Vector3(wide * 2.6, random.randf_range(8, 15), wide * 2.0), Shapes.GRASS.darkened(0.3), Shapes.BALL])
-				if i % 3 != 0:
-					continue
-				var tall := random.randf_range(10, 19)
-				wide *= 0.6
-				parts.append([at + Vector3.UP * (tall + 0.6), Vector3(wide * 0.4, 2.4, wide * 0.4), Shapes.RUST, Shapes.SLAB])
-				parts.append([at + Vector3.UP * tall * 0.5, Vector3(wide, tall, wide), Shapes.CONCRETE.darkened(0.2), Shapes.SLAB])
-			"hills":
-				parts.append([at, Vector3(wide * 2.6, random.randf_range(8, 18), wide * 2.0), Shapes.GRASS.darkened(0.25), Shapes.BALL])
-			"mesa":
-				if i % 2 == 0:
-					var tall := random.randf_range(12, 26)
-					parts.append([at + Vector3.UP * tall * 0.35, Vector3(wide * 1.8, tall * 0.7, wide * 1.5), Shapes.RUST.lerp(Shapes.SAND, 0.4), Shapes.SLAB])
-					parts.append([at + Vector3.UP * tall * 0.8, Vector3(wide * 1.3, tall * 0.4, wide * 1.1), Shapes.RUST.lerp(Shapes.SAND, 0.25), Shapes.SLAB])
-			"mountains":
-				var tall := random.randf_range(26, 52)
-				var base := at * 1.12
-				parts.append([base + Vector3.UP * tall * 0.5, Vector3(tall * 1.3, tall, tall * 1.3), Shapes.DARK_LEAF.lerp(Shapes.ROCK, 0.5), Shapes.CONE])
-				parts.append([base + Vector3.UP * tall * 0.86, Vector3(tall * 0.38, tall * 0.30, tall * 0.38), Shapes.WHITE, Shapes.CONE])
+## 沿着方框走一圈，t 从 0 到 1。
+static func _around(box: Rect2, t: float) -> Vector3:
+	var along := t * (box.size.x + box.size.y) * 2.0
+	if along < box.size.x:
+		return Vector3(box.position.x + along, 0, box.position.y)
+	along -= box.size.x
+	if along < box.size.y:
+		return Vector3(box.end.x, 0, box.position.y + along)
+	along -= box.size.y
+	if along < box.size.x:
+		return Vector3(box.end.x - along, 0, box.end.y)
+	return Vector3(box.position.x, 0, box.end.y - (along - box.size.x))

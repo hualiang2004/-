@@ -4,24 +4,30 @@ extends RefCounted
 ## 编号会写进存档，上线后只增不改。
 ##
 ## 每个项目共用的字段：
-##   name 名称    note 说明    cost 造价    home 需要的家的等级    comfort 温馨度
+##   name 名称    note 说明    cost 造价    tech 要先在解锁树上点亮哪个节点，见 Tech    comfort 温馨度
 ##   power 供电（正数）或用电（负数）    storage 每种材料的上限    durability 车体耐久
 ##   machine 是工坊里的机器，配方见 Factory
 ##   project 是大工程：材料可以分很多次往里投，投满才动工。comps 是另外要的部件，见 Components
 
 const MATERIALS: Dictionary[String, String] = {
-	"scrap": "钢铁",
 	"wood": "木头",
+	"stone": "石头",
+	"scrap": "废铁",
 	"plastic": "塑料",
 	"cloth": "布料",
 	"glass": "玻璃",
 	"electronics": "电子件",
 	"parts": "零件",
+	"steel": "钢材",
 }
 
 const CELL := 0.5
 const BASE_STORAGE := 60
-const BASE_ROADSIDE := 3
+## 只有骨架的车：装得下多少垃圾、多结实、多快。
+const FRAME_TRUNK := 30
+const FRAME_DURABILITY := 60
+const FRAME_SPEED := 9.0
+const TOP_SPEED := 12.0
 
 ## 车身。换车身时，家具照原样搬过去；车外的挂件和焊的部件拆下来，全额返还。
 ## columns、rows 是车厢里面的宽和长，一格半米
@@ -29,18 +35,18 @@ const BASE_ROADSIDE := 3
 const BODIES: Dictionary[String, Dictionary] = {
 	"taxi": {"name": "出租车小屋", "note": "出租车后面搭了间木头小屋，站得直、走得动", "columns": 3, "rows": 5, "paint": 0,
 		"half": 0.98, "floor": 0.46, "height": 1.95, "grid": -0.55, "cab": 1.45,
-		"power": 2, "durability": 100, "tank": 40, "trunk": 24, "slots": ["gun1", "gun2", "nose", "roof1"], "cost": {}},
+		"power": 2, "durability": 100, "tank": 40, "trunk": 40, "slots": ["gun1", "gun2", "nose", "roof1"], "cost": {}},
 	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
 		"half": 1.23, "floor": 0.50, "height": 2.00, "grid": -1.30, "cab": 1.55,
-		"power": 5, "durability": 150, "tank": 60, "trunk": 48, "slots": ["gun1", "gun2", "gun3", "nose", "roof1", "roof2", "left", "right", "rear"],
-		"project": true, "cost": {"scrap": 110, "plastic": 40, "glass": 20, "parts": 25, "electronics": 10}, "comps": {"tire": 4, "engine": 1}},
+		"power": 5, "durability": 150, "tank": 60, "trunk": 60, "slots": ["gun1", "gun2", "gun3", "nose", "roof1", "roof2", "left", "right", "rear"],
+		"project": true, "cost": {"scrap": 110, "plastic": 40, "glass": 20, "parts": 25, "electronics": 10}, "comps": {"tire": 4, "engine": 1}, "tech": "van"},
 	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 5, "rows": 10, "paint": 1,
 		"half": 1.48, "floor": 0.70, "height": 2.10, "grid": -1.60, "cab": 1.70,
-		"power": 8, "durability": 280, "tank": 90, "trunk": 96, "slots": ["gun1", "gun2", "gun3", "gun4", "nose", "roof1", "roof2", "left", "right", "rear"],
-		"project": true, "cost": {"scrap": 280, "plastic": 90, "glass": 70, "parts": 100, "electronics": 60}, "comps": {"tire": 6, "engine": 2, "sheet": 6}, "home": 2},
+		"power": 8, "durability": 280, "tank": 90, "trunk": 100, "slots": ["gun1", "gun2", "gun3", "gun4", "nose", "roof1", "roof2", "left", "right", "rear"],
+		"project": true, "cost": {"scrap": 280, "plastic": 90, "glass": 70, "parts": 100, "electronics": 60}, "comps": {"tire": 6, "engine": 2, "sheet": 6}, "tech": "fire"},
 }
 
-## 家的等级：达到温馨度就升级，等级越高能造的东西越多。
+## 家的等级：达到温馨度就升级。在车里的床上睡一觉，等级越高第二天精神越好，见 GameState.vigor。
 const HOME_LEVELS: Array[Dictionary] = [
 	{"name": "铁皮壳子", "comfort": 0},
 	{"name": "能住人", "comfort": 10},
@@ -53,68 +59,68 @@ const HOME_LEVELS: Array[Dictionary] = [
 const TRACKS: Dictionary[String, Dictionary] = {
 	"walls": {"name": "车厢内饰", "levels": [
 		{"note": "钉上木板墙", "comfort": 4, "cost": {"wood": 27}},
-		{"note": "布艺软包，挂上窗帘", "comfort": 6, "cost": {"cloth": 48}, "home": 1},
-		{"note": "车顶挂满彩灯", "comfort": 8, "cost": {"electronics": 20, "glass": 20}, "home": 2},
+		{"note": "布艺软包，挂上窗帘", "comfort": 6, "cost": {"cloth": 48}},
+		{"note": "车顶挂满彩灯", "comfort": 8, "cost": {"electronics": 20, "glass": 20}},
 	]},
 	"floor": {"name": "地板", "levels": [
 		{"note": "铺木地板", "comfort": 3, "cost": {"wood": 27}},
-		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 48}, "home": 1},
+		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 48}},
 	]},
 	"length": {"name": "加长车厢", "levels": [
-		{"note": "车厢加长 1 米，多 1 个车顶位", "rows": 2, "home": 1,
-			"cost": {"scrap": 28, "wood": 20, "parts": 9}},
-		{"note": "再加长 1 米，多 1 个车顶位", "rows": 2, "home": 3,
-			"cost": {"scrap": 44, "wood": 28, "parts": 20, "glass": 15}},
+		{"note": "车厢加长 1 米，多 1 个车顶位", "rows": 2,
+			"cost": {"scrap": 28, "wood": 20, "parts": 9}, "tech": "hut"},
+		{"note": "再加长 1 米，多 1 个车顶位", "rows": 2,
+			"cost": {"scrap": 44, "wood": 28, "parts": 20, "glass": 15}, "tech": "van"},
 	]},
 	"storey": {"name": "加盖楼层", "levels": [
-		{"note": "在车顶上再盖一层，多一整间屋子，有梯子上下", "home": 1, "project": true, "comfort": 6,
-			"cost": {"wood": 120, "scrap": 70, "glass": 30, "cloth": 20, "parts": 20}, "comps": {"plank": 6}},
-		{"note": "再往上盖一层，三层小楼", "home": 3, "project": true, "comfort": 8,
-			"cost": {"wood": 220, "scrap": 160, "glass": 60, "cloth": 50, "parts": 55, "electronics": 30}, "comps": {"plank": 12, "sheet": 6}},
+		{"note": "在车顶上再盖一层，多一整间屋子，有梯子上下", "project": true, "comfort": 6,
+			"cost": {"wood": 120, "scrap": 70, "glass": 30, "cloth": 20, "parts": 20}, "comps": {"plank": 6}, "tech": "storey"},
+		{"note": "再往上盖一层，三层小楼", "project": true, "comfort": 8,
+			"cost": {"wood": 220, "scrap": 160, "glass": 60, "cloth": 50, "parts": 55, "electronics": 30}, "comps": {"plank": 12, "sheet": 6}, "tech": "fire"},
 	]},
 	"battery": {"name": "电瓶组", "levels": [
 		{"note": "供电 +2", "power": 2, "cost": {"scrap": 9, "electronics": 9}},
-		{"note": "供电 +2", "power": 2, "cost": {"scrap": 15, "electronics": 20}, "home": 1},
-		{"note": "供电 +2", "power": 2, "cost": {"parts": 15, "electronics": 28}, "home": 2},
+		{"note": "供电 +2", "power": 2, "cost": {"scrap": 15, "electronics": 20}, "tech": "circuit"},
+		{"note": "供电 +2", "power": 2, "cost": {"parts": 15, "electronics": 28}, "tech": "solar"},
 	]},
 	"armor": {"name": "装甲", "levels": [
 		{"note": "焊上铁皮，耐久 +50", "durability": 50, "cost": {"scrap": 24}},
-		{"note": "换成钢板，耐久 +50", "durability": 50, "cost": {"scrap": 33, "parts": 8}, "home": 1},
-		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 48, "parts": 15}, "home": 2},
+		{"note": "换成钢板，耐久 +50", "durability": 50, "cost": {"scrap": 24, "steel": 10}, "tech": "furnace"},
+		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 30, "steel": 22}, "tech": "power"},
 	]},
 	"engine": {"name": "发动机", "levels": [
-		{"note": "路上少花 5 秒", "seconds": 5, "cost": {"scrap": 9, "parts": 9}},
-		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 20, "electronics": 8}, "home": 1},
-		{"note": "路上再少花 5 秒", "seconds": 5, "cost": {"parts": 28, "electronics": 15}, "home": 2},
+		{"note": "开得快一截", "speed": 1.5, "cost": {"scrap": 9, "parts": 9}},
+		{"note": "再快一截", "speed": 1.5, "cost": {"parts": 20, "electronics": 8}, "tech": "lathe"},
+		{"note": "再快一截", "speed": 1.5, "cost": {"parts": 28, "electronics": 15}, "tech": "circuit"},
 	]},
 	"suspension": {"name": "越野悬挂", "levels": [
 		{"note": "换大轮胎，路上晃动减半", "cost": {"scrap": 15, "parts": 9}},
-		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 20, "parts": 20}, "home": 1},
+		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 20, "parts": 20}, "tech": "lathe"},
 	]},
 	"fence": {"name": "折叠护栏", "camp": true, "levels": [
-		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 150, "cost": {"wood": 34, "scrap": 14}},
-		{"note": "换成钢护栏，结实一倍多", "health": 340, "cost": {"scrap": 60, "parts": 12}},
-		{"note": "换成高钢墙，很难啃动", "health": 720, "project": true, "cost": {"scrap": 120, "parts": 34}, "home": 1},
+		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 150, "cost": {"wood": 34, "scrap": 14}, "tech": "fence"},
+		{"note": "换成钢护栏，结实一倍多", "health": 340, "cost": {"steel": 16, "parts": 10}, "tech": "steel_fence"},
+		{"note": "换成高钢墙，很难啃动", "health": 720, "project": true, "cost": {"steel": 44, "parts": 26}, "tech": "steel_fence"},
 	]},
 	"spikes": {"name": "地刺", "camp": true, "levels": [
-		{"note": "护栏外铺一圈尖刺，靠过来的丧尸一直掉血，还走不快", "damage": 7.0, "cost": {"scrap": 26, "parts": 5}},
-		{"note": "更长更密的钢刺", "damage": 17.0, "cost": {"scrap": 60, "parts": 18}},
-		{"note": "通上电的钢刺", "damage": 36.0, "project": true, "cost": {"scrap": 90, "parts": 24, "electronics": 24}, "home": 1},
+		{"note": "护栏外铺一圈尖刺，靠过来的丧尸一直掉血，还走不快", "damage": 7.0, "cost": {"scrap": 26, "parts": 5}, "tech": "fence"},
+		{"note": "更长更密的钢刺", "damage": 17.0, "cost": {"steel": 16, "parts": 12}, "tech": "steel_fence"},
+		{"note": "通上电的钢刺", "damage": 36.0, "project": true, "cost": {"steel": 30, "electronics": 26}, "tech": "tesla"},
 	]},
 	"lift": {"name": "升降架", "camp": true, "levels": [
-		{"note": "车尾升起一座高台，站上去丧尸咬不着，枪打得更远更狠", "height": 2.3, "cost": {"scrap": 44, "wood": 20, "parts": 10}},
-		{"note": "升得更高，四周焊上钢板，酸液也只伤一半", "height": 3.1, "project": true, "cost": {"scrap": 90, "parts": 30}, "home": 1},
+		{"note": "车尾升起一座高台，站上去丧尸咬不着，枪打得更远更狠", "height": 2.3, "cost": {"scrap": 44, "wood": 20, "parts": 10}, "tech": "steel_fence"},
+		{"note": "升得更高，四周焊上钢板，酸液也只伤一半", "height": 3.1, "project": true, "cost": {"scrap": 90, "parts": 30}, "tech": "steel_fence"},
 	]},
 	"posts": {"name": "落地炮架", "camp": true, "levels": [
-		{"note": "营地前角立一座炮架，多 1 个炮位", "cost": {"scrap": 36, "parts": 10}},
-		{"note": "后角再立一座，再多 1 个炮位", "project": true, "cost": {"scrap": 70, "parts": 26}, "home": 1},
+		{"note": "营地前角立一座炮架，多 1 个炮位", "cost": {"scrap": 36, "parts": 10}, "tech": "scatter"},
+		{"note": "后角再立一座，再多 1 个炮位", "project": true, "cost": {"scrap": 70, "parts": 26}, "tech": "scatter"},
 	]},
 	"beacon": {"name": "营地灯", "camp": true, "levels": [
-		{"note": "四角亮灯，照亮营地外面，炮台射程 +6 米", "range": 6.0, "cost": {"scrap": 14, "glass": 14, "electronics": 8}},
+		{"note": "四角亮灯，照亮营地外面，炮台射程 +6 米", "range": 6.0, "cost": {"scrap": 14, "glass": 14, "electronics": 8}, "tech": "circuit"},
 	]},
 	"campfire": {"name": "篝火", "camp": true, "levels": [
-		{"note": "车门边生一堆火，站在旁边慢慢回血", "heal": 2.0, "comfort": 5, "cost": {"wood": 24, "scrap": 8}},
-		{"note": "支上锅，搬两把椅子，回血更快", "heal": 4.0, "comfort": 5, "cost": {"wood": 40, "scrap": 24, "cloth": 16}, "home": 1},
+		{"note": "车门边生一堆火，站在旁边慢慢回血", "heal": 2.0, "comfort": 5, "cost": {"wood": 24, "scrap": 8}, "tech": "fire_pit"},
+		{"note": "支上锅，搬两把椅子，回血更快", "heal": 4.0, "comfort": 5, "cost": {"wood": 40, "scrap": 24, "cloth": 16}, "tech": "kitchen"},
 	]},
 }
 
@@ -173,23 +179,23 @@ const GUN_COSTS: Array[float] = [0.8, 1.4, 2.0, 2.8]
 ##     ammo 每次用多少弹药    shots 一次几发    blast 炸开多大一圈    chain 电能跳几只    push 打退多远
 const MOUNTS: Dictionary[String, Dictionary] = {
 	"turret": {"name": "机枪塔", "note": "射得快、打得远，最好养。车上第一座还能换上你合成的枪", "fits": ["gun", "post"],
-		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.18, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}},
+		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.18, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "tech": "turret"},
 	"scatter": {"name": "霰弹炮", "note": "近处一喷一大片，还能把丧尸轰退", "fits": ["gun", "post"],
-		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.7, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}},
+		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.7, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "tech": "scatter"},
 	"flamer": {"name": "喷火塔", "note": "烧成一片，护甲挡不住火", "fits": ["gun", "post"],
-		"gun": {"damage": 4.5, "seconds": 0.12, "range": 8.5, "ammo": 0.08, "blast": 1.7}, "cost": {"scrap": 30, "plastic": 16, "parts": 12}},
+		"gun": {"damage": 4.5, "seconds": 0.12, "range": 8.5, "ammo": 0.08, "blast": 1.7}, "cost": {"scrap": 30, "plastic": 16, "parts": 12}, "tech": "flamer"},
 	"mortar": {"name": "榴弹炮", "note": "打得最远，落地炸一圈，适合打成堆的", "fits": ["gun", "post"],
-		"gun": {"damage": 62.0, "seconds": 2.6, "range": 30.0, "ammo": 1.4, "blast": 3.0, "push": 3.0}, "cost": {"scrap": 46, "parts": 20}, "home": 1},
+		"gun": {"damage": 62.0, "seconds": 2.6, "range": 30.0, "ammo": 1.4, "blast": 3.0, "push": 3.0}, "cost": {"scrap": 46, "parts": 20}, "tech": "flamer"},
 	"tesla": {"name": "电弧塔", "note": "不用弹药，电流在丧尸之间跳，电到就麻", "fits": ["gun", "post"],
-		"gun": {"damage": 24.0, "seconds": 1.1, "range": 13.0, "ammo": 0.0, "chain": 4}, "power": -2, "cost": {"scrap": 36, "glass": 14, "electronics": 26}, "home": 1},
+		"gun": {"damage": 24.0, "seconds": 1.1, "range": 13.0, "ammo": 0.0, "chain": 4}, "power": -2, "cost": {"scrap": 36, "glass": 14, "electronics": 26}, "tech": "tesla"},
 	"roof_box": {"name": "储物箱", "note": "每种材料上限 +10", "fits": ["roof", "left", "right", "rear"],
 		"storage": 10, "cost": {"scrap": 10, "plastic": 8}},
 	"solar": {"name": "太阳能板", "note": "供电 +3", "fits": ["roof"],
-		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "home": 1},
+		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "tech": "solar"},
 	"wind": {"name": "小风车", "note": "供电 +2", "fits": ["roof", "rear"],
 		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}},
-	"antenna": {"name": "天线", "note": "路上多发现 2 处物资", "fits": ["roof", "rear"],
-		"roadside": 2, "power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}},
+	"antenna": {"name": "天线", "note": "地图上看得见附近还没去过的地方", "fits": ["roof", "rear"],
+		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
 		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}},
 	"ram": {"name": "防撞刺", "note": "耐久 +30", "fits": ["nose"],
@@ -220,31 +226,31 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 	"lamp": {"name": "落地灯", "use": "lamp", "note": "温馨度 +3",
 		"comfort": 3, "power": -1, "cost": {"glass": 6, "plastic": 4, "electronics": 4}},
 	"kitchen": {"name": "小厨房", "use": "eat", "note": "温馨度 +6",
-		"comfort": 6, "power": -1, "cost": {"scrap": 21, "glass": 8, "parts": 8}, "home": 1},
+		"comfort": 6, "power": -1, "cost": {"scrap": 21, "glass": 8, "parts": 8}, "tech": "kitchen"},
 	"fridge": {"name": "冰箱", "top": 1.40, "use": "eat", "note": "温馨度 +5",
-		"comfort": 5, "power": -1, "cost": {"scrap": 12, "plastic": 14, "electronics": 9, "parts": 6}, "home": 1},
+		"comfort": 5, "power": -1, "cost": {"scrap": 12, "plastic": 14, "electronics": 9, "parts": 6}, "tech": "kitchen"},
 	"water": {"name": "净水器", "note": "温馨度 +4",
-		"comfort": 4, "power": -1, "cost": {"glass": 10, "plastic": 10, "parts": 6}},
+		"comfort": 4, "power": -1, "cost": {"glass": 10, "plastic": 10, "parts": 6}, "tech": "kitchen"},
 	"planter": {"name": "种植箱", "note": "温馨度 +6",
-		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "home": 2},
+		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "tech": "solar"},
 	"grinder": {"name": "分解机", "use": "factory", "note": "把后备箱里的垃圾分解成材料", "machine": true,
-		"cost": {"scrap": 6}},
+		"cost": {"scrap": 6}, "tech": "grinder"},
 	"lathe": {"name": "零件车床", "use": "factory", "note": "钢铁加塑料，车出零件", "machine": true,
-		"cost": {"scrap": 18, "wood": 8, "plastic": 6}},
+		"cost": {"scrap": 18, "wood": 8, "plastic": 6}, "tech": "lathe"},
 	"circuit": {"name": "电子台", "use": "factory", "note": "塑料、玻璃、零件做成电子件", "machine": true,
-		"cost": {"scrap": 14, "plastic": 14, "parts": 10}},
+		"cost": {"scrap": 14, "plastic": 14, "parts": 10}, "tech": "circuit"},
 	"press": {"name": "弹药机", "use": "factory", "note": "钢铁和零件压成弹药", "machine": true,
-		"power": -1, "cost": {"scrap": 24, "parts": 12}},
+		"power": -1, "cost": {"scrap": 24, "parts": 12}, "tech": "lathe"},
 	"refinery": {"name": "炼油炉", "use": "factory", "note": "塑料和木头炼成燃油", "machine": true,
-		"power": -1, "cost": {"scrap": 28, "glass": 12, "parts": 14}},
+		"power": -1, "cost": {"scrap": 28, "glass": 12, "parts": 14}, "tech": "refinery"},
 	"lab": {"name": "制药台", "use": "factory", "note": "布料和玻璃做成急救包", "machine": true,
-		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}},
+		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}, "tech": "lab"},
 	"drone": {"name": "拾荒无人机", "use": "factory", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "machine": true,
-		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}},
+		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}, "tech": "drone"},
 	"locker": {"name": "储物柜", "top": 1.60, "use": "storage", "note": "每种材料上限 +10",
 		"storage": 10, "cost": {"scrap": 10, "wood": 10}},
 	"workbench": {"name": "工作台", "use": "forge", "note": "每次搜刮多拆出 1 件东西",
-		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}},
+		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}, "tech": "forge"},
 	"ammo": {"name": "弹药架", "top": 1.10, "note": "机枪塔和队友开火更快",
 		"cost": {"scrap": 16, "parts": 3}},
 	# 下面这些便宜又好看，想怎么摆就怎么摆。

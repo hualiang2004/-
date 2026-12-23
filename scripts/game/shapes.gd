@@ -87,6 +87,8 @@ static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}
 static var _materials: Dictionary[String, Material] = {}
 static var _kinds: Dictionary[Color, Kind] = {}
+## 大地图在别的线程里合成网格，两边都会往 _kinds 里记。
+static var _lock := Mutex.new()
 static var _hologram: ShaderMaterial
 static var _highlight: ShaderMaterial
 static var _blob: PlaneMesh
@@ -175,6 +177,7 @@ static func part_is_sculpt(part: Array) -> bool:
 static func kind_of(color: Color) -> Kind:
 	if _KINDS.has(color):
 		return _KINDS[color]
+	_lock.lock()
 	if not _kinds.has(color):
 		var best := Kind.PLAIN
 		var nearest := 0.035
@@ -190,7 +193,9 @@ static func kind_of(color: Color) -> Kind:
 				nearest = gap
 				best = _KINDS[known]
 		_kinds[color] = best
-	return _kinds[color]
+	var kind := _kinds[color]
+	_lock.unlock()
+	return kind
 
 
 ## 把一组部分整体搬到另一个姿势，用来把几件部件合成一个网格。

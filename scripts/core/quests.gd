@@ -1,28 +1,43 @@
 class_name Quests
 extends RefCounted
 ## 主线一步接一步，屏幕上永远告诉玩家下一步做什么、往哪走。
-## 每一步写清楚目标、所在区域和要找的东西；是否完成由 _is_done 判断。
+## 每一步写清楚目标和要去的地方；是否完成由 _is_done 判断。
 
-## 合成机在哪个区域。
+## 合成机在哪个大地方。
 const LAB_ZONE := 3
 
+## at 是要去的地方，编号见 WorldMap.LANDMARKS；没写的就在手边做。
 const STEPS: Array[Dictionary] = [
-	{"id": "salvage", "text": "拆 6 样东西：走到东西旁边，按住攻击键砸开", "zone": 0},
-	{"id": "grind", "text": "回到车上点“工坊”，等分解机把垃圾变成材料"},
-	{"id": "order", "text": "在“工坊”里交掉第一张订单"},
-	{"id": "gun", "text": "点“改造”，在防御页把车顶的机枪塔升到 2 级"},
-	{"id": "craft", "text": "回车上点“武器”，把部件丢进炉子，随机合成一把"},
-	{"id": "stat", "text": "打丧尸捡晶体，打开背包，升一级人物属性"},
-	{"id": "sample", "text": "去诊所，从冷柜里取出病毒样本", "zone": 0, "target": "sample"},
-	{"id": "camp", "text": "在“改造”的防御页造折叠护栏，停好车点右上角“展开营地”"},
-	{"id": "night", "text": "天黑后丧尸又多又凶。守着车，撑到天亮"},
-	{"id": "lathe", "text": "工坊升到 2 级，造一台零件车床"},
-	{"id": "farm", "text": "开车去农场，找林婶", "zone": 1, "target": "lin"},
-	{"id": "filter", "text": "去工地找净水滤芯，和林婶换草药", "zone": 2, "target": "filter"},
-	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "zone": 1, "target": "lin"},
-	{"id": "van", "text": "在“改造”里一点点投材料，把出租车换成面包车"},
-	{"id": "lab", "text": "开往研究所，把样本和草药放进合成机", "zone": 3, "target": "synth"},
-	{"id": "final", "text": "合成机要响一整夜。天黑后守在研究所，撑到天亮", "zone": 3},
+	{"id": "gather", "text": "捡点树枝和石头：走到旁边，按住攻击键"},
+	{"id": "unload", "text": "背着的东西带回修车铺，靠近就会倒进料堆", "at": "bay"},
+	{"id": "bench", "text": "点“成长”，往“木工作台”里投料"},
+	{"id": "stone", "text": "在“成长”里点亮“石斧石镐”，就能砍树了"},
+	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回铺子"},
+	{"id": "fire", "text": "点亮“篝火”和“草床”，夜里有地方睡"},
+	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
+	{"id": "night", "text": "待在铺子里，去草床边睡到天亮", "at": "straw"},
+	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，能背 20 件"},
+	{"id": "crowbar", "text": "捡铁皮、敲矿石，点亮“铁斧和撬棍”"},
+	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
+	{"id": "wrench", "text": "点亮“扳手”，才拆得动报废车"},
+	{"id": "engine", "text": "沿马路往南去镇子北口，拆黄色轿车里的发动机", "at": "engine"},
+	{"id": "battery", "text": "旁边的蓝色皮卡里还有一块好电瓶", "at": "battery"},
+	{"id": "frame", "text": "凑齐 7 样部件，在车棚里一样样装上去", "at": "bay"},
+	{"id": "drive", "text": "上车，沿着马路开一段试试"},
+	{"id": "hut", "text": "攒料点亮“铁皮小屋”，给骨架装上墙和门"},
+	{"id": "forge", "text": "点亮“合成炉”，把部件丢进去合成一把武器"},
+	{"id": "turret", "text": "点亮“机枪塔”，车顶就有火力了"},
+	{"id": "defend", "text": "天黑以后守着车，撑过一波波尸潮"},
+	{"id": "sample", "text": "去镇上的诊所，从冷柜里取出病毒样本", "at": "sample"},
+	{"id": "camp", "text": "点亮“护栏和地刺”，造好护栏，停车后展开营地"},
+	{"id": "farm", "text": "往北开去绿谷农场，找林婶", "at": "lin"},
+	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
+	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "at": "lin"},
+	{"id": "power", "text": "熔炉炼钢，点亮“电锯和切割机”，隧道才切得开"},
+	{"id": "van", "text": "去荒野公路的加油站找图纸，把小屋换成面包车", "at": "plan_van"},
+	{"id": "tunnel", "text": "开到采石岭隧道，把堵路的废车切开", "at": "tunnel"},
+	{"id": "lab", "text": "进研究所，把样本和草药放进合成机", "at": "synth"},
+	{"id": "final", "text": "合成机要响一整夜。车停在研究所，守到天亮", "at": "synth"},
 	{"id": "free", "text": "疫苗做好了，世界在恢复。继续把车养成你的家"},
 ]
 
@@ -42,14 +57,8 @@ static func advance(state: GameState) -> int:
 	return state.step - before
 
 
-## 0.3.0 及更早的存档里存的是第几步，那时还没有工坊这几步。
-const _OLD_ORDER: Array[String] = ["salvage", "craft", "sample", "van", "night", "farm", "filter", "deliver", "lab", "final", "free"]
-
-
 ## 存档里存的是这一步的编号，以后插入新步骤也不会错位。
 static func load_step(saved: Variant) -> int:
-	if saved is float or saved is int:
-		saved = _OLD_ORDER[clampi(int(saved), 0, _OLD_ORDER.size() - 1)]
 	return maxi(0, index_of(str(saved)))
 
 
@@ -60,55 +69,68 @@ static func index_of(id: String) -> int:
 	return -1
 
 
-## 区域能不能去，不能时说明原因。
-static func zone_problem(state: GameState, zone: int) -> String:
-	if zone in [1, 2, 5] and state.clock.day < 2:
-		return "先撑过第一夜"
-	if zone == LAB_ZONE and not state.flags.has("herb"):
-		return "先拿到草药"
-	if zone == LAB_ZONE and state.build.body == "taxi":
-		return "路被废车堵死，出租车闯不过去"
-	return ""
+## 这一步要去的地方，世界坐标；不用去哪儿就是 null。
+static func target(state: GameState) -> Variant:
+	var now := step(state)
+	if now["id"] == "van" and state.flags.has("plan_van"):
+		return null
+	return WorldMap.LANDMARKS[now["at"]] if now.has("at") else null
 
 
-## 第二行提示：支线。
+## 第二行提示：正在凑的部件，或者支线。
 static func side_text(state: GameState) -> String:
+	if state.build.stage == CarBuild.Stage.PARTS and state.step >= index_of("chassis"):
+		var names: Array[String] = []
+		for id in state.car_parts_left():
+			names.append(Tech.CAR_PARTS[id]["name"])
+		return "车还差：" + "、".join(names)
 	if state.flags.has("met_can") and not state.flags.has("can_joined"):
 		return "支线：带 10 个电子件去工地救阿灿，车里要有一张床"
 	return ""
 
 
 static func _is_done(state: GameState, id: String) -> bool:
+	if state.lit.has(id) and id in ["bench", "stone", "board", "crowbar", "wrench", "hut", "turret", "power"]:
+		return true
 	match id:
-		"salvage":
-			return state.salvaged >= 6
-		"grind":
-			return state.factory.ground >= 4
-		"order":
-			return state.factory.delivered >= 1
-		"gun":
-			return state.build.armed_slots().size() >= 2 or state.build.gun_levels.values().any(func(level: int) -> bool: return level >= 2)
+		"gather":
+			return state.salvaged >= 4
+		"unload":
+			return state.build.materials["wood"] + state.build.materials["stone"] >= 4 or state.lit.has("bench")
+		"trees":
+			return state.flags.get("trees", false) or state.lit.has("crowbar")
+		"fire":
+			return state.lit.has("fire_pit") and state.lit.has("straw")
+		"night":
+			return state.clock.day >= 2
+		"cart":
+			return state.lit.has("cart")
+		"chassis":
+			return state.flags.has("kit_frame")
+		"engine":
+			return state.parts.get("engine", 0) > 0 or state.build.fitted.has("engine")
+		"battery":
+			return state.parts.get("battery", 0) > 0 or state.build.fitted.has("battery")
+		"frame":
+			return state.build.stage != CarBuild.Stage.PARTS
+		"drive":
+			return state.flags.has("drove") or state.build.is_home()
+		"forge":
+			return state.lit.has("forge") and state.weapons.any(func(weapon: Weapon) -> bool: return weapon.ids.size() >= 3) or state.lit.has("turret")
+		"defend":
+			return state.threat >= 1
 		"camp":
 			return state.flags.has("camp")
-		"lathe":
-			return state.build.has("lathe")
-		"craft":
-			return state.weapons.any(func(weapon: Weapon) -> bool: return weapon.ids.size() >= 2)
-		"stat":
-			return state.hero.total_level() > 1
-		"sample":
-			return state.flags.has("sample")
-		"van":
-			return state.build.body != "taxi"
-		"night":
-			# 车被拆烂也算熬过来了，不卡主线。
-			return state.clock.day >= 2
+		"sample", "filter":
+			return state.flags.has(id)
 		"farm":
 			return state.flags.has("met_lin")
-		"filter":
-			return state.flags.has("filter")
 		"deliver":
 			return state.flags.has("herb")
+		"van":
+			return state.build.body != "taxi"
+		"tunnel":
+			return state.flags.has("tunnel")
 		"lab":
 			return state.flags.has("synth")
 		"final":

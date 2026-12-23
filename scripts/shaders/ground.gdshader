@@ -1,22 +1,24 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-// 地面和马路画在一张大平面上：泥土、草皮、碎石路肩、柏油路面、裂缝和标线。
-// 用自身坐标取样；巡航时一段路 40 米，所有纹理的周期都能整除 40，接缝看不出来。
+// 整张大地图一块地：泥土、草皮、碎石路肩、柏油路面、裂缝和标线。
+// 每一格的地貌和路口写在 dirts、turfs、roads 三张小图里，一格一个像素。路的算法和 WorldMap.local_road_distance 一致。
 
 uniform sampler2D ground : repeat_enable, filter_linear_mipmap; // 泥土、柏油、草皮
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-uniform vec3 dirt : source_color = vec3(0.45, 0.38, 0.26);
-uniform vec3 turf : source_color = vec3(0.25, 0.33, 0.14);
+uniform sampler2D dirts : source_color, repeat_disable, filter_nearest; // 透明度是草皮占多少
+uniform sampler2D turfs : source_color, repeat_disable, filter_nearest;
+uniform sampler2D roads : repeat_disable, filter_nearest; // r 是路口朝向，g 是不是柏油路
+uniform vec2 corner;
+uniform vec2 cell = vec2(120.0, 150.0);
+uniform float bend = 26.0;
 uniform vec3 tar : source_color = vec3(0.50, 0.475, 0.455);
 uniform vec3 line : source_color = vec3(0.85, 0.56, 0.14);
-uniform float lush = 0.6;
 uniform float road_half = 4.5;
-uniform float paved = 1.0; // 0 是土路，没有标线
 
 varying vec2 at;
 
 void vertex() {
-	at = VERTEX.xz;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
 float stripe(float x, float center, float half_width) {
@@ -24,11 +26,52 @@ float stripe(float x, float center, float half_width) {
 	return (1.0 - smoothstep(half_width - soft, half_width + soft, abs(x - center))) * clamp(half_width * 3.0 / soft, 0.0, 1.0);
 }
 
+float along(vec2 p, vec2 way) {
+	return length(p - way * max(0.0, dot(p, way)));
+}
+
+float road_distance(vec2 p, int bits) {
+	bool north = (bits & 1) != 0;
+	bool east = (bits & 2) != 0;
+	bool south = (bits & 4) != 0;
+	bool west = (bits & 8) != 0;
+	if (north != south && east != west) {
+		vec2 q = p * vec2(east ? 1.0 : -1.0, south ? 1.0 : -1.0);
+		if (q.x < bend && q.y < bend) {
+			return abs(distance(q, vec2(bend)) - bend);
+		}
+		return min(q.y >= bend ? abs(q.x) : 1e4, q.x >= bend ? abs(q.y) : 1e4);
+	}
+	float best = 1e4;
+	if (north) best = min(best, along(p, vec2(0.0, -1.0)));
+	if (east) best = min(best, along(p, vec2(1.0, 0.0)));
+	if (south) best = min(best, along(p, vec2(0.0, 1.0)));
+	if (west) best = min(best, along(p, vec2(-1.0, 0.0)));
+	return best;
+}
+
 void fragment() {
+	vec2 size = vec2(textureSize(roads, 0));
+	vec2 grid = (at - corner) / cell;
+	vec2 here = clamp(floor(grid), vec2(0.0), size - 1.0);
+	vec4 way_info = texelFetch(roads, ivec2(here), 0);
+	float middle_off = road_distance(at - corner - (here + 0.5) * cell, int(way_info.r * 255.0 + 0.5));
+	float paved = way_info.g;
+	// 相邻两格的颜色在边界附近慢慢换过去，边界弯弯曲曲的。
+	vec2 bent = grid + (texture(noise, at * 0.012).rg - 0.5) * 0.45 - 0.5;
+	vec2 blend = smoothstep(0.32, 0.68, fract(bent));
+	ivec2 low = ivec2(clamp(floor(bent), vec2(0.0), size - 1.0));
+	ivec2 high = ivec2(clamp(floor(bent) + 1.0, vec2(0.0), size - 1.0));
+	vec4 dirt_lush = mix(mix(texelFetch(dirts, low, 0), texelFetch(dirts, ivec2(high.x, low.y), 0), blend.x),
+		mix(texelFetch(dirts, ivec2(low.x, high.y), 0), texelFetch(dirts, high, 0), blend.x), blend.y);
+	vec3 turf = mix(mix(texelFetch(turfs, low, 0), texelFetch(turfs, ivec2(high.x, low.y), 0), blend.x),
+		mix(texelFetch(turfs, ivec2(low.x, high.y), 0), texelFetch(turfs, high, 0), blend.x), blend.y).rgb;
+	vec3 dirt = dirt_lush.rgb;
+	float lush = dirt_lush.a;
 	vec3 rough = texture(noise, at * 0.1).rgb;
 	vec3 fine = texture(noise, at * 0.45).rgb;
 	float wide = texture(noise, at * 0.025).r;
-	float off = abs(at.x) + (fine.g - 0.5) * 0.35 + (rough.r - 0.5) * 0.5;
+	float off = middle_off + (fine.g - 0.5) * 0.35 + (rough.r - 0.5) * 0.5;
 	float road = 1.0 - smoothstep(road_half - 0.05, road_half + 0.10, off);
 	float gravel = (1.0 - smoothstep(road_half + 0.1, road_half + 1.3, off)) * (1.0 - road);
 
@@ -49,12 +92,12 @@ void fragment() {
 			way *= 1.0 - crack * 0.6;
 			way = mix(way, way * vec3(0.72, 0.70, 0.74), smoothstep(0.62, 0.66, texture(noise, at * 0.05 + 0.4).r) * 0.6);
 			float worn = smoothstep(0.26, 0.44, fine.g * 0.6 + rough.r * 0.4 + 0.06);
-			float middle = max(stripe(at.x, -0.14, 0.055), stripe(at.x, 0.14, 0.055));
+			float middle = stripe(middle_off, 0.14, 0.055);
 			way = mix(way, line * (0.7 + tarry * 0.6), middle * worn * 0.95);
-			way = mix(way, vec3(0.80, 0.78, 0.72) * (0.65 + tarry * 0.6), stripe(abs(at.x), road_half - 0.42, 0.06) * worn * 0.85);
+			way = mix(way, vec3(0.80, 0.78, 0.72) * (0.65 + tarry * 0.6), stripe(middle_off, road_half - 0.42, 0.06) * worn * 0.85);
 		} else {
 			// 两道车辙，中间长草。
-			float rut = smoothstep(0.9, 0.35, abs(abs(at.x) - 1.1));
+			float rut = smoothstep(0.9, 0.35, abs(middle_off - 1.1));
 			way = dirt * (0.6 + grain.r * 0.8) * (0.88 + rough.r * 0.3) * mix(1.12, 0.74, rut);
 			way = mix(way, lawn, (1.0 - rut) * smoothstep(0.45, 0.65, rough.g) * 0.6);
 		}
