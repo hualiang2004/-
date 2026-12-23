@@ -116,6 +116,9 @@ func _test_foes() -> void:
 	_check(later[0] > first[0], "一夜比一夜多")
 	state.wreck_car()
 	_check(state.night_waves()[0] < later[0] and state.beaten == 1, "没守住的话，下一夜会少来一些")
+	state.siege = true
+	state.build.materials["scrap"] = 40
+	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")
 
 
 ## 整张地图：东西不重叠，任务地点和绝大多数东西都走得到。

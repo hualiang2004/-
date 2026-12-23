@@ -647,14 +647,15 @@ func home_rest(in_car: bool) -> int:
 
 
 ## 车被拆烂了：丧尸抢走四分之一的材料，天亮了才散。返回丢了什么。
+## 守合成机输了不抢东西，车也留得住大半，免得越输越没法再来。
 func wreck_car() -> Dictionary:
 	var lost := {}
-	for material in build.materials:
+	for material in build.materials if not siege else {}:
 		var amount := build.materials[material] / 4
 		if amount > 0:
 			lost[material] = amount
 			build.materials[material] -= amount
-	car_health = build.durability() * 0.35
+	car_health = build.durability() * (0.6 if siege else 0.35)
 	beaten = mini(beaten + 1, 3)
 	siege = false
 	clock.skip_to_dawn()
@@ -668,7 +669,8 @@ func night_waves() -> Array[int]:
 		return []
 	if not build.is_home() or threat == 0 and not lit.has("turret"):
 		return [2, 3]
-	var strength := maxi(2, 2 + floori(mini(threat, 12) * 1.4) + (2 if build.body == "fire" else 0) - beaten * 2)
+	# 最后一夜来多少不跟着天数涨，回头多攒几天再来只会更轻松。
+	var strength := maxi(2, 2 + floori(mini(threat, 3 if siege else 12) * 1.4) + (2 if build.body == "fire" else 0) - beaten * 2)
 	if siege:
 		return [maxi(2, strength - 3), maxi(2, strength - 2), maxi(2, strength - 1), strength, strength + 1]
 	return [strength, strength + 1, strength + 3]

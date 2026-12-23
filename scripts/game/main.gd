@@ -1147,7 +1147,7 @@ func _on_car_wrecked() -> void:
 			_step_outside()
 		battle.populate()
 		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n%s" % [
-			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else "没什么值钱的可抢。",
+			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
 			"\n合成机停了，下一个夜晚会重新响起来。" if retry else "",
 			"天黑前把营地展开，护栏和炮台升上去，记得修车。" if home else "骨架车挡不住丧尸，夜里把它停在一边，人躲进铺子里。"], [["继续", func() -> void: pass]])
 		_save())
