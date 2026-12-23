@@ -519,7 +519,8 @@ func _change_car(body: String) -> void:
 
 func _spare_parts() -> Array[String]:
 	var result: Array[String] = []
-	for id: String in main.state.parts:
+	# 点亮机枪塔以前炉子不收造枪的部件。
+	for id: String in main.state.parts.keys().filter(main.state.can_forge):
 		for i in main.state.parts[id] - (6 if id in _KEEP else 0):
 			result.append(id)
 	return result
@@ -543,7 +544,9 @@ func _craft_weapon() -> void:
 		spare.sort_custom(func(a: String, b: String) -> bool: return _part_worth(a) > _part_worth(b))
 		for id in spare.slice(0, 6):
 			await _put(id)
+		var had := state.weapons.size()
 		var made := await _forge()
+		_check(state.weapons.size() == had + 1, "点了合成就多出一把武器")
 		print("  合成了：%s｜%s" % [made.full_title(), made.summary()])
 	await _tap(panel.weapon_button(_best_weapon(_worth)))
 	await _tap(panel.button("equip"))
