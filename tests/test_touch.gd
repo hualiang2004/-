@@ -9,7 +9,7 @@ func run() -> void:
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_welding, _test_storeys, _test_zones,
-			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_foe_skills, _test_dead_foe_while_paused,
+			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
 		main.state.clock.hour = 8.0
@@ -1094,6 +1094,30 @@ func _test_faint() -> void:
 
 
 ## 丧尸刚倒下就弹出对话框，模型释放以后再继续，不能崩溃。
+## 最后一夜昏过去，天亮了疫苗也做好了：先说昏倒，再放结局，之后照样能进改造。
+func _test_faint_at_last_dawn() -> void:
+	var state := main.state
+	if main.flow.is_on_foot():
+		await _enter_car()
+	await _menu("exit")
+	await _until_ready()
+	state.siege = true
+	state.clock.hour = 5.0
+	main._on_player_down()
+	await _until_ready()
+	_check(not state.clock.is_night() and state.flags.has("vaccine") and main.hud.is_dialog_open(), "昏着的时候天亮，也算守住了")
+	await _dialog()
+	await _frame()
+	_check(main.hud.is_dialog_open(), "关掉昏倒的说明，接着是结局")
+	await _dialog()
+	await _frame()
+	_check(not main.hud.is_dialog_open() and main.flow.state == GameFlow.State.IN_CAR, "看完结局坐在车里")
+	await _menu("build")
+	_check(main.flow.state == GameFlow.State.BUILDING, "之后还能进改造")
+	await _tap(main.hud.build_panel.button("done"))
+	state.flags.erase("vaccine")
+
+
 func _test_dead_foe_while_paused() -> void:
 	await _menu("exit")
 	var foe := main.battle._spawn("walker", main.player.position + Vector3(2, 0, 0))

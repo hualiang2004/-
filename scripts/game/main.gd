@@ -995,6 +995,7 @@ func _on_player_down() -> void:
 	if switching:
 		return
 	var home := state.build.is_home()
+	var final := state.siege
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()
@@ -1019,7 +1020,10 @@ func _on_player_down() -> void:
 			_stand_at(Shop.at("straw") + Vector3(-1.6, 0, -1.2), 90.0)
 		_arrive_here()
 		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s" % [
-			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else ""], [["继续", func() -> void: pass]])
+			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else ""], [["继续", func() -> void:
+				# 昏着的时候天亮了，疫苗也做好了。
+				if final and not state.siege:
+					_show_ending()]])
 		_save())
 
 

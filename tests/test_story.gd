@@ -678,7 +678,9 @@ func _spend_night() -> void:
 		if main.flow.state == GameFlow.State.IN_CAR:
 			if _style != "melee" and state.car_health > 0.0:
 				await _set_camp(true)
-			if state.car_health < state.build.durability() * 0.5 and state.recipe_problem("repair") == "" and state.car_health > 0.0:
+			if main.switching:
+				await _until_ready()
+			elif state.car_health < state.build.durability() * 0.5 and state.recipe_problem("repair") == "" and state.car_health > 0.0:
 				await _repair(3)
 			elif _style == "gun" and state.car_health > 0.0 and state.supplies["ammo"] > 5 and not main.switching:
 				await _menu("gun")
