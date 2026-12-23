@@ -328,7 +328,7 @@ def straw_paint(p, n, bend):
     r = np.hypot(p[:, 0], p[:, 2] - .01); a = np.arctan2(p[:, 0], p[:, 2]); w = np.sin(np.where(p[:, 1] > 1.285, p[:, 1], r) * 520) * np.sin(a * 46 + np.floor(np.where(p[:, 1] > 1.285, p[:, 1], r) * 83) * 1.57)
     c = np.tile(rgb('d9b466'), (len(p), 1)) * (.86 + .16 * w)[:, None]; return mix(c, rgb('a8432f') * (.85 + .3 * fbm(p, 30))[:, None], smooth(.020, .018, np.abs(p[:, 1] - 1.297)) * (r < .20))
 def apron(p):
-    d = np.abs(top(.60, 0, 0, collar=False)(p) - .008) - .005; d = np.maximum(d, np.maximum(p[:, 2] + .015, np.maximum(np.abs(p[:, 0]) - .085 - .08 * smooth(.72, .66, p[:, 1]), np.maximum(p[:, 1] - .86, .64 - p[:, 1]))))
+    d = np.abs(top(.60, 0, 0, collar=False)(p) - .018) - .006; d = np.maximum(d, np.maximum(p[:, 2] + .015, np.maximum(np.abs(p[:, 0]) - .085 - .08 * smooth(.72, .66, p[:, 1]), np.maximum(p[:, 1] - .86, .64 - p[:, 1]))))
     s = np.abs(np.hypot(p[:, 0] / 1.06, p[:, 2] / .90) - .122 - .05 * np.clip((.65 - p[:, 1]) / .25, 0, 1) - .004 * np.sin(p[:, 0] * 80)) - .005; s = np.maximum(s, np.maximum(p[:, 2] + .03, np.maximum(p[:, 1] - .665, .40 - p[:, 1]))); d = join(d, s, .01)
     return join(d, box(p, (0, .565, -.150), (.060, .038, .014), .010), .004)
 def lin():
