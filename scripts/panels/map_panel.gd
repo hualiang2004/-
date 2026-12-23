@@ -1,68 +1,60 @@
 class_name MapPanel
-extends Control
+extends Page
 ## 整屏地图：去过的地方才看得清，没去过的只有路和一片灰。点一下选目的地，车能自己沿路开过去。
 ## 只负责画和转发点击。
 
-signal closed
 ## 让车自动开过去，或者只在方位条上标出来。
 signal go_pressed(at: Vector3)
 signal pin_pressed(at: Vector3)
 
-const _BACK := Color(0.055, 0.075, 0.094, 0.94)
-const _MAP := Rect2(40, 60, 960, 960)
-const _SIDE := 1060.0
 const _GROUND: Array[Color] = [
 	Color("5d6b58"), Color("6f7a45"), Color("7a6c56"), Color("56666f"), Color("7b7350"), Color("41573f")]
-const _UNKNOWN := Color("20272d")
+const _UNKNOWN := Color("123349")
 const _ROAD := Color("c9bfa6")
-const _FADED_ROAD := Color("4b5257")
+const _FADED_ROAD := Color("2d5670")
 
 ## 整张地图的边长，米。
 static var _span := maxf(WorldMap.bounds().size.x, WorldMap.bounds().size.y)
 
-var _ui := TouchUi.new()
-var _body := Control.new()
-var _canvas := Control.new()
+var card := InfoCard.new()
+
+var _canvas := MapCanvas.new()
 var _state: GameState
 var _here := Vector3.ZERO
 var _heading := 0.0
 var _car := Vector3.INF
 var _in_car := false
 var _chosen := Vector3.INF
-var _title: Label
-var _note: Label
-var _go: Label
-var _pin: Label
-var _close: Label
+
+
+## 地图那一块，点一下告诉外面点在哪。
+class MapCanvas extends UiTouchable:
+	signal tapped(at: Vector2)
+
+	func _init() -> void:
+		super()
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+
+	func touch_began(_finger: int, at: Vector2) -> void:
+		tapped.emit(at)
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	var back := TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(-300, 0, 600, 0), _BACK, 0)
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_body)
-	TouchUi.anchor(_body, Control.PRESET_CENTER_TOP, Rect2(-960, 0, 1920, 1080))
-	_body.add_child(_canvas)
-	TouchUi.anchor(_canvas, Control.PRESET_TOP_LEFT, _MAP)
+	super()
+	var row := _columns()
+	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_canvas.draw.connect(_draw_map)
-	var corner := Control.PRESET_TOP_LEFT
-	_title = TouchUi.add_text(_body, corner, Rect2(_SIDE, 150, 780, 70), 52)
-	_note = TouchUi.add_text(_body, corner, Rect2(_SIDE, 230, 760, 330), 32)
-	_note.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_note.modulate = Color(0.85, 0.89, 0.92)
-	_go = _ui.add_button(_body, corner, Rect2(_SIDE, 600, 520, 120), func() -> void: go_pressed.emit(_chosen), 42)
-	_pin = _ui.add_button(_body, corner, Rect2(_SIDE, 740, 520, 100), _press_pin, 36)
-	_close = _ui.add_button(_body, corner, Rect2(1920 - 40 - 200, 40, 200, 90), closed.emit, 40)
-	_close.text = "返回"
-
-
-func press_at(at: Vector2) -> bool:
-	if not visible:
-		return false
-	if not _ui.press_at(at) and _canvas.get_global_rect().has_point(at):
-		choose(to_world((at - _canvas.global_position) / _canvas.get_global_transform().get_scale()))
-	return true
+	_canvas.resized.connect(_canvas.queue_redraw)
+	_canvas.tapped.connect(func(at: Vector2) -> void:
+		Sounds.play("tap", -12.0)
+		choose(to_world(_canvas.get_global_transform().affine_inverse() * at)))
+	row.add_child(_canvas)
+	row.add_child(card)
+	card.action_pressed.connect(func(index: int) -> void:
+		if index == 0 and _in_car:
+			go_pressed.emit(_chosen)
+		else:
+			_press_pin())
 
 
 ## in_car 是人在能开的车上，可以让它自己开过去。
@@ -73,37 +65,37 @@ func open(state: GameState, here: Vector3, heading: float, in_car: bool) -> void
 	_in_car = in_car
 	_car = state.car_pose.origin if state.build.stage != CarBuild.Stage.PARTS else Vector3.INF
 	visible = true
+	show_nav("map")
+	set_nav_mark("tree", Tech.ready_count(state) > 0)
 	choose(state.pin)
-
-
-func close() -> void:
-	visible = false
 
 
 ## 选中地图上一处。没选时右边写现在的目标。
 func choose(at: Vector3) -> void:
 	_chosen = at
 	var target: Variant = Quests.target(_state)
+	card.clear()
 	if at == Vector3.INF:
-		_title.text = "点一下地图，选要去的地方"
-		_note.text = "现在的目标：%s" % Quests.step(_state)["text"]
-	else:
-		var index := WorldMap.index_at(at)
-		var known := _state.seen.has(index)
-		_title.text = WorldMap.title(index) if known else "没去过的地方"
-		var lines: Array[String] = ["离你 %d 米" % roundi(_flat(at, _here))]
-		if known:
-			var info := ZonePlan.ZONES[WorldMap.biome(index)]
-			lines.append("危险 %s    特产：%s" % ["★".repeat(info["danger"]), info["rich"]])
-			lines.append(info["note"])
-		else:
-			lines.append("走近了才看得清。")
-		if target != null and _flat(target, at) < 60.0:
-			lines.append("任务目标在这附近")
-		_note.text = "\n".join(lines)
-	TouchUi.set_button(_go, "沿着马路自动开过去" if _in_car and at != Vector3.INF else "")
-	var same := at != Vector3.INF and _state.pin != Vector3.INF and _flat(at, _state.pin) < 1.0
-	TouchUi.set_button(_pin, "" if at == Vector3.INF else ("取消标记" if same else "标在方位条上"))
+		card.show_head("主线", "现在的目标", Quests.step(_state)["text"], UiTheme.ACCENT_DEEP.darkened(0.25))
+		card.show_text("点一下地图，选要去的地方。")
+		_canvas.queue_redraw()
+		return
+	var index := WorldMap.index_at(at)
+	var known := _state.seen.has(index)
+	var info := ZonePlan.ZONES[WorldMap.biome(index)]
+	card.show_head("去过" if known else "没去过", WorldMap.title(index) if known else "没去过的地方", info["note"] if known else "走近了才看得清。",
+		_GROUND[WorldMap.biome(index)].lightened(0.1) if known else Color("5f7d8e"))
+	var rows: Array = [["离你", "%d 米" % roundi(_flat(at, _here))]]
+	if known:
+		rows.append(["危险", "★".repeat(info["danger"])])
+	card.show_rows(rows)
+	var text: String = "特产：" + info["rich"] if known else ""
+	if target != null and _flat(target, at) < 60.0:
+		text += ("\n" if text != "" else "") + "任务目标在这附近"
+	card.show_text(text, Color("ffe3a0"))
+	var same := _state.pin != Vector3.INF and _flat(at, _state.pin) < 1.0
+	var pin := ["取消标记" if same else "标在方位条上", TouchButton.Look.NORMAL, true]
+	card.set_actions([["沿路自动开过去", TouchButton.Look.PRIMARY, true], pin] if _in_car else [[pin[0], TouchButton.Look.NORMAL if same else TouchButton.Look.PRIMARY, true]])
 	_canvas.queue_redraw()
 
 
@@ -112,12 +104,12 @@ func _press_pin() -> void:
 	pin_pressed.emit(Vector3.INF if same else _chosen)
 
 
-func go_button() -> Label:
-	return _go
+func go_button() -> TouchButton:
+	return card.action(0)
 
 
-func pin_button() -> Label:
-	return _pin
+func pin_button() -> TouchButton:
+	return card.action(1 if _in_car else 0)
 
 
 ## 世界里的一点在屏幕上的位置，测试用。
@@ -127,13 +119,19 @@ func screen_point(at: Vector3) -> Vector2:
 
 func to_map(at: Vector3) -> Vector2:
 	var space := WorldMap.bounds()
-	return (Vector2(at.x, at.z) - space.position) / _span * _MAP.size.x
+	return _frame().position + (Vector2(at.x, at.z) - space.position) / _span * _frame().size.x
 
 
 func to_world(at: Vector2) -> Vector3:
 	var space := WorldMap.bounds()
-	var point := (at / _MAP.size.x * _span + space.position).clamp(space.position + Vector2.ONE * 6.0, space.end - Vector2.ONE * 6.0)
+	var point := ((at - _frame().position) / _frame().size.x * _span + space.position).clamp(space.position + Vector2.ONE * 6.0, space.end - Vector2.ONE * 6.0)
 	return Vector3(point.x, 0, point.y)
+
+
+## 地图画在画布里的哪一块：正方形，尽量大，居中。
+func _frame() -> Rect2:
+	var side := minf(_canvas.size.x, _canvas.size.y)
+	return Rect2((_canvas.size - Vector2.ONE * side) * 0.5, Vector2.ONE * side)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
@@ -145,7 +143,9 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 func _draw_map() -> void:
 	if _state == null:
 		return
-	var unit := _MAP.size.x / _span
+	var unit := _frame().size.x / _span
+	_canvas.draw_rect(_frame().grow(5.0), UiTheme.INK)
+	_canvas.draw_rect(_frame().grow(7.0), UiTheme.BORDER, false, 3.0)
 	for index in WorldMap.count():
 		var area := WorldMap.area(index)
 		var box := Rect2(to_map(Vector3(area.position.x, 0, area.position.y)), area.size * unit)
@@ -160,15 +160,15 @@ func _draw_map() -> void:
 	for index in WorldMap.count():
 		if _state.seen.has(index) and (WorldMap.zone_of(index) >= 0 or index == WorldMap.home_index()):
 			var middle := to_map(WorldMap.origin(index))
-			UiTheme.draw_text(_canvas, middle + Vector2(-60, 56), WorldMap.title(index), 22, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 120)
-	_mark("home", WorldMap.LANDMARKS["bay"], Color("9ad0ff"))
+			UiTheme.draw_text(_canvas, middle + Vector2(-80, 58), WorldMap.title(index), 25, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 160)
+	_mark("home", WorldMap.LANDMARKS["bay"], UiTheme.TAG)
 	if _car != Vector3.INF:
-		_mark("drive", _car, UiTheme.WARN)
+		_mark("car", _car, UiTheme.TEXT)
 	if not _state.dropped.is_empty():
 		_mark("bag", Vector3(_state.dropped["at"][0], 0, _state.dropped["at"][1]), UiTheme.DANGER)
 	var target: Variant = Quests.target(_state)
 	if target != null:
-		_mark("place", target, Color("ffd24a"))
+		_mark("place", target, UiTheme.ACCENT)
 	if _state.pin != Vector3.INF:
 		_mark("place", _state.pin, UiTheme.GOOD)
 	if _chosen != Vector3.INF:
@@ -177,12 +177,14 @@ func _draw_map() -> void:
 	var arrow := PackedVector2Array()
 	for corner: Vector2 in [Vector2(0, -17), Vector2(12, 13), Vector2(0, 6), Vector2(-12, 13)]:
 		arrow.append(at + corner.rotated(-_heading))
+	_canvas.draw_polyline(arrow + PackedVector2Array([arrow[0], arrow[1]]), UiTheme.INK, 7.0, true)
 	_canvas.draw_colored_polygon(arrow, Color.WHITE)
 
 
 func _mark(glyph: String, at: Vector3, ink: Color) -> void:
 	var middle := to_map(at)
-	_canvas.draw_circle(middle, 19.0, Color(0.05, 0.07, 0.09, 0.85))
+	_canvas.draw_circle(middle, 21.0, UiTheme.INK, true, -1.0, true)
+	_canvas.draw_circle(middle, 20.0, ink, false, 2.5, true)
 	UiGlyph.paint(_canvas, glyph, Rect2(middle - Vector2.ONE * 14.0, Vector2.ONE * 28.0), ink)
 
 
@@ -215,4 +217,4 @@ func _draw_ridge(index: int, unit: float) -> void:
 			for i in 5:
 				var at := to_map(middle + Vector3(way.x, 0, way.y) * lerpf(gap, 1.0, (i + 0.5) / 5.0))
 				var tall := 13.0 * unit
-				_canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(-tall, tall * 0.7), at + Vector2(0, -tall), at + Vector2(tall, tall * 0.7)]), Color("8d8577") if _state.seen.has(index) else Color("5a5a58"))
+				_canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(-tall, tall * 0.7), at + Vector2(0, -tall), at + Vector2(tall, tall * 0.7)]), Color("8d8577") if _state.seen.has(index) else Color("35607a"))

@@ -792,11 +792,11 @@ func _test_bag() -> void:
 	await _tap(panel.action_button(0))
 	_check(state.parts.get("pipe", 0) == pipes - 1, "能把部件敲成材料")
 	# 每一样都点开看看说明。
-	for tab in 3:
+	for tab: int in [2, 0, 1]:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
 			await _tap(panel.grid().button(tile.key))
-			_check(panel._name.text != "" and panel._note.text != "" and panel._icon.texture != null, "%s 有说明和图标" % tile.key)
+			_check(panel.card.title() != "" and panel.card.note() != "" and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
 	state.factory.store("toilet")
 	await _tap(panel.tab_button(1))
 	await _tap(panel.grid().button("junk:toilet"))

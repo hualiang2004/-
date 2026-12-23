@@ -1,6 +1,6 @@
 [gd_resource type="FontVariation" load_steps=3 format=3]
 
-[ext_resource type="FontFile" path="res://assets/fonts/SairaCondensed-Medium.ttf" id="1"]
+[ext_resource type="FontFile" path="res://assets/fonts/BarlowCondensed-Bold.ttf" id="1"]
 [ext_resource type="FontFile" path="res://assets/fonts/NotoSansSC-subset.otf" id="2"]
 
 [resource]

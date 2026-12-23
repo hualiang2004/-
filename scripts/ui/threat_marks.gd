@@ -1,7 +1,7 @@
 class_name ThreatMarks
 extends Control
 ## 刚刚是谁打中了车、人或护栏：在画面里的头顶一个小红标，在画面外的用箭头指方向。
-## 红色实心是打车和打人，橙色空心是啃护栏。只画不接手指，打中后慢慢变淡。
+## 红底是打车和打人，深蓝底黄边是啃护栏。只画不接手指，打中后慢慢变淡。
 
 ## 最多同时几个箭头。
 const MOST := 4
@@ -10,10 +10,10 @@ const MERGE_DEGREES := 28.0
 
 ## 箭头沿着屏幕边缘排成一圈，离边这么远。上面让开状态和任务，左下、右下的角让开摇杆和按键。
 const _SIDE := 70.0
-const _TOP := 290.0
-const _BOTTOM := 190.0
+const _TOP := 300.0
+const _BOTTOM := 230.0
 const _STICK := Vector2(390, 370)
-const _KEYS := 720.0
+const _KEYS := 760.0
 const _ARROW := 30.0
 const _MARK := 15.0
 
@@ -103,16 +103,14 @@ func _draw() -> void:
 		_shape(PackedVector2Array([tip, tip - way * grow * 1.15 + across * grow, tip - way * grow * 0.7, tip - way * grow * 1.15 - across * grow]), hit)
 
 
+## 和路牌一个样子：深蓝底边，里面红底白边，啃护栏的是深蓝底黄边。
 func _shape(points: PackedVector2Array, hit: Hit) -> void:
 	var clear := clampf(hit.fresh * 1.3, 0.0, 1.0)
 	var ring := points.duplicate()
 	ring.append_array([points[0], points[1]])
-	draw_polyline(ring, Color(0, 0, 0, 0.55 * clear), 9.0, true)
-	if hit.fence:
-		draw_polyline(ring, Color(UiTheme.WARN, clear), 4.0, true)
-	else:
-		draw_colored_polygon(points, Color(UiTheme.DANGER, clear))
-		draw_polyline(ring, Color(UiTheme.DANGER.lightened(0.35), clear), 2.0, true)
+	draw_polyline(ring, Color(UiTheme.INK, 0.75 * clear), 11.0, true)
+	draw_colored_polygon(points, Color(UiTheme.INK if hit.fence else UiTheme.DANGER, clear))
+	draw_polyline(ring, Color(UiTheme.ACCENT if hit.fence else Color("ffe9e4"), clear), 4.0 if hit.fence else 3.0, true)
 
 
 ## 刚打中的一瞬间放大一点。

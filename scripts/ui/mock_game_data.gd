@@ -4,7 +4,7 @@ extends Control
 ## 它也是接线的范例：真正的游戏就是照这个样子连接信号、写入数据。
 ## 正式游戏里没有这个节点。
 
-const _HELP := "F1-F3 巡航/搜刮/建造  F4 扣油  F5 扣耐久  F6 扣血  F7 换威胁  F8 路障  F9 酸雨  F10 背包  F11 用电  F12 换车"
+const _HELP := "F1-F3 巡航/搜刮/建造  F4 扣油  F5 扣耐久  F6 扣血  F7 换威胁  F8 路障  F9 酸雨  F10 背包  F11 用电  F12 换车辆等级"
 ## 编号、名字、分类、用电、个数
 const _FURNITURE: Array[Array] = [
 	["bed", "床", "survive", 0], ["kitchen", "小厨房", "survive", 1], ["water", "净水器", "survive", 1], ["planter", "种植箱", "survive", 1],
@@ -51,8 +51,22 @@ func _ready() -> void:
 	data.poi_distance = 480
 	data.car_distance = 36
 	data.clock = "第 3 天  17:20"
-	data.objective = "收集疫苗材料"
-	ui.explore.set_quick([_action("medkit", "急救", "hp", "2"), _action("food", "吃", "hunger", "3")])
+	data.clock_note = "离天黑 9 小时"
+	data.objective = "去镇上的诊所，从冷柜里取出病毒样本"
+	data.objective_distance = 128
+	data.level = 7
+	data.xp = 812
+	data.xp_need = 940
+	data.car_name = "面包车"
+	data.car_level = 4
+	data.track_title = "双层面包车"
+	data.track_needs = [[null, 52, 70], [null, 18, 18]]
+	data.weapon_name = "战斧"
+	data.weapon_note = "精良"
+	data.weapon_color = Color("62d957")
+	ui.explore.set_quick([_action("medkit", "", "medkit", "2"), _action("food", "", "hunger", "3")])
+	for hud: HudBase in [ui.cruise, ui.explore, ui.build]:
+		hud.set_top([_action("bag", "背包", "bag", "5/14"), _action("tree", "成长", "grow", "!"), _action("map", "地图", "map", "")])
 	_show_furniture()
 
 
@@ -77,8 +91,11 @@ func _connect_ui() -> void:
 	ui.explore.attack_changed.connect(func(on: bool) -> void: note("攻击 %s" % on))
 	ui.explore.interact_changed.connect(_on_interact)
 	ui.explore.flashlight_toggled.connect(func(on: bool) -> void: note("手电筒 %s" % on))
-	ui.explore.bag_pressed.connect(open_inventory)
-	ui.explore.action_pressed.connect(func(id: String) -> void: note("快捷键 " + id))
+	ui.explore.swap_pressed.connect(func() -> void: note("换武器"))
+	ui.explore.action_pressed.connect(func(id: String) -> void:
+		note("快捷键 " + id)
+		if id == "bag":
+			open_inventory())
 
 	# 建造：OnFurnitureSelected、旋转、确认、拆除。
 	ui.build.furniture_selected.connect(_on_furniture_selected)
@@ -105,7 +122,7 @@ func _process(delta: float) -> void:
 		_target_left -= delta
 		if _target_left < -4.0:
 			_target_left = 3.0
-		ui.explore.set_interact("拾取 罐头" if _target_left < 0.0 else "")
+		ui.explore.set_interact("拾取 罐头" if _target_left < 0.0 else "", 0.0, true)
 		ui.explore.set_crosshair(true, _target_left < 0.0)
 
 
@@ -150,7 +167,7 @@ func run(command: String) -> void:
 		"hp": data.hp = data.hp - 15 if data.hp > 0 else 100.0
 		"threat": data.threat_level = ((data.threat_level + 1) % 4) as UiData.ThreatLevel
 		"power": data.power_used = (data.power_used + 2) % 9
-		"stage": data.vehicle_stage = (data.vehicle_stage % 3 + 1) as UiData.VehicleStage
+		"stage": data.car_level = data.car_level % 7 + 1
 		"roadblock": open_roadblock()
 		"storm": open_storm()
 		"bag": open_inventory()
@@ -257,7 +274,7 @@ func _build_test_bar() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	bar.position += Vector2(28, -120)
 	for pair: Array in [["cruise", "巡航"], ["explore", "搜刮"], ["build", "建造"], ["fuel", "扣油"], ["hull", "扣耐久"], ["hp", "扣血"],
-			["threat", "换威胁"], ["roadblock", "路障"], ["storm", "酸雨"], ["bag", "背包"], ["power", "用电"], ["stage", "换车"]]:
+			["threat", "换威胁"], ["roadblock", "路障"], ["storm", "酸雨"], ["bag", "背包"], ["power", "用电"], ["stage", "车等级"]]:
 		var button := TouchButton.new()
 		button.text = pair[1]
 		button.font_size = 22

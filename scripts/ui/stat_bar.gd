@@ -1,14 +1,16 @@
 @tool
 class_name StatBar
 extends Control
-## 一条数值。平时是一个白色线条图标加数字；main 打开时是大号数字加一条细长的横条。绑定 UiData 里的一个字段。
+## 一条数值，绑定 UiData 里的一个字段。main 是中下方那条粗的生命，里面写数字；其余是小图标加细条。
 
 ## 对应 UiData 的字段名：fuel、hull、hp、hunger、infection。
 @export var field: StringName = &"fuel"
-## 生命用的大号样子。
 @export var main := false
 ## 越高越危险，例如感染。
 @export var inverted := false
+
+const _INKS: Dictionary[StringName, Color] = {
+	&"hp": Color("3fbf83"), &"hunger": Color("ffa53a"), &"infection": UiTheme.SICK, &"hull": Color("3fbf83"), &"fuel": UiTheme.XP}
 
 var _value := 100.0
 
@@ -24,16 +26,19 @@ func show_value(value: float) -> void:
 		queue_redraw()
 
 
-func _draw() -> void:
+func ink() -> Color:
 	var ratio := clampf(_value / 100.0, 0.0, 1.0)
-	var ink := UiTheme.level_color(1.0 - ratio if inverted else ratio)
+	var alarm := UiTheme.level_color(1.0 - ratio if inverted else ratio)
+	return _INKS[field] if alarm != UiTheme.DANGER else alarm
+
+
+func _draw() -> void:
+	var ratio := _value / 100.0
 	if main:
-		var number := str(ceili(_value))
-		UiTheme.draw_text(self, Vector2(0, 32), number, 38, ink)
-		var wide := get_theme_default_font().get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
-		UiTheme.draw_text(self, Vector2(wide + 2, 32), "/100", 27, UiTheme.DIM)
-		draw_rect(Rect2(0, size.y - 9, size.x, 7), Color(0, 0, 0, 0.42))
-		draw_rect(Rect2(0, size.y - 9, size.x * ratio, 7), ink)
+		UiTheme.draw_bar(self, Rect2(Vector2.ZERO, size), ratio, ink())
+		UiTheme.draw_text(self, Vector2(0, size.y * 0.5 + 11.0), "%d / 100" % ceili(_value), 30, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
-	UiGlyph.paint(self, String(field), Rect2(0, 4, 32, 32), ink, 0.0, true)
-	UiTheme.draw_text(self, Vector2(38, 30), str(ceili(_value)), 27, ink)
+	var side := size.y
+	UiGlyph.paint(self, String(field), Rect2(0, 0, side, side), UiTheme.TEXT if ink() != UiTheme.DANGER else UiTheme.DANGER, 0.0, true)
+	var tall := 14.0
+	UiTheme.draw_bar(self, Rect2(side + 10.0, (side - tall) * 0.5, size.x - side - 12.0, tall), ratio, ink())

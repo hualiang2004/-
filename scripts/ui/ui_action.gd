@@ -8,8 +8,6 @@ var text := ""
 var icon: Texture2D
 var glyph := ""
 var badge := ""
-## 底部快捷栏里的格子，active 是正拿着的那格。
-var slot := false
 var active := false
 var look := TouchButton.Look.NORMAL
 var enabled := true

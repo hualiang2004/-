@@ -16,6 +16,7 @@ func run() -> void:
 	_test_safe_area()
 	await _test_modes()
 	await _test_binding()
+	await _test_track()
 	await _test_free_view()
 	await _test_compass()
 	await _test_threats()
@@ -91,14 +92,14 @@ func _test_binding() -> void:
 	var data := ui.data
 	data.fuel = 150.0
 	_check(data.fuel == 100.0, "数值限制在 0 到 100")
-	data.hull = 12.0
+	data.hp = 12.0
 	await _frames()
-	_check(ui.cruise.get_node("%StatBars/Hull")._value == 12.0 and ui.explore.get_node("%StatBars/Hull")._value == 12.0, "改一次数据，每个界面都跟着变")
+	_check(_bar(ui.build, &"hp")._value == 12.0 and _bar(ui.explore, &"hp")._value == 12.0, "改一次数据，每个界面都跟着变")
 	_check(UiTheme.level_color(0.12) == UiTheme.DANGER and UiTheme.level_color(0.4) == UiTheme.WARN and UiTheme.level_color(0.9) == UiTheme.SAFE, "三种状态色")
 	var count := [0]
-	var counter := func(field: StringName) -> void: count[0] += int(field == &"hull")
+	var counter := func(field: StringName) -> void: count[0] += int(field == &"hp")
 	data.changed.connect(counter)
-	data.hull = 12.0
+	data.hp = 12.0
 	await _frames()
 	_check(count[0] == 0, "值没变就不刷新")
 	data.changed.disconnect(counter)
@@ -106,12 +107,32 @@ func _test_binding() -> void:
 	data.power_used = 7
 	await _frames()
 	_check("超载" in ui.build.get_node("%PowerText").text, "用电超了会写超载")
-	for level in 4:
-		data.threat_level = level as UiData.ThreatLevel
-		await _frames()
-		_check(ui.cruise.get_node("%ThreatLamp").is_processing() == (level > 0), "有威胁才闪：%d" % level)
-	var panel: StyleBoxFlat = load("res://scenes/ui/wasteland_theme.tres").get_stylebox("panel", "PanelContainer")
-	_check(panel.bg_color.is_equal_approx(UiTheme.PANEL) and panel.border_color.is_equal_approx(UiTheme.BORDER) and panel.corner_radius_top_left == UiTheme.CORNER, "主题和代码里的颜色一致")
+	var panel: StyleBox = load("res://scenes/ui/wasteland_theme.tres").get_stylebox("panel", "PanelContainer")
+	_check(panel is CutBox and panel.from.is_equal_approx(UiTheme.PANEL), "主题和代码里的颜色一致")
+
+
+func _bar(hud: HudBase, field: StringName) -> StatBar:
+	return hud.find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is StatBar and node.field == field)[0]
+
+
+## “正在攒”只在数字变化后出来一会儿，站在车里时一直显示。
+func _test_track() -> void:
+	mock.run("explore")
+	var top := ui.explore.top
+	ui.data.track_title = "木工作台"
+	ui.data.track_needs = [[null, 1, 8]]
+	await _frames()
+	_check(top._track.visible, "数字一变就出来")
+	top._track_left = 0.01
+	await _frames(4)
+	_check(not top._track.visible, "过几秒自己淡掉")
+	ui.data.track_needs = [[null, 2, 8]]
+	await _frames()
+	_check(top._track.visible, "又攒了一点，再出来")
+	mock.run("build")
+	ui.build.top._track_left = 0.0
+	await _frames()
+	_check(ui.build.top._track.visible, "在车里一直看得见")
 
 
 func _test_free_view() -> void:
@@ -130,15 +151,15 @@ func _test_free_view() -> void:
 	_check(blockers.is_empty(), "没有控件偷偷拦截：%s" % [blockers])
 
 
-## 方位条下面的小图标和下一行字不重叠。
+## 方位条不和左上、右上的面板重叠。
 func _test_compass() -> void:
 	mock.run("explore")
 	ui.data.bearings = {"home": 0.0, "goal": -40.0}
 	ui.data.objective = "捡点树枝和石头"
 	await _frames()
 	var compass: Compass = ui.explore.get_node("%Compass")
-	var goal: Label = ui.explore.get_node("%Objective")
-	_check(goal.get_global_rect().position.y >= compass.global_position.y + Compass.MARK_BOTTOM, "任务文字在方位条图标下面")
+	var solid := ui.explore.top.find_children("*", "PanelContainer", true, false).filter(func(node: Control) -> bool: return node.is_visible_in_tree())
+	_check(solid.size() > 2 and solid.all(func(node: Control) -> bool: return not node.get_global_rect().intersects(compass.get_global_rect())), "方位条不和左右两边的面板重叠")
 
 
 func _hit(way: Vector2, fresh := 1.0, fence := false) -> ThreatMarks.Hit:

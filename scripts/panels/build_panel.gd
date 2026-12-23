@@ -70,12 +70,7 @@ func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: S
 	_hud.show_category(str(tab))
 	var items: Array[UiItem] = []
 	for tile in tiles:
-		var item := UiItem.make(tile.key, tile.title, str(tab), tile.badge)
-		item.icon = Icons.icon(tile.icon if tile.icon != "" else tile.key)
-		item.enabled = tile.bright
-		if tile.color != Color.WHITE:
-			item.color = tile.color
-		items.append(item)
+		items.append(tile.to_item(str(tab)))
 	_hud.show_items(items, chosen)
 	_hud.show_stock(status)
 	_show_top()
@@ -147,7 +142,7 @@ func _show_top() -> void:
 			actions.append(UiAction.make("gift", "测试加料"))
 		actions.append(UiAction.make("weld", "焊接部件"))
 		actions.append(UiAction.make("done", "完成", TouchButton.Look.PRIMARY))
-	_hud.set_top(actions)
+	_hud.set_tools(actions)
 
 
 func _on_item(key: String) -> void:

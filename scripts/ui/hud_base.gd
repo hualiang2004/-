@@ -1,6 +1,6 @@
 class_name HudBase
 extends Control
-## 三个 HUD 共用的部分：绑定数据、左上角数值条、右上角警示灯、附加按钮。
+## 三个 HUD 共用的部分：绑定数据、上半部分和数值条、附加按钮。
 ## 整个 HUD 根节点和所有容器都不挡手指，挡手指的只有 UiTouchable。
 
 ## 附加按钮被按下，id 是 UiAction 的编号。
@@ -8,20 +8,29 @@ signal action_pressed(id: String)
 
 var data: UiData
 
+## 上半部分：等级、任务、菜单、车况。
+@onready var top: HudTop = %Top
+@onready var vitals: VitalPanel = %Vitals
+
 var _buttons: Dictionary[String, TouchButton] = {}
+var _bars: Array[StatBar] = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var supplies: Label = get_node_or_null("%Supplies")
-	if supplies != null:
-		UiTheme.halo(supplies)
+	_bars.assign(find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is StatBar))
+	for label: Label in find_children("*", "Label", true, true):
+		# 直接压在画面上的字才描边，面板里的不用。
+		if label.get_parent() is BoxContainer or label.get_parent().name == "Keys":
+			UiTheme.halo(label)
 
 
 func bind(new_data: UiData) -> void:
 	if data != null:
 		data.changed.disconnect(_on_changed)
 	data = new_data
+	top.data = new_data
+	vitals.data = new_data
 	data.changed.connect(_on_changed)
 	refresh_all()
 
@@ -35,26 +44,15 @@ func refresh_all() -> void:
 
 ## 某个字段变了。子类重写时先调用 super。
 func _on_changed(field: StringName) -> void:
-	for bar: StatBar in _all("StatBars", "StatBar"):
+	for bar in _bars:
 		if bar.field == field:
 			bar.show_value(data.get(field))
-	match field:
-		&"supplies":
-			_text(get_node_or_null("%Supplies"), data.supplies)
-		&"objective":
-			_text(get_node_or_null("%Objective"), data.objective)
-		&"side_note":
-			_text(get_node_or_null("%SideNote"), data.side_note)
-		&"clock":
-			_text(get_node_or_null("%Clock"), data.clock)
-		&"threat_level":
-			var lamp: ThreatLamp = get_node_or_null("%ThreatLamp")
-			if lamp != null:
-				lamp.level = data.threat_level
+	top.show_field(field)
+	vitals.show_field(field)
 
 
 ## 摆一组附加按钮到某个容器里。编号没变就只改文字，不会打断正按着的手指。
-func set_actions(holder: Container, actions: Array[UiAction], button_size: Vector2, font_size := 28, icon_size := 48) -> void:
+func set_actions(holder: Container, actions: Array[UiAction], button_size: Vector2, font_size := 28, icon_size := 48, shape := TouchButton.Shape.AUTO) -> void:
 	for id: String in _buttons.keys():
 		if _buttons[id].get_parent() == holder and not actions.any(func(action: UiAction) -> bool: return action.id == id):
 			_buttons[id].hide()
@@ -67,6 +65,7 @@ func set_actions(holder: Container, actions: Array[UiAction], button_size: Vecto
 			made.custom_minimum_size = button_size
 			made.font_size = font_size
 			made.icon_size = icon_size
+			made.shape = shape
 			made.pressed.connect(action_pressed.emit.bind(action.id))
 			holder.add_child(made)
 			_buttons[action.id] = made
@@ -75,7 +74,6 @@ func set_actions(holder: Container, actions: Array[UiAction], button_size: Vecto
 		button.icon = action.icon
 		button.glyph = action.glyph
 		button.badge = action.badge
-		button.slot = action.slot
 		button.active = action.active
 		button.look = action.look
 		button.disabled = not action.enabled
@@ -89,9 +87,9 @@ func find_button(id: String) -> TouchButton:
 	return _buttons.get(id)
 
 
-func _all(holder: String, type: String) -> Array:
-	var parent := get_node_or_null("%" + holder)
-	return parent.get_children().filter(func(node: Node) -> bool: return node.get_script() != null and node.get_script().get_global_name() == type) if parent != null else []
+## 右上角菜单，图标加字，没有圈。
+func set_top(actions: Array[UiAction]) -> void:
+	set_actions(top.menu, actions, Vector2(112, 108), 25, 60, TouchButton.Shape.BARE)
 
 
 static func _text(label: Label, text: String) -> void:

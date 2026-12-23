@@ -52,11 +52,7 @@ func set_cabin(text: String) -> void:
 
 
 func set_extra(actions: Array[UiAction]) -> void:
-	set_actions(%Extra, actions, Vector2(210, 84))
-
-
-func set_top(actions: Array[UiAction]) -> void:
-	set_actions(%TopActions, actions, Vector2(108, 108), 21, 46)
+	set_actions(%Extra, actions, Vector2(270, 84), 30)
 
 
 func pedal_button(id: String) -> TouchButton:

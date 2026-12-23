@@ -24,6 +24,8 @@ func refresh() -> void:
 		_main.state.clock.is_night() and not _main.car.camp.is_out())
 	_main.hud.set_objective(Quests.step(_main.state)["text"], Quests.side_text(_main.state))
 	_main.hud.set_marker(null, null, 0.0)
+	var goal: Variant = _main._target_position()
+	_main.hud.set_goal_distance(-1.0 if goal == null else _main._flat_distance(goal, _main._focus()))
 	match _main.flow.state:
 		GameFlow.State.IN_CAR:
 			_main.hud.show_cabin(_main._use_text(), _main._ladder_text(1), _main._ladder_text(-1))
@@ -43,7 +45,7 @@ func refresh() -> void:
 			_show_walk()
 		GameFlow.State.GUNNING:
 			_main.hud.set_objective(_main.gunner.title() if _main.gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
-			_main.hud.show_walk("离开炮台", "", 0.0, false)
+			_main.hud.show_walk("离开炮台", "", 0.0, false, true)
 			_main.hud.set_way_back(0.0, -1.0)
 			_main.hud.set_cross(_main.gunner.slot != "", _main.gunner.slot != "" and _main.gunner.aimed_at() != null)
 

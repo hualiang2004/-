@@ -372,6 +372,8 @@ func _on_action(id: String) -> void:
 			hud.factory_panel.open(state)
 		"bag":
 			_open_bag(BagPanel.Tab.BAG)
+		"hero":
+			_open_bag(BagPanel.Tab.HERO)
 		"up":
 			_climb(1)
 		"down":

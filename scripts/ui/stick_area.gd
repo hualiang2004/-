@@ -61,6 +61,10 @@ func rest() -> void:
 func _draw() -> void:
 	var middle := _center - global_position if _shown else Vector2(RADIUS + 30, size.y - RADIUS - 30)
 	var fade := 1.0 if _shown else 0.6
-	draw_circle(middle, RADIUS, Color(UiTheme.PANEL, 0.22 * fade), true, -1.0, true)
-	draw_circle(middle, RADIUS, Color(UiTheme.TEXT, 0.75 * fade), false, 2.0, true)
-	draw_circle(middle + Vector2(direction.x, -direction.y) * RADIUS, RADIUS * 0.36, Color(UiTheme.TEXT, 0.42 * fade), true, -1.0, true)
+	draw_circle(middle, RADIUS, Color(UiTheme.INK, 0.24 * fade), true, -1.0, true)
+	draw_circle(middle, RADIUS, Color(UiTheme.TEXT, 0.75 * fade), false, 3.0, true)
+	for i in 16:
+		draw_arc(middle, RADIUS - 14.0, TAU * i / 16.0, TAU * (i + 0.5) / 16.0, 5, Color(UiTheme.TEXT, 0.3 * fade), 2.0, true)
+	var knob := middle + Vector2(direction.x, -direction.y) * RADIUS
+	draw_circle(knob, RADIUS * 0.46, Color(UiTheme.TEXT, 0.2 * fade), true, -1.0, true)
+	draw_circle(knob, RADIUS * 0.38, Color(UiTheme.TEXT, 0.8 * fade), true, -1.0, true)
