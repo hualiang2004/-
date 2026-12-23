@@ -107,7 +107,7 @@ def face_paint(skin, iris, brow, who='hero'):
             t2 = np.tile(rgb('d9a877'), (len(p), 1)); t2 = mix(t2, t2 * 1.13, smooth(.009, .008, np.abs(bx))); c = mix(c, t2, tape); c = mix(c, c * .6, front * .6 * smooth(.0016, .0002, np.abs(b)))
         if who == 'lin': # 眼角和嘴边的皱纹
             w = np.abs((y - 1.123) - (x - .108) * .35 * np.sign(y - 1.123)) ; c = mix(c, c * vec(.72, .60, .58), front * .6 * smooth(.0022, .0006, w) * smooth(.106, .110, x) * smooth(.128, .120, x))
-            w = np.abs(x - .040 - (1.095 - y) * .42); c = mix(c, c * vec(.72, .60, .58), front * .65 * smooth(.0030, .0008, w) * smooth(.036, .024, np.abs(y - 1.072))); c = mix(c, c * vec(.8, .7, .68), front * .5 * smooth(.0022, .0006, np.abs(np.abs(y - 1.210) - .006)) * smooth(.06, .03, x))
+            w = np.abs(x - .040 - (1.095 - y) * .42); c = mix(c, c * vec(.72, .60, .58), front * .38 * smooth(.0036, .0006, w) * smooth(.020, .006, np.abs(y - 1.078))); c = mix(c, c * vec(.8, .7, .68), front * .5 * smooth(.0022, .0006, np.abs(np.abs(y - 1.210) - .006)) * smooth(.06, .03, x))
         if who == 'can': c = mix(c, c * vec(.74, .55, .46), front * .75 * smooth(.62, .74, noise(p + 1, 170)) * smooth(.030, .012, np.abs(y - 1.092)) * smooth(.105, .085, x))
         dirt = smooth(.56, .74, fbm(p + 2, (26, 20, 26))); c = mix(c, c * vec(.70, .62, .58), .38 * dirt)
         return np.concatenate([c, mix(np.full((len(p), 1), .62, F), np.full((len(p), 1), .18, F), inside)], 1)

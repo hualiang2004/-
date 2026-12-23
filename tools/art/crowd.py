@@ -141,6 +141,11 @@ def flesh(skin, seed=0, hand=False):
         return c
     return f
 
+def living(skin):
+    skin = rgb(skin)
+    def f(p, n, bend): c = np.tile(skin, (len(p), 1)) * (.93 + .14 * fbm(p, 30))[:, None]; return mix(c, c * vec(1.04, .80, .74), .45 * smooth(.075, .095, (p - P.WRI.astype(F)) @ P.DOWN.astype(F)))
+    return f
+
 def legs(cut_l=0.0, cut_r=0.0, fat=0.0, thin=0.0, pads=False):
     """裤子。cut_l、cut_r 是左右裤腿撕到多高，0 是完整的。"""
     def f(p):
@@ -165,16 +170,16 @@ def scarred(paint, seed=0):
     def f(p, n, bend): c = paint(p, n, bend); return mix(c, BLOOD * .8, .6 * smooth(.64, .74, fbm(p + seed + 3, (16, 10, 16))))
     return f
 
-def body(shirt, shirt_paint, pants, pants_paint, skin, boots='4a3222', sole='2a2427', hand=None, seed=0, naked=True, tris=(520, 420), fat=0.0, shins=False, feet=False, hand_size=1.0):
+def body(shirt, shirt_paint, pants, pants_paint, skin, boots='4a3222', sole='2a2427', hand=None, seed=0, naked=True, arms=None, tris=(520, 420), fat=0.0, shins=False, feet=False, hand_size=1.0):
     """脖子以下的几块，除了衣服的花样都一样。"""
     w = -P.SHO[0] + .22; g = .10 + fat
     out = [Part('shirt', shirt, (-w - .16, .36, -.17 - g), (w + .16, 1.0, .10 + g), tris[0], shirt_paint, P.torso_skin, .9, res=.0045),
         Part('pants', pants, (-.24 - fat, .08, -.16 - fat), (.24 + fat, .67, .15 + fat), tris[1], pants_paint, P.leg_skin, .85, res=.0045),
         scaled(Part('hand', P.hand_shape, P.TIP_LOW, P.TIP_HIGH, 170, hand or flesh(skin, seed, True), P.arm_skin, 1.0, twin=True, res=.0032), hand_size, P.WRI)]
-    if naked: out.append(Part('arm', bare(fat), (-w - .10, .58, -.09 - fat), (P.SHO[0] + .06, .98, .09 + fat), 110, flesh(skin, seed), P.arm_skin, .8, twin=True))
+    if naked: out.append(Part('arm', bare(fat), (-w - .10, .58, -.09 - fat), (P.SHO[0] + .06, .98, .09 + fat), 110, arms or flesh(skin, seed), P.arm_skin, .8, twin=True))
     if shins: out.append(Part('shin', shin, (P.KNE[0] - .07, .06, -.07), (P.KNE[0] + .07, .38, .08), 60, flesh(skin, seed + 1), P.leg_skin, .8, twin=True))
     if feet: out.append(Part('foot', foot, (P.ANK[0] - .07, -.01, -.16), (P.ANK[0] + .07, .18, .09), 130, flesh(skin, seed + 2, None), P.boot_skin, .8, twin=True))
-    else: out.append(scaled(Part('boot', P.boot_shape, (P.ANK[0] - .10, -.01, -.17), (P.ANK[0] + .09, .18, .11), 160, scarred(P.boot_paint(boots, sole), seed), P.boot_skin, .9, twin=True), 1 + fat * 1.2, (P.ANK[0], 0, 0)))
+    else: out.append(scaled(Part('boot', P.boot_shape, (P.ANK[0] - .10, -.01, -.17), (P.ANK[0] + .09, .18, .11), 160, scarred(P.boot_paint(boots, sole), seed) if seed else P.boot_paint(boots, sole), P.boot_skin, .9, twin=True), 1 + fat * 1.2, (P.ANK[0], 0, 0)))
     return out
 
 
@@ -246,7 +251,7 @@ def pustules(where, r, tone, hot):
     return shape, paint
 
 def spitter():
-    skin = '9aa850'; s, c = pustules([(0, .990, -.075), (-.058, .965, -.050), (.056, .955, -.052), (.095, 1.24, -.080), (-.10, 1.26, .02), (.03, 1.32, .02), (-.075, .84, -.115), (.05, .76, -.115)], [.058, .040, .042, .026, .034, .030, .028, .030], '7f9440', 'c6f25a')
+    skin = '9aa850'; s, c = pustules([(0, .978, -.066), (-.052, .950, -.050), (.050, .940, -.052), (.095, 1.24, -.080), (-.10, 1.26, .02), (.03, 1.32, .02), (-.075, .84, -.098), (.05, .76, -.098)], [.066, .040, .042, .026, .034, .030, .028, .030], '7f9440', 'c6f25a')
     slime = rags('6e4a38', skin, .8, .0, 10); acid = rgb('b5e04a')
     def shirt(p, n, bend): a = slime(p, n, bend); k = noise(np.stack([p[:, 0] * 45, p[:, 1] * 5, p[:, 0] * 0], 1), 1.0) + .5 * np.exp(-(p[:, 0] / .07) ** 2) * smooth(.62, .92, p[:, 1]); on = smooth(.98, 1.06, k) * (p[:, 2] < 0); return glowing(mix(a, acid, on), on * .6)
     skull = dead_head(.4, 1.6); face = dead_face(skin, 'e8f59a', jaw=1.6, seed=6)
@@ -329,11 +334,11 @@ def apron(p):
 def lin():
     skin = 'e2a981'; L = [curtain(a, e, .046, .168, -.02, 30) for a, e in ((58, 1.06), (82, 1.03), (108, 1.05), (252, 1.05), (278, 1.03), (302, 1.06))] + [lock(180, 5, 180, .06, .060, .03, 0), lock(168, -2, 175, .07, .055, .035, 0), lock(194, -2, 185, .07, .055, .035, 0)]
     face = Part('head', P.head_shape, (-.19, .90, -.21), (.19, 1.36, .20), 820, face_paint(skin, '4d3a2a', '75706c', 'lin'), rigid('head'), 1.2, res=.0035, rough=.62, focus=lambda c: 1 + 1.1 * smooth(-.02, -.10, c[:, 2]))
-    ap = Part('apron', apron, (-.19, .38, -.22), (.19, .88, .02), 260, cloth('e6dabd', '8a7354'), lambda p: {k: v for k, v in (P.torso_skin(p) if True else {}).items()}, .9); ts = P.torso_skin
-    def ask(p): w = skirt_skin(p); k = smooth(.62, .66, p[:, 1]); out = {b: v * k for b, v in ts(p).items()}; [out.__setitem__(b, out.get(b, 0) + v * (1 - k)) for b, v in w.items()]; return out
+    ap = Part('apron', apron, (-.19, .38, -.22), (.19, .88, .02), 260, cloth('e6dabd', '8a7354'), None, .9); ts = P.torso_skin
+    def ask(p): w = skirt_skin(p); k = smooth(.62, .66, p[:, 1]); t = ts(p); return {b: t.get(b, 0) * k + w.get(b, 0) * (1 - k) for b in {*t, *w}}
     ap.skin = ask; check = lambda p, n, c: mix(c, rgb('dfe0c0'), .5 * smooth(.35, .28, np.hypot((np.arctan2(p[:, 0], p[:, 2]) * 8) % 1 - .5, (p[:, 1] * 38) % 1 - .5)))
     return [face, hair_part(L, '8f8983', scalp(1.24, 1.05, 1.10, .012), 380), Part('hat', straw, (-.34, 1.20, -.34), (.34, 1.42, .35), 420, straw_paint, rigid('head'), .75), ap, Part('scarf', P.scarf_shape, (-.13, .80, -.15), (.13, .99, .13), 180, cloth('d9a441', '8a6a34'), rigid('chest'), 1.0)] \
-        + body(top(.59, .19, .19, fat=.006), cloth('74934f', '4f5c38', check), legs(0, 0, .006), P.pants_paint('4c6486', '6b7f9c'), skin, '6d4b30', hand=flesh(skin, 0, None), seed=0) + []
+        + body(top(.555, .19, .19, fat=.012), cloth('74934f', '4f5c38', check), legs(0, 0, .006), P.pants_paint('4c6486', '6b7f9c'), skin, '6d4b30', hand=living(skin), arms=living(skin))
 
 def cap(p):
     d = np.maximum(ball(p, (0, 1.222, .012), (.180, .168, .186)), 1.222 - p[:, 1]); b = np.maximum(ball(p, (0, 1.232, -.175), (.122, .030, .125)), 1.226 - p[:, 1] - .10 * np.abs(p[:, 0]) * 0); return np.minimum(join(d, b, .010), ball(p, (0, 1.392, .012), (.014, .010, .014)))
@@ -349,7 +354,7 @@ def can():
     den = cloth('3d5f8c', '2c3b4d')
     def bib(p, n, bend): c = den(p, n, bend); q = mirror(p); b = smooth(.009, .007, np.hypot(q[:, 0] + .068, p[:, 1] - .830)) * (p[:, 2] < 0); return mix(c, rgb('d0b060'), b)
     return [face, hair_part(L, '6e4424', scalp(1.24, 1.05, 1.10, .010), 300), Part('hat', cap, (-.20, 1.20, -.32), (.20, 1.42, .22), 330, cap_paint, rigid('head'), .9), Part('bib', dungaree, (-.17, .62, -.16), (.17, .97, .15), 330, bib, P.torso_skin, .9, res=.0035), Part('belt', P.belt_shape, (-.16, .57, -.14), (.16, .67, .13), 170, P.belt_paint, rigid('hips'), 1.0)] \
-        + body(top(.60, .15, .15), cloth('d9692f', '7a3c22'), legs(0, 0, .002, pads=True), P.pants_paint('3d5f8c', '35507a'), skin, '5a4030', hand=glove_paint('b98a45', skin), seed=0) + [Part('fore', bare(0), (-.40, .60, -.07), (-.13, .95, .07), 110, flesh(skin, 0, None), P.arm_skin, .8, twin=True)][:0]
+        + body(top(.60, .15, .15), cloth('d9692f', '7a3c22'), legs(0, 0, .002, pads=True), P.pants_paint('3d5f8c', '35507a'), skin, '5a4030', hand=glove_paint('b98a45', skin), arms=living(skin))
 
 
 # ---- 狼。骨头的名字和人一样多，前腿就是胳膊 ----
@@ -383,9 +388,9 @@ def wolf_legs(front):
         return np.maximum(join(d, paw, .012), .002 - p[:, 1])
     return f
 def wolf_paint(p, n, bend):
-    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; c = np.tile(rgb('6d665e'), (len(p), 1)); belly = smooth(.47, .36, y) * smooth(.10, .0, np.abs(z + .02) - .3) ; c = mix(c, rgb('a89c8a'), .8 * belly * (y > .33)); c = mix(c, rgb('3a3536'), .75 * smooth(.56, .66, y + .08 * noise(p, 14)) * (z > -.36)); c = mix(c, rgb('3a3536'), .7 * smooth(.16, .07, y))
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; c = np.tile(rgb('6d665e'), (len(p), 1)); belly = smooth(.47, .36, y) * smooth(.10, .0, np.abs(z + .02) - .3); c = mix(c, rgb('a89c8a'), .8 * belly * smooth(.28, .40, y)); c = mix(c, rgb('3a3536'), .75 * smooth(.56, .66, y + .08 * noise(p, 14)) * (z > -.36)); c = mix(c, rgb('3a3536'), .7 * smooth(.16, .07, y))
     hair = noise(p + .02 * (noise(p, 25) - .5)[:, None], (90, 60, 16)); c = c * (.72 + .55 * hair)[:, None]; head_ = z < -.42; c = np.where((head_ & (y < .655))[:, None], mix(c, rgb('a89c8a') * (.8 + .4 * hair)[:, None], .6), c)
-    sore = fbm(p + 11, 11); c = mix(c, rgb('7a2622') * (.6 + .9 * noise(p, 70))[:, None], smooth(.70, .73, sore)); c = mix(c, c * .45, smooth(.03, .005, np.abs(sore - .695)))
+    sore = fbm(p + 11, 11); c = mix(c, rgb('7a2622') * (.6 + .9 * noise(p, 70))[:, None], smooth(.70, .73, sore) * (y > .16)); c = mix(c, c * .45, smooth(.03, .005, np.abs(sore - .695)) * (y > .16))
     mouth = (np.abs(y - .600 + (z + .56) * -.24) < .0125) & (z < -.47) & (x < .047); c = np.where(mouth[:, None], rgb('4a1014'), c); c = np.where(((z < -.606) & (y > .632))[:, None], rgb('1c181b'), c); tooth = ((np.abs(z + .585) < .008) | (np.abs(z + .532) < .008)) & (np.abs(x - .024) < .008) & (y < .619) & (y > .588); c = np.where(tooth[:, None], rgb('e6dcb8'), c); c = np.where(((y < .034) & (n[:, 2] < .2) & (np.abs(((x - .073) % .023) - .0) < .0))[:, None], rgb('2a2424'), c)
     e = np.hypot((z + .474) * .8, (y - .688 + (x - .056) * -.4) * 1.5); on = smooth(.0150, .0105, e) * (x > .028) * (x < .08); c = mix(c, c * .3, smooth(.028, .016, e) * (x > .02)); c = mix(c, rgb('ff6a3a'), on); return glowing(c, on, .85)
 def wolf():

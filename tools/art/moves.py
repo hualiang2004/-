@@ -115,4 +115,53 @@ gait('walk', .9, STEP, STEP)
 gait('shamble', 1.5, STEP, DRAG, .75, crouch=8, swing=5, elbow=14, lean=10, roll=6, sway=.030, twist=8, hang=12)
 gait('lurch', .9, STEP, DRAG, 1.35, crouch=10, swing=10, elbow=20, lean=14, roll=7, sway=.030, twist=11, hang=10)
 gait('stomp', 1.0, STEP, STEP, .95, crouch=6, swing=14, elbow=30, lean=5, roll=9, sway=.045, twist=11, hang=-4, wide=7)
+
+# ---- 狼。骨头见 crowd.py 的 wolf_frame，前腿就是胳膊。动作照真狼小跑和飞奔的步序写 ----
+import crowd
+crowd.wolf_frame(); rest = {k: np.array(v[1:]) for k, v in BONES.items()}
+FRONT = {'arm': {0: 26, .30: 2, .52: -26, .70: -4, .88: 28}, 'fore': {0: 0, .30: 0, .52: 6, .68: 62, .86: 20}, 'hand': {0: 0, .3: 6, .52: 30, .68: -60, .88: -8}}
+BACK = {'leg': {0: 22, .30: 0, .52: -24, .70: 0, .88: 26}, 'shin': {0: -6, .30: -4, .52: 6, .70: -46, .88: -22}, 'foot': {0: 0, .30: 4, .52: -16, .70: 40, .88: 14}}
+
+def beast(title, seconds, make, loop=False, ground=True):
+    """make(t, L) 往 L 里填每块骨头的转动，返回胯的位移。ground 为真时让最低的脚踩着地。"""
+    N = round(seconds * 30) + 1; t = np.linspace(0, 1, N); L = {k: np.tile([0, 0, 0, 1.], (N, 1)) for k in names}; move = make(t, L); W, P = {}, {}
+    for k in names:
+        u = BONES[k][0]; W[k] = mul(W[u], L[k]) if u else L[k]; P[k] = P[u] + turn(W[u], rest[k] - rest[u]) if u else rest[k] + move
+    if ground:
+        low = np.min([(P[b] + turn(W[b], np.array(o)))[:, 1] for b, o in (('hand_L', [0, -.10, -.03]), ('hand_R', [0, -.10, -.03]), ('foot_L', [0, -.17, -.05]), ('foot_R', [0, -.17, -.05]))], 0); f = np.concatenate([low[-2:-1] if loop else low[:1], low, low[1:2] if loop else low[-1:]]); move[:, 1] -= np.convolve(f, [.25, .5, .25], 'valid')
+    f = P['hand_L'][:, 2]; pace = float((f.max() - f.min()) / (.5 * seconds)) if loop else 0
+    print(f'{title:10} {seconds}s 步速 {pace:.2f}')
+    out[title] = {'seconds': seconds, 'loop': loop, 'frames': N, 'pace': round(pace, 3), 'land': .45, 'turns': np.round(np.stack([L[k] for k in names], 1).reshape(-1), 4).tolist(), 'hips': np.round(move, 4).reshape(-1).tolist()}
+
+X, Y, Z = [1, 0, 0], [0, 1, 0], [0, 0, 1]
+def keys(k, t): # 不循环的关键角度
+    from scipy.interpolate import PchipInterpolator
+    return np.radians(PchipInterpolator(list(k), list(k.values()))(t))
+def stride(L, t, phase, big, reach=1.0):
+    for s in ('_L', '_R'):
+        for step, ph in ((FRONT, phase['f' + s]), (BACK, phase['b' + s])):
+            for i, (b, v) in enumerate(step.items()): L[b + s] = spin(X, curve(v, t - ph) * (big * (reach if i == 0 else 1)))
+
+def trot(t, L):
+    stride(L, t, {'f_L': 0, 'b_R': .02, 'f_R': .5, 'b_L': .52}, .85); w = 2 * np.pi * t
+    L['hips'] = spin(Y, np.cos(w) * .05); L['spine'] = spin(Y, -np.cos(w) * .07); L['chest'] = spin(X, np.cos(2 * w) * .02 - .05); L['head'] = spin(X, -.10 + np.cos(2 * w + .6) * .04); return np.zeros((len(t), 3))
+def gallop(t, L):
+    stride(L, t, {'b_L': 0, 'b_R': .10, 'f_L': .42, 'f_R': .54}, 1.0, 1.55); w = 2 * np.pi * t; arch = np.cos(w - .3) # 收腿时弓背，蹬出去时伸直
+    L['hips'] = spin(X, -arch * .20 + .02); L['spine'] = spin(X, arch * .22); L['chest'] = spin(X, arch * .12 - .06); L['head'] = spin(X, -arch * .14 - .05); m = np.zeros((len(t), 3)); m[:, 1] = .03 + .035 * np.cos(w - 5.6); return m
+def stand(t, L):
+    b = np.sin(2 * np.pi * t); L['chest'] = spin(X, -.10 + b * .012); L['head'] = mul(spin(X, -.16 + b * .02), spin(Y, np.sin(2 * np.pi * t + 1) * .10)); L['spine'] = spin(X, b * .012 + .0)
+    for s in ('_L', '_R'): L['arm' + s] = spin(X, .16 - b * .01); L['fore' + s] = spin(X, np.full(len(t), -.06)); L['leg' + s] = spin(X, np.full(len(t), .06))
+    return np.zeros((len(t), 3))
+def bite(t, L): # 往后一坐，再扑上去合嘴甩头
+    c = lambda a, b, d: keys({0: 0, .28: a, .45: b, .62: d, 1: 0}, t); L['hips'] = spin(X, c(-6, 8, 6)); L['spine'] = spin(X, c(-4, 8, 6)); L['chest'] = spin(X, c(-8, 14, 8)); L['head'] = mul(spin(X, c(22, -34, -14)), mul(spin(Y, keys({0: 0, .45: 0, .58: 16, .72: -14, .85: 6, 1: 0}, t)), spin(Z, keys({0: 0, .45: 0, .58: 14, .72: -12, 1: 0}, t))))
+    for s, k in (('_L', 1), ('_R', .8)): L['arm' + s] = spin(X, c(18, 26, 14) * k); L['fore' + s] = spin(X, c(-10, 4, 0)); L['leg' + s] = spin(X, c(20, -26, -14)); L['shin' + s] = spin(X, c(-30, 18, 8)); L['foot' + s] = spin(X, c(16, -14, -6))
+    m = np.zeros((len(t), 3)); m[:, 2] = keys({0: 0, .28: .08, .45: -.26, .62: -.18, 1: 0}, t) * 180 / np.pi; return m
+def flinch(t, L):
+    c = lambda a: keys({0: 0, .25: a, .55: a * .5, 1: 0}, t); L['chest'] = mul(spin(X, c(-8)), spin(Z, c(12))); L['head'] = mul(spin(X, c(18)), spin(Y, c(-26))); L['spine'] = spin(Y, c(10)); L['hips'] = spin(X, c(-5)); return np.zeros((len(t), 3))
+def fall(t, L): # 腿一软，侧着倒下
+    c = lambda a, at=.75: keys({0: 0, at * .4: a * .25, at: a, 1: a}, t); L['hips'] = mul(spin(Z, c(86, .7)), spin(X, c(4))); L['head'] = mul(spin(X, c(20)), spin(Y, c(14, .9))); L['chest'] = spin(X, c(-8))
+    for s, k in (('_L', 1), ('_R', .7)): L['arm' + s] = spin(X, c(34) * k); L['fore' + s] = spin(X, c(30) * k); L['hand' + s] = spin(X, c(-40) * k); L['leg' + s] = spin(X, c(-22) * k); L['shin' + s] = spin(X, c(-20) * k); L['foot' + s] = spin(X, c(26) * k)
+    m = np.zeros((len(t), 3)); m[:, 1] = keys({0: 0, .25: -.06, .7: -.385, .8: -.365, .88: -.385, 1: -.385}, t) * 180 / np.pi; m[:, 0] = keys({0: 0, .7: .12, 1: .12}, t) * 180 / np.pi; return m
+beast('wolf_idle', 3.0, stand, True); beast('wolf_walk', .62, trot, True); beast('wolf_run', .46, gallop, True, False)
+beast('wolf_bite', .8, bite); beast('wolf_hit', .5, flinch); beast('wolf_die', .9, fall, ground=False)
 json.dump(out, open(OUT + 'moves.json', 'w'))
