@@ -4,6 +4,8 @@ extends RefCounted
 ## 加了新的部件、设施或车身以后，重新运行 tools/render_icons.gd。
 
 const SHEET := "res://assets/icons.png"
+## 大图里依次画了哪些，由 tools/render_icons.gd 写出来，测试拿它核对图标有没有过期。
+const DRAWN := "res://tools/icon_order.txt"
 const COLUMNS := 10
 const SIZE := 128
 

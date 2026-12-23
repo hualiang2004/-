@@ -4,7 +4,7 @@ extends RefCounted
 ## 其余是野地，零星有几处人家。由种子生成，每次都一样，所以拆掉的东西能按编号记住。不碰画面。
 ## 坐标全是世界坐标。
 
-const _S := preload("res://scripts/game/shapes.gd")
+const _S := preload("res://scripts/art/shapes.gd")
 
 const HALF_X := 54.0
 const HALF_Z := 72.0

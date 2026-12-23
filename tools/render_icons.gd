@@ -59,5 +59,6 @@ func _initialize() -> void:
 			Vector2i(i % Icons.COLUMNS, i / Icons.COLUMNS) * Icons.SIZE)
 		model.free()
 	sheet.save_png(Icons.SHEET)
+	FileAccess.open(Icons.DRAWN, FileAccess.WRITE).store_string("\n".join(order) + "\n")
 	print("图标 %d 个" % order.size())
 	quit()

@@ -68,11 +68,11 @@ ui.data.threat_level = UiData.ThreatLevel.ZOMBIE
 ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 ```
 
-在这个游戏里，`scripts/game/hud.gd` 和 `scripts/game/build_panel.gd` 就是中间的翻译：把 `GameState` 写进 `UiData`，把信号转成 `main.gd`、`build_mode.gd` 认识的动作。换掉 3D 部分时只改这两个文件。
+在这个游戏里，`scripts/panels/hud.gd`、`hud_feed.gd` 和 `build_panel.gd` 就是中间的翻译：把 `GameState` 写进 `UiData`，把信号转成 `main.gd`、`build_mode.gd` 认识的动作。换掉 3D 部分时只改这三个文件。
 
 ## 整屏的几页
 
-背包、改造、工坊、武器、地图和成长这几页由 `scripts/game/*_panel.gd` 自己画，都是一样的规矩：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
+背包、改造、工坊、武器、地图和成长这几页由 `scripts/panels/*_panel.gd` 自己画，都是一样的规矩：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
 
 - 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
 - 成长 `tech_panel.gd`：一行一条线，一列一个时代，节点写在 `scripts/core/tech.gd`。`invest_pressed` 把手上的材料投进去，投满就点亮。

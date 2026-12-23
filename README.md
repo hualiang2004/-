@@ -45,12 +45,14 @@
 
 ## 目录
 
+几个人同时改时谁管哪一块、怎么验收和合并，见 [docs/team.md](docs/team.md)。
+
 | 位置 | 内容 |
 |---|---|
 | `scenes/main.tscn` | 主场景 |
 | `scripts/core/catalog.gd` | 车身、车体升级、挂件、家具的清单和造价，**调改造数值改这里** |
 | `scripts/core/factory.gd` | 工坊：机器、配方、产量、等级和订单，**调经营节奏改这里** |
-| `scripts/core/props.gd` | 能拆的东西和拆出来的材料、部件 |
+| `scripts/world/props.gd` | 能拆的东西和拆出来的材料、部件 |
 | `scripts/core/components.gd` | 部件的外形和属性 |
 | `scripts/core/weapon.gd` | 部件能变成哪些武器，品质、词条和强化的数值 |
 | `scripts/core/hero.gd` | 晶体和人物属性，**调成长快慢改这里** |
@@ -60,35 +62,40 @@
 | `scripts/core/foes.gd` | 丧尸的数值、本事、掉的晶体和每波的组成，**调难度改这里** |
 | `scripts/core/tech.gd` | 解锁树、第一辆车的部件和工具的快慢，**调成长节奏改这里** |
 | `scripts/core/quests.gd` | 主线的每一步 |
-| `scripts/core/world_map.gd` | 整张地图：哪一格是什么地方，马路怎么走，任务地点在哪 |
-| `scripts/core/zone_plan.gd` | 每一格里摆些什么 |
-| `scripts/core/` 其余 | 纯规则：流程、拼装、存档、寻路，不碰画面 |
-| `scripts/game/world.gd` | 边走边把附近的格子摆出来，走远了收掉 |
+| `scripts/world/world_map.gd` | 整张地图：哪一格是什么地方，马路怎么走，任务地点在哪 |
+| `scripts/world/zone_plan.gd` | 每一格里摆些什么 |
+| `scripts/core/` 其余 | 纯规则：流程、拼装、存档，不碰画面 |
+| `scripts/world/world.gd` | 边走边把附近的格子摆出来，走远了收掉 |
 | `scripts/game/shop.gd` | 修车铺：工作台、草床、门、料堆 |
-| `scripts/game/tech_panel.gd`、`map_panel.gd` | 解锁树界面和大地图界面 |
+| `scripts/panels/` | 背包、改造、工坊、地图、成长这些整屏页面，还有触摸 |
 | `scripts/game/driver.gd` | 开车的手感、碰撞和沿路自动巡航 |
-| `scripts/game/part_models.gd` | 家具、摆设和车外挂件的外形 |
-| `scripts/game/weapon_models.gd` | 每种武器的外形 |
+| `scripts/art/part_models.gd` | 家具、摆设和车外挂件的外形 |
+| `scripts/art/weapon_models.gd` | 每种武器的外形 |
 | `scenes/ui/`、`scripts/ui/` | 手机界面，不碰 3D，说明见 [docs/ui.md](docs/ui.md) |
-| `scripts/game/hud.gd`、`build_panel.gd` | 把游戏状态翻译给界面，把按钮翻译给游戏 |
+| `scripts/panels/hud.gd`、`hud_feed.gd`、`build_panel.gd` | 把游戏状态翻译给界面，把按钮翻译给游戏 |
 | `scripts/game/` 其余 | 画面、操作和战斗 |
 | `tools/render_icons.gd` | 重新生成图标集，加了新部件或新家具后要运行 |
 | `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
 | `scripts/shaders/` | 手绘材质、草、树叶、地面、天空和预览的着色器 |
 | `tools/render_far_trees.gd` | 重新渲染远处的树片，改了树以后要运行 |
 | `tools/make_sounds.py` | 重新合成音效 |
+| `scripts/art/` | 模型、图标、特效和声音 |
+| `tools/dev/` | 一键安装、验收和截图 |
 | `tests/` | 自动测试 |
 
 ## 自动测试
+
+在 Linux 上 `tools/dev/check.sh` 会装好 Godot 并同时跑快的几组。手动跑：
 
 ```
 godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- ui`、`-- touch`、`-- story`、`-- late` 或 `-- end` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- story`、`-- late` 或 `-- end` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
+- `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
 - `ui` 单独测 `scenes/ui/`：模式切换、多指、空白处不挡 3D、遮挡面积、弹窗、缺字。
 - `touch` 用模拟手指把每个界面点一遍。
 - `story` 让机器人从两手空空玩到守住第一夜，`late` 从住进小屋玩到换面包车，`end` 从隧道玩到结局（环境变量 `STORY_SEED` 换一局），并打印每一步花的时间和受的伤，调难度时看它。

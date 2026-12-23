@@ -24,6 +24,7 @@ var state: GameState
 var switching := false
 
 var _noise := FastNoiseLite.new()
+var _hud_feed := HudFeed.new(self)
 ## 正在拆的物件编号。
 var _salvaging := -1
 ## 每件东西已经砸了几成，走开再回来接着砸。
@@ -44,7 +45,6 @@ var _health_before_sleep := 0.0
 ## 自动巡航这一趟一共多远，画进度条用。
 var _route_total := 1.0
 var _look_left := 0.0
-var _status_left := 0.0
 ## 离得最近的树枝或者树，隔一会儿才重新找。
 var _hint: Variant = null
 var _hint_until := 0
@@ -262,7 +262,7 @@ func _process(delta: float) -> void:
 	_rest(delta)
 	_check_quest()
 	_check_infection()
-	_refresh_hud()
+	_hud_feed.refresh()
 	_watch_speed(delta)
 	_save_left -= delta
 	if _save_left < 0.0:
@@ -1556,107 +1556,6 @@ func _sway() -> Vector2:
 	var strength := driver.speed / Catalog.TOP_SPEED * state.build.sway()
 	var time := driver.travelled * 10.0
 	return Vector2(_noise.get_noise_2d(time, 0.0), _noise.get_noise_2d(0.0, time)) * 0.5 * strength
-
-
-func _refresh_hud() -> void:
-	hud.show_foes(get_viewport().get_camera_3d(), battle.foes if battle.visible else ([] as Array[Zombie]))
-	_status_left -= get_process_delta_time()
-	if _status_left <= 0.0:
-		# 数字不用每帧都算。
-		_status_left = 0.15
-		hud.show_status(state, stats.summary() if OS.is_debug_build() else "")
-	hud.set_threat(UiData.ThreatLevel.ZOMBIE if battle.visible and battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
-	hud.set_camp("" if not state.build.is_home() or not state.build.has_camp() or not _can_camp() else ("收营地" if car.camp.is_out() else "展开营地"),
-		state.clock.is_night() and not car.camp.is_out())
-	hud.set_objective(Quests.step(state)["text"], Quests.side_text(state))
-	hud.set_marker(null, null, 0.0)
-	match flow.state:
-		GameFlow.State.IN_CAR:
-			hud.show_cabin(_use_text(), _ladder_text(1), _ladder_text(-1))
-		GameFlow.State.CRUISING:
-			_show_route()
-			hud.show_ride(false, ["park", "停车"], ["drive", "自己开"],
-				{"up": _ladder_text(1), "down": _ladder_text(-1), "use": _use_text()})
-		GameFlow.State.DRIVING:
-			if driver.is_auto():
-				_show_route()
-				hud.show_ride(false, ["exit", "停下来"], ["manual", "自己开"], {})
-			else:
-				_show_goal()
-				hud.show_ride(true, ["exit", "停车下来"], ["park", "车内管理"] if state.build.is_home() else ["", ""],
-					{"auto": "自动巡航" if state.pin != Vector3.INF else ""})
-		GameFlow.State.EXPLORING:
-			_show_walk()
-		GameFlow.State.GUNNING:
-			hud.set_objective(gunner.title() if gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
-			hud.show_walk("离开炮台", "", 0.0, false)
-			hud.set_way_back(0.0, -1.0)
-			hud.set_cross(gunner.slot != "", gunner.slot != "" and gunner.aimed_at() != null)
-
-
-## 自动巡航：走了几成，还剩多远。
-func _show_route() -> void:
-	var left := driver.route_left()
-	hud.set_route(clampf(1.0 - left / _route_total, 0.0, 1.0), UiData.Poi.PLACE,
-		WorldMap.title(WorldMap.index_at(state.pin)) if state.pin != Vector3.INF else "目的地", left, driver.speed)
-
-
-## 自己开车时，显示标记的地方或者任务目标有多远。
-func _show_goal() -> void:
-	var target: Variant = state.pin if state.pin != Vector3.INF else _target_position()
-	if target == null:
-		hud.set_route(-1.0, UiData.Poi.NONE, "", 0.0, driver.speed)
-		return
-	var away := _flat_distance(target, car.position)
-	hud.set_route(-1.0, UiData.Poi.PLACE, "标记" if state.pin != Vector3.INF else "目标", away, driver.speed)
-	hud.set_marker(get_viewport().get_camera_3d(), target, away)
-
-
-## 准星落在攻击键会打到或砸到的东西上；没有目标就不显示，免得挡着人。
-func _show_walk() -> void:
-	var camera := get_viewport().get_camera_3d()
-	var near := _target_spot()
-	var foe := battle.locked_target()
-	var title := ""
-	var ratio := 0.0
-	var aim: Variant = null
-	if near >= 0:
-		var spot := world.spot(near)
-		title = _verb(spot.prop) + Props.ALL[spot.prop]["name"]
-		ratio = _cracks.get(near, 0.0)
-		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
-	if foe != null:
-		aim = foe.chest()
-	hud.show_walk(_context_text(), title, ratio, _near_car())
-	var seen: bool = aim != null and not camera.is_position_behind(aim)
-	hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
-	var target: Variant = _target_position()
-	var bearings := {}
-	if _flat_distance(player.position, Shop.at("bay")) > 30.0:
-		bearings["home"] = _bearing(Shop.at("bay"))
-	if target != null:
-		bearings["goal"] = _bearing(target)
-	if state.pin != Vector3.INF:
-		bearings["pin"] = _bearing(state.pin)
-	if not state.dropped.is_empty():
-		bearings["bag"] = _bearing(Vector3(state.dropped["at"][0], 0, state.dropped["at"][1]))
-	var has_car := state.build.stage != CarBuild.Stage.PARTS
-	hud.set_way_back(_bearing(car.position), car.distance_to(player.position) if has_car else -1.0, -rad_to_deg(player.view_yaw()), bearings)
-	hud.set_marker(camera, target, 0.0 if target == null else _flat_distance(target, player.position))
-
-
-## 那里在镜头正前方的左边还是右边，单位是度，隔两度才变一次，免得一直重画。
-func _bearing(at: Vector3) -> float:
-	var way := (at - player.position).rotated(Vector3.UP, -player.view_yaw())
-	return snappedf(rad_to_deg(atan2(way.x, -way.z)), 2.0)
-
-
-static func _verb(prop: String) -> String:
-	if prop in ["branches", "stones"]:
-		return "捡"
-	if prop in ["tree", "pine", "bush", "log_pile"]:
-		return "砍"
-	return "敲" if prop in ["ore", "bricks"] else "拆"
 
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:

@@ -8,7 +8,7 @@ extends RefCounted
 ## speed 出手加快    range 射程加成    comfort 焊到车上加温馨度
 ## parts 是外形：根部在原点，往 +Z 方向伸出去，写法见 Shapes。
 
-const _S := preload("res://scripts/game/shapes.gd")
+const _S := preload("res://scripts/art/shapes.gd")
 
 const FLAT := Vector3(90, 0, 0) ## 把竖着的圆柱放倒，朝向 +Z
 

@@ -2,7 +2,7 @@ extends SceneTree
 ## 把 tools/art 里雕好的 glb 转成游戏用的网格，存到 assets/models：
 ## godot --headless --path . --script res://tools/bake_models.gd -- <glb 文件夹>
 ## 树木从 Quaternius 的 Stylized Nature（CC0）转来，放在文件夹的 nature 子目录里，叶子和树皮按材质名认。
-## 其余模型的材质名写成“种类:颜色”。颜色和种类写进顶点，格式见 scripts/game/mesh_buffer.gd。
+## 其余模型的材质名写成“种类:颜色”。颜色和种类写进顶点，格式见 scripts/art/mesh_buffer.gd。
 
 const _KINDS: Dictionary[String, Shapes.Kind] = {
 	"plain": Shapes.Kind.PLAIN, "wood": Shapes.Kind.WOOD, "woodv": Shapes.Kind.WOOD, "paint": Shapes.Kind.PAINT,

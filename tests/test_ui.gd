@@ -257,7 +257,7 @@ func _test_inventory() -> void:
 func _test_letters() -> void:
 	var font: Font = load("res://assets/fonts/NotoSansSC-subset.otf")
 	var missing := {}
-	for folder: String in ["res://scripts/ui", "res://scripts/game", "res://scripts/core", "res://scenes/ui"]:
+	for folder: String in ["res://scripts/ui", "res://scripts/panels", "res://scripts/game", "res://scripts/core", "res://scripts/world", "res://scripts/art", "res://scenes/ui"]:
 		for file in DirAccess.get_files_at(folder):
 			if not file.get_extension() in ["gd", "tscn"]:
 				continue

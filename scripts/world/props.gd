@@ -6,7 +6,7 @@ extends RefCounted
 ## cost 垃圾能分解出的材料    comps 拆下的部件，见 Components    holds 里面装着的补给
 ## parts 外形：原点在地面中心，正面朝 +Z，写法见 Shapes    walk 为 true 时不挡路
 
-const _S := preload("res://scripts/game/shapes.gd")
+const _S := preload("res://scripts/art/shapes.gd")
 
 const ALL: Dictionary[String, Dictionary] = {
 	# ---- 屋里 ----

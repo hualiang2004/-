@@ -4,7 +4,7 @@ extends RefCounted
 ## 其余部件缩小了整齐地绑在固定的位置上，放什么进去都不会乱。
 ## 手握在原点附近，+Z 是前方，挥下去时 -Y 先碰到东西。写法见 Shapes。
 
-const _S := preload("res://scripts/game/shapes.gd")
+const _S := preload("res://scripts/art/shapes.gd")
 const FLAT := Vector3(90, 0, 0) ## 圆柱放倒，朝向 +Z
 const _DOWN := Vector3(180, 0, 0) ## 刃口朝 -Y
 
