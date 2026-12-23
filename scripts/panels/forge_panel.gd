@@ -97,7 +97,7 @@ func _ready() -> void:
 	_add("forge", "随机合成", middle, Rect2(-260, -150, 520, 124), forge_pressed, 48)
 	_add("clear", "全拿出来", middle, Rect2(276, -130, 140, 84), clear_pressed, 26)
 	TouchUi.highlight(_buttons["forge"], true)
-	if OS.is_debug_build():
+	if Playtest.is_on():
 		_add("gift", "测试加料", right, Rect2(20, 984, RIGHT - 40, 66), gift_pressed, 26)
 	_blocks.assign([left, right])
 
