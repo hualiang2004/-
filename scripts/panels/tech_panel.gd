@@ -5,6 +5,8 @@ extends Control
 
 signal closed
 signal invest_pressed(id: String)
+## 在这一页做了武器、防具，或者换了身上穿的。
+signal changed
 
 const _BACK := Color(0.055, 0.075, 0.094, 0.94)
 const _CARD := Color(1, 1, 1, 0.07)
@@ -106,12 +108,15 @@ func action_button() -> Label:
 
 func refresh() -> void:
 	var open_nodes := Tech.reachable(_state)
+	_refresh_car()
 	for id in _tiles:
+		if not Tech.NODES.has(id):
+			continue
 		var tile := _tiles[id]
 		var info := Tech.NODES[id]
 		var lit := _state.lit.has(id)
 		var near := id in open_nodes or Tech.is_open(_state.lit, id)
-		var progress := 1.0 if lit else _state.build.project_progress("tech:" + id, info) if near and not info.get("auto", false) else 0.0
+		var progress := 1.0 if lit else _state.build.project_progress("tech:" + id, info) if near else 0.0
 		tile["icon"].modulate = Color.WHITE if lit or near else _LOCKED
 		tile["icon"].material = null if lit or near else _gray
 		tile["title"].modulate = _LIT if lit else (Color.WHITE if near else Color(1, 1, 1, 0.66))
@@ -131,10 +136,42 @@ func refresh() -> void:
 	_wires.queue_redraw()
 
 
+## 搬运那一行后面放着车辆等级和车厢，编号见 Garage。
+func _refresh_car() -> void:
+	for id: String in [Garage.CAR, Garage.WAGON]:
+		var card := _car_card(id)
+		var tile := _tiles[id]
+		tile["icon"].texture = Icons.icon(card["icon"])
+		tile["title"].text = card["name"]
+		tile["bar"].visible = false
+		var style: StyleBoxFlat = tile["box"].get_theme_stylebox("panel")
+		var ready: bool = card["can_put"] and _left(id).is_empty()
+		style.border_color = Color.WHITE if id == _chosen else (_READY if ready else Color(1, 1, 1, 0.22))
+		style.set_border_width_all(4 if id == _chosen or ready else 2)
+
+
+## 下一级车或者下一节车厢：{name, gives, icon, cost, left, problem, can_put}。
+func _car_card(id: String) -> Dictionary:
+	var build := _state.build
+	if id == Garage.CAR:
+		if build.next_car().is_empty():
+			return {"name": "车辆 7 级", "gives": "已经是最高级", "icon": "car:7", "cost": {}, "left": {}, "problem": "", "can_put": false}
+		var card := Garage.card(_state, build.car_level + 1)
+		var names: Array = card["gives"].map(func(item: Array) -> String: return item[0])
+		return {"name": "车辆 %d 级：%s" % [card["level"], card["name"]], "icon": card["icon"], "cost": card["cost"], "left": card["left"], "problem": card["problem"],
+			"gives": "%s，耐久 %d，%d 个炮位。能造：%s" % [card["space"], card["durability"], card["slots"], "、".join(names)],
+			"can_put": build.car_level > 0 and not card["left"].is_empty()}
+	var next: Dictionary = Garage.wagon_card(_state)["next"]
+	if next.is_empty():
+		return {"name": "车厢已满级", "gives": "两节车厢都包上了钢板", "icon": "wagon:cabin", "cost": {}, "left": {}, "problem": "", "can_put": false}
+	return {"name": next["name"], "gives": next["note"], "icon": next["icon"], "cost": next["cost"], "left": next["left"], "problem": next["problem"],
+		"can_put": build.car_level >= next["level"] and not next["cost"].is_empty() and not next["left"].is_empty()}
+
+
 ## 还差的料里，手上现在也凑不出来的部分。
 func _left(id: String) -> Dictionary:
 	var short := {}
-	var left := _state.build.project_left("tech:" + id, Tech.NODES[id])
+	var left: Dictionary = _state.build.project_left("tech:" + id, Tech.NODES[id]) if Tech.NODES.has(id) else _car_card(id)["left"]
 	for item: String in left:
 		var have: int = (_state.build.materials if Catalog.MATERIALS.has(item) else _state.parts).get(item, 0)
 		if have < left[item]:
@@ -143,14 +180,15 @@ func _left(id: String) -> Dictionary:
 
 
 func _show_side() -> void:
-	var info := Tech.NODES[_chosen]
+	var is_node := Tech.NODES.has(_chosen)
+	var info: Dictionary = Tech.NODES[_chosen] if is_node else _car_card(_chosen)
 	var lit := _state.lit.has(_chosen)
 	_icon.texture = Icons.icon(info["icon"])
 	_title.text = info["name"]
 	_gives.text = info["gives"]
 	var cost: Dictionary = info.get("cost", {}).duplicate()
 	cost.merge(info.get("comps", {}))
-	var left := _state.build.project_left("tech:" + _chosen, info) if not lit else {}
+	var left: Dictionary = {} if lit else (_state.build.project_left("tech:" + _chosen, info) if is_node else info["left"])
 	var items := cost.keys()
 	for i in _needs.size():
 		var row := _needs[i]
@@ -165,20 +203,19 @@ func _show_side() -> void:
 		row["name"].text = Catalog.MATERIALS[item] if material else Components.ALL[item]["name"]
 		row["count"].text = "够了" if put >= cost[item] else "%d / %d" % [mini(cost[item], put + have), cost[item]]
 		row["count"].modulate = _LIT if put + have >= cost[item] else _READY
-	var problem := Tech.problem(_state, _chosen)
-	var can_put: bool = not left.is_empty() and Tech.is_open(_state.lit, _chosen) and not info.get("auto", false) \
-		and not (info.has("plan") and not _state.flags.has(info["plan"]))
-	_problem.text = "" if can_put else problem
+	var problem: String = Tech.problem(_state, _chosen) if is_node else info["problem"]
+	var can_put: bool = not left.is_empty() and Tech.is_open(_state.lit, _chosen) if is_node else info["can_put"]
+	_problem.text = "" if can_put and is_node or problem.begins_with("还差") else problem
 	var short := _left(_chosen)
 	var useful: bool = can_put and left.keys().any(func(item: String) -> bool:
 		return (_state.build.materials if Catalog.MATERIALS.has(item) else _state.parts).get(item, 0) > 0)
-	TouchUi.set_button(_action, "" if not can_put else ("点亮" if short.is_empty() else ("把有的先投进去" if useful else "材料还不够")))
+	TouchUi.set_button(_action, "" if not can_put else (("点亮" if is_node else "升级") if short.is_empty() else ("把有的先投进去" if useful else "材料还不够")))
 	TouchUi.tint(_action.get_parent(), TouchUi.GOOD_COLOR if short.is_empty() else TouchUi.BUTTON_COLOR)
 
 
 ## 选中的节点要先点亮哪几个，拉一条线过去。
 func _draw_wires() -> void:
-	if _state == null or _chosen == "":
+	if _state == null or not Tech.NODES.has(_chosen):
 		return
 	var to := _center(_chosen)
 	for other: String in Tech.NODES[_chosen]["needs"]:
@@ -210,6 +247,9 @@ func _build_tree() -> void:
 				var era: int = Tech.NODES[id]["era"]
 				_add_tile(id, Vector2(_LEFT + era * _COLUMN + filled[era] * (_TILE.x + 5), y + 13))
 				filled[era] += 1
+		if line == "car":
+			_add_tile(Garage.CAR, Vector2(_LEFT + _COLUMN, y + 13))
+			_add_tile(Garage.WAGON, Vector2(_LEFT + _COLUMN * 2, y + 13))
 		row += 1
 	_stock = TouchUi.add_text(_body, corner, Rect2(24, 1036, _SIDE - 40, 40), 26)
 	_stock.modulate = Color(0.85, 0.89, 0.92)
@@ -219,13 +259,13 @@ func _add_tile(id: String, at: Vector2) -> void:
 	var corner := Control.PRESET_TOP_LEFT
 	var label := _ui.add_button(_body, corner, Rect2(at, _TILE), choose.bind(id), 21)
 	var box: Panel = label.get_parent()
-	label.text = Tech.NODES[id]["name"]
+	label.text = Tech.NODES[id]["name"] if Tech.NODES.has(id) else ""
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	label.offset_bottom = -8
 	label.add_theme_constant_override("line_spacing", -4)
 	var icon := TouchUi.add_icon(box, Rect2(8, 2, 84, 84))
-	icon.texture = Icons.icon(Tech.NODES[id]["icon"])
+	icon.texture = Icons.icon(Tech.NODES[id]["icon"]) if Tech.NODES.has(id) else null
 	var bar := TouchUi.add_panel(box, corner, Rect2(6, _TILE.y - 7, _TILE.x - 12, 4), _LIT, 2)
 	_tiles[id] = {"box": box, "icon": icon, "title": label, "bar": bar}
 

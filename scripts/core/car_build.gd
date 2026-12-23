@@ -9,7 +9,25 @@ extends RefCounted
 enum Stage { PARTS, FRAME, HOME }
 
 var materials: Dictionary[String, int] = {}
-var stage := Stage.PARTS
+## 车辆几级，见 Catalog.CAR_LEVELS。0 是还在拼，1 是骨架车，2 级起能住人。
+var car_level := 0
+var stage: Stage:
+	get:
+		return mini(car_level, Stage.HOME) as Stage
+	set(value):
+		car_level = maxi(car_level, value) if value == Stage.HOME else int(value)
+## 用哪种车身，跟着车辆等级走。
+var body: String:
+	get:
+		return level_info()["body"]
+	set(value):
+		if value != body or car_level < 2:
+			car_level = maxi(2, Catalog.CAR_LEVELS.find_custom(func(info: Dictionary) -> bool: return info["body"] == value) + 1)
+## 旧存档里的车比现在这一级更长、更高时，照旧的来，不缩水。
+var kept_rows := 0
+var kept_storeys := 0
+## 做过、拿到过的事，整局共用。大件和图纸的名字见 Catalog.FINDS。
+var flags: Dictionary[String, bool] = {}
 ## 骨架车已经装上去的部件，编号见 Tech.CAR_PARTS。
 var fitted: Dictionary[String, bool] = {}
 ## 解锁树上点亮了哪些，见 Tech。
@@ -17,7 +35,6 @@ var lit: Dictionary[String, bool] = {}
 ## 捡到但还没摆出来的装饰。
 var found: Dictionary[String, int] = {}
 var levels: Dictionary[String, int] = {}
-var body := "taxi"
 var paint := 0
 ## 墙纸和地板的花色，见 Catalog。
 var wallpaper := 0
@@ -35,6 +52,8 @@ var welded := Assembly.new()
 var hitched := true
 ## 大工程已经投进去的材料和部件：工程编号（车身，或者“track:storey”）-> {编号: 数量}。
 var invested: Dictionary[String, Dictionary] = {}
+## 读旧存档时退回来的部件，GameState 会收进包里。
+var returned: Dictionary[String, int] = {}
 
 
 func _init() -> void:
@@ -57,17 +76,15 @@ func on_tech() -> void:
 		ensure_grinder()
 
 
-## 点亮机枪塔时送第一座。
-func give_turret() -> void:
-	var slot := free_slot("turret")
-	if slot != "":
-		_fit(slot, "turret")
-
-
 # ---- 推算出来的数值，不写进存档 ----
 
+## 这一级的车是什么样，见 Catalog.CAR_LEVELS。还在拼的时候按骨架车算。
+func level_info() -> Dictionary:
+	return Catalog.CAR_LEVELS[maxi(1, car_level) - 1]
+
+
 func rows() -> int:
-	return Catalog.BODIES[body]["rows"] + _total("rows")
+	return maxi(level_info()["rows"], kept_rows)
 
 
 func columns() -> int:
@@ -76,7 +93,7 @@ func columns() -> int:
 
 ## 一共几层。
 func storeys() -> int:
-	return 1 + levels["storey"]
+	return maxi(level_info()["storeys"], kept_storeys)
 
 
 ## 层数从这个数往上，是后面挂的第几节车厢。
@@ -147,7 +164,11 @@ func storage() -> int:
 func durability() -> int:
 	if not is_home():
 		return Catalog.FRAME_DURABILITY
-	return Catalog.BODIES[body]["durability"] + _total("durability") + roundi(welded.sum("plate") * Components.PLATE_VALUE)
+	return level_info()["durability"] + _total("durability") + roundi(welded.sum("plate") * Components.PLATE_VALUE)
+
+
+## 每多盖一层，温馨度加多少。
+const _STOREY_COMFORT := 7
 
 
 ## 同样的东西只算一次，鼓励把家布置得丰富，而不是堆十个暖炉。
@@ -156,6 +177,7 @@ func comfort() -> int:
 	for track in levels:
 		for i in levels[track]:
 			total += Catalog.TRACKS[track]["levels"][i].get("comfort", 0)
+	total += (storeys() - 1) * _STOREY_COMFORT
 	var kinds := {}
 	for id: String in mounted.values():
 		kinds[id] = Catalog.MOUNTS[id]
@@ -198,7 +220,8 @@ func home_level() -> int:
 func slots() -> Array[String]:
 	var result: Array[String] = []
 	result.assign(Catalog.BODIES[body]["slots"])
-	for i in levels["length"]:
+	# 车厢比刚换上时长多少，就多几个车顶位。
+	for i in clampi((rows() - Catalog.BODIES[body]["rows"]) / 2, 0, 2):
 		result.append("roof%d" % (i + 3))
 	for i in levels["posts"]:
 		result.append("post%d" % (i + 1))
@@ -284,25 +307,62 @@ func upgrade(track: String) -> bool:
 		return false
 	_pay(next_level(track), "track:" + track)
 	levels[track] += 1
-	if track == "length":
-		_stretch(next_shift())
-	elif track == "storey":
-		_raise_roof()
 	return true
 
 
-## 加长一级，车尾往后移多少米。
-func next_shift() -> float:
-	return 2 * Catalog.CELL
+# ---- 车辆等级 ----
+
+## 下一级的说明，满级是空的。
+func next_car() -> Dictionary:
+	return Catalog.CAR_LEVELS[car_level] if car_level < Catalog.CAR_LEVELS.size() else {}
+
+
+## 往下一级投的材料记在这个名字下面。
+func car_project() -> String:
+	return "car:%d" % (car_level + 1)
+
+
+## 为什么还不能升到下一级，能升返回空。
+func raise_problem() -> String:
+	if car_level == 0:
+		return "先在车棚里把 7 样部件装齐"
+	var next := next_car()
+	if next.is_empty():
+		return "已经是最高级"
+	for flag: String in next.get("flags", []):
+		if not flags.has(flag):
+			return "还缺%s：%s" % [Catalog.FINDS[flag]["name"], Catalog.FINDS[flag]["where"]]
+	var left := project_left(car_project(), next)
+	return "" if left.is_empty() else "还差" + Catalog.describe(left)
+
+
+## 升一级。返回因为换了车身而拆下来的焊接部件。
+func raise() -> Array[String]:
+	if raise_problem() != "":
+		return []
+	invested.erase(car_project())
+	return grow_to(car_level + 1)
+
+
+## 直接变成第几级，不收材料。
+func grow_to(level: int) -> Array[String]:
+	if is_home() and Catalog.CAR_LEVELS[level - 1]["body"] != body:
+		return _change_body(level)
+	var was_home := is_home()
+	var old_shell := welded.base
+	var old_length := room().size.z
+	car_level = level
+	_update_shell()
+	if was_home:
+		_stretch(room().size.z - old_length, old_length, old_shell)
+	on_tech()
+	return []
 
 
 ## 换车身：挂件退成材料，焊上去的部件原样退回；车里的东西照原样搬过去，
 ## 靠哪边墙的还靠哪边墙，实在放不下的才拆掉退回。返回退回的部件。
-func change_body(id: String) -> Array[String]:
+func _change_body(level: int) -> Array[String]:
 	var returned: Array[String] = []
-	if body_problem(id) != "":
-		return returned
-	_pay(Catalog.BODIES[id], "body:" + id)
 	# 炮台直接搬到新车上，其他挂件退成材料。
 	for slot: String in mounted.keys():
 		if not Catalog.is_gun(mounted[slot]):
@@ -315,8 +375,8 @@ func change_body(id: String) -> Array[String]:
 	# 后面车厢里的东西不动。
 	var moving := placed.filter(func(item: Placement) -> bool: return item.storey < WAGON)
 	placed = placed.filter(func(item: Placement) -> bool: return item.storey >= WAGON)
-	body = id
-	paint = Catalog.BODIES[id]["paint"]
+	car_level = level
+	paint = Catalog.BODIES[body]["paint"]
 	_update_shell()
 	_settle(moving, old_room)
 	on_tech()
@@ -359,10 +419,6 @@ func _return_item(id: String) -> void:
 		gain_found(id)
 	else:
 		_refund(Catalog.FACILITIES[id])
-
-
-func body_problem(id: String) -> String:
-	return "正在用这辆" if id == body else _build_problem(Catalog.BODIES[id], "body:" + id)
 
 
 # ---- 大工程：材料分很多次往里投 ----
@@ -453,7 +509,11 @@ func gun_cost(slot: String) -> Dictionary:
 
 func gun_problem(slot: String) -> String:
 	var cost := gun_cost(slot)
-	return "已满级" if cost.is_empty() else cost_problem(cost)
+	if cost.is_empty():
+		return "已满级"
+	if gun_levels[slot] >= level_info()["guns"]:
+		return _needs_car(Catalog.CAR_LEVELS.find_custom(func(info: Dictionary) -> bool: return info["guns"] > gun_levels[slot]) + 1)
+	return cost_problem(cost)
 
 
 func upgrade_gun(slot: String) -> bool:
@@ -767,7 +827,7 @@ func to_dict() -> Dictionary:
 	for item in placed:
 		items.append({"id": item.id, "at": [snappedf(item.at.x, 0.001), snappedf(item.at.y, 0.001), snappedf(item.at.z, 0.001)],
 			"turn": snappedf(item.turn, 0.01), "off": item.off, "storey": item.storey})
-	return {"body": body, "stage": stage, "fitted": fitted.keys(), "lit": lit.keys(), "welded": welded.to_array(), "materials": materials, "found": found, "levels": levels, "paint": paint,
+	return {"car_level": car_level, "kept": [kept_rows, kept_storeys], "fitted": fitted.keys(), "lit": lit.keys(), "welded": welded.to_array(), "materials": materials, "found": found, "levels": levels, "paint": paint,
 		"wallpaper": wallpaper, "flooring": flooring, "invested": invested, "hitched": hitched,
 		"mounted": mounted, "guns": gun_levels, "placed": items}
 
@@ -777,15 +837,20 @@ func to_dict() -> Dictionary:
 static func from_dict(data: Dictionary) -> CarBuild:
 	var build := CarBuild.new()
 	build.placed.clear()
-	build.stage = clampi(int(data.get("stage", 0)), 0, Stage.size() - 1) as Stage
 	for id: Variant in data.get("fitted") if data.get("fitted") is Array else []:
 		if Tech.CAR_PARTS.has(str(id)):
 			build.fitted[str(id)] = true
 	for id: Variant in data.get("lit") if data.get("lit") is Array else []:
 		if Tech.NODES.has(str(id)):
 			build.lit[str(id)] = true
-	if Catalog.BODIES.has(str(data.get("body"))):
-		build.body = str(data["body"])
+	if data.has("car_level"):
+		build.car_level = clampi(int(data["car_level"]), 0, Catalog.CAR_LEVELS.size())
+		var kept: Variant = data.get("kept")
+		if kept is Array and kept.size() == 2:
+			build.kept_rows = clampi(int(kept[0]), 0, 14)
+			build.kept_storeys = clampi(int(kept[1]), 0, 3)
+	else:
+		Garage.read_old(build, data)
 	for material in Catalog.MATERIALS:
 		build.materials[material] = maxi(0, int(_section(data, "materials").get(material, 0)))
 	for track in Catalog.TRACKS:
@@ -805,6 +870,8 @@ static func from_dict(data: Dictionary) -> CarBuild:
 			if Catalog.MATERIALS.has(id) or Components.ALL.has(id):
 				paid[id] = maxi(0, int(projects[key][id]))
 		build.invested[key] = paid
+	if not data.has("car_level"):
+		Garage.refund_old(build, data)
 
 	var stock := _section(data, "found")
 	for id: String in stock:
@@ -861,24 +928,16 @@ func _update_shell() -> void:
 	welded.base = Catalog.body_boxes(body, rows(), storeys())
 
 
-## 加盖一层以后，原来焊在车顶上的部件跟着升上去。
-func _raise_roof() -> void:
-	var old_top := welded.base[-1].end.y
-	for piece in welded.pieces:
-		if piece.pose.origin.y > old_top - 0.05:
-			piece.pose.origin.y += Catalog.storey_step(body)
-	_update_shell()
-
-
-## 加长以后，原来焊在车尾后面的部件跟着往后移。
-func _stretch(shift: float) -> void:
-	var old_back := welded.base[0].end.z
+## 车厢变长变高以后，焊在车尾和车顶上的部件、靠着后墙的家具都跟着挪。
+func _stretch(shift: float, old_length: float, old_shell: Array[AABB]) -> void:
+	var old_back := old_shell[0].end.z
+	var old_top := old_shell[-1].end.y
+	var rise := welded.base[-1].end.y - old_top
 	for piece in welded.pieces:
 		if piece.pose.origin.z > old_back - 0.05:
 			piece.pose.origin.z += shift
-	_update_shell()
-	# 靠着后墙的家具和墙上的东西也跟着退。
-	var old_length := room().size.z - shift
+		if piece.pose.origin.y > old_top - 0.05:
+			piece.pose.origin.y += rise
 	var moving := {}
 	for i in placed.size():
 		if placed[i].storey < WAGON and placed[i].on() != "small" and placed[i].at.z + placed[i].extents().end.y > old_length - 0.03:
@@ -910,6 +969,10 @@ func _sum(value: Callable) -> int:
 func _build_problem(info: Dictionary, project := "") -> String:
 	if info.has("where"):
 		return info["where"]
+	if car_level < info.get("car", 0):
+		return _needs_car(info["car"])
+	if info.has("flag") and not flags.has(info["flag"]):
+		return "还缺%s：%s" % [Catalog.FINDS[info["flag"]]["name"], Catalog.FINDS[info["flag"]]["where"]]
 	var needed: String = info.get("tech", "")
 	if needed != "" and not lit.has(needed):
 		return "先在“成长”里点亮“%s”" % Tech.title(needed)
@@ -922,6 +985,10 @@ func _build_problem(info: Dictionary, project := "") -> String:
 	if power_used() - mini(0, info.get("power", 0)) > power_supply():
 		return "供电不够，先装电瓶组或太阳能板"
 	return ""
+
+
+static func _needs_car(level: int) -> String:
+	return "车辆 %d 级（%s）解锁" % [level, Catalog.CAR_LEVELS[level - 1]["name"]]
 
 
 func _removal_problem(info: Dictionary) -> String:

@@ -692,13 +692,6 @@ static func upgrade_parts(build: CarBuild, track: String) -> Array:
 			var levels: Dictionary[String, int] = {"engine": 0, "battery": 0}
 			levels[track] = build.levels[track] + 1
 			_add_machinery(parts, levels, boxes[0], half)
-		"length":
-			var longer := Catalog.body_boxes(build.body, build.rows() + 2, build.storeys())
-			for box in longer:
-				parts.append([Vector3(0, box.get_center().y, box.end.z - 0.5), Vector3(box.size.x, box.size.y, 1.0), Shapes.CAR_BODY])
-		"storey":
-			var taller := Catalog.body_boxes(build.body, build.rows(), build.storeys() + 1)
-			_storey_details(parts, taller[-1], half, true, Shapes.WOOD)
 	return parts
 
 

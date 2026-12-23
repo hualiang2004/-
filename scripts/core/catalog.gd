@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## 每个项目共用的字段：
 ##   name 名称    note 说明    cost 造价    tech 要先在解锁树上点亮哪个节点，见 Tech    comfort 温馨度
+##   car 车辆要几级，见 CAR_LEVELS    flag 要先拿到哪样大件或者图纸，见 FINDS
 ##   power 供电（正数）或用电（负数）    storage 每种材料的上限    durability 车体耐久
 ##   machine 是工坊里的机器，配方见 Factory
 ##   project 是大工程：材料可以分很多次往里投，投满才动工。comps 是另外要的部件，见 Components
@@ -29,21 +30,48 @@ const FRAME_DURABILITY := 60
 const FRAME_SPEED := 9.0
 const TOP_SPEED := 12.0
 
+## 车辆等级，从第 1 级骨架车起。不设经验，凑齐材料和大件就能升，材料可以分很多次投。
+## body 用哪种车身    rows 车厢里面多长，一格半米    storeys 几层    guns 炮台最高能升几级
+## cost、comps 升到这一级要什么    flags 还要哪些大件或者图纸，见 FINDS
+const CAR_LEVELS: Array[Dictionary] = [
+	{"name": "骨架车", "note": "能开，坐上去四面透风", "body": "taxi", "rows": 5, "storeys": 1, "durability": FRAME_DURABILITY, "guns": 0, "cost": {}},
+	{"name": "铁皮小屋", "note": "给骨架装上墙和门，能进去、能住人、能布置", "body": "taxi", "rows": 5, "storeys": 1, "durability": 100, "guns": 2,
+		"cost": {"scrap": 44, "wood": 40, "glass": 8, "cloth": 10}},
+	{"name": "加固小屋", "note": "车厢加长 1 米，墙里垫上钢筋", "body": "taxi", "rows": 7, "storeys": 1, "durability": 150, "guns": 2,
+		"cost": {"steel": 8, "parts": 8, "scrap": 40, "wood": 20}},
+	{"name": "面包车", "note": "两米宽，家具能摆两排，多一个炮位", "body": "van", "rows": 8, "storeys": 1, "durability": 200, "guns": 3,
+		"cost": {"scrap": 60, "plastic": 26, "glass": 14, "electronics": 6}, "comps": {"tire": 2, "engine": 1}, "flags": ["plan_van"]},
+	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 250, "guns": 3,
+		"cost": {"wood": 60, "scrap": 30, "glass": 16, "cloth": 20}, "flags": ["roof_kit"]},
+	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 380, "guns": 4,
+		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 30}, "flags": ["plan_fire", "wreck_fire"]},
+	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "guns": 5,
+		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 40}, "flags": ["blast_plate"]},
+]
+
+## 只有一份的大件和图纸，拿到以后记在 CarBuild.flags 里。
+const FINDS: Dictionary[String, Dictionary] = {
+	"plan_van": {"name": "面包车图纸", "where": "在荒野公路的加油站里"},
+	"plan_fire": {"name": "消防车图纸", "where": "在烂尾工地的工具棚里"},
+	"plan_tesla": {"name": "电弧塔图纸", "where": "在生物研究所的机房里"},
+	"roof_kit": {"name": "整套屋架", "where": "在绿谷农场的谷仓里"},
+	"wreck_fire": {"name": "消防车壳", "where": "烂尾工地有一辆报废消防车，要电锯"},
+	"blast_plate": {"name": "防爆钢板", "where": "在生物研究所的仓库里"},
+}
+
 ## 车身。换车身时，家具照原样搬过去；车外的挂件和焊的部件拆下来，全额返还。
-## columns、rows 是车厢里面的宽和长，一格半米
+## columns 是车厢里面的宽，一格半米，多长看车辆等级
 ## half 车身半宽    floor 车厢地板高    height 车厢内高    grid 摆放格从哪里开始（车头在 -Z）    cab 驾驶位有多长
 const BODIES: Dictionary[String, Dictionary] = {
-	"taxi": {"name": "铁皮小屋", "note": "骨架上搭了间铁皮木板屋，站得直、走得动", "columns": 3, "rows": 5, "paint": 0,
+	"taxi": {"name": "铁皮小屋", "columns": 3, "rows": 5, "paint": 0,
 		"half": 0.98, "floor": 0.46, "height": 1.95, "grid": -0.55, "cab": 1.45,
-		"power": 2, "durability": 100, "tank": 40, "trunk": 40, "slots": ["gun1", "gun2", "nose", "roof1"], "cost": {}},
-	"van": {"name": "面包车", "note": "两米宽，家具能摆两排，过道还很宽敞", "columns": 4, "rows": 8, "paint": 2,
+		"power": 2, "tank": 40, "trunk": 40, "slots": ["gun1", "gun2", "nose", "roof1"]},
+	"van": {"name": "面包车", "columns": 4, "rows": 8, "paint": 2,
 		"half": 1.23, "floor": 0.50, "height": 2.00, "grid": -1.30, "cab": 1.55,
-		"power": 5, "durability": 150, "tank": 60, "trunk": 60, "slots": ["gun1", "gun2", "gun3", "nose", "roof1", "roof2", "left", "right", "rear"],
-		"project": true, "cost": {"scrap": 80, "plastic": 26, "glass": 14, "electronics": 6}, "comps": {"tire": 2, "engine": 1}, "tech": "van"},
-	"fire": {"name": "消防车", "note": "又宽又结实，真正的移动堡垒", "columns": 5, "rows": 10, "paint": 1,
+		"power": 5, "tank": 60, "trunk": 60, "slots": ["gun1", "gun2", "gun3", "nose", "roof1", "roof2", "left", "right", "rear"]},
+	"fire": {"name": "消防车", "columns": 5, "rows": 10, "paint": 1,
 		"half": 1.48, "floor": 0.70, "height": 2.10, "grid": -1.60, "cab": 1.70,
-		"power": 8, "durability": 280, "tank": 90, "trunk": 100, "slots": ["gun1", "gun2", "gun3", "gun4", "nose", "roof1", "roof2", "left", "right", "rear"],
-		"project": true, "cost": {"scrap": 280, "plastic": 90, "glass": 70, "parts": 100, "electronics": 60}, "comps": {"tire": 6, "engine": 2, "sheet": 6}, "tech": "fire"},
+		"power": 8, "tank": 90, "trunk": 100, "slots": ["gun1", "gun2", "gun3", "gun4", "nose", "roof1", "roof2", "left", "right", "rear"]},
 }
 
 ## 家的等级：达到温馨度就升级。在车里的床上睡一觉，等级越高第二天精神越好，见 GameState.vigor。
@@ -66,26 +94,14 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "铺木地板", "comfort": 3, "cost": {"wood": 27}},
 		{"note": "铺一条长地毯", "comfort": 5, "cost": {"cloth": 48}},
 	]},
-	"length": {"name": "加长车厢", "levels": [
-		{"note": "车厢加长 1 米，多 1 个车顶位", "rows": 2,
-			"cost": {"scrap": 28, "wood": 20, "parts": 9}, "tech": "hut"},
-		{"note": "再加长 1 米，多 1 个车顶位", "rows": 2,
-			"cost": {"scrap": 44, "wood": 28, "parts": 20, "glass": 15}, "tech": "van"},
-	]},
-	"storey": {"name": "加盖楼层", "levels": [
-		{"note": "在车顶上再盖一层，多一整间屋子，有梯子上下", "project": true, "comfort": 6,
-			"cost": {"wood": 120, "scrap": 70, "glass": 30, "cloth": 20, "parts": 20}, "comps": {"plank": 6}, "tech": "storey"},
-		{"note": "再往上盖一层，三层小楼", "project": true, "comfort": 8,
-			"cost": {"wood": 220, "scrap": 160, "glass": 60, "cloth": 50, "parts": 55, "electronics": 30}, "comps": {"plank": 12, "sheet": 6}, "tech": "fire"},
-	]},
 	"trailer": {"name": "车厢", "levels": [
 		{"name": "小拖斗", "note": "挂在车后面的拖斗，多带 30 件", "project": true, "wagons": ["cart"],
-			"cost": {"wood": 30, "scrap": 16}, "comps": {"tire": 2}},
+			"cost": {"wood": 30, "scrap": 16}, "comps": {"tire": 2}, "car": 3},
 		{"name": "生活车厢", "note": "换成能住人的车厢，里面 2×3 米，车顶多 1 个炮位", "where": "绿谷农场有一节旧房车车厢", "wagons": ["cabin"], "cost": {}},
 		{"name": "第二节车厢", "note": "再挂一节，又多 2×3 米", "project": true, "wagons": ["cabin", "cabin"],
-			"cost": {"wood": 80, "scrap": 80, "plastic": 40, "steel": 10}, "comps": {"tire": 4}},
+			"cost": {"wood": 80, "scrap": 80, "plastic": 40, "steel": 10}, "comps": {"tire": 4}, "car": 6},
 		{"name": "钢板车厢", "note": "两节都包上钢板，整车耐久 +50", "project": true, "wagons": ["cabin", "cabin"], "durability": 50,
-			"cost": {"steel": 30, "parts": 20}},
+			"cost": {"steel": 30, "parts": 20}, "car": 7},
 	]},
 	"battery": {"name": "电瓶组", "levels": [
 		{"note": "供电 +2", "power": 2, "cost": {"scrap": 9, "electronics": 9}},
@@ -98,34 +114,34 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 30, "steel": 22}, "tech": "power"},
 	]},
 	"engine": {"name": "发动机", "levels": [
-		{"note": "开得快一截", "speed": 1.5, "cost": {"scrap": 9, "parts": 9}},
+		{"note": "开得快一截", "speed": 1.5, "cost": {"scrap": 9, "parts": 9}, "car": 4},
 		{"note": "再快一截", "speed": 1.5, "cost": {"parts": 20, "electronics": 8}, "tech": "lathe"},
 		{"note": "再快一截", "speed": 1.5, "cost": {"parts": 28, "electronics": 15}, "tech": "circuit"},
 	]},
 	"suspension": {"name": "越野悬挂", "levels": [
-		{"note": "换大轮胎，路上晃动减半", "cost": {"scrap": 15, "parts": 9}},
+		{"note": "换大轮胎，路上晃动减半", "cost": {"scrap": 15, "parts": 9}, "car": 3},
 		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 20, "parts": 20}, "tech": "lathe"},
 	]},
 	"fence": {"name": "折叠护栏", "camp": true, "levels": [
-		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 150, "cost": {"wood": 34, "scrap": 14}, "tech": "fence"},
-		{"note": "换成钢护栏，结实一倍多", "health": 340, "cost": {"steel": 16, "parts": 10}, "tech": "steel_fence"},
-		{"note": "换成高钢墙，很难啃动", "health": 720, "project": true, "cost": {"steel": 44, "parts": 26}, "tech": "steel_fence"},
+		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 150, "cost": {"wood": 34, "scrap": 14}, "car": 2},
+		{"note": "换成钢护栏，结实一倍多", "health": 340, "cost": {"steel": 16, "parts": 10}, "car": 3},
+		{"note": "换成高钢墙，很难啃动", "health": 720, "project": true, "cost": {"steel": 44, "parts": 26}, "car": 6},
 	]},
 	"spikes": {"name": "地刺", "camp": true, "levels": [
-		{"note": "护栏外铺一圈尖刺，靠过来的丧尸一直掉血，还走不快", "damage": 7.0, "cost": {"scrap": 26, "parts": 5}, "tech": "fence"},
-		{"note": "更长更密的钢刺", "damage": 17.0, "cost": {"steel": 16, "parts": 12}, "tech": "steel_fence"},
-		{"note": "通上电的钢刺", "damage": 36.0, "project": true, "cost": {"steel": 30, "electronics": 26}, "tech": "tesla"},
+		{"note": "护栏外铺一圈尖刺，靠过来的丧尸一直掉血，还走不快", "damage": 7.0, "cost": {"scrap": 26, "parts": 5}, "car": 2},
+		{"note": "更长更密的钢刺", "damage": 17.0, "cost": {"steel": 16, "parts": 12}, "car": 3},
+		{"note": "通上电的钢刺", "damage": 36.0, "project": true, "cost": {"steel": 30, "electronics": 26}, "car": 5},
 	]},
 	"lift": {"name": "升降架", "camp": true, "levels": [
-		{"note": "车尾升起一座高台，站上去丧尸咬不着，枪打得更远更狠", "height": 2.3, "cost": {"scrap": 44, "wood": 20, "parts": 10}, "tech": "steel_fence"},
-		{"note": "升得更高，四周焊上钢板，酸液也只伤一半", "height": 3.1, "project": true, "cost": {"scrap": 90, "parts": 30}, "tech": "steel_fence"},
+		{"note": "车尾升起一座高台，站上去丧尸咬不着，枪打得更远更狠", "height": 2.3, "cost": {"scrap": 44, "wood": 20, "parts": 10}, "car": 4},
+		{"note": "升得更高，四周焊上钢板，酸液也只伤一半", "height": 3.1, "project": true, "cost": {"scrap": 90, "parts": 30}, "car": 7},
 	]},
 	"posts": {"name": "落地炮架", "camp": true, "levels": [
-		{"note": "营地前角立一座炮架，多 1 个炮位", "cost": {"scrap": 36, "parts": 10}, "tech": "scatter"},
-		{"note": "后角再立一座，再多 1 个炮位", "project": true, "cost": {"scrap": 70, "parts": 26}, "tech": "scatter"},
+		{"note": "营地前角立一座炮架，多 1 个炮位", "cost": {"scrap": 36, "parts": 10}, "car": 3},
+		{"note": "后角再立一座，再多 1 个炮位", "project": true, "cost": {"scrap": 70, "parts": 26}, "car": 5},
 	]},
 	"beacon": {"name": "营地灯", "camp": true, "levels": [
-		{"note": "四角亮灯，照亮营地外面，炮台射程 +6 米", "range": 6.0, "cost": {"scrap": 14, "glass": 14, "electronics": 8}, "tech": "circuit"},
+		{"note": "四角亮灯，照亮营地外面，炮台射程 +6 米", "range": 6.0, "cost": {"scrap": 14, "glass": 14, "electronics": 8}, "car": 4},
 	]},
 	"campfire": {"name": "篝火", "camp": true, "levels": [
 		{"note": "车门边生一堆火，站在旁边慢慢回血", "heal": 2.0, "comfort": 5, "cost": {"wood": 24, "scrap": 8}, "tech": "fire_pit"},
@@ -200,33 +216,33 @@ const GUN_COSTS: Array[float] = [0.8, 1.4, 2.0, 2.8]
 ##     ammo 每次用多少弹药    shots 一次几发    blast 炸开多大一圈    chain 电能跳几只    push 打退多远
 const MOUNTS: Dictionary[String, Dictionary] = {
 	"turret": {"name": "机枪塔", "note": "射得快、打得远，最好养。车上第一座还能换上你合成的枪", "fits": ["gun", "post"],
-		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.18, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "tech": "turret"},
+		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.18, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "car": 2},
 	"scatter": {"name": "霰弹炮", "note": "近处一喷一大片，还能把丧尸轰退", "fits": ["gun", "post"],
-		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.7, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "tech": "scatter"},
+		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.7, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "car": 3},
 	"flamer": {"name": "喷火塔", "note": "烧成一片，护甲挡不住火", "fits": ["gun", "post"],
-		"gun": {"damage": 4.5, "seconds": 0.12, "range": 8.5, "ammo": 0.08, "blast": 1.7}, "cost": {"scrap": 30, "plastic": 16, "parts": 12}, "tech": "flamer"},
+		"gun": {"damage": 4.5, "seconds": 0.12, "range": 8.5, "ammo": 0.08, "blast": 1.7}, "cost": {"scrap": 30, "plastic": 16, "parts": 12}, "car": 4},
 	"mortar": {"name": "榴弹炮", "note": "打得最远，落地炸一圈，适合打成堆的", "fits": ["gun", "post"],
-		"gun": {"damage": 62.0, "seconds": 2.6, "range": 30.0, "ammo": 1.4, "blast": 3.0, "push": 3.0}, "cost": {"scrap": 46, "parts": 20}, "tech": "flamer"},
+		"gun": {"damage": 62.0, "seconds": 2.6, "range": 30.0, "ammo": 1.4, "blast": 3.0, "push": 3.0}, "cost": {"scrap": 46, "parts": 20}, "car": 4},
 	"tesla": {"name": "电弧塔", "note": "不用弹药，电流在丧尸之间跳，电到就麻", "fits": ["gun", "post"],
-		"gun": {"damage": 24.0, "seconds": 1.1, "range": 13.0, "ammo": 0.0, "chain": 4}, "power": -2, "cost": {"scrap": 36, "glass": 14, "electronics": 26}, "tech": "tesla"},
+		"gun": {"damage": 24.0, "seconds": 1.1, "range": 13.0, "ammo": 0.0, "chain": 4}, "power": -2, "cost": {"scrap": 36, "glass": 14, "electronics": 26}, "car": 5, "flag": "plan_tesla"},
 	"roof_box": {"name": "储物箱", "note": "每种材料上限 +10", "fits": ["roof", "left", "right", "rear"],
-		"storage": 10, "cost": {"scrap": 10, "plastic": 8}},
+		"storage": 10, "cost": {"scrap": 10, "plastic": 8}, "car": 2},
 	"solar": {"name": "太阳能板", "note": "供电 +3", "fits": ["roof"],
-		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "tech": "solar"},
+		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "car": 5},
 	"wind": {"name": "小风车", "note": "供电 +2", "fits": ["roof", "rear"],
-		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}},
+		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}, "car": 4},
 	"antenna": {"name": "天线", "note": "地图上看得见附近还没去过的地方", "fits": ["roof", "rear"],
-		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}},
+		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}, "car": 4},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
-		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}},
+		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}, "car": 3},
 	"ram": {"name": "防撞刺", "note": "耐久 +30", "fits": ["nose"],
-		"durability": 30, "cost": {"scrap": 26, "parts": 5}},
+		"durability": 30, "cost": {"scrap": 26, "parts": 5}, "car": 3},
 	"awning": {"name": "遮阳棚", "note": "停车时的小院子，温馨度 +5", "fits": ["left", "right"],
-		"comfort": 5, "cost": {"wood": 6, "cloth": 21}},
+		"comfort": 5, "cost": {"wood": 6, "cloth": 21}, "car": 2},
 	"barrel": {"name": "雨水桶", "note": "温馨度 +3", "fits": ["left", "right", "rear"],
-		"comfort": 3, "cost": {"plastic": 10, "wood": 8}},
+		"comfort": 3, "cost": {"plastic": 10, "wood": 8}, "car": 2},
 	"spare": {"name": "备胎", "note": "耐久 +15", "fits": ["rear"],
-		"durability": 15, "cost": {"cloth": 6, "parts": 5}},
+		"durability": 15, "cost": {"cloth": 6, "parts": 5}, "car": 4},
 }
 
 ## 车里能摆的东西，占多大地方由外形决定。

@@ -157,7 +157,7 @@ func refresh() -> void:
 			_count.text = "后备箱垃圾 %d / %d    每种材料最多存 %d" % [state.factory.trunk_count(), state.build.trunk(), state.build.storage()]
 		Tab.HERO:
 			tiles = _hero_tiles()
-			_count.text = "人物 %d 级    打丧尸掉晶体，越强的掉得越好" % state.hero.total_level()
+			_count.text = "人物 %d 级    打丧尸掉晶体，越强的掉得越好" % state.hero_level()
 	_empty.visible = tiles.is_empty()
 	# 选中的用光了，就选第一件。
 	if not tiles.any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen):
@@ -211,7 +211,16 @@ func _hero_tiles() -> Array[TileGrid.Tile]:
 		var tile := _tile("stat:" + stat, Hero.STATS[stat]["name"], "%d 级" % state.hero.levels[stat])
 		tile.bright = state.hero.upgrade_problem(stat) == ""
 		tiles.append(tile)
-	# 属性占两行，晶体从下一行开始。
+	# 学会了的防具和武器，点开就能做、能穿。
+	for book: Dictionary in [Gear.ARMOR, Gear.WEAPONS]:
+		for id: String in book:
+			if not Gear.is_known(state, id):
+				continue
+			var card := Gear.card(state, id)
+			var tile := _tile("gear:" + id, card["name"], "穿着" if id in state.worn.values() else ("有" if card["owned"] else ""))
+			tile.icon = card["icon"]
+			tile.bright = card["problem"] == "" or card["owned"]
+			tiles.append(tile)
 	for tier in Hero.TIERS:
 		var tile := _tile("crystal:" + tier, Hero.CRYSTALS[tier]["name"], str(state.hero.crystals[tier]))
 		tile.bright = state.hero.crystals[tier] > 0
@@ -278,6 +287,42 @@ func _show_detail() -> void:
 			_show_stat(id)
 		"crystal":
 			_show_crystal(id)
+		"gear":
+			_show_gear(id)
+
+
+func _show_gear(id: String) -> void:
+	var card := Gear.card(state, id)
+	_icon.texture = Icons.icon(card["icon"])
+	_name.text = card["name"]
+	_note.text = card["note"]
+	var texts: Array[String] = []
+	for stat: Array in card["stats"]:
+		texts.append("%s %s%s" % [stat[0], stat[1], "" if stat[2] == 0 else "（%+d）" % roundi(stat[2]) if absf(stat[2]) >= 1.0 else ""])
+	_detail.text = "%s\n要%s" % ["  ".join(texts), Catalog.describe(card["cost"])]
+	if state.armor.has(id):
+		var slot: String = card["group"]
+		if state.worn.get(slot, "") == id:
+			_add_action("脱下", TouchButton.Look.NORMAL, func() -> void:
+				Gear.take_off(state, slot)
+				_done())
+		else:
+			_add_action("穿上", TouchButton.Look.PRIMARY, func() -> void:
+				Gear.wear(state, id)
+				_done())
+		var price := Gear.strengthen_cost(state, id)
+		_detail.text = "%s\n%s" % ["  ".join(texts), "强化 %d 级，下一级要%s %d 颗" % [state.armor[id], Hero.CRYSTALS[price[0]]["name"], price[1]] if not price.is_empty() else "已经强化到顶"]
+		_add_action("强化", TouchButton.Look.NORMAL, func() -> void:
+			if Gear.strengthen(state, id):
+				Sounds.play("win", -8.0)
+				_done(), Gear.strengthen_problem(state, id) == "")
+		return
+	if card["problem"] != "":
+		_note.text += "\n" + card["problem"]
+	_add_action("做一件", TouchButton.Look.PRIMARY, func() -> void:
+		if Gear.make(state, id):
+			Sounds.play("weld", -6.0)
+			_done(), card["problem"] == "")
 
 
 func _show_weapon(index: int) -> void:

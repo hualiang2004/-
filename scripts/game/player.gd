@@ -90,7 +90,7 @@ func enter_car(car: Car, at: Vector3 = car.driver_spot()) -> void:
 	_arm.spring_length = 0.0
 	_arm.position.y = _STANDING_EYE
 	model.visible = false
-	teleport(at, rad_to_deg(car.rotation.y), 0.0)
+	teleport(at, rad_to_deg(car.frame().basis.get_euler().y), 0.0)
 
 
 func exit_car(car: Car) -> void:

@@ -14,6 +14,8 @@ const _CHOP_SECONDS := 0.85
 const _TAP_MEMORY := 0.3
 ## 合成机响着的时候离开研究所，过几秒就算丢下它了。
 const _LEAVE_SECONDS := 10.0
+## 车离得多近才搬得动大件。
+const _LOAD_DISTANCE := 45.0
 const _RETRY := "备好了再守一夜，下次来的会少一些。"
 
 ## 背包对倒时的分类，按垃圾里最多的那种材料算。
@@ -43,6 +45,10 @@ var _chop_beat := _CHOP_SECONDS
 var _tap_left := 0.0
 ## 感染快到顶的提醒说过了。
 var _fever_warned := false
+## 上次看到的人物等级，涨了就报喜。
+var _hero_level := 0
+## 打开改造界面时车几级。
+var _car_level := 0
 ## 离开响着的合成机，还剩几秒。
 var _leave_left := _LEAVE_SECONDS
 ## 正躺着睡觉睡了几秒，睡着后时间过得快。
@@ -107,7 +113,11 @@ func _ready() -> void:
 				state.store_junk(prop)
 		_show_transfer())
 	hud.ui.inventory_popup.closed.connect(_save)
-	build_mode.changed.connect(_save)
+	build_mode.changed.connect(func() -> void:
+		if state.build.car_level > _car_level:
+			_announce_car()
+		_car_level = state.build.car_level
+		_save())
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
 	workshop.changed.connect(_save)
@@ -144,6 +154,9 @@ func _ready() -> void:
 	workshop.closed.connect(_close_garage)
 	hud.bag_panel.closed.connect(func() -> void:
 		hud.bag_panel.close()
+		_save())
+	hud.tech_panel.changed.connect(func() -> void:
+		player.set_look(state)
 		_save())
 	hud.bag_panel.changed.connect(func() -> void:
 		player.set_look(state)
@@ -185,6 +198,7 @@ func _use_state(new_state: GameState) -> void:
 	hud.tech_panel.close()
 	_turret_shown = state.turret_gun()
 	_salvaging = -1
+	_hero_level = 0
 	_cracks.clear()
 	_place = -1
 	car.transform = state.car_pose
@@ -277,6 +291,7 @@ func _process(delta: float) -> void:
 		cart.follow(player, state.bag, delta)
 	_rest(delta)
 	_check_quest()
+	_announce_hero()
 	_check_infection()
 	_hud_feed.refresh()
 	_watch_speed(delta)
@@ -518,6 +533,8 @@ func _on_context() -> void:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		_use_landmark(landmark)
+	elif _wagon_door() >= 0:
+		_enter_wagon(_wagon_door())
 	elif _hitch_text() != "":
 		_toggle_hitch()
 	elif _at_bay():
@@ -537,6 +554,31 @@ func _on_context() -> void:
 
 
 # ---- 后面的车厢 ----
+
+## 站在第几节能住人的车厢门口，没有返回 -1。
+func _wagon_door() -> int:
+	return car.tow.door_near(player.position) if state.build.is_home() and not player.is_high() else -1
+
+
+## 从门口走进后面的车厢。出来还在这个门口。
+func _enter_wagon(index: int) -> void:
+	_stop_salvage()
+	if not flow.try_go(GameFlow.State.IN_CAR):
+		return
+	_unload_bag()
+	_switch(func() -> void:
+		battle.calm()
+		car.set_storey(CarBuild.WAGON + index)
+		_sit_inside(car.driver_spot())
+		_save())
+
+
+## 人在后面的车厢里时，开车前先回到驾驶座旁边。
+func _back_to_cab() -> void:
+	if car.in_wagon() and not flow.is_on_foot():
+		player.get_up()
+		_sit_inside()
+
 
 ## 站在车钩边上能做什么。
 func _hitch_text() -> String:
@@ -581,6 +623,7 @@ func _start_driving() -> void:
 		_unload_bag()
 	if not flow.try_go(GameFlow.State.DRIVING):
 		return
+	car.set_storey(0)
 	driver.route.clear()
 	_hide_player()
 	car.seat_driver(true, "zombie_hero" if state.is_zombie else "hero", null)
@@ -621,8 +664,10 @@ func _on_go_pressed(at: Vector3) -> void:
 		driver.set_route(at)
 		_route_total = maxf(1.0, driver.route_left())
 		_play_records()
-	if from_wheel:
-		_switch(begin)
+	if from_wheel or car.in_wagon():
+		_switch(func() -> void:
+			_back_to_cab()
+			begin.call())
 	else:
 		begin.call()
 
@@ -702,27 +747,81 @@ func _fit_next_part() -> void:
 	_save()
 
 
+## 投料。car 是升车，wagon 是加车厢，别的是工坊节点。
 func _on_invest(id: String) -> void:
-	var stage := state.build.stage
+	if id == Garage.CAR or id == Garage.WAGON:
+		_invest_car(id)
+		return
 	var put := Tech.invest(state, id)
 	if put.is_empty() and not state.lit.has(id):
 		hud.show_toast("手上没有它要的材料")
 		return
 	Sounds.play("weld" if state.lit.has(id) else "clank", -4.0)
 	if state.lit.has(id):
-		_on_lit(id, stage)
+		_on_lit(id)
 	hud.tech_panel.refresh()
 	_save()
 
 
+func _invest_car(id: String) -> void:
+	var stage := state.build.stage
+	var level := state.build.car_level
+	var wagons: int = state.build.levels["trailer"]
+	var put := Garage.invest(state) if id == Garage.CAR else Garage.invest_wagon(state)
+	var done := state.build.car_level > level or state.build.levels["trailer"] > wagons
+	if put.is_empty() and not done:
+		hud.show_toast("手上没有它要的材料")
+		return
+	Sounds.play("weld" if done else "clank", -4.0)
+	if done:
+		if state.build.car_level > level:
+			_announce_car()
+		else:
+			Sounds.play("win", -6.0)
+			hud.show_alert("车厢 %d 级" % state.build.levels["trailer"])
+		_show_new_car(stage)
+	hud.tech_panel.refresh()
+	_save()
+
+
+## 车升级了，说清楚多了什么。
+func _announce_car() -> void:
+	var level := state.build.car_level
+	Sounds.play("win", -6.0)
+	Sounds.buzz(80)
+	hud.show_alert("车辆 %d 级：%s" % [level, Catalog.CAR_LEVELS[level - 1]["name"]])
+	var names := Garage.gives(level).map(func(item: Array) -> String: return item[0])
+	hud.show_toast("能造：" + "、".join(names) if not names.is_empty() else Catalog.CAR_LEVELS[level - 1]["note"])
+
+
+## 人升级了，说清楚学会了什么。
+func _announce_hero() -> void:
+	var level := state.hero_level()
+	if _hero_level > 0 and level > _hero_level:
+		var names: Array[String] = []
+		for step in range(_hero_level + 1, level + 1):
+			for id in Gear.learns(step):
+				names.append(Gear.name_of(id))
+		Sounds.play("win", -8.0)
+		hud.show_alert("人物 %d 级" % level)
+		hud.show_toast("学会了：%s" % "、".join(names))
+	_hero_level = level
+
+
 ## 点亮了一个节点，世界里跟着变样。
-func _on_lit(id: String, stage: CarBuild.Stage) -> void:
+func _on_lit(id: String) -> void:
 	Sounds.play("win", -6.0)
 	Sounds.buzz(80)
 	hud.show_alert("点亮：%s" % Tech.title(id))
 	hud.show_toast(Tech.NODES[id]["gives"])
 	shop.refresh()
 	player.set_look(state)
+	if state.build.stage != CarBuild.Stage.PARTS:
+		_show_new_car(state.build.stage)
+
+
+## 车变样了，重新画出来。stage 是变之前造到哪一步；刚从骨架变成小屋时人坐在车顶外面，要下来。
+func _show_new_car(stage: CarBuild.Stage) -> void:
 	if stage != state.build.stage and flow.state == GameFlow.State.DRIVING:
 		driver.stop()
 		flow.try_go(GameFlow.State.EXPLORING)
@@ -1288,8 +1387,7 @@ func _use_landmark(id: String) -> void:
 		"filter":
 			_take("filter", "拿到净水滤芯。林婶一定用得上。")
 		"plan_van", "plan_fire", "plan_tesla":
-			var opens: String = {"plan_van": "面包车", "plan_fire": "消防车", "plan_tesla": "电弧塔"}[id]
-			_take(id, "拿到%s的图纸，去“成长”里看看还要什么" % opens)
+			_take(id, "拿到%s，去“成长”里看看还要什么" % Catalog.FINDS[id]["name"])
 		"lin":
 			_talk_to_lin()
 		"can":
@@ -1297,6 +1395,12 @@ func _use_landmark(id: String) -> void:
 		"synth":
 			if state.flags.has("vaccine"):
 				hud.show_toast("合成机还在生产疫苗")
+			elif state.flags.has("sample") and state.flags.has("herb") and not state.flags.has("synth") and not state.flags.has(Quests.BIG_PARTS):
+				_take(Quests.BIG_PARTS, "合成机响了两声就跳闸了")
+				Sounds.play("zap")
+				hud.show_dialog("合成机跳闸了", "机器烫得没法碰，屏幕上写着两行字：\n\n冷却系统缺失。供电不足。\n\n绿谷农场的温室里有一台大冷却机，烂尾工地上有一台大发电机。都太大了，得把车升上去，挂上车厢去拉。", [["知道了", func() -> void: pass]])
+			elif not state.flags.has("synth") and state.flags.has(Quests.BIG_PARTS) and not (state.flags.has("cooler_pad") and state.flags.has("gen_pad")):
+				hud.show_toast("合成机还缺%s" % ("大冷却机，在绿谷农场的温室里" if not state.flags.has("cooler_pad") else "大发电机，在烂尾工地上"))
 			elif state.flags.has("synth"):
 				if state.siege:
 					hud.show_toast("合成机响着，守到天亮就好了")
@@ -1305,6 +1409,39 @@ func _use_landmark(id: String) -> void:
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+		_:
+			_move_big(id)
+
+
+## 搬大件：拆下来、装上车、拉到研究所接上。
+func _move_big(id: String) -> void:
+	var problem := Quests.big_problem(state, id)
+	if problem == "" and car.distance_to(player.position) > _LOAD_DISTANCE:
+		problem = "太重了，把车开近一点再搬"
+	if problem != "":
+		hud.show_toast(problem)
+		return
+	Sounds.play("weld")
+	Sounds.buzz(60)
+	match id:
+		"roof_kit", "wreck_fire", "blast_plate":
+			_take(id, "%s捆在了车上，去“成长”里升级" % Catalog.FINDS[id]["name"])
+		"old_trailer":
+			state.build.levels["trailer"] = maxi(2, state.build.levels["trailer"])
+			state.build.hitched = true
+			_take(id, "旧拖车修好了，挂在车后面。走到它门口能进去住")
+			state.trail.reset(car.transform)
+			car.rebuild(state.build, state.turret_gun())
+			_park()
+			if car.covers(player.position, 0.4):
+				player.position = car.push_out(player.position, 0.5)
+		"cooler", "big_gen":
+			_take(id, "装上车了，拉回研究所。它一路上哐哐响，丧尸会追过来")
+			battle.ambush()
+		"cooler_pad":
+			_take(id, "冷却机接上了，机器凉了下来。可是电还是不够")
+		"gen_pad":
+			_take(id, "大发电机轰的一声，整栋楼都亮了")
 
 
 ## 守最后一夜之前，还差什么一条条写清楚。
@@ -1334,7 +1471,9 @@ func _talk_to_lin() -> void:
 	elif state.flags.has("filter") and not state.flags.has("herb"):
 		state.flags["herb"] = true
 		state.gain_supplies({"food": 3, "serum": 1})
-		text = "“水通了！草药给你，再带上一支血清。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
+		for material: String in Quests.LIN_GIFT:
+			state.build.materials[material] += Quests.LIN_GIFT[material]
+		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
 	elif not state.flags.has("filter"):
 		text = "“滤芯在工地那台蓝色的大过滤器上，小心戴安全帽的那些家伙。”"
 	Sounds.play("pickup")
@@ -1392,6 +1531,7 @@ func _open_garage(weapon_mode: bool, decorating := false) -> void:
 	_switch(func() -> void:
 		player.get_up()
 		player.process_mode = Node.PROCESS_MODE_DISABLED
+		_car_level = state.build.car_level
 		if weapon_mode:
 			forge.open()
 		elif decorating:
@@ -1515,7 +1655,7 @@ func _use_text() -> String:
 ## 站在梯子边才有上下楼的按钮。
 func _ladder_text(step: int) -> String:
 	var target := car.storey() + step
-	if player.is_outside() or player.is_resting() or target < 0 or target >= state.build.storeys() or not car.near_ladder(player.position):
+	if player.is_outside() or player.is_resting() or car.in_wagon() or target < 0 or target >= state.build.storeys() or not car.near_ladder(player.position):
 		return ""
 	return "上楼" if step > 0 else "下楼"
 
@@ -1683,6 +1823,8 @@ func _context_text() -> String:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]
+	if _wagon_door() >= 0:
+		return "进车厢"
 	if _hitch_text() != "":
 		return _hitch_text()
 	if player.is_high():

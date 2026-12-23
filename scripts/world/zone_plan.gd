@@ -377,6 +377,8 @@ func _fill_plot(kind: String) -> void:
 			_put("suitcase", 1.2, -6.4, 30)
 		"cars":
 			_floor(Rect2(-8, -16, 16, 14), _S.ASPHALT)
+			if zone == 2:
+				_mark("wreck_fire", 2.4, -6.0)
 			_put("sedan", -5.4, -9, 4)
 			_put("pickup", -0.6, -9.4, 180)
 			_put("sedan", 5.0, -8.6, 172)
@@ -419,6 +421,8 @@ func _fill_plot(kind: String) -> void:
 					_decor_box(Vector3(x, 2.45, z), Vector3(3.3, 0.12, 0.12), _S.WHITE)
 			for x: float in [-5.8, 5.8]:
 				_block(Vector3(x, 0.4, -9.4), Vector3(0.10, 0.8, 12.0), _S.WATER)
+			if zone == 1:
+				_mark("cooler", 0, -8.0)
 			for i in 4:
 				for x: float in [-3.4, 3.4]:
 					_put("tomatoes" if i % 2 == 0 else "pumpkins", x, -5.0 - i * 2.8)
@@ -427,6 +431,8 @@ func _fill_plot(kind: String) -> void:
 		"barn":
 			_ruin(Rect2(-7, -15, 14, 12), _S.RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
 			_roof(Rect2(-7, -15, 14, 12), "gable", _S.RED, 0, _S.DARK_STEEL, 3.4)
+			if zone == 1:
+				_mark("roof_kit", 0.2, -8.4)
 			_put("tractor", 3.6, -9.0, 200)
 			_put("farm_tools", -5.0, -14)
 			_put("pallet", -5.4, -10.6)
@@ -434,6 +440,8 @@ func _fill_plot(kind: String) -> void:
 			_put("generator", -4.8, -7.4, 90)
 			_put("potatoes", 0.5, -14)
 		"yard":
+			if zone == 1:
+				_mark("old_trailer", 0.4, -4.6)
 			_put("tractor", -3, -10, 30)
 			_put("pickup", 4, -9, 160)
 			_put("tires", 0.6, -14)
@@ -471,6 +479,8 @@ func _fill_plot(kind: String) -> void:
 			_put("barrel", -6, -13)
 			_put("barrel", -5, -13.4)
 			_put("generator", 1.0, -13)
+			if zone == 2:
+				_mark("big_gen", 1.4, -9.6)
 			_put("mixer", -1.6, -12.4, 150)
 		"shed":
 			_ruin(Rect2(-6, -13, 12, 9), _S.STEEL, _S.DARK_STEEL, [[-1.4, 2.8, "door"], [2.6, 2.4, "window"]])
@@ -508,6 +518,8 @@ func _fill_plot(kind: String) -> void:
 		"lab":
 			_ruin(Rect2(-8, -15, 16, 12), _S.WHITE, _S.TILE, [[-1.4, 2.8, "door"], [-6.4, 3.4, "window"], [3.0, 3.4, "window"]])
 			_roof(Rect2(-8, -15, 16, 12), "flat", _S.WHITE, 1 + spots.size() % 2)
+			if zone >= 0:
+				_mark("blast_plate", 0.4, -9.4)
 			_put("lab_bench", -5.0, -6.4)
 			_put("lab_bench", -5.0, -9.6)
 			_put("lab_bench", 5.0, -6.4)
@@ -538,6 +550,8 @@ func _fill_plot(kind: String) -> void:
 			_put("server", -6.8, -16)
 			_put("server", 6.8, -16)
 			_mark("synth", 0, -12.6)
+			_mark("cooler_pad", -3.6, -11.6)
+			_mark("gen_pad", 3.6, -11.6)
 		_:
 			_fill_wild_plot(kind)
 

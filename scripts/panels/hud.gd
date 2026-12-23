@@ -264,7 +264,7 @@ func show_status(state: GameState, stats: String) -> void:
 	data.clock = state.clock.text()
 	var factory := state.factory
 	var lines: Array[String] = ["背着 %d/%d" % [state.bag.size(), state.bag_size()]]
-	if state.lit.has("turret"):
+	if state.build.is_home():
 		lines[0] = "弹药 %d   " % state.supplies["ammo"] + lines[0]
 	if state.lit.has("grinder"):
 		lines[0] += "   待分解 %d/%d" % [factory.trunk_count(), state.build.trunk()]

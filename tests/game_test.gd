@@ -55,7 +55,7 @@ func _settle() -> void:
 		state.build.lit[id] = true
 	state.build.stage = CarBuild.Stage.HOME
 	state.build.on_tech()
-	state.build.give_turret()
+	state.build._fit("gun1", "turret")
 	state.gain_weapon(Weapon.of(["sign_pole", "knife"]))
 	state.car_health = state.build.durability()
 	state.step = Quests.index_of("sample")

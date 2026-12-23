@@ -35,6 +35,13 @@ const _TRICKLE_LIMIT := Vector2i(5, 12)
 ## 爆炸和酸液伤到车有多重。
 const _BURST_DAMAGE := 26.0
 
+## 装上大件时冒出来几只、离多远；拉着它开车时隔几秒来两只、离多远、最多几只一起追。
+const _AMBUSH := 6
+const _AMBUSH_DISTANCE := 22.0
+const _CHASE_SECONDS := 6.0
+const _CHASE_DISTANCE := 34.0
+const _CHASE_LIMIT := 10
+
 @export var player: Player
 @export var car: Car
 @export var world: World
@@ -68,6 +75,7 @@ var _turret_left: Dictionary[String, float] = {}
 var _turret_look: Dictionary[String, float] = {}
 var _turret_target: Dictionary[String, Variant] = {}
 var _spike_left := 0.0
+var _chase_left := 0.0
 var _mate: ActorModel
 var _mate_left := 0.0
 
@@ -176,6 +184,33 @@ func run_over(speed: float) -> int:
 	return killed
 
 
+## 装大件的动静引来的一群：在周围冒出来，直接扑过来。
+func ambush() -> void:
+	for i in _AMBUSH:
+		_chaser(TAU * (i + _random.randf_range(-0.3, 0.3)) / _AMBUSH, _AMBUSH_DISTANCE)
+
+
+## 车上拉着大件，一路哐哐响，隔一会儿就有几只从前面两边冲出来。
+func _run_chase(delta: float) -> void:
+	if not driving or Quests.hauling(state) == "" or hunting_count() >= _CHASE_LIMIT:
+		return
+	_chase_left -= delta
+	if _chase_left > 0.0:
+		return
+	_chase_left = _CHASE_SECONDS
+	var ahead := atan2(-car.basis.z.z, -car.basis.z.x)
+	for side: float in [-1.0, 1.0]:
+		_chaser(ahead + side * _random.randf_range(0.25, 0.6), _CHASE_DISTANCE)
+
+
+func _chaser(angle: float, distance: float) -> void:
+	var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance
+	if not world.grid.is_free(at):
+		return
+	var foe := _spawn("runner" if _random.randf() < 0.7 else "walker", at)
+	foe.alert()
+
+
 ## 白天车不会彻底坏掉，只有夜里会被拆烂。
 func hurt_car(amount: float) -> void:
 	state.car_health -= amount
@@ -274,6 +309,7 @@ func tick(delta: float) -> void:
 		camp.swing_gates(player.position if player.is_outside() else Vector3.INF)
 	_run_turrets(delta)
 	_run_mate(delta)
+	_run_chase(delta)
 	if is_night():
 		_run_night(delta)
 
@@ -376,8 +412,8 @@ func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
 		foe.shove(foe.position - player.position, 2.0)
 
 
-func _hurt_player(amount: float, bite: float) -> void:
-	state.hurt(amount, bite)
+func _hurt_player(amount: float, bite: float, acid := false) -> void:
+	state.hurt(amount, bite, acid)
 	player.shake(0.5)
 	player.model.flash(Color(1, 0.15, 0.1))
 	effects.burst(player.position + Vector3.UP, Shapes.RED, 4, 0.07)
@@ -428,9 +464,9 @@ func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := fals
 		return
 	if player.is_outside() and not driving and Vector2(player.position.x - at.x, player.position.z - at.z).length() < reach:
 		if not player.is_high():
-			_hurt_player(amount, bite)
+			_hurt_player(amount, bite, acid)
 		elif acid:
-			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite)
+			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
 		Sounds.play("car_hit", -6.0)
 		hurt_car(amount)
