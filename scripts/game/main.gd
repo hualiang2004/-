@@ -1475,7 +1475,8 @@ func _set_quality(high: bool) -> void:
 
 
 func _settings() -> Dictionary:
-	return SaveFile.new(_settings_path()).read()
+	# 画质设置一直没变过，老版本留下的也能用。
+	return SaveFile.new(_settings_path()).read(2)
 
 
 func _settings_path() -> String:

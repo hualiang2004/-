@@ -30,6 +30,7 @@ func run() -> void:
 	_test_everything_can_be_built()
 	_test_infection()
 	_test_story_order()
+	_test_old_save()
 	_test_save_round_trip()
 	_test_whole_game_save()
 	_test_damaged_saves()
@@ -1241,6 +1242,19 @@ func _build_what_we_can(build: CarBuild) -> void:
 		var owned := build.placed.any(func(item: Placement) -> bool: return item.id == id)
 		if not owned and build.craft_problem(id) == "":
 			_place(build, id)
+
+
+## 0.9.0 的存档版本是 2：当作没有，从头开始；画质设置还认。
+func _test_old_save() -> void:
+	var file := SaveFile.new(TEST_SAVE)
+	file.erase()
+	var old := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"version": 2, "car": {"body": "van"}, "nights": 9, "quality": "low"}))
+	old.close()
+	_check(file.read().is_empty() and file.read(2).get("quality") == "low", "旧版存档不读进新玩法，设置照用")
+	var state := GameState.from_dict(file.read())
+	_check(state.build.stage == CarBuild.Stage.PARTS and state.nights == 0, "从两手空空开始")
+	file.erase()
 
 
 func _test_save_round_trip() -> void:
