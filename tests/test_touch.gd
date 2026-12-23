@@ -511,6 +511,9 @@ func _test_driving() -> void:
 	_lift(0)
 	_hold_pedal("gas", false)
 	_hold_pedal("brake", false)
+	# 上面乱开完可能正顶着墙，挪回马路上再撞。
+	main.car.transform = Transform3D(Basis.IDENTITY, began)
+	await _seconds(0.2)
 	var foe := main.battle._spawn("walker", main.car.to_global(Vector3(0, 0, main.car.outer_front() - 1.0)))
 	main.driver.speed = 10.0
 	await _seconds(0.3)
@@ -932,22 +935,24 @@ func _test_night() -> void:
 	await _menu("exit")
 	var by_day := main.battle.foes.size()
 	await _wait_dusk()
-	# 炮台没了弹药，丧尸才走得到跟前。
-	main.state.supplies["ammo"] = 0
+	# 炮台先卸下来，丧尸才走得到跟前。光清空弹药不够：电弧塔不用弹药，打死的丧尸也会掉弹药。
+	var guns := main.state.build.mounted.duplicate()
+	main.state.build.mounted.clear()
 	var nearest := INF
 	var raiders := 0
-	for i in 60:
-		await _seconds(1.0)
+	# 每帧都量：走到车边的可能不到一秒就被打死了。
+	var end := clock + 60.0
+	while clock < end and not (nearest < 3.0 and main.state.waves_done > 0):
+		await _frame()
 		main.state.health = 100.0
 		main.state.infection = 0.0
 		main.state.car_health = main.state.build.durability()
 		raiders = maxi(raiders, main.battle.raiders_left())
 		for foe in main.battle.foes:
 			nearest = minf(nearest, main.car.distance_to(foe.position))
-		if nearest < 3.0 and main.state.waves_done > 0:
-			break
 	_check(raiders >= 2 and main.battle.foes.size() > by_day * 0.5, "尸潮来了 %d 只" % raiders)
 	_check(nearest < 3.0, "丧尸走得到车边：%.1f 米" % nearest)
+	main.state.build.mounted = guns
 	var crystals: int = main.state.hero.crystals.values().reduce(func(a: int, b: int) -> int: return a + b)
 	for foe in main.battle.foes.duplicate():
 		main.battle.damage(foe, 9999.0, Vector3.ZERO)

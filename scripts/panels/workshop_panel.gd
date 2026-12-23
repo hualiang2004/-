@@ -67,7 +67,7 @@ func _ready() -> void:
 	_add("detach", "拆下来", middle, Control.PRESET_TOP_LEFT, Rect2(-84, 0, 166, 112), detach_pressed, 36)
 	_add("random", "随便焊一件", middle, Control.PRESET_TOP_LEFT, Rect2(-150, 0, 300, 112), random_pressed, 36)
 	TouchUi.tint(_buttons["attach"].get_parent(), TouchUi.GOOD_COLOR)
-	if OS.is_debug_build():
+	if Playtest.is_on():
 		_add("gift", "测试加料", right, Control.PRESET_BOTTOM_LEFT, Rect2(20, -86, RIGHT - 40, 66), gift_pressed, 26)
 	_blocks.assign([left, right])
 	_carry = TouchUi.add_icon(self, Rect2(0, 0, 170, 170))

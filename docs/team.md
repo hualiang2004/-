@@ -103,7 +103,7 @@ skill 文里写的 `python skills/…` 都换成 `.claude/skills/…`。
 1. 专员的拉取请求验收通过，主控看过截图和改动，排好先后。
 2. 花凉同意后合并进 `main`。用“合并提交”，**不要压缩合并**：压缩后各分支认不出自己已经合并过的提交，下次会冲突。
 3. 一批都合完，在 `main` 上跑一遍 `tools/dev/check.sh 玩法`。
-4. 出安装包由玩法专员做：版本号由主控定，`export_presets.cfg` 的 `version/code` 加一。
+4. 出安装包由玩法专员做：版本号由主控定，`export_presets.cfg` 的 `version/code` 加一，然后跑 `tools/dev/apk.sh`。它打的是发布版，会自己核对签名；fps 和“测试加料”靠里面的 `playtest` 标记保留，正式上架时去掉。
 
 ### 几个只能一人动的文件
 

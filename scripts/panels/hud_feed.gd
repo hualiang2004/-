@@ -17,7 +17,7 @@ func refresh() -> void:
 	if _status_left <= 0.0:
 		# 数字不用每帧都算。
 		_status_left = 0.15
-		_main.hud.show_status(_main.state, _main.stats.summary() if OS.is_debug_build() else "")
+		_main.hud.show_status(_main.state, _main.stats.summary() if Playtest.is_on() else "")
 	_main.hud.set_threat(UiData.ThreatLevel.ZOMBIE if _main.battle.visible and _main.battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
 	_main.hud.set_camp("" if not _main.state.build.is_home() or not _main.state.build.has_camp() or not _main._can_camp() else ("收营地" if _main.car.camp.is_out() else "展开营地"),
 		_main.state.clock.is_night() and not _main.car.camp.is_out())

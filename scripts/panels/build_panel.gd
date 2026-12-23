@@ -142,8 +142,8 @@ func _show_top() -> void:
 	if _view != "":
 		actions.append(UiAction.make("view", _view))
 	if not _placing:
-		# 只有测试包里有，正式发布的包不会出现。
-		if OS.is_debug_build():
+		# 只有试玩包里有，正式上架的包不会出现。
+		if Playtest.is_on():
 			actions.append(UiAction.make("gift", "测试加料"))
 		actions.append(UiAction.make("weld", "焊接部件"))
 		actions.append(UiAction.make("done", "完成", TouchButton.Look.PRIMARY))
