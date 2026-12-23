@@ -44,6 +44,10 @@ var _health_before_sleep := 0.0
 ## 自动巡航这一趟一共多远，画进度条用。
 var _route_total := 1.0
 var _look_left := 0.0
+var _status_left := 0.0
+## 离得最近的树枝或者树，隔一会儿才重新找。
+var _hint: Variant = null
+var _hint_until := 0
 ## 现在站在哪种地方，换了就报一下地名。
 var _place := -1
 ## 切到后台的时刻，回来时把工坊的活补上。
@@ -1248,12 +1252,16 @@ func _target_position() -> Variant:
 	var wanted: Array = {"gather": ["branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
 	if wanted.is_empty() or not flow.is_on_foot() or state.bag.size() >= state.bag_size():
 		return null
+	if Time.get_ticks_msec() < _hint_until:
+		return _hint
+	_hint_until = Time.get_ticks_msec() + 400
 	var best: Variant = null
 	var nearest := 60.0
 	for spot in world.standing_spots():
 		if spot.prop in wanted and spot.position.distance_to(player.position) < nearest:
 			nearest = spot.position.distance_to(player.position)
 			best = spot.position + Vector3.UP * 1.2
+	_hint = best
 	return best
 
 
@@ -1546,7 +1554,11 @@ func _sway() -> Vector2:
 
 func _refresh_hud() -> void:
 	hud.show_foes(get_viewport().get_camera_3d(), battle.foes if battle.visible else ([] as Array[Zombie]))
-	hud.show_status(state, stats.summary() if OS.is_debug_build() else "")
+	_status_left -= get_process_delta_time()
+	if _status_left <= 0.0:
+		# 数字不用每帧都算。
+		_status_left = 0.15
+		hud.show_status(state, stats.summary() if OS.is_debug_build() else "")
 	hud.set_threat(UiData.ThreatLevel.ZOMBIE if battle.visible and battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
 	hud.set_camp("" if not state.build.is_home() or not state.build.has_camp() or not _can_camp() else ("收营地" if car.camp.is_out() else "展开营地"),
 		state.clock.is_night() and not car.camp.is_out())

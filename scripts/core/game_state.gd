@@ -531,9 +531,11 @@ func mend_fence(amount: float) -> void:
 
 ## 受到攻击。丧尸咬伤会增加感染。
 func hurt(damage: float, bite: float) -> void:
-	health = maxf(0.0, health - damage)
+	# 还没有小屋的头几天手无寸铁，丧尸下手轻一些。
+	var mercy := 1.0 if build.is_home() else 0.6
+	health = maxf(0.0, health - damage * mercy)
 	if not is_zombie:
-		infection = minf(TURN_AT, infection + bite * maxf(0.2, 1.0 - hero.bonus("will")))
+		infection = minf(TURN_AT, infection + bite * mercy * maxf(0.2, 1.0 - hero.bonus("will")))
 
 
 func must_choose() -> bool:
@@ -622,6 +624,9 @@ func finish_night(in_car := true) -> Array[String]:
 		var rest := 60.0 if _has("bed") else 25.0
 		health = minf(max_health(), health + rest)
 		lines.append("%s，生命 +%d" % ["在床上打了个盹" if _has("bed") else "在座位上将就一夜", int(rest)])
+	if not build.is_home() and lit.has("straw") and not is_zombie and infection > 0.0:
+		infection = maxf(0.0, infection - 15.0)
+		lines.append("在草床上歇了一夜，感染 -15")
 	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
 		infection = maxf(0.0, infection - 20.0)
 		lines.append("好好休息，感染 -20")
@@ -661,12 +666,12 @@ func wreck_car() -> Dictionary:
 func night_waves() -> Array[int]:
 	if build.stage == CarBuild.Stage.PARTS or not build.is_home() and nights < QUIET_NIGHTS:
 		return []
-	if not build.is_home():
+	if not build.is_home() or threat == 0 and not lit.has("turret"):
 		return [2, 3]
-	var strength := maxi(3, 3 + floori(mini(threat, 12) * 1.6) + (2 if build.body == "fire" else 0) - beaten * 2)
+	var strength := maxi(2, 2 + floori(mini(threat, 12) * 1.6) + (2 if build.body == "fire" else 0) - beaten * 2)
 	if siege:
-		return [strength, strength, strength + 1, strength + 2, strength + 4]
-	return [strength, strength + 2, strength + 4]
+		return [strength + 1, strength + 1, strength + 2, strength + 3, strength + 5]
+	return [strength, strength + 1, strength + 3]
 
 
 func _has(id: String) -> bool:

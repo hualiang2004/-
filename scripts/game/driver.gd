@@ -23,7 +23,7 @@ const _EMPTY_SPEED := 3.0
 const _LOOK_AHEAD := 7.0
 const _CRUISE := 0.85
 ## 离马路这么近才能自动开。
-const ROAD_REACH := 14.0
+const ROAD_REACH := 28.0
 
 @export var car: Car
 @export var controls: TouchControls
