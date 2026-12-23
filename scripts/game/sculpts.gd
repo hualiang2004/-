@@ -18,6 +18,20 @@ static func mesh(title: String) -> ArrayMesh:
 	return _meshes[title]
 
 
+## 把模型都读进来。大地图在别的线程里合成网格，那里不能向显卡要数据，会互相等死。
+static func warm_up() -> void:
+	for file in ResourceLoader.list_directory(FOLDER):
+		if file.ends_with(".res"):
+			_surface_arrays(file.trim_suffix(".res"))
+
+
+static func _surface_arrays(title: String) -> Array:
+	if not _surfaces.has(title):
+		var source := mesh(title)
+		_surfaces[title] = range(source.get_surface_count()).map(source.surface_get_arrays)
+	return _surfaces[title]
+
+
 ## 按原来的大小放进部分列表，at 是模型原点的位置。
 static func part(title: String, tint := Color.WHITE, at := Vector3.ZERO) -> Array:
 	var box := mesh(title).get_aabb()
@@ -30,10 +44,9 @@ static func append(title: String, buffers: Array[MeshBuffer], pose: Transform3D,
 	var box := source.get_aabb()
 	var fit := pose * Transform3D(Basis.from_scale(size / box.size), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -box.get_center())
 	var slope := Transform3D(fit.basis.inverse().transposed(), Vector3.ZERO)
-	if not _surfaces.has(title):
-		_surfaces[title] = range(source.get_surface_count()).map(source.surface_get_arrays)
+	var surfaces := _surface_arrays(title)
 	for i in source.get_surface_count():
-		var arrays: Array = _surfaces[title][i]
+		var arrays: Array = surfaces[i]
 		var into := buffers[Shapes.LOOKS.find(source.surface_get_name(i))]
 		var first := into.points.size()
 		into.points.append_array(fit * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))

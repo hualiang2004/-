@@ -141,6 +141,7 @@ static func _grass_material(biome: int) -> ShaderMaterial:
 
 ## 在主线程里先把共用的东西准备好，别的线程只读。
 static func warm_up() -> void:
+	Sculpts.warm_up()
 	_tuft_mesh()
 	for title in FAR_TREES:
 		far_tree(title)
