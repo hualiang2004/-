@@ -39,38 +39,38 @@ const BAY := Vector2(6.0, -9.0)
 const ZONES: Array[Dictionary] = [
 	{"name": "主街", "note": "超市、诊所和派出所还能进，街上停满了车", "seed": 11, "danger": 1, "rich": "家具、家电、布料", "skyline": "city",
 		"ground": _S.SAND, "sky": Color(0.30, 0.50, 0.76), "fog": Color(0.70, 0.79, 0.83),
-		"street": ["sedan", "trash", "stop_sign", "lamp_post", "hydrant", "vending", "cones", "mailbox", "pickup",
+		"street": ["trash", "stop_sign", "lamp_post", "hydrant", "vending", "cones", "mailbox",
 			"bench", "dumpster", "suitcase", "tires"],
 		"hidden": {"locker": "bear", "bookcase": "record", "vending": "arcade"},
 		"foes": {"walker": 12, "runner": 3, "screamer": 1, "bomber": 1, "fat": 1}},
 	{"name": "绿谷农场", "note": "种着粮食，能补食物，有幸存者营地", "seed": 23, "danger": 2, "rich": "食物、木头", "skyline": "hills",
 		"ground": _S.GRASS, "sky": Color(0.27, 0.52, 0.80), "fog": Color(0.70, 0.80, 0.80),
-		"near": ["field", "camp", "greenhouse", "field", "barn", "greenhouse", "field",
-			"barn", "field", "home", "greenhouse", "field", "yard", "field"],
-		"far": ["field", "trees", "yard", "field", "trees", "field", "barn", "trees"],
+		"near": ["field", "camp", "greenhouse", "field", "", "yard", "field",
+			"barn", "field", "trees", "", "", "", "field"],
+		"far": ["field", "trees", "", "field", "", "", "", ""],
 		"street": ["fence", "tree", "bush", "potatoes", "tires", "pickup", "barrel", "scarecrow", "suitcase"],
 		"hidden": {"scarecrow": "cactus", "farm_tools": "bear"},
 		"foes": {"walker": 8, "runner": 3, "worker": 2, "wolf": 3, "spitter": 2}},
 	{"name": "烂尾工地", "note": "钢铁、零件、工具和发电机多", "seed": 37, "danger": 3, "rich": "钢铁、零件", "skyline": "city",
 		"ground": _S.GRAVEL, "sky": Color(0.36, 0.50, 0.68), "fog": Color(0.78, 0.79, 0.76),
-		"near": ["frame", "stock", "shed", "frame", "stock", "filter", "cars",
-			"stock", "mechanic", "frame", "shed", "stock", "frame", "stock"],
-		"far": ["frame", "stock", "cars", "frame", "stock", "frame", "shed", "stock"],
+		"near": ["frame", "stock", "shed", "", "", "filter", "cars",
+			"stock", "mechanic", "stock", "", "frame", "stock", ""],
+		"far": ["stock", "", "", "stock", "", "stock", "", ""],
 		"street": ["cones", "barrel", "bricks", "rebar_pile", "pickup", "tires", "pallet", "trash", "generator"],
 		"hidden": {"toolbox": "neon", "locker": "globe"},
 		"foes": {"worker": 12, "runner": 3, "fat": 2, "bomber": 3, "spitter": 2}},
 	{"name": "生物研究所", "note": "疫苗合成机在这里，丧尸最多", "seed": 53, "danger": 5, "rich": "电子件、武器", "skyline": "city",
 		"ground": _S.SOIL, "sky": Color(0.32, 0.46, 0.60), "fog": Color(0.62, 0.73, 0.73),
-		"near": ["lab", "server", "synth", "lab", "clinic", "server", "lab",
-			"cars", "lab", "server", "lab", "clinic", "park", "lab"],
-		"far": ["server", "lab", "cars", "lab", "park", "lab", "server", "lab"],
+		"near": ["", "server", "synth", "", "lab", "", "cars",
+			"cars", "lab", "park", "", "", "", ""],
+		"far": ["", "park", "", "", "park", "", "", ""],
 		"street": ["sedan", "lamp_post", "cones", "dumpster", "generator", "gun_crate", "barrel", "bench", "vending"],
 		"hidden": {"server": "globe", "gun_crate": "neon"},
 		"foes": {"walker": 5, "worker": 4, "runner": 5, "riot": 5, "spitter": 3, "screamer": 2, "fat": 3}},
 	{"name": "荒野公路", "note": "没什么人家，加油站和汽车旅馆孤零零立在路边", "seed": 71, "danger": 2, "rich": "燃油、弹药、矿石", "skyline": "mesa", "wild": true,
 		"ground": Color(0.58, 0.49, 0.35), "sky": Color(0.24, 0.48, 0.78), "fog": Color(0.88, 0.80, 0.68),
 		"near": ["", "station", "", "rocks", "motel", "", "wreck",
-			"rocks", "", "plane", "", "campsite", "", "station"],
+			"rocks", "", "plane", "", "campsite", "", ""],
 		"far": ["", "rocks", "", "wreck", "rocks", "", "", "rocks"],
 		"street": ["pickup", "tires", "sedan", "barrel", "stop_sign", "suitcase", "cones", "trash"],
 		"scatter": {"bush": 26, "tree": 8, "ore": 9, "backpack": 5, "barrel": 5, "tires": 4, "suitcase": 4}, "rocks": 26,
@@ -78,9 +78,9 @@ const ZONES: Array[Dictionary] = [
 		"foes": {"walker": 5, "runner": 4, "wolf": 7, "bomber": 2, "spitter": 2, "riot": 1}},
 	{"name": "黑松山林", "note": "密林里藏着猎人小屋和哨塔，狼群出没", "seed": 89, "danger": 4, "rich": "大量木头、弹药", "skyline": "mountains", "wild": true,
 		"ground": Color(0.35, 0.36, 0.21), "sky": Color(0.28, 0.50, 0.74), "fog": Color(0.66, 0.78, 0.78), "road": _S.SOIL,
-		"near": ["cabin", "", "campsite", "", "tower", "", "lumber",
-			"", "lumber", "", "cabin", "", "rocks", "campsite"],
-		"far": ["", "cabin", "", "rocks", "", "tower", "", "cabin"],
+		"near": ["cabin", "", "campsite", "", "tower", "", "",
+			"", "lumber", "", "", "", "rocks", "campsite"],
+		"far": ["", "", "", "rocks", "", "", "", ""],
 		"street": ["log_pile", "bush", "fence", "pickup", "backpack", "barrel"],
 		"scatter": {"pine": 95, "bush": 26, "log_pile": 7, "ore": 6, "backpack": 7}, "rocks": 20,
 		"hidden": {"backpack": "globe", "bookcase": "record"},
@@ -100,34 +100,37 @@ const _ROADSIDE: Array[String] = ["tires", "sedan", "trash", "stop_sign", "barre
 ## 野地里的小地方：[种类, 离格子中心的 x、z, 正面朝向的角度]。0 度正面朝南，90 度朝东。
 const SITES: Dictionary[Vector2i, Array] = {
 	Vector2i(2, 2): [["cabin", -7.0, 24.0, 90.0]],
-	Vector2i(2, 1): [["lumber", 7.0, 20.0, -90.0], ["campsite", -7.0, -30.0, 90.0]],
-	Vector2i(2, 7): [["house", -7.0, -30.0, 90.0], ["yard", 30.0, 7.0, 180.0]],
-	Vector2i(4, 7): [["wreck", -20.0, -7.0, 0.0], ["rocks", 24.0, 7.0, 180.0]],
+	Vector2i(2, 1): [["campsite", -7.0, -30.0, 90.0]],
+	Vector2i(3, 1): [["campsite", 20.0, 7.0, 180.0]],
+	Vector2i(4, 1): [["tower", -12.0, -7.0, 0.0]],
+	Vector2i(4, 7): [["wreck", -20.0, -7.0, 0.0]],
 	Vector2i(5, 5): [["campsite", -7.0, -30.0, 90.0], ["rocks", 7.0, 20.0, -90.0]],
-	Vector2i(5, 4): [["shed", -7.0, 28.0, 90.0]],
+	Vector2i(5, 4): [["wreck", 7.0, 28.0, -90.0]],
 	Vector2i(6, 4): [["stock", -26.0, -7.0, 0.0], ["cars", 22.0, 7.0, 180.0]],
-	Vector2i(7, 4): [["shed", 30.0, -7.0, 0.0]],
-	Vector2i(8, 4): [["frame", -30.0, 7.0, 180.0]],
-	Vector2i(8, 2): [["lab", 7.0, 0.0, -90.0], ["cars", -7.0, 30.0, 90.0]],
+	Vector2i(8, 4): [["stock", -30.0, 7.0, 180.0]],
+	Vector2i(8, 2): [["cars", -7.0, 30.0, 90.0]],
 	Vector2i(7, 6): [["stock", 7.0, 20.0, -90.0]],
 	Vector2i(6, 7): [["wreck", 10.0, 7.0, 180.0]],
-	Vector2i(3, 2): [["barn", 0.0, -7.0, 0.0], ["field", 26.0, 7.0, 180.0]],
-	Vector2i(4, 2): [["cabin", -16.0, 7.0, 180.0]],
-	Vector2i(5, 3): [["tower", 7.0, 10.0, -90.0]],
-	Vector2i(0, 3): [["barn", 0.0, 0.0, 0.0], ["field", 22.0, 0.0, 0.0]],
-	Vector2i(1, 1): [["tower", 0.0, 0.0, 0.0]],
-	Vector2i(0, 1): [["cabin", 10.0, -10.0, 90.0]],
-	Vector2i(3, 0): [["lumber", 0.0, 20.0, 0.0]],
-	Vector2i(4, 1): [["campsite", 0.0, 0.0, 0.0]],
-	Vector2i(0, 6): [["home", 0.0, 0.0, 90.0], ["yard", 0.0, 24.0, 90.0]],
+	Vector2i(3, 2): [["campsite", 26.0, 7.0, 180.0]],
+	Vector2i(4, 2): [["yard", -16.0, 7.0, 180.0]],
+	Vector2i(0, 3): [["field", 22.0, 0.0, 0.0]],
 	Vector2i(4, 5): [["plane", 0.0, 0.0, 0.0]],
-	Vector2i(3, 4): [["greenhouse", -20.0, 0.0, 0.0], ["field", 4.0, 0.0, 0.0]],
+	Vector2i(3, 4): [["field", 4.0, 0.0, 0.0]],
 	Vector2i(6, 6): [["plane", 0.0, 10.0, 180.0]],
-	Vector2i(9, 4): [["frame", 0.0, 10.0, 90.0]],
-	Vector2i(7, 1): [["server", 10.0, 0.0, -90.0]],
-	Vector2i(9, 2): [["lab", 0.0, 0.0, 90.0]],
+	Vector2i(9, 2): [["wreck", 0.0, 0.0, 90.0]],
 	Vector2i(9, 6): [["wreck", 0.0, 0.0, 0.0], ["campsite", -24.0, -20.0, 0.0]],
-	Vector2i(8, 7): [["motel", 0.0, 0.0, 0.0]],
+}
+
+## 升级车要用的大件，还有它们装上去的地方：占地多大、朝哪边（0 度车头朝北）、用哪个模型、拿走以后换成什么。
+const BIG: Dictionary[String, Dictionary] = {
+	"cooler": {"model": "cooler", "size": Vector3(2.2, 2.3, 1.8), "yaw": 90.0},
+	"roof_kit": {"model": "roof_kit", "size": Vector3(4.2, 2.3, 2.0), "yaw": 90.0},
+	"old_trailer": {"model": "old_trailer", "size": Vector3(2.7, 2.8, 4.8), "yaw": 0.0},
+	"wreck_fire": {"model": "wreck_fire", "size": Vector3(3.5, 3.2, 8.6), "yaw": 0.0, "after": "wreck_fire_bare"},
+	"big_gen": {"model": "big_gen", "size": Vector3(1.9, 2.3, 3.3), "yaw": 90.0},
+	"blast_plate": {"model": "blast_plate", "size": Vector3(3.1, 2.1, 1.4), "yaw": 90.0},
+	"cooler_pad": {"size": Vector3(2.6, 0.2, 2.2), "yaw": 180.0, "after": "cooler"},
+	"gen_pad": {"size": Vector3(2.6, 0.2, 3.4), "yaw": 0.0, "after": "big_gen"},
 }
 
 ## 一件能拆的东西。
@@ -224,6 +227,10 @@ var hills: Array[Hill] = []
 var scenery: Array[Array] = []
 ## 麦田，走得进去。
 var crops: Array[Rect2] = []
+## 岸边的芦苇丛，走得过去。
+var reeds: Array[Transform3D] = []
+## 隧道顶上那块山，世界坐标的范围。
+var caps: Array[Rect2] = []
 var foes: Array[Foe] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
@@ -277,6 +284,15 @@ func _fill_zone(info: Dictionary) -> void:
 
 ## 房子以外的：街边的东西、树、藏着的装饰、丧尸。
 func _finish_zone(info: Dictionary) -> void:
+	match zone:
+		1:
+			WildPlan.new(self).farm_yard()
+		2:
+			WildPlan.new(self).site_yard()
+		3:
+			WildPlan.new(self).lab_yard()
+	if zone != 0:
+		_raise_hills(Lands.of(index))
 	_fill_street(info["street"], 34)
 	_scatter(info.get("scatter", {}), info.get("rocks", 0))
 	_scatter(_ZONE_GREENS[zone], 0)
@@ -288,7 +304,7 @@ func _fill_wild() -> void:
 	var info := Lands.of(index)
 	var ridge := WorldMap.ridge(index)
 	if ridge != 0:
-		_raise_ridge(ridge)
+		WildPlan.new(self).ridge(ridge)
 	if index == WorldMap.home_index():
 		CityPlan.new(self).home()
 	elif WorldMap.land(index) == "C":
@@ -297,9 +313,13 @@ func _fill_wild() -> void:
 		_plot = Transform3D(Basis(Vector3.UP, deg_to_rad(site[3])), Vector3(site[1], 0, site[2]))
 		_fill_plot(site[0])
 	_plot = Transform3D.IDENTITY
-	if WorldMap.cell(index) == Vector2i(2, 4):
-		_fill_meadow()
+	match WorldMap.cell(index):
+		Vector2i(2, 4):
+			WildPlan.new(self).meadow()
+		Vector2i(5, 3):
+			WildPlan.new(self).lakeside()
 	_raise_hills(info)
+	WildPlan.new(self).reeds()
 	if _arms != 0:
 		_fill_street(_ROADSIDE, 4 if index == WorldMap.home_index() else 11)
 	if index != WorldMap.home_index():
@@ -322,6 +342,8 @@ func _shift() -> void:
 		facade.box.position += origin
 	for thing in scenery:
 		thing[1].origin += origin
+	for i in reeds.size():
+		reeds[i].origin += origin
 	for i in crops.size():
 		crops[i].position += Vector2(origin.x, origin.z)
 	for roof in roofs:
@@ -345,17 +367,28 @@ func lift(at: Vector2) -> float:
 	return best
 
 
+## 不管山上挖没挖洞，原来该有多高。隧道顶上用。
+func cap_lift(at: Vector2) -> float:
+	var best := 0.0
+	for hill in hills:
+		var cut := hill.cut
+		hill.cut = Rect2()
+		best = maxf(best, hill.lift(at))
+		hill.cut = cut
+	return best
+
+
 ## 土坡挡路的地方，一条条的方块，世界坐标。
 func banks() -> Array[AABB]:
 	var result: Array[AABB] = []
 	for hill in hills:
-		var from := hill.middle - Vector2.ONE * hill.reach()
-		var count := ceili(hill.reach() * 2.0 / _BANK)
-		for row in count:
+		var space := Rect2(hill.middle - Vector2.ONE * hill.reach(), Vector2.ONE * hill.reach() * 2.0).intersection(WorldMap.area(index))
+		var from := space.position
+		for row in ceili(space.size.y / _BANK):
 			var start := INF
 			var end := -INF
 			var top := 0.0
-			for column in count:
+			for column in ceili(space.size.x / _BANK):
 				var at := from + Vector2(column + 0.5, row + 0.5) * _BANK
 				var up := hill.lift(at)
 				if up > _STEP:
@@ -367,14 +400,15 @@ func banks() -> Array[AABB]:
 	return result
 
 
-func is_open(area: Rect2) -> bool:
+## shore 是真的时候，水边也算空地。
+func is_open(area: Rect2, shore := false) -> bool:
 	if zone >= 0 and PARKING.intersects(area):
 		return false
 	if _clear.any(func(kept: Rect2) -> bool: return kept.intersects(area)):
 		return false
 	var here := Vector2(origin.x, origin.z)
 	for at: Vector2 in [area.get_center(), area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
-		if lift(at + here) > 0.0:
+		if lift(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
 			return false
 	for wall in walls:
 		if area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)):
@@ -770,40 +804,10 @@ func _rock(at: Vector2, size: float) -> void:
 
 # ---- 起伏的地形 ----
 
-## 出城后的第一片草坡：路西边一块平地能展开营地，旁边有松林和矿石，再远是麦田。
-func _fill_meadow() -> void:
-	var camp := Vector2(-15.0, -40.0)
-	_mark("camp_field", camp.x, camp.y)
-	# 空地只留中间，四周的东西一圈圈排开。
-	for at: Vector2 in [Vector2(-31, -33), Vector2(-34, -38), Vector2(-32, -44), Vector2(-36, -49), Vector2(-30, -52), Vector2(-25, -57),
-			Vector2(-20, -59), Vector2(-38, -42), Vector2(-40, -35), Vector2(-28, -61), Vector2(-35, -56), Vector2(-14, -61), Vector2(-42, -47), Vector2(-41, -54)]:
-		_put("pine", at.x + _random.randf_range(-1, 1), at.y + _random.randf_range(-1, 1), at.x * 40.0)
-	for at: Vector2 in [Vector2(-31, -27), Vector2(-26, -24.5), Vector2(-20, -23.5), Vector2(-33.5, -29)]:
-		_put("ore", at.x, at.y, at.x * 30.0)
-	_put("log_pile", -29.6, -47.5, 70)
-	_put("branches", -27.5, -30.5, 40)
-	_clear.append(Rect2(camp - Vector2(14, 14), Vector2(28, 28)))
-	_raise(Vector2(-46, -44), Vector2(17, 25), 0.15, 8.0)
-	_raise(Vector2(-35, -64.5), Vector2(19, 7.5), 0.0, 4.6)
-	_crop(Rect2(-54, 10, 40, 52))
-	_crop(Rect2(12, -66, 38, 40))
-	_crop(Rect2(14, 6, 36, 34))
-	for at: Vector2 in [Vector2(-10, 4), Vector2(28, -16), Vector2(20, -20), Vector2(44, -12), Vector2(26, 50), Vector2(-24, 2)]:
-		_bale(at)
-
-
 ## 一片麦田，四周留着土埂。
 func _crop(area: Rect2) -> void:
 	crops.append(area)
 	_clear.append(area.grow(1.0))
-
-
-## 圆草捆，躺着的。
-func _bale(at: Vector2) -> void:
-	var turn := Basis(Vector3.UP, _random.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5)
-	details.append([Vector3(at.x, 0.72, at.y), Vector3(1.5, 1.5, 1.5), Color(0.80, 0.62, 0.28), _S.ROD, turn])
-	details.append([Vector3(at.x, 0.72, at.y), Vector3(1.0, 1.54, 1.0), Color(0.62, 0.46, 0.20), _S.ROD, turn])
-	_solid(Vector3(at.x, 0.7, at.y), Vector3(1.4, 1.4, 1.4))
 
 
 ## 放一座坡，坐标从格子中心算起。
@@ -817,7 +821,7 @@ func _raise_hills(info: Dictionary) -> void:
 	var want: Array = info["hills"]
 	if want.is_empty():
 		return
-	var kind := Hill.Kind.MESA if WorldMap.land(index) == "X" else Hill.Kind.ROUND
+	var kind: Hill.Kind = info.get("shape", Hill.Kind.ROUND)
 	var placed := hills.size()
 	for attempt in 60:
 		if hills.size() >= placed + int(want[0]):
@@ -858,8 +862,16 @@ func _scatter(counts: Dictionary, rocks: int) -> void:
 	for i in rocks:
 		var size := _random.randf_range(0.8, 3.2)
 		var at := _open_spot(size * 0.6 + 0.4)
-		if at != Vector2.INF:
-			_rock(at, size)
+		if at == Vector2.INF:
+			continue
+		_rock(at, size)
+		# 大石头脚边常有几块小的。
+		if size > 1.6 and _random.randf() < 0.6:
+			for j in _random.randi_range(1, 3):
+				var small := size * _random.randf_range(0.22, 0.5)
+				var by := at + Vector2.from_angle(_random.randf() * TAU) * (size * 0.6 + small * 0.6)
+				if is_open(Rect2(by - Vector2.ONE * small * 0.5, Vector2.ONE * small)) and WorldMap.local_road_distance(_arms, by) > ROAD_HALF + 1.0 + small:
+					_rock(by, small)
 	for prop: String in counts:
 		var reach := maxf(Props.bounds(prop).size.x, Props.bounds(prop).size.z) * (0.36 if Props.TRUNKS.has(prop) else 0.5) + 0.5
 		for i: int in counts[prop]:
@@ -891,30 +903,6 @@ func _place_first_wrecks() -> void:
 	spots[-1].fixed = true
 	_put("dead_pickup", -4.6, -47.0, 200)
 	spots[-1].fixed = true
-
-
-## 一道石头山脊，隧道那里留一个口子，用报废车堵着。
-func _raise_ridge(bits: int) -> void:
-	for arm: int in [WorldMap.Arm.NORTH, WorldMap.Arm.EAST, WorldMap.Arm.SOUTH, WorldMap.Arm.WEST]:
-		if not bits & arm:
-			continue
-		var way := Vector2(WorldMap.WAYS[arm])
-		var reach := absf(way.dot(WorldMap.CELL)) * 0.5
-		var along := 8.4 if index == WorldMap.index_of(WorldMap.TUNNEL) else 0.0
-		while along < reach + 2.0:
-			var at := way * along + way.orthogonal() * _random.randf_range(-0.8, 0.8)
-			var size := Vector3(6.6, _random.randf_range(4.6, 8.4), 6.6) + Vector3(way.abs().y, 0, way.abs().x) * 2.0
-			_block(Vector3(at.x, size.y * 0.24, at.y), size, _S.ROCK.darkened(_random.randf_range(0.0, 0.2)))
-			walls[-1].shape = _S.BALL
-			along += 4.2
-	if index == WorldMap.index_of(WorldMap.TUNNEL):
-		# 隧道口：两侧水泥墙，头顶一块板。
-		for x: float in [-5.6, 5.6]:
-			_block(Vector3(x, 2.4, 0), Vector3(1.4, 4.8, 9.0), _S.CONCRETE)
-		_roof(Rect2(-6.3, -4.5, 12.6, 9.0), "tunnel", _S.CONCRETE, 0, _S.ROCK, 4.4)
-		_mark("tunnel", 0, 9.0)
-		_put("blockade", -2.85, 0.3, 74)
-		_put("blockade", 2.75, -0.3, 96)
 
 
 ## 平房有的加盖了一层。
@@ -1022,8 +1010,6 @@ func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST,
 			_gable(parts, center, size, y + 2.3, wall, tile)
 		"tunnel":
 			parts.append([Vector3(center.x, y + 0.5, center.y), Vector3(size.x, 1.0, size.y), wall, _S.SLAB])
-			for i in 4:
-				parts.append([Vector3(center.x + (i - 1.5) * 3.2, y + 1.6, center.y), Vector3(5.0, 4.4, size.y * 0.9), tile.darkened(0.06 * i), _S.BALL])
 		"canopy":
 			parts.append([Vector3(center.x, y + 0.3, center.y), Vector3(size.x, 0.6, size.y), tile])
 			parts.append([Vector3(center.x, y + 0.3, center.y), Vector3(size.x + 0.06, 0.24, size.y + 0.06), wall])
@@ -1170,6 +1156,14 @@ func _make_block(center: Vector3, size: Vector3, color: Color) -> Block:
 	block.box = _plot * AABB(center - size * 0.5, size)
 	block.color = color
 	return block
+
+
+## 大件俯视占的地方，世界坐标，at 是它的中心。
+static func big_area(id: String, at: Vector3) -> Rect2:
+	var size: Vector3 = BIG[id]["size"]
+	var turned := absf(sin(deg_to_rad(BIG[id]["yaw"]))) > 0.7
+	var flat := Vector2(size.z, size.x) if turned else Vector2(size.x, size.z)
+	return Rect2(Vector2(at.x, at.z) - flat * 0.5, flat)
 
 
 func _mark(landmark: String, x: float, z: float) -> void:

@@ -72,6 +72,14 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"engine": Vector3(1.6, 0, 96.0),
 	"battery": Vector3(-1.6, 0, 104.0),
 	"plan_van": Vector3(379.2, 0, 108.8),
+	"cooler": Vector3(-22.3, 0, -281.0),
+	"roof_kit": Vector3(-20.8, 0, -257.0),
+	"old_trailer": Vector3(-12.5, 0, -264.0),
+	"wreck_fire": Vector3(620.5, 0, 2.0),
+	"big_gen": Vector3(620.5, 0, 20.0),
+	"cooler_pad": Vector3(733.5, 0, -609.2),
+	"gen_pad": Vector3(739.5, 0, -609.2),
+	"blast_plate": Vector3(703.6, 0, -565.0),
 }
 
 enum Arm { NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8 }

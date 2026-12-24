@@ -18,6 +18,8 @@ const _GRASS_SIGHT := 28.0
 ## 每平方米试着种几丛。
 const _THICK := 3.4
 const _BLADES := 6
+const _REED_BED := 14.0
+const _REED_SIGHT := 40.0
 
 static var high_quality := true
 
@@ -71,8 +73,8 @@ static func ground_paint() -> ShaderMaterial:
 
 
 ## 一片有高低的地，lift 是算高度的函数（世界坐标的 x、z）。平的地方不做，露出底下那块大地。
-## step 是一格多宽。可以在别的线程里做，材质最后由主线程套上。
-static func raise_ground(area: Rect2, step: float, lift: Callable) -> ArrayMesh:
+## step 是一格多宽。skirt 是假的时候只要整格都高出来的部分，边上不往下垂。可以在别的线程里做，材质最后由主线程套上。
+static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true) -> ArrayMesh:
 	var wide := ceili(area.size.x / step)
 	var deep := ceili(area.size.y / step)
 	var heights := PackedFloat32Array()
@@ -88,11 +90,13 @@ static func raise_ground(area: Rect2, step: float, lift: Callable) -> ArrayMesh:
 		for x in range(1, wide + 1):
 			var quad: Array[int] = []
 			var tall := 0.0
+			var low := INF
 			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 				var key := (y + corner.y) * (wide + 3) + x + corner.x
 				quad.append(key)
 				tall = maxf(tall, heights[key])
-			if tall <= 0.0:
+				low = minf(low, heights[key])
+			if tall <= 0.0 or low <= 0.0 and not skirt:
 				continue
 			for key in quad:
 				if not known.has(key):
@@ -172,6 +176,7 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 	var area := WorldMap.area(index)
 	var random := RandomNumberGenerator.new()
 	random.seed = 900 + index
+	var blooms := look.has("bloom")
 	var patchy := FastNoiseLite.new()
 	patchy.seed = 77
 	patchy.frequency = 0.09
@@ -190,20 +195,29 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 				var kind := mask[mini(int(inside.y), int(area.size.y) - 1) * wide + mini(int(inside.x), wide - 1)]
 				if kind == 1:
 					continue
-				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5
+				# 小片的疏密再叠上大片的疏密：有的地方齐膝深，有的地方只剩几根。
+				var broad := Hill.rough(at * 0.34 + Vector2(500, 0))
+				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5 + broad * 0.55
 				if kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
 					continue
-				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * lerpf(0.6, 1.15, thick)
+				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * clampf(lerpf(0.6, 1.15, thick), 0.45, 1.5)
 				var dry := clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0)
 				var up: float = lift.call(at)
 				if kind == 2:
 					grown = random.randf_range(1.35, 1.75)
 					dry = random.randf_range(0.8, 1.0)
+				# 野花一片一片地开，1 和 2 是两种颜色。
+				var bloom := 0.0
+				if blooms and kind == 0:
+					var drift := Hill.rough(at * 1.3 + Vector2(-700, 90))
+					if absf(drift) > 0.20 and random.randf() < 0.42:
+						bloom = 1.0 if drift > 0.0 else 2.0
+						grown = maxf(grown, look["tall"] * 0.9)
 				var turn := random.randf() * TAU
 				var c := cos(turn)
 				var s := sin(turn)
 				buffer.append_array([c, 0.0, s, at.x - middle.x, 0.0, grown, 0.0, up, -s, 0.0, c, at.y - middle.y,
-					random.randf(), dry, 0.0, 0.0])
+					random.randf(), dry, bloom, 0.0])
 				count += 1
 			if count == 0:
 				continue
@@ -231,6 +245,34 @@ static func add_grass(parent: Node3D, index: int, patches: Array) -> void:
 		parent.add_child(patch)
 
 
+## 芦苇丛按小块合在一起画，返回 [[小块中心, MultiMesh]]。
+static func reed_beds(places: Array[Transform3D]) -> Array:
+	var beds: Dictionary[Vector2i, Array] = {}
+	for place in places:
+		beds.get_or_add(Vector2i((Vector2(place.origin.x, place.origin.z) / _REED_BED).floor()), []).append(place)
+	var result: Array = []
+	for at in beds:
+		var middle := Vector3(at.x + 0.5, 0, at.y + 0.5) * _REED_BED
+		var bed := MultiMesh.new()
+		bed.transform_format = MultiMesh.TRANSFORM_3D
+		bed.mesh = Sculpts.mesh("reeds")
+		bed.instance_count = beds[at].size()
+		for i in beds[at].size():
+			bed.set_instance_transform(i, (beds[at][i] as Transform3D).translated(-middle))
+		result.append([middle, bed])
+	return result
+
+
+static func add_reeds(parent: Node3D, beds: Array) -> void:
+	for entry: Array in beds:
+		var bed := MultiMeshInstance3D.new()
+		bed.multimesh = entry[1]
+		bed.position = entry[0]
+		bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bed.visibility_range_end = _REED_SIGHT
+		parent.add_child(bed)
+
+
 static func _grass_material(land: String) -> ShaderMaterial:
 	if not _grass_paint.has(land):
 		var look := Lands.ALL[land]
@@ -239,6 +281,9 @@ static func _grass_material(land: String) -> ShaderMaterial:
 		paint.set_shader_parameter("root", Color(look["turf"]).darkened(0.25))
 		paint.set_shader_parameter("tip", Color(look["tip"]))
 		paint.set_shader_parameter("dry", Color(look["dry"]))
+		if look.has("bloom"):
+			paint.set_shader_parameter("bloom_a", Color(look["bloom"][0]))
+			paint.set_shader_parameter("bloom_b", Color(look["bloom"][1]))
 		_grass_paint[land] = paint
 	return _grass_paint[land]
 

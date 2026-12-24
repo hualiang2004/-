@@ -26,12 +26,6 @@ const _TALL_DISTANCE := 92.0
 const _THIN := 0.35
 ## 零碎从街区中心算起，这么远以外不画。
 const _TRIM_DISTANCE := 125.0
-## 同一种树有两个样子，按编号轮着用。
-const _TREES: Dictionary[String, Array] = {
-	"pine": ["pine_a", "pine_c"],
-	"tree": ["tree_b", "tree_a"],
-	"bush": ["bush_a", "bush_b"],
-}
 
 ## 一张桌子，上面摊着发光的图纸。
 const _PLAN: Array = [
@@ -62,6 +56,15 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 	"plan_van": {"action": "捡起图纸", "parts": _PLAN},
 	"plan_fire": {"action": "捡起图纸", "parts": _PLAN},
 	"plan_tesla": {"action": "捡起图纸", "parts": _PLAN},
+	# 升级车用的大件，样子和占地见 ZonePlan.BIG。一直摆着，任务到了才能动手。
+	"cooler": {"action": "装上冷却机", "big": true},
+	"roof_kit": {"action": "拆下屋架", "big": true},
+	"old_trailer": {"action": "修好旧拖车", "big": true},
+	"wreck_fire": {"action": "切下车壳", "big": true},
+	"big_gen": {"action": "装上发电机", "big": true},
+	"blast_plate": {"action": "搬走防爆钢板", "big": true},
+	"cooler_pad": {"action": "接上冷却机", "big": true},
+	"gen_pad": {"action": "接上发电机", "big": true},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -93,6 +96,9 @@ class Draft:
 	var trims: ArrayMesh
 	var facades: ArrayMesh
 	var hills: ArrayMesh
+	## 隧道顶上那块山。
+	var cap: ArrayMesh
+	var reeds: Array = []
 	var crops: ArrayMesh
 	var banks: Array[AABB] = []
 	var roofs: Array[ArrayMesh] = []
@@ -128,6 +134,7 @@ var _look_left := 0.0
 func _ready() -> void:
 	Landscape.warm_up()
 	Landscape.add_ground(self)
+	Water.add_to(self)
 	add_child(Backdrop.new())
 	var body := StaticBody3D.new()
 	body.name = "Ground"
@@ -278,12 +285,6 @@ static func _prepare(draft: Draft) -> void:
 				part.append(Shapes.SLAB)
 			elif part[3] is int and part[3] == Shapes.BOX:
 				part[3] = Shapes.SLAB
-		# 薄片和高处的倒角小得看不见，直接用直角的。
-		if size[size.min_axis_index()] < 0.14 or part[0].y > 3.4:
-			if part.size() == 3:
-				part.append(Shapes.SLAB)
-			elif part[3] is int and part[3] == Shapes.BOX:
-				part[3] = Shapes.SLAB
 		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
@@ -305,14 +306,21 @@ static func _prepare(draft: Draft) -> void:
 		draft.banks = plan.banks()
 		for bank in draft.banks:
 			draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+	for bank in Water.banks(plan.index):
+		draft.banks.append(bank)
+		draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+	if not plan.caps.is_empty():
+		draft.cap = Landscape.raise_ground(plan.caps[0], 2.0, plan.cap_lift, false)
+	draft.reeds = Landscape.reed_beds(plan.reeds)
+	var land := WorldMap.land(plan.index)
 	var woods: Dictionary[String, Array] = {}
 	for spot in plan.spots:
 		if draft.skip.has(spot.id):
 			continue
 		if not Props.ALL[spot.prop].get("walk", false):
 			draft.patch.block(spot.foot(), 1)
-		if _TREES.has(spot.prop):
-			var title: String = _TREES[spot.prop][spot.id % 2]
+		if Lands.TREES.has(spot.prop):
+			var title := Lands.tree_model(spot.prop, land, spot.id)
 			if title in Landscape.FAR_TREES:
 				var kept: Array = woods.get_or_add(title, [[], []])
 				kept[0].append(_tree_pose(spot))
@@ -320,11 +328,16 @@ static func _prepare(draft: Draft) -> void:
 			continue
 		var key := _look_key(spot)
 		if not draft.known.has(key) and not draft.looks.has(key):
-			draft.looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
+			var parts := Props.painted(spot.prop, spot.id)
+			draft.looks[key] = Shapes.merge(parts)
+			if spot.prop in _CARS:
+				var far: Array = parts.duplicate(true)
+				far[0][3] += "_far"
+				draft.looks[_far_key(spot)] = Shapes.merge(far)
 	# 坡上的树：远处是树片，走近了换成真的。
 	for thing in plan.scenery:
 		var lot := hash(thing[1].origin)
-		var title: String = _TREES[thing[0]][absi(lot) % 2]
+		var title := Lands.tree_model(thing[0], land, lot)
 		var kept: Array = woods.get_or_add(title, [[], []])
 		kept[0].append(thing[1])
 		kept[1].append(-1)
@@ -381,6 +394,11 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 		for x in range(maxi(0, floori(block.box.position.x - corner.x)), mini(wide, ceili(block.box.end.x - corner.x))):
 			for y in range(maxi(0, floori(block.box.position.z - corner.y)), mini(tall, ceili(block.box.end.z - corner.y))):
 				mask[y * wide + x] = 1
+	if Water.touches(plan.index):
+		for y in tall:
+			for x in wide:
+				if Water.depth(corner + Vector2(x + 0.5, y + 0.5)) > -0.8:
+					mask[y * wide + x] = 1
 	for crop in plan.crops:
 		for x in range(maxi(0, floori(crop.position.x - corner.x)), mini(wide, ceili(crop.end.x - corner.x))):
 			for y in range(maxi(0, floori(crop.position.y - corner.y)), mini(tall, ceili(crop.end.y - corner.y))):
@@ -438,10 +456,11 @@ func _assemble(draft: Draft, budget: float) -> void:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
 		for bank in draft.banks:
 			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
-		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.facades, Facades.paint()]]:
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
+		Landscape.add_reeds(fresh.body, draft.reeds)
 	var cell := draft.cell
 	while draft.placed < plan.spots.size():
 		if (Time.get_ticks_usec() - began) * 0.001 > budget:
@@ -657,16 +676,19 @@ func spots_left() -> int:
 func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 	var info := Props.ALL[spot.prop]
 	var model := MeshInstance3D.new()
-	if not _TREES.has(spot.prop):
+	if not Lands.TREES.has(spot.prop):
 		var key := _look_key(spot)
 		if not _looks.has(key):
 			_looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
 		model.mesh = _looks[key]
+		var far := _far_key(spot)
+		if _looks.has(far):
+			_add_far_car(cell, spot, model, far)
 		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
 		model.position = spot.position
 		model.rotation_degrees.y = spot.yaw
 	else:
-		var title: String = _TREES[spot.prop][spot.id % 2]
+		var title := Lands.tree_model(spot.prop, WorldMap.land(cell.index), spot.id)
 		model.mesh = Sculpts.mesh(title)
 		model.visibility_range_end = Landscape.NEAR + 1.0 if title in Landscape.FAR_TREES else _SHOW_DISTANCE
 		model.transform = _tree_pose(spot)
@@ -704,6 +726,13 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			var away := cell.landmarks[id].position.distance_to(from)
+			if ZonePlan.BIG.has(id):
+				if not _state.flags.has("big_parts") or _state.flags.has(id):
+					continue
+				# 大件从边上算起，走到跟前就行。
+				var foot := ZonePlan.big_area(id, cell.landmarks[id].position)
+				var here := Vector2(from.x, from.z)
+				away = here.distance_to(here.clamp(foot.position, foot.end)) + 0.6
 			if away < LANDMARK_REACH + (0.8 if id == "synth" else 0.0) and away < nearest:
 				nearest = away
 				best = id
@@ -715,13 +744,11 @@ func refresh_landmarks() -> void:
 	for cell: Cell in _cells.values():
 		for id in cell.plan.landmarks:
 			var wanted := LANDMARKS.has(id) and _landmark_wanted(id)
-			if wanted == cell.landmarks.has(id):
-				continue
-			if wanted:
-				_add_landmark(cell, id)
-			else:
-				cell.landmarks[id].queue_free()
-				cell.landmarks.erase(id)
+			var done := ZonePlan.BIG.has(id) and _state.flags.has(id)
+			if cell.landmarks.has(id) and (not wanted or cell.landmarks[id].get_meta("done") != done):
+				_remove_landmark(cell, id)
+			if wanted and not cell.landmarks.has(id):
+				_add_landmark(cell, id, done)
 
 
 func _landmark_wanted(id: String) -> bool:
@@ -734,15 +761,26 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has(id)
 		"can":
 			return not _state.flags.has("can_joined")
-	return true
+	# 大件搬走以后有的留下光架子，装机的地方换成装好的样子。
+	return not ZonePlan.BIG.has(id) or not _state.flags.has(id) or ZonePlan.BIG[id].has("after")
 
 
-func _add_landmark(cell: Cell, id: String) -> void:
+## 任务地点摆在哪儿、朝哪边，没加载出来也能问。
+static func landmark_pose(id: String) -> Transform3D:
+	var yaw: float = ZonePlan.BIG[id]["yaw"] if ZonePlan.BIG.has(id) else 0.0
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), WorldMap.LANDMARKS[id])
+
+
+func _add_landmark(cell: Cell, id: String, done: bool) -> void:
 	var info := LANDMARKS[id]
 	var place := Node3D.new()
 	cell.body.add_child(place)
 	place.position = cell.plan.landmarks[id]
+	place.set_meta("done", done)
 	cell.landmarks[id] = place
+	if ZonePlan.BIG.has(id):
+		_add_big(cell, id, place, done)
+		return
 	if info.has("look"):
 		var person := ActorModel.new(info["look"])
 		place.add_child(person)
@@ -752,7 +790,40 @@ func _add_landmark(cell: Cell, id: String) -> void:
 	# 面朝马路。
 	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > cell.plan.origin.x else 1.0) + (PI if info.has("look") else 0.0)
 	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
-	Shapes.add_blocker(cell.body, place.position + Vector3.UP * 0.8, size)
+	_block_landmark(cell, place, size)
+
+
+## 升级大件，或者装它的底座。
+func _add_big(cell: Cell, id: String, place: Node3D, done: bool) -> void:
+	var info := ZonePlan.BIG[id]
+	var size: Vector3 = info["size"]
+	place.rotation.y = deg_to_rad(info["yaw"])
+	var parts: Array = []
+	if not info.has("model"):
+		# 水泥底座，四角有螺栓，边上刷着黄线。
+		parts.append([Vector3(0, 0.09, 0), size * Vector3(1, 0.8, 1), Shapes.CONCRETE])
+		for x: float in [-1.0, 1.0]:
+			parts.append([Vector3(x * (size.x * 0.5 - 0.16), 0.18, 0), Vector3(0.12, 0.02, size.z - 0.2), Shapes.YELLOW, Shapes.SLAB])
+			for z: float in [-1.0, 1.0]:
+				parts.append([Vector3(x * (size.x * 0.5 - 0.45), 0.26, z * (size.z * 0.5 - 0.35)), Vector3(0.10, 0.22, 0.10), Shapes.STEEL, Shapes.ROD])
+	if done or info.has("model"):
+		parts.append(Sculpts.part(info["after"] if done else info["model"], Color.WHITE, Vector3.ZERO if info.has("model") else Vector3.UP * 0.17))
+	place.add_child(Shapes.model(parts))
+	_block_landmark(cell, place, size if info.has("model") or not done else size + Vector3.UP * 2.0)
+
+
+## 任务地点挡路，拿走以后连挡路的一起去掉。
+func _block_landmark(cell: Cell, place: Node3D, size: Vector3) -> void:
+	var blocker := Shapes.add_blocker(cell.body, place.position + Vector3.UP * size.y * 0.5, size)
+	blocker.rotation = place.rotation
+	place.set_meta("blocker", blocker)
+
+
+func _remove_landmark(cell: Cell, id: String) -> void:
+	var place := cell.landmarks[id]
+	(place.get_meta("blocker") as Node).queue_free()
+	place.queue_free()
+	cell.landmarks.erase(id)
 
 
 # ---- 房顶和边界 ----
@@ -805,8 +876,8 @@ func _add_border_woods(space: Rect2) -> void:
 		for i in 40:
 			var along := part * STRETCH + random.randf() * STRETCH
 			var at := _around(space.grow(4.0 + random.randf() * 52.0), along / length)
-			var pine := WorldMap.land(WorldMap.index_at(at)) in ["N", "D", "S", "M"]
-			var title: String = Landscape.FAR_TREES[(0 if pine else 2) + random.randi() % 2]
+			var land := WorldMap.land(WorldMap.index_at(at))
+			var title := Lands.tree_model("pine" if land in ["N", "D", "S", "M"] else "tree", land, random.randi())
 			at.y = Landscape.rim(Vector2(at.x, at.z)) - 0.3
 			kinds.get_or_add(title, []).append(Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.5)), at))
 		for title in kinds:

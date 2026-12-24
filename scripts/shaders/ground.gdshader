@@ -92,6 +92,10 @@ void fragment() {
 	float patch = texture(noise, at * 0.0065 + 0.31).g;
 	float sunny = texture(noise, at * 0.017 + 0.7).b;
 	lawn *= mix(vec3(0.62, 0.80, 0.74), vec3(1.14, 1.04, 0.80), smoothstep(0.32, 0.68, patch * 0.65 + sunny * 0.35));
+	// 晒干的黄草地和踩秃的土，一块一块的，平地远看也不单调。
+	float parched = smoothstep(0.52, 0.66, texture(noise, at * 0.0125 + 0.53).b * 0.7 + rough.r * 0.3);
+	lawn = mix(lawn, turf * vec3(1.75, 1.32, 0.78) * (0.55 + grain.b * 0.9), parched * 0.62 * step(turf.r, turf.g));
+	grass *= 1.0 - 0.8 * smoothstep(0.60, 0.68, texture(noise, at * 0.021 + 0.17).g * 0.72 + rough.b * 0.28);
 	vec3 c = mix(soil, lawn, grass);
 	c = mix(c, dirt * vec3(0.95, 0.95, 1.0) * (0.45 + texture(ground, at * 0.6).g * 1.1), gravel * 0.75);
 
