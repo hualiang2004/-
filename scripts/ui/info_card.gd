@@ -99,6 +99,9 @@ func show_head(tag: String, title: String, note: String, ink := UiTheme.LINE.dar
 	_note.text = note
 	_note.visible = note != ""
 	_image = picture
+	_picture.custom_minimum_size.y = 90 if picture != null else 0
+	# 没有图时，空出来的地方让到按钮上面，数值紧跟着说明。
+	_picture.get_parent().move_child(_picture, _note.get_index() + 1 if picture != null else _text.get_index())
 	_picture.queue_redraw()
 	add_theme_stylebox_override("panel", UiTheme.card(ink))
 
@@ -221,7 +224,7 @@ func _draw_row(row: Control) -> void:
 	UiTheme.draw_text(row, Vector2(0, 32), data[0], 29, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 	if str(more) != "":
 		UiTheme.draw_text(row, Vector2(0, 32), str(more), 28, ink, HORIZONTAL_ALIGNMENT_RIGHT, wide, 0)
-		wide -= 96.0
+		wide -= maxf(96.0, UiTheme.text_width(row, str(more), 28) + 14.0)
 	UiTheme.draw_text(row, Vector2(0, 33), str(data[1]), 33, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, wide, 0)
 	row.draw_line(Vector2(0, 45), Vector2(row.size.x, 45), Color(UiTheme.LINE, 0.25), 2.0)
 

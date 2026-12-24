@@ -245,6 +245,8 @@ func _draw() -> void:
 	var kind := _kind()
 	if badge == "!":
 		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.NAV else size.y * 0.24)
+		if kind == Shape.SIDE:
+			middle = Vector2(size.x - 20.0, 20.0)
 		draw_colored_polygon(_diamond(middle, 15.0), UiTheme.INK)
 		draw_colored_polygon(_diamond(middle, 10.0), UiTheme.ACCENT)
 		return

@@ -261,7 +261,12 @@ func show_status(state: GameState, stats: String) -> void:
 	data.infection = state.infection if state.infection > 0.0 else -1.0
 	data.power_used = state.build.power_used()
 	data.power_max = state.build.power_supply()
-	data.car_name = "" if state.build.stage == CarBuild.Stage.PARTS else (Catalog.BODIES[state.build.body]["name"] if state.build.is_home() else "骨架车")
+	data.car_level = state.build.car_level
+	data.car_name = Catalog.CAR_LEVELS[data.car_level - 1]["name"] if data.car_level > 0 else ""
+	var progress := state.hero_progress()
+	data.level = state.hero_level()
+	data.xp = progress.x
+	data.xp_need = progress.y
 	data.clock = state.clock.text().replace("  ", " ")
 	data.night = state.clock.is_night()
 	data.supplies = stats
@@ -271,7 +276,7 @@ func show_status(state: GameState, stats: String) -> void:
 	_feed.work_ratio = state.factory.progress("grinder") if working else 0.0
 
 	_can_upgrade = state.lit.has("train") and state.hero.can_upgrade_any()
-	_any_ready = Tech.ready_count(state) > 0
+	_any_ready = TechPanel.has_news(state)
 	_bag_text = "%d/%d" % [state.bag.size(), state.bag_size()]
 	_show_track(state)
 	var weapon := state.weapon()
@@ -297,35 +302,34 @@ func show_status(state: GameState, stats: String) -> void:
 	ui.explore.set_quick(quick)
 
 
-## 左上角的“正在攒”：最近投过料的那个节点，点亮了就换成差得最少的。只列还没投满的料，最多三样。
+## 左上角的“正在攒”：最近投过料的那样，投满了就换成差得最少的。车辆的下一级和工坊的节点都算。只列还没投满的料，最多三样。
 func _show_track(state: GameState) -> void:
 	var data := ui.data
-	var open_nodes := Tech.reachable(state)
-	if not _tracked in open_nodes:
+	var wanted := Tech.reachable(state)
+	if state.build.car_level > 0 and not state.build.next_car().is_empty():
+		wanted.append(Garage.CAR)
+	if not _tracked in wanted:
 		_tracked = ""
 		var least := INF
-		for id in open_nodes:
+		for id in wanted:
 			var short := 0.0
 			for row in _short_of(state, id):
 				short += 1.0 - minf(1.0, float(row[1]) / row[2])
 			if short < least:
 				least = short
 				_tracked = id
-	data.track_title = Tech.title(_tracked) if _tracked != "" else ""
+	data.track_title = "" if _tracked == "" else ("车辆 %d 级" % (state.build.car_level + 1) if _tracked == Garage.CAR else Tech.title(_tracked))
 	data.track_needs = _short_of(state, _tracked).slice(0, 3) if _tracked != "" else []
 
 
 ## 每项是 [图标, 已经有的（投进去的加手上的）, 一共要的]。
 static func _short_of(state: GameState, id: String) -> Array:
-	var info := Tech.NODES[id]
-	var left := state.build.project_left("tech:" + id, info)
-	var result: Array = []
-	for item: String in left:
-		var material := Catalog.MATERIALS.has(item)
-		var total: int = info.get("cost" if material else "comps", {})[item]
-		var have: int = (state.build.materials if material else state.parts).get(item, 0)
-		result.append([Icons.icon(("material:" if material else "part:") + item), mini(total, total - left[item] + have), total])
-	return result
+	var info: Dictionary = state.build.next_car() if id == Garage.CAR else Tech.NODES[id]
+	var left := state.build.project_left(state.build.car_project() if id == Garage.CAR else "tech:" + id, info)
+	var cost: Dictionary = info["cost"].merged(info.get("comps", {}))
+	return left.keys().map(func(item: String) -> Array:
+		var need := Page.need_of(state, item, cost[item] - left[item], cost[item])
+		return [need[0], need[2], need[3]])
 
 
 func set_objective(text: String, side := "") -> void:

@@ -825,31 +825,33 @@ func _reach_storage() -> void:
 	await _tap(main.hud.bag_panel.close_button())
 
 
-## 在背包的人物页做一件防具，穿上，强化，挨打少掉血。
+## 在成长的人物页做防具和武器，去背包里穿上、强化，挨打少掉血。
 func _test_gear() -> void:
 	var state := main.state
 	state.gift()
 	state.gift()
 	state.extra_xp = Hero.LEVELS[-1]
-	await _tap(main.hud.button("bag"))
-	var panel := main.hud.bag_panel
-	await _tap(panel.tab_button(BagPanel.Tab.HERO))
+	await _menu("tree")
+	var growth := main.hud.tech_panel
 	for id: String in ["tire_vest", "pot_helmet"]:
-		await _tap(panel.grid().button("gear:" + id))
-		await _tap(panel.action_button(0))
-		_check(state.armor.has(id), "能做" + Gear.name_of(id))
-		if not id in state.worn.values():
-			await _tap(panel.action_button(0))
-		_check(id in state.worn.values(), "能穿" + Gear.name_of(id))
+		await _tap(growth.tile("gear:" + id))
+		await _tap(growth.action_button())
+		_check(state.armor.has(id) and id in state.worn.values(), "能做，做好直接穿上：" + Gear.name_of(id))
+	if state.weapons.size() >= GameState.MAX_WEAPONS:
+		state.weapons.pop_back()
+	var before := state.weapons.size()
+	await _tap(growth.tile("gear:axe"))
+	await _tap(growth.action_button())
+	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
+	await _tap(growth.nav_button("bag"))
+	var panel := main.hud.bag_panel
+	await _tap(panel.grid().button("armor:pot_helmet"))
+	await _tap(panel.action_button(0))
+	_check(not state.worn.has("head"), "能脱下来")
+	await _tap(panel.action_button(0))
+	_check(state.worn.get("head") == "pot_helmet", "能再穿上")
 	await _tap(panel.action_button(1))
 	_check(state.armor["pot_helmet"] == 1, "能强化")
-	var before := state.weapons.size()
-	if before >= GameState.MAX_WEAPONS:
-		state.weapons.pop_back()
-		before -= 1
-	await _tap(panel.grid().button("gear:axe"))
-	await _tap(panel.action_button(0))
-	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
 	await _tap(panel.close_button())
 	state.health = state.max_health()
 	state.hurt(20.0, 10.0)

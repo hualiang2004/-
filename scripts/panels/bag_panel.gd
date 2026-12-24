@@ -1,6 +1,6 @@
 class_name BagPanel
 extends Page
-## 背包和属性两页。背包：左边是人和身上穿戴的，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明。
+## 背包和属性两页。背包：左边是人和身上穿戴的三格，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明。
 ## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
 signal changed
@@ -12,7 +12,7 @@ signal transfer_pressed
 enum Tab { BAG, STORAGE, HERO }
 
 ## 背包里的分类。car 是车上的储物箱。
-const _KINDS: Array[Array] = [["all", "全部"], ["weapon", "武器"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
+const _KINDS: Array[Array] = [["all", "全部"], ["weapon", "武器"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
 const _GRAY := Color("5f7d8e")
 const _BLUE := Color("3f9fe0")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
@@ -43,7 +43,7 @@ var _chosen := ""
 var _near_car := true
 var _grid := TileGrid.new()
 var _figure := HeroView.new()
-var _slots := Control.new()
+var _slots := TouchArea.new()
 var _vitals := Control.new()
 var _chips: Dictionary[String, TouchButton] = {}
 var _chip_row := HBoxContainer.new()
@@ -67,11 +67,11 @@ func _ready() -> void:
 	stage.add_child(_figure)
 	_figure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# 往左伸到屏幕边上，拿着大锤子也不会被切掉。
-	_figure.offset_left = -38
-	_figure.offset_right = -252
+	_figure.offset_left = -96
+	_figure.offset_right = -194
 	stage.add_child(_slots)
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slots.touched.connect(_press_slot)
 	_slots.draw.connect(_draw_slots)
 	_vitals.custom_minimum_size.y = 104
 	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -83,7 +83,7 @@ func _ready() -> void:
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_chip_row)
 	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(138, 76), 32, TouchButton.Shape.CHIP)
+		var chip := _button(_chip_row, pair[1], Vector2(117, 76), 32, TouchButton.Shape.CHIP)
 		chip.pressed.connect(_on_kind.bind(pair[0]))
 		_chips[pair[0]] = chip
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -159,12 +159,12 @@ func _reset() -> void:
 func refresh() -> void:
 	show_nav("hero" if _tab == Tab.HERO else "bag")
 	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
-	set_nav_mark("tree", Tech.ready_count(state) > 0)
+	set_nav_mark("tree", TechPanel.has_news(state))
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
 			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":"))
-			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else "这一类还没有。"
+			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
 			tiles = _storage_tiles()
@@ -206,6 +206,11 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 		tile.picture = Portraits.of(weapon)
 		tile.color = weapon.color()
 		tiles.append(tile)
+	for id in Gear.ARMOR:
+		if state.armor.has(id):
+			var tile := _tile("armor:" + id, Gear.name_of(id), "+%d" % state.armor[id] if state.armor[id] > 0 else "")
+			tile.tag = "穿着" if id in state.worn.values() else ""
+			tiles.append(tile)
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
@@ -273,6 +278,9 @@ func _show_detail() -> void:
 	match _chosen.get_slice(":", 0):
 		"weapon":
 			_show_weapon(int(id))
+		"armor":
+			_calls = GearCard.fill(card, state, id, _done)
+			return
 		"supply":
 			card.show_head("用品", "%s" % Props.SUPPLIES[id], _SUPPLY_NOTES[id], _BLUE, picture)
 			card.show_rows([["手上有", "%d 份" % state.supplies[id] if id != "ammo" else "%d 发" % state.supplies[id]]])
@@ -404,24 +412,63 @@ func _done() -> void:
 
 # ---- 左边和底下 ----
 
-## 人右边的一列：手上拿的武器。
+## 人右边的三格从上到下是头、身体、手上，点一下就去看那一类。
+const _SLOT := Rect2(0, 92, 300, 146)
+const _SLOT_GAP := 18.0
+
+
+func _slot_area(index: int) -> Rect2:
+	return Rect2(_slots.size.x - _SLOT.size.x, _SLOT.position.y + index * (_SLOT.size.y + _SLOT_GAP), _SLOT.size.x, _SLOT.size.y)
+
+
+func _press_slot(at: Vector2) -> void:
+	var where := _slots.get_global_transform().affine_inverse() * at
+	for i in 3:
+		if _slot_area(i).has_point(where):
+			var worn: String = state.worn.get(Gear.SLOTS.keys()[i], "") if i < Gear.SLOTS.size() else ""
+			_on_kind("weapon" if i == Gear.SLOTS.size() else "armor")
+			var wanted := "weapon:%d" % state.equipped if i == Gear.SLOTS.size() else "armor:" + worn
+			if worn != "" or i == Gear.SLOTS.size() and not state.weapon().is_empty():
+				_chosen = wanted
+				refresh()
+
+
 func _draw_slots() -> void:
 	if state == null:
 		return
-	UiTheme.draw_text(_slots, Vector2(4, 44), "属性 %d 级" % state.hero.total_level() if _tab == Tab.HERO else ("丧尸" if state.is_zombie else "幸存者"), 40, UiTheme.TEXT)
+	var level := state.hero_level()
+	UiTheme.draw_nut(_slots, Vector2(40, 38), 38.0, str(level))
+	UiTheme.draw_text(_slots, Vector2(92, 52), "丧尸" if state.is_zombie else "人物 %d 级" % level, 38, UiTheme.TEXT)
+	for i in Gear.SLOTS.size():
+		var slot: String = Gear.SLOTS.keys()[i]
+		var id: String = state.worn.get(slot, "")
+		var item := UiItem.make(slot, "")
+		item.glyph = "helmet" if slot == "head" else "vest"
+		item.enabled = id != ""
+		if id == "":
+			_draw_slot(i, item, Gear.SLOTS[slot], "没戴东西" if slot == "head" else "没穿护甲", "")
+			continue
+		item.icon = Portraits.thing("armor:" + id)
+		item.rarity = _GRAY
+		item.badge = "+%d" % state.armor[id] if state.armor[id] > 0 else ""
+		_draw_slot(i, item, Gear.SLOTS[slot], Gear.name_of(id), "丧尸穿不了" if state.is_zombie else "少掉血 %d%%" % roundi(Gear.value_of(state, id, "damage") * 100.0))
 	var weapon := state.weapon()
-	var item := UiItem.make("hand", "")
-	item.icon = Portraits.of(weapon)
-	item.glyph = "hand"
-	item.rarity = weapon.color()
-	var x := _slots.size.x - 300.0
-	ItemView.draw_cell(_slots, Rect2(x, 84, 146, 146), item, false, false)
-	UiTheme.draw_text(_slots, Vector2(x + 162, 112), "手上", 26, UiTheme.TAG)
-	var title := weapon.title()
-	UiTheme.draw_text(_slots, Vector2(x + 162, 152), title.left(5), 32, UiTheme.TEXT)
+	var hand := UiItem.make("hand", "")
+	hand.icon = Portraits.of(weapon)
+	hand.glyph = "hand"
+	hand.rarity = weapon.color()
+	_draw_slot(Gear.SLOTS.size(), hand, "手上", weapon.title(), "近战 %d" % roundi(state.melee_damage()))
+
+
+func _draw_slot(index: int, item: UiItem, place: String, title: String, note: String) -> void:
+	var area := _slot_area(index)
+	ItemView.draw_cell(_slots, Rect2(area.position, Vector2.ONE * area.size.y), item, false, false)
+	var at := area.position + Vector2(area.size.y + 16, 0)
+	UiTheme.draw_text(_slots, at + Vector2(0, 28), place, 26, UiTheme.TAG)
+	UiTheme.draw_text(_slots, at + Vector2(0, 68), title.left(5), 32, UiTheme.TEXT if item.enabled else UiTheme.DIM)
 	if title.length() > 5:
-		UiTheme.draw_text(_slots, Vector2(x + 162, 188), title.substr(5, 5), 32, UiTheme.TEXT)
-	UiTheme.draw_text(_slots, Vector2(x + 162, 222), "近战 %d" % roundi(state.melee_damage()), 26, UiTheme.DIM)
+		UiTheme.draw_text(_slots, at + Vector2(0, 104), title.substr(5, 5), 32, UiTheme.TEXT)
+	UiTheme.draw_text(_slots, at + Vector2(0, 138), note, 26, UiTheme.DIM)
 
 
 func _draw_vitals() -> void:

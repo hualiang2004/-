@@ -98,7 +98,7 @@ static func card(state: GameState, id: String) -> Dictionary:
 	return {
 		"id": id, "name": name_of(id), "group": info["slot"] if is_armor else "weapon",
 		"note": info["note"] if is_armor else Weapon.KINDS[id]["note"],
-		"icon": "armor:" + id if is_armor else "part:" + _sample(id).main_part(),
+		"icon": "armor:" + id if is_armor else "part:" + sample(id).main_part(),
 		"level": info["level"], "known": is_known(state, id),
 		"owned": state.armor.has(id) if is_armor else state.weapons.any(func(weapon: Weapon) -> bool: return weapon.kind() == id),
 		"stats": _armor_stats(state, id) if is_armor else _weapon_stats(state, id),
@@ -118,7 +118,7 @@ static func _armor_stats(state: GameState, id: String) -> Array:
 
 
 static func _weapon_stats(state: GameState, id: String) -> Array:
-	var made := _sample(id)
+	var made := sample(id)
 	var held := state.weapon()
 	var stats: Array = [
 		["近战", str(roundi(made.melee_damage())), roundi(made.melee_damage() - held.melee_damage())],
@@ -143,7 +143,7 @@ static func problem(state: GameState, id: String) -> String:
 	if state.armor.has(id):
 		return "已经有一件了"
 	if not ARMOR.has(id):
-		if state.build.car_level < GUN_CAR and _sample(id).is_gun():
+		if state.build.car_level < GUN_CAR and sample(id).is_gun():
 			return "车辆 %d 级（%s）以后才造得了枪" % [GUN_CAR, Catalog.CAR_LEVELS[GUN_CAR - 1]["name"]]
 		if state.weapons.size() >= GameState.MAX_WEAPONS:
 			return "武器架满了，先拆掉一把"
@@ -171,12 +171,12 @@ static func make(state: GameState, id: String) -> bool:
 		if now == "" or value_of(state, now, "damage") < info["damage"]:
 			wear(state, id)
 	else:
-		state.gain_weapon(_sample(id))
+		state.gain_weapon(sample(id))
 	return true
 
 
 ## 按配方做出来的那一把。
-static func _sample(id: String) -> Weapon:
+static func sample(id: String) -> Weapon:
 	var made := Weapon.new()
 	for part: String in WEAPONS[id]["parts"]:
 		for i: int in WEAPONS[id]["parts"][part]:
