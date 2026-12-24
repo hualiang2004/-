@@ -57,6 +57,8 @@ const _BURST_DAMAGE := 26.0
 
 ## 装上大件时冒出来几只、离多远；拉着它开车时隔几秒来两只、离多远、最多几只一起追。
 const _AMBUSH := 6
+## 首领盯着人、又在这么近的地方，就算正在打。
+const _BOSS_FIGHT := 30.0
 const _AMBUSH_DISTANCE := 22.0
 const _CHASE_SECONDS := 6.0
 const _CHASE_DISTANCE := 34.0
@@ -297,10 +299,28 @@ func end_night() -> void:
 			_remove(foe)
 
 
+## 最后一夜守赢了，零号没打倒也跟着机器一起倒下，东西照给：这一夜只有一回。
+## 返回这一下有没有让它倒下。
+func fell_zero() -> bool:
+	if state.felled.has("zero"):
+		return false
+	for foe in foes:
+		if foe.kind == "zero":
+			_kill(foe)
+			return true
+	_drop_treasure("zero", car.position + Vector3.UP * 2.0)
+	return true
+
+
 func _send_mate_home() -> void:
 	if _mate != null:
 		_mate.queue_free()
 		_mate = null
+
+
+## 正在和首领打：它盯上了人，离得也不远。这时别拿弹窗打断。
+func is_boss_near() -> bool:
+	return foes.any(func(foe: Zombie) -> bool: return foe is Boss and foe.hunting and foe.position.distance_to(player.position) < _BOSS_FIGHT)
 
 
 ## 夜里还盯着车的有几只，加上马上要来的。
@@ -753,7 +773,7 @@ func _kill(foe: Zombie) -> void:
 	state.kills += 1
 	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
 	if foe is Boss:
-		_drop_treasure(foe)
+		_drop_treasure(foe.kind, foe.chest())
 		return
 	_drop_crystals(foe)
 	if foe.kind == "bomber":
@@ -771,21 +791,21 @@ func _kill(foe: Zombie) -> void:
 
 
 ## 首领掉的东西一定给，一样一样弹出来。
-func _drop_treasure(foe: Zombie) -> void:
+func _drop_treasure(id: String, from: Vector3) -> void:
 	for other: Zombie in foes.duplicate():
 		if other.has_meta("called"):
 			_kill(other)
 	_pools.clear()
 	var target: Node3D = player if player.is_outside() and not driving else car
 	var delay := 0.0
-	var crystals: Dictionary = Bosses.ALL[foe.kind]["leaves"]["crystals"]
+	var crystals: Dictionary = Bosses.ALL[id]["leaves"]["crystals"]
 	for tier: String in crystals:
 		for i: int in crystals[tier]:
 			state.gain_crystal(tier)
-			effects.collect(Effects.crystal_mesh(tier), foe.chest(), target, delay)
+			effects.collect(Effects.crystal_mesh(tier), from, target, delay)
 			crystal_found.emit(tier)
 			delay += 0.08
-	boss_fell.emit(foe.kind, Bosses.fell(state, foe.kind))
+	boss_fell.emit(id, Bosses.fell(state, id))
 
 
 ## 晶体弹起来，飞到玩家或者车上。

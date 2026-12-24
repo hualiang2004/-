@@ -16,6 +16,8 @@ const _CHUNK := 0.4
 const _TAP_MEMORY := 0.3
 ## 合成机响着的时候离开研究所，过几秒就算丢下它了。
 const _LEAVE_SECONDS := 10.0
+## 最后一夜守赢，零号倒下到弹出结局隔多久。
+const _FALL_SECONDS := 2.2
 ## 车离得多近才搬得动大件。
 const _LOAD_DISTANCE := 45.0
 const _RETRY := "备好了再守一夜，下次来的会少一些。"
@@ -1186,7 +1188,7 @@ func _check_infection() -> void:
 		hud.show_toast("伤口在发烧。急救包能压下去一些，在床上睡一觉也管用")
 	elif state.infection < GameState.SAFE_INFECTION - 20.0:
 		_fever_warned = false
-	if not state.must_choose() or switching or hud.is_blocking() or not flow.is_on_foot() or player.is_resting():
+	if not state.must_choose() or switching or hud.is_blocking() or not flow.is_on_foot() or player.is_resting() or battle.is_boss_near():
 		return
 	var options: Array = []
 	if state.supplies["serum"] > 0:
@@ -1347,11 +1349,14 @@ func _on_dawn() -> void:
 		state.flags["vaccine"] = true
 	Sounds.play("win")
 	_play_ambience()
+	var fell := final and battle.fell_zero()
 	battle.end_night()
 	if flow.state == GameFlow.State.IN_CAR:
 		battle.calm()
-		battle.visible = false
+		battle.visible = fell
 	var lines := state.finish_night(not flow.is_on_foot())
+	if fell:
+		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
 	shop.refresh()
 	car.camp.refresh()
 	var ground := car.camp_box()
@@ -1364,6 +1369,10 @@ func _on_dawn() -> void:
 	hud.show_alert("天亮了")
 	hud.show_toast("撑过了第 %d 夜\n%s" % [state.nights, "\n".join(lines)])
 	_save()
+	if fell:
+		# 看着它倒下去，再说疫苗做好了。
+		await get_tree().create_timer(_FALL_SECONDS, false).timeout
+		battle.visible = battle.visible and (flow.state != GameFlow.State.IN_CAR or state.clock.is_night())
 	if final:
 		_show_ending()
 

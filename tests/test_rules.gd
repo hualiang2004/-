@@ -133,6 +133,13 @@ func _test_bosses() -> void:
 	again.scrap_weapon(0)
 	_check(again.gems["crit"] == 1, "拆掉武器，晶体退回来")
 	_check(GameState.from_dict(_through_json(GameState.new().to_dict())).gems.is_empty(), "旧存档没有首领也读得了")
+	var won := GameState.new()
+	won.flags["vaccine"] = true
+	won = GameState.from_dict(_through_json(won.to_dict()))
+	_check(won.plans.has("zero_arc") and won.gems.get("zap", 0) == 1, "以前守赢了却没拿到零号东西的存档，读档时补上")
+	won = GameState.from_dict(_through_json(won.to_dict()))
+	_check(won.gems["zap"] == 1, "只补一次")
+	_check(Gear.sample("oil_thrower").gun_dps() > Gear.sample("flamer").gun_dps() * 2.5, "火油喷枪比普通喷火器狠得多")
 
 	# 抗体：少两波，最后一波一只不少。
 	state.siege = true

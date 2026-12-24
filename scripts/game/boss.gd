@@ -13,6 +13,10 @@ const _IDLE_NOISE := Vector2(9.0, 15.0)
 ## 平时的动静：声音和音量。
 const _VOICES := {"captain": ["bang2", 4.0], "croaker": ["growl4", 4.0], "alpha": ["howl1", 2.0], "oiler": ["growl3", 4.0], "foreman": ["bang1", 6.0], "zero": ["growl2", 8.0]}
 
+## 镜头离它多近算贴着，变稀以后剩几成。
+const _LENS_GAP := 1.2
+const _THIN := 0.35
+
 ## 刚才那一下打在哪里，算几倍：盾上不到一，破绽和气罐大于一。
 var edge := 1.0
 ## 身上破到第几档，0 是完好。
@@ -39,6 +43,7 @@ var _choked := 0.0
 var _trail_left := 0.0
 var _burn_left := 0.0
 var _last := ""
+var _solid := 1.0
 
 
 func _init(battle: Battle, id: String, tough := 1.0) -> void:
@@ -130,7 +135,26 @@ func tick(delta: float) -> void:
 		_battle.effects.burst(chest() + Vector3.UP * 0.7 * scale.y, Shapes.WARM_GLOW, 3, 0.07)
 	if kind == "oiler":
 		_smoulder(delta)
+	_step_aside(delta)
 	super(delta)
+
+
+## 挡在镜头和人中间，或者贴到镜头跟前，就变稀，看得见人和它背后。
+func _step_aside(delta: float) -> void:
+	var eye := get_viewport().get_camera_3d()
+	if eye == null:
+		return
+	var from := Vector2(eye.global_position.x, eye.global_position.z)
+	var me := Vector2(position.x, position.z)
+	var near := from.distance_to(me) < radius + _LENS_GAP
+	if not near and _battle.player.is_outside() and not _battle.driving:
+		var to := Vector2(_battle.player.position.x, _battle.player.position.z)
+		var on_line := Geometry2D.get_closest_point_to_segment(me, from, to)
+		near = me.distance_to(on_line) < radius + 0.2 and on_line.distance_to(to) > 0.2
+	var wanted := _THIN if near else 1.0
+	if _solid != wanted:
+		_solid = move_toward(_solid, wanted, delta * 4.0)
+		_model.thin(_solid)
 
 
 func _make_noise() -> void:
@@ -488,4 +512,5 @@ func _glow() -> void:
 
 func die() -> void:
 	_drop_move()
+	_model.thin(1.0)
 	super()

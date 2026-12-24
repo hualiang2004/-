@@ -1046,6 +1046,9 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.extra_xp = maxi(0, int(data.get("extra_xp", 0)))
 	Gear.load_armor(state, data)
 	Bosses.load_dict(state, data.get("bosses"))
+	# 以前的版本守赢最后一夜却没拿到零号的东西，最后一夜不会再来，补上。
+	if state.flags.has("vaccine"):
+		Bosses.fell(state, "zero")
 	var gone: Variant = data.get("taken")
 	if gone is Dictionary:
 		for id: Variant in gone:

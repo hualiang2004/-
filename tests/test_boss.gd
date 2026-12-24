@@ -28,6 +28,8 @@ func run() -> void:
 	if only == "" or only == "rules":
 		where = "破绽："
 		await _test_openings()
+		where = "打扰："
+		await _test_no_blocking()
 		where = "逃跑："
 		await _test_run_away()
 	_stop_game()
@@ -61,6 +63,38 @@ func _test_openings() -> void:
 	croaker.take(Bosses.CHOKE + 1.0, front, false, true)
 	_check(croaker.is_weak() and croaker._windup == "", "喉囊鼓起来的时候打中，酸就吐不出来")
 	main.battle.clear()
+
+
+## 打首领的时候不弹感染的选择，打完再弹；它挡住镜头时变稀，让开了又变回来。
+func _test_no_blocking() -> void:
+	await _settle()
+	await _menu("exit")
+	var state := main.state
+	state.supplies["serum"] = 1
+	main.player.teleport(main.player.position, 0.0, -8.0)
+	var boss := _dummy("zero")
+	state.hurt(1.0, 100.0)
+	await _hold_boss(boss, Vector3(0, 0, 2.5))
+	_check(boss._solid < 0.5, "首领挡在镜头和人中间时变稀：%.2f" % boss._solid)
+	await _hold_boss(boss, Vector3(0, 0, -5.0))
+	_check(boss._solid == 1.0, "到了人前面就变回来")
+	_check(state.must_choose() and not main.hud.is_dialog_open(), "首领盯着人的时候不弹感染的选择")
+	main.battle.clear()
+	await _seconds(0.2)
+	_check(main.hud.is_dialog_open(), "打完了再弹")
+	await _dialog()
+	_check(state.infection == 0.0, "打了血清")
+
+
+## 让首领盯着人，站在离人 way 的地方不动一会儿。
+func _hold_boss(boss: Boss, way: Vector3) -> void:
+	for i in 30:
+		boss.hunting = true
+		boss._drop_move()
+		boss._rest = 5.0
+		boss.position = main.player.position + way
+		main.state.health = main.state.max_health()
+		await _frame()
 
 
 ## 跑出地盘就不追了，走回去血回满；夜里也守在原地，不混进尸潮。

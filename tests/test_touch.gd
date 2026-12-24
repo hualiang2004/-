@@ -1399,11 +1399,17 @@ func _test_faint_at_last_dawn() -> void:
 	main.battle.clear()
 	await _enter_car()
 	state.siege = true
+	state.felled.erase("zero")
+	state.gems.erase("zap")
+	await _frame()
+	var zero := main.battle._spawn("zero", main.car.position + Vector3(20, 0, 0))
 	state.clock.hour = DayClock.DAWN - 0.02
 	var end := clock + 8.0
 	while clock < end and not state.flags.has("vaccine"):
 		await _frame()
 	_check(state.flags.has("vaccine"), "守到天亮才有疫苗")
+	_check(state.felled.has("zero") and state.plans.has("zero_arc") and state.gems.get("zap", 0) == 1 and not main.battle.foes.has(zero) and not zero.alive, "零号没打倒，守赢了也倒下，东西照给")
+	await _seconds(main._FALL_SECONDS)
 	await _until_ready()
 	await _frame()
 	_check(main.hud.is_dialog_open(), "接着是结局")
