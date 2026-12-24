@@ -25,7 +25,15 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"fat": {"models": ["fat"], "walk": ["stomp", "stomp"], "claws": ["claw", "slash"], "stoop": -0.05, "tilt": 0.10, "reach": Vector2(0.80, 0.55), "tuck": -0.12},
 	"brute": {"models": ["brute"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.12, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 	"wolf": {"models": ["wolf"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
+	"captain": {"models": ["captain"], "walk": ["shamble", "stomp"], "claws": ["bash"], "stoop": 0.10, "tuck": 0.08, "reach": Vector2(0.55, 1.60)},
+	"croaker": {"models": ["croaker"], "walk": ["shamble", "stomp"], "claws": ["slash", "claw"], "stoop": 0.22, "tilt": 0.08, "reach": Vector2(1.90, 1.50)},
+	"alpha": {"models": ["alpha"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
+	"oiler": {"models": ["oiler"], "walk": ["stomp", "stomp"], "claws": ["claw"], "stoop": 0.05, "tilt": 0.16, "reach": Vector2(0.90, 1.10), "tuck": 0.05},
+	"foreman": {"models": ["foreman"], "walk": ["shamble", "stomp"], "claws": ["slash"], "stoop": 0.16, "tilt": -0.12, "reach": Vector2(0.60, 2.40), "tuck": 0.04},
+	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
+## 首领，招式和破损见 BossActs。
+const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
 	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "beast": false,
@@ -108,11 +116,13 @@ var _skip := randi() % 4
 ## 主角才有的惯性，别人是空的。
 var _sway: BodySway
 var _kicked := true
+## 首领才有的招式，别人是空的。
+var _boss: BossActs
 
 static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
-## 主角换下几块以后的网格，按换下了哪几块存着。
+## 换下几块以后的网格，按谁换下了哪几块存着。
 static var _bare: Dictionary[String, ArrayMesh] = {}
 static var _flash_material: ShaderMaterial
 
@@ -149,6 +159,11 @@ func set_look(look: String) -> void:
 		_sway = BodySway.new(_skeleton)
 	elif _sway != null:
 		_sway.rest()
+	_boss = BossActs.new(title) if title in BOSSES else null
+	if _boss != null:
+		# 一次只有一只，材质自己拿一份，亮度和伤口才能单独变。
+		_mesh.material_override = _paint(title).duplicate()
+		hurt(0)
 
 
 static func _paint(title: String) -> ShaderMaterial:
@@ -182,7 +197,7 @@ func _dress() -> void:
 		_skeleton.add_child(piece)
 		piece.skeleton = NodePath("..")
 		_gear.append(piece)
-	_mesh.mesh = _hero_without(off)
+	_mesh.mesh = _without("hero", off)
 
 
 ## 单独一件防具，不带骨架就是摆正的样子，图标和掉在地上的都用它。
@@ -193,13 +208,13 @@ static func gear_mesh(id: String) -> MeshInstance3D:
 	return piece
 
 
-## 主角去掉几块以后的网格。防具盖住的地方不画，才不会穿出来。
-static func _hero_without(off: Array[String]) -> ArrayMesh:
-	var whole: ArrayMesh = load("res://assets/people/hero.res")
+## 去掉几块以后的网格。防具盖住的地方不画，才不会穿出来；首领掉了的东西也这样藏。
+static func _without(title: String, off: Array[String]) -> ArrayMesh:
+	var whole: ArrayMesh = load("res://assets/people/%s.res" % title)
 	if off.is_empty():
 		return whole
 	off.sort()
-	var key := ",".join(off)
+	var key := title + ":" + ",".join(off)
 	if not _bare.has(key):
 		var lumps: Dictionary = whole.get_meta("parts")
 		var corners := PackedInt32Array()
@@ -253,6 +268,45 @@ func stand(on_ground: bool) -> void:
 		_sway.grounded = on_ground
 
 
+## 首领出招。摆满 windup 秒的那一刻正好打中，之后自己收招；空字符串是马上收。别的角色调用没有效果，下面三个也一样。
+func act(title: String, windup := 1.0) -> void:
+	if _boss != null:
+		_boss.start(title, windup)
+		_swing_left = 0.0
+		_skip = 0
+
+
+## 首领晕倒，露出破绽。0 是提前醒。
+func stun(seconds: float) -> void:
+	if _boss != null:
+		_boss.daze(seconds)
+		_swing_left = 0.0
+		_skip = 0
+
+
+## 首领破损到哪一档：0 完好，1 是血剩三分之二，2 是剩三分之一。
+func hurt(stage: int) -> void:
+	if _boss != null:
+		_boss.stage = clampi(stage, 0, 2)
+		_undress_boss()
+
+
+## 首领身上发光的地方有多亮，负数是交还给招式自己变。
+func glow(amount: float) -> void:
+	if _boss != null:
+		_boss.ask_glow(amount)
+
+
+func _undress_boss() -> void:
+	_mesh.mesh = _without(_look["models"][0], _boss.hidden())
+
+
+func _paint_boss(bright: float, wounds: float) -> void:
+	var paint: ShaderMaterial = _mesh.material_override
+	paint.set_shader_parameter("glow", bright)
+	paint.set_shader_parameter("hurt", wounds)
+
+
 ## speed 是移动速度，步子快慢跟着它变。
 func animate(delta: float, speed: float) -> void:
 	_late += delta
@@ -276,6 +330,8 @@ func animate(delta: float, speed: float) -> void:
 		_leap()
 	_raise(delta)
 	_strike(delta)
+	if _boss != null:
+		_boss.play(self, delta)
 	_react(delta)
 	if lively:
 		_hips = _sway.bend(self, _turns, _hips, _busy(), delta)
@@ -284,6 +340,8 @@ func animate(delta: float, speed: float) -> void:
 	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
 	if lively:
 		_sway.dangle(delta)
+	if _boss != null:
+		_boss.carry(self)
 	_place_hand()
 	_fade_flash(delta)
 
@@ -378,12 +436,15 @@ func _raise(delta: float) -> void:
 ## 两只胳膊往前伸，left、right 是各往下垂多少，wide 是分开多少。
 func _reach_arms(weight: float, left: float, right: float, wide: float) -> void:
 	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var rest := Vector3(_DOWN.x * -side, _DOWN.y, 0)
-		var drop := left if i == 0 else right
-		var aim := Vector3(side * wide, -drop, -1).normalized()
-		_turns[_ARM[i]] = _turns[_ARM[i]].slerp(Quaternion(rest, aim), weight)
-		_turns[_FORE[i]] = _turns[_FORE[i]].slerp(Quaternion(rest, (rest + Vector3(-side * 0.18, 0.30, 0)).normalized()), weight)
+		_point_arm(i, weight, Vector3(-wide if i == 0 else wide, -(left if i == 0 else right), -1), 0.30)
+
+
+## 一只胳膊朝 aim 伸，bent 是肘子弯多少。
+func _point_arm(i: int, weight: float, aim: Vector3, bent: float) -> void:
+	var side := -1.0 if i == 0 else 1.0
+	var rest := Vector3(_DOWN.x * -side, _DOWN.y, 0)
+	_turns[_ARM[i]] = _turns[_ARM[i]].slerp(Quaternion(rest, aim.normalized()), weight)
+	_turns[_FORE[i]] = _turns[_FORE[i]].slerp(Quaternion(rest, (rest + Vector3(-side * 0.6, 1.0, 0) * bent).normalized()), weight)
 
 
 ## 挥武器：起手、打中、收招。走动时腿不停，站着时全身一起使劲。
@@ -450,17 +511,22 @@ func _play(title: String, time: float, weight := 1.0, from := 0, to := _BONES) -
 func _place_hand() -> void:
 	if hand.get_child_count() == 0:
 		return
-	var wrist := _skeleton.get_bone_global_pose(_HAND[1])
-	# 手心里握住的地方，武器从虎口伸出去，刃口朝手指那边。
-	var out := Vector3(-_DOWN.x, _DOWN.y, 0)
-	var palm := Vector3(_DOWN.y, _DOWN.x, 0)
-	var grip := Basis(Vector3.FORWARD.cross(out), -out, Vector3.FORWARD)
-	var turn := (wrist.basis * grip).orthonormalized()
-	hand.position = wrist * (out * 0.052 + palm * 0.020)
+	var grip := _grip()
+	var turn := grip.basis
+	hand.position = grip.origin
 	if pose == Pose.AIM and _swing_left <= 0.0:
 		# 不管胳膊怎么弯，枪口都朝正前方。
 		turn = turn.slerp(Basis(Vector3.UP, PI), smoothstep(0.0, 1.0, _raised))
 	hand.basis = turn.scaled(Vector3.ONE * _WEAPON_SCALE)
+
+
+## 右手手心里握住的地方，武器从虎口伸出去（+Z），刃口朝手指那边。
+func _grip() -> Transform3D:
+	var wrist := _skeleton.get_bone_global_pose(_HAND[1])
+	var out := Vector3(-_DOWN.x, _DOWN.y, 0)
+	var palm := Vector3(_DOWN.y, _DOWN.x, 0)
+	var held := Basis(Vector3.FORWARD.cross(out), -out, Vector3.FORWARD)
+	return Transform3D((wrist.basis * held).orthonormalized(), wrist * (out * 0.052 + palm * 0.020))
 
 
 ## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。
@@ -511,6 +577,8 @@ func _topple(t: float) -> void:
 		_skeleton.set_bone_pose_rotation(i, _turns[i])
 	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
 	_place_hand()
+	if _boss != null:
+		_boss.carry(self)
 
 
 func _fade_flash(delta: float) -> void:

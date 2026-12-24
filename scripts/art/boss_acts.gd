@@ -1,0 +1,211 @@
+class_name BossActs
+extends RefCounted
+## 首领的招式、晕倒、破损、发光和手里的大件，由 ActorModel 转交过来。
+## 每招有名字，摆多久架势由外面定，打中那一刻准时到。
+
+## 每招用哪个动作。land 是动作里打中的时刻（秒），不写就用动作自带的；pace 是打中以后收得多快；
+## hold 是打中以后停在这个循环动作里，直到晕倒或者另出一招；bright 是摆架势时光亮到几倍；
+## lean 是架势和打中以后上身各往前倾多少；puff 是喉囊鼓多大。
+const ACTS: Dictionary[String, Dictionary] = {
+	"captain": {"charge": {"clip": "guard", "land": 0.5, "hold": "run", "lean": Vector2(-0.30, 0.55)},
+		"smash": {"clip": "heavy", "pace": 0.8, "lean": Vector2(-0.10, 0.25)}},
+	"croaker": {"spit": {"clip": "raise", "land": 0.35, "pace": 1.6, "bright": 2.2, "lean": Vector2(-0.45, 0.50), "puff": 0.42},
+		"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.20)}},
+	"alpha": {"pounce": {"clip": "wolf_pounce", "bright": 1.6}, "howl": {"clip": "wolf_howl", "bright": 2.4}},
+	"oiler": {"claw": {"clip": "claw"}, "blast": {"clip": "raise", "land": 0.9, "bright": 3.0, "lean": Vector2(0.45, -0.40), "flicker": true}},
+	"foreman": {"sweep": {"clip": "reap", "pace": 0.8, "lean": Vector2(0.0, 0.15)}, "smash": {"clip": "heavy", "lean": Vector2(-0.12, 0.25)}, "throw": {"clip": "toss", "free": true}},
+	"zero": {"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.30)}, "shove": {"clip": "bash", "pace": 0.8, "lean": Vector2(-0.15, 0.25)},
+		"rip": {"clip": "rage", "land": 1.2, "bright": 2.5, "tear": true}},
+}
+## 三档破损：完好、血剩三分之二、剩三分之一。off 是那一档藏起来的块，hurt 是伤口多少，glow 是平时多亮。
+const STAGES: Dictionary[String, Array] = {
+	"captain": [
+		{"off": ["shield_1", "shield_2"], "hurt": 0.0, "glow": 1.0},
+		{"off": ["shield_0", "shield_2"], "hurt": 0.45, "glow": 1.0},
+		{"off": ["shield_0", "shield_1", "visor"], "hurt": 1.0, "glow": 1.0}],
+	"croaker": [
+		{"off": ["sac_2"], "hurt": 0.0, "glow": 1.0},
+		{"off": ["sac_2", "cap"], "hurt": 0.45, "glow": 0.8},
+		{"off": ["sac_0", "cap", "weed"], "hurt": 1.0, "glow": 0.6}],
+	"alpha": [
+		{"off": ["stubs_a", "stubs_b"], "hurt": 0.0, "glow": 1.0},
+		{"off": ["spikes_a", "stubs_b"], "hurt": 0.45, "glow": 0.75},
+		{"off": ["spikes_a", "spikes_b"], "hurt": 1.0, "glow": 0.45}],
+	"oiler": [
+		{"off": [], "hurt": 0.0, "glow": 1.0}, {"off": [], "hurt": 0.45, "glow": 0.9}, {"off": ["drum"], "hurt": 1.0, "glow": 0.8}],
+	"foreman": [
+		{"off": [], "hurt": 0.0, "glow": 1.0}, {"off": ["hat"], "hurt": 0.45, "glow": 1.0}, {"off": ["hat", "rods"], "hurt": 1.0, "glow": 1.0}],
+	"zero": [
+		{"off": ["jugs_1"], "hurt": 0.0, "glow": 1.0}, {"off": ["jugs_0"], "hurt": 0.45, "glow": 1.1}, {"off": ["jugs_0"], "hurt": 1.0, "glow": 1.3}],
+}
+## 零号撕掉防护服以前和以后各藏哪几块。
+const _SUIT := {false: ["bare", "skull"], true: ["shirt", "hood", "mask"]}
+
+const _EASE_IN := 0.12
+const _EASE_OUT := 0.28
+## 工字钢露在手外面有多长。
+const _BEAM := 1.08
+
+var stage := 0
+var torn := false
+
+var _kind := ""
+var _act: Dictionary = {}
+var _windup := 1.0
+var _time := 0.0
+var _weight := 0.0
+var _daze_left := 0.0
+var _daze := 0.0
+var _clock := 0.0
+var _glow := 1.0
+var _puff := 0.0
+## 外面定的亮度，负数是没定，自己随招式变。
+var _asked := -1.0
+
+
+func _init(kind: String) -> void:
+	_kind = kind
+
+
+func start(title: String, windup: float) -> void:
+	if title == "":
+		_time = maxf(_time, _windup)
+		_act = _act.duplicate()
+		_act.erase("hold")
+		return
+	_act = ACTS[_kind][title]
+	_windup = maxf(windup, 0.1)
+	_time = 0.0
+	_asked = -1.0
+
+
+func daze(seconds: float) -> void:
+	_daze_left = seconds
+	if seconds > 0.0:
+		_act = {}
+
+
+func ask_glow(amount: float) -> void:
+	_asked = amount
+
+
+## 现在该藏哪几块。
+func hidden() -> Array[String]:
+	var off: Array[String] = []
+	off.assign(STAGES[_kind][stage]["off"])
+	if _kind == "zero":
+		off.append_array(_SUIT[torn])
+	return off
+
+
+## 把招式混进 actor 正在算的姿势里。
+func play(actor: ActorModel, delta: float) -> void:
+	_clock += delta
+	var bright: float = STAGES[_kind][stage]["glow"]
+	var puff := sin(_clock * 2.3) * 0.04
+	if _kind == "captain":
+		_guard(actor, 1.0 - _weight if _act.get("hold", "") == "" else 1.0)
+	if not _act.is_empty():
+		_time += delta
+		var clip := ActorModel._move(_act["clip"])
+		var land: float = _act.get("land", clip["land"] * clip["seconds"])
+		var ready := clampf(_time / _windup, 0.0, 1.0)
+		var after := maxf(_time - _windup, 0.0)
+		var at := pow(ready, 1.15) * land + after * float(_act.get("pace", 1.0))
+		var ended: bool = after > 0.0 and at >= clip["seconds"] - _EASE_OUT and not _act.has("hold")
+		_weight = move_toward(_weight, 0.0 if ended else 1.0, delta / (_EASE_OUT if ended else _EASE_IN))
+		actor._play(clip["name"], at, _weight)
+		if _act.has("hold"):
+			actor._play(_act["hold"], _clock, smoothstep(0.0, 0.15, after))
+			_guard(actor, 1.0)
+		var lean: Vector2 = _act.get("lean", Vector2.ZERO)
+		var hit := smoothstep(0.0, 0.10, after)
+		_bow(actor, lerpf(lean.x * smoothstep(0.0, 0.8, ready), lean.y, hit) * _weight)
+		var strain := smoothstep(0.0, 0.9, ready) * (1.0 - hit)
+		bright = lerpf(bright, _act.get("bright", 1.0), strain)
+		if _act.has("flicker"):
+			# 越来越快地一闪一闪，最后全亮。
+			bright *= lerpf(1.0, 0.45 + 0.55 * signf(sin(pow(ready, 2.0) * 44.0)), strain * (1.0 - smoothstep(0.8, 0.95, ready)))
+		puff += float(_act.get("puff", 0.0)) * (strain - 0.5 * hit * (1.0 - smoothstep(0.1, 0.5, after)))
+		if _act.has("tear") and after > 0.0 and not torn:
+			torn = true
+			actor._undress_boss()
+		if ended and _weight <= 0.0:
+			_act = {}
+	else:
+		_weight = 0.0
+	_daze_left = maxf(_daze_left - delta, 0.0)
+	_daze = move_toward(_daze, 1.0 if _daze_left > 0.0 else 0.0, delta / 0.2)
+	if _daze > 0.0:
+		_reel(actor, smoothstep(0.0, 1.0, _daze))
+		bright *= 1.0 - 0.6 * _daze
+	_puff = lerpf(_puff, puff, 1.0 - exp(-delta * 14.0))
+	_glow = lerpf(_glow, _asked if _asked >= 0.0 else bright, 1.0 - exp(-delta * 14.0))
+	actor._paint_boss(_glow, STAGES[_kind][stage]["hurt"])
+
+
+## 上身往前弯，负的是往后仰，头尽量抬着看人。
+func _bow(actor: ActorModel, by: float) -> void:
+	actor._turns[ActorModel._SPINE] *= Quaternion(Vector3.RIGHT, -by * 0.5)
+	actor._turns[ActorModel._CHEST] *= Quaternion(Vector3.RIGHT, -by * 0.5)
+	actor._turns[ActorModel._HEAD] *= Quaternion(Vector3.RIGHT, by * 0.6)
+
+
+## 左手把盾端在身前。
+func _guard(actor: ActorModel, weight: float) -> void:
+	actor._point_arm(0, weight, Vector3(0.10, -0.55, -1.0), 0.55)
+
+
+## 晕倒：垂着头打晃。工头不一样，他是在使劲拔卡住的工字钢。
+func _reel(actor: ActorModel, weight: float) -> void:
+	if _kind == "alpha":
+		actor._play("wolf_dazed", _clock, weight)
+		return
+	if _kind == "foreman":
+		var heave := ActorModel._move("heavy")
+		var tug := maxf(sin(_clock * 5.2), 0.0)
+		actor._play("heavy", heave["land"] * heave["seconds"] * 1.02, weight)
+		_bow(actor, (0.35 - 0.40 * tug) * weight)
+		return
+	actor._play("land", 0.17, weight)
+	var sway := _clock * 3.4
+	actor._turns[ActorModel._SPINE] *= Quaternion(Vector3.BACK, sin(sway) * 0.14 * weight) * Quaternion(Vector3.RIGHT, -0.20 * weight)
+	actor._turns[ActorModel._CHEST] *= Quaternion(Vector3.UP, cos(sway) * 0.16 * weight) * Quaternion(Vector3.RIGHT, -0.18 * weight)
+	actor._turns[ActorModel._HEAD] *= Quaternion(Vector3.BACK, cos(sway + 0.6) * 0.30 * weight) * Quaternion(Vector3.RIGHT, (-0.45 + sin(sway) * 0.12) * weight)
+	for i in 2:
+		actor._point_arm(i, weight * 0.9, Vector3((-0.30 if i == 0 else 0.30) + sin(sway + i) * 0.12, -1.0, -0.30 + cos(sway) * 0.10), 0.12)
+
+
+## 身体摆好以后，把盾、工字钢和喉囊放到位。它们各是一根单独的骨头。
+func carry(actor: ActorModel) -> void:
+	var bones := actor._skeleton
+	match _kind:
+		"croaker":
+			bones.set_bone_pose_scale(bones.find_bone("sac"), Vector3.ONE * (1.0 + _puff))
+		"captain":
+			# 盾跟着胳膊抬高放低，胳膊往前平伸时是竖直的。
+			var wrist := bones.get_bone_global_pose(ActorModel._HAND[0]).origin
+			var arm := wrist - bones.get_bone_global_pose(ActorModel._ARM[0]).origin
+			var pitch := atan2(arm.y, Vector2(arm.x, arm.z).length() * (1.0 if arm.z < 0.0 else -1.0)) + 0.45
+			if absf(pitch) < 0.5:
+				pitch *= 0.4
+			var turn := Basis(Vector3.RIGHT, pitch)
+			var shield := bones.find_bone("shield")
+			bones.set_bone_pose_position(shield, wrist + turn * Vector3(0.10, 0.10, -0.10))
+			bones.set_bone_pose_rotation(shield, turn.get_rotation_quaternion())
+		"foreman":
+			var grip := actor._grip()
+			# 平时拖在身后，头朝后搭在地上；出招时抡起来，扔砖时接着拖。
+			var drop := clampf((0.07 - grip.origin.y) / _BEAM, -0.9, 0.0)
+			var back := Vector3(0.22, drop, sqrt(maxf(1.0 - drop * drop - 0.05, 0.05))).normalized()
+			var drag := Basis.looking_at(back, Vector3.UP)
+			var lift := 0.0 if _act.has("free") else maxf(_weight, _daze)
+			var beam := bones.find_bone("beam")
+			var swung := grip.basis * Basis(Vector3.UP, PI)
+			if swung.z.y > 0.0 and grip.origin.y - swung.z.y * _BEAM < 0.06:
+				# 砸到地面就停住，不往土里扎。
+				var flat := Vector3(-swung.z.x, 0, -swung.z.z).normalized()
+				var dip := clampf((grip.origin.y - 0.06) / _BEAM, 0.0, 0.95)
+				swung = Basis.looking_at(flat * sqrt(1.0 - dip * dip) - Vector3.UP * dip, swung.y)
+			bones.set_bone_pose_position(beam, grip.origin)
+			bones.set_bone_pose_rotation(beam, drag.get_rotation_quaternion().slerp(swung.get_rotation_quaternion(), smoothstep(0.0, 1.0, lift)))

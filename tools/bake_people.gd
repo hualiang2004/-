@@ -43,8 +43,8 @@ func _bake(folder: String, title: String) -> void:
 	var result := mesh.get_mesh()
 	# 骨头的名字、上一级和关节位置跟着网格走。
 	result.set_meta("bones", data["bones"])
-	# 主角穿防具时要换下几块，记住每块是哪些三角。
-	if title == "hero":
+	# 主角穿防具、首领破损时要换下几块，记住每块是哪些三角。
+	if title == "hero" or title in ActorModel.BOSSES:
 		var lumps := {}
 		for lump: String in data["parts"]:
 			lumps[lump] = PackedInt32Array(data["parts"][lump])

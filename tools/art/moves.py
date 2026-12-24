@@ -12,7 +12,9 @@ CLIPS = {'idle': ['Idle', True], 'run': ['Running_A', True],
     'heavy': ['2H_Melee_Attack_Chop', False, 0.82], 'reap': ['2H_Melee_Attack_Slice', False, 0.42], 'stab': ['2H_Melee_Attack_Stab', False, 0.44], 'punch': ['Unarmed_Melee_Attack_Punch_A', False, 0.45], 'claw': ['Dualwield_Melee_Attack_Slice', False, 0.57],
     'hit': ['Hit_A', False], 'hit_b': ['Hit_B', False], 'aim': ['2H_Ranged_Aiming', True], 'sit': ['Sit_Chair_Idle', True], 'lie': ['Lie_Idle', True],
     'die': ['Death_A', False], 'die_b': ['Death_B', False], 'two': ['2H_Melee_Idle', True],
-    'leap': ['Jump_Start', False], 'air': ['Jump_Idle', True], 'land': ['Jump_Land', False]}
+    'leap': ['Jump_Start', False], 'air': ['Jump_Idle', True], 'land': ['Jump_Land', False],
+    'guard': ['Blocking', True], 'bash': ['Block_Attack', False, 0.45], 'throw': ['Throw', False, 0.72], 'whirl': ['2H_Melee_Attack_Spin', False, 0.74], 'raise': ['Spellcast_Raise', False, 0.6],
+    'crash': ['1H_Melee_Attack_Jump_Chop', False, 0.79], 'rage': ['Taunt_Longer', False, 1.0], 'cast': ['Spellcast_Shoot', False, 0.4], 'spew': ['Spellcasting', True]}
 MAP = {'hips': 'hips', 'spine': 'spine', 'chest': 'chest', 'head': 'head', 'arm': 'upperarm', 'fore': 'lowerarm', 'hand': 'hand', 'leg': 'upperleg', 'shin': 'lowerleg', 'foot': 'foot'}
 
 b = open(GLB, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; G = json.loads(b[20:20 + n]); B = b[28 + n:]; ND = G['nodes']
@@ -73,6 +75,12 @@ for title, (src, loop, *land) in CLIPS.items():
     print(f"{title:8} {end:.2f}s 格{N:3} 脚最低{low - ANK[1]:+.3f} 步速{pace:+.2f} 手最快{T[np.argmax(hv)]:.2f} 武器尖最快{T[np.argmax(tv)]:.2f} 尖最前{T[np.argmin(tip[:, 2])]:.2f}({tip[:, 2].min():.2f}) 尖最低{T[np.argmin(tip[:, 1])]:.2f}")
     out[title] = {'seconds': round(float(end), 4), 'loop': loop, 'frames': N, 'pace': round(pace, 3), 'land': round(land[0] / float(end), 3) if land else 0.0,
         'turns': np.round(np.stack([L[k] for k in names], 1).reshape(-1), 4).tolist(), 'hips': np.round(move, 4).reshape(-1).tolist()}
+
+# 工头右手拿着工字钢，扔砖用左手，把动作左右翻过来
+def flipped(title, new):
+    c = out[title]; q = np.array(c['turns']).reshape(c['frames'], -1, 4); q = q[:, [names.index(other_side(k)) for k in names]] * [1, -1, -1, 1]; h = np.array(c['hips']).reshape(-1, 3) * [-1, 1, 1]; out[new] = {**c, 'turns': np.round(q, 4).reshape(-1).tolist(), 'hips': h.reshape(-1).tolist()}
+other_side = lambda b: b[:-1] + {'L': 'R', 'R': 'L'}[b[-1]] if b[-2:] in ('_L', '_R') else b
+flipped('throw', 'toss'); del out['throw']
 
 # ---- 走路。素材里的走都是高抬腿，这几个照真人的步态写：脚跟先着地，脚贴着地往前带，胳膊垂着轻轻摆 ----
 
@@ -165,4 +173,19 @@ def fall(t, L): # 腿一软，侧着倒下
     m = np.zeros((len(t), 3)); m[:, 1] = keys({0: 0, .25: -.06, .7: -.385, .8: -.365, .88: -.385, 1: -.385}, t) * 180 / np.pi; m[:, 0] = keys({0: 0, .7: .12, 1: .12}, t) * 180 / np.pi; return m
 beast('wolf_idle', 3.0, stand, True); beast('wolf_walk', .62, trot, True); beast('wolf_run', .46, gallop, True, False)
 beast('wolf_bite', .8, bite); beast('wolf_hit', .5, flinch); beast('wolf_die', .9, fall, ground=False)
+# ---- 狼王的大招 ----
+def pounce(t, L): # 压低身子蓄力，屁股翘着，猛地蹬出去；中间一段人在空中伸展开，最后前脚先落地
+    c = lambda low, up, air, down: keys({0: 0, .22: low, .37: low * 1.12, .45: up, .60: air, .76: down, 1: 0}, t); L['hips'] = spin(X, c(-13, 14, 2, -10)); L['spine'] = spin(X, c(-2, 6, 4, 4)); L['chest'] = spin(X, c(-8, 8, 6, -6)); L['head'] = spin(X, c(20, -20, -24, 8))
+    for s, k in (('_L', 1), ('_R', .86)): L['arm' + s] = spin(X, c(52, 56, 72, 30) * k); L['fore' + s] = spin(X, c(-78, 8, -14, -22)); L['hand' + s] = spin(X, c(34, -24, -26, 6)); L['leg' + s] = spin(X, c(34, -46, -52, 26) * k); L['shin' + s] = spin(X, c(-52, 30, 16, -34)); L['foot' + s] = spin(X, c(34, -26, -10, 18))
+    m = np.zeros((len(t), 3)); m[:, 2] = keys({0: 0, .22: .10, .37: .14, .45: -.10, .60: -.16, .8: -.06, 1: 0}, t) * 180 / np.pi; return m
+def howl(t, L): # 坐下，仰头长嚎，嚎的时候脖子微微发颤
+    c = lambda a, b: keys({0: 0, .20: b, .42: a, .84: a, 1: 0}, t); shake = np.sin(t * 2 * np.pi * 14) * keys({0: 0, .45: 1, .8: 1, .9: 0, 1: 0}, t)
+    L['hips'] = spin(X, c(26, 8)); L['spine'] = spin(X, c(10, -4)); L['chest'] = spin(X, c(12, -8)); L['head'] = mul(spin(X, c(46, -24) + shake), spin(Y, c(8, 0)))
+    for s, k in (('_L', 1), ('_R', .9)): L['arm' + s] = spin(X, c(-40, 6)); L['fore' + s] = spin(X, c(-8, -4)); L['leg' + s] = spin(X, c(38, 6) * k); L['shin' + s] = spin(X, c(-66, -10) * k); L['foot' + s] = spin(X, c(4, 4))
+    return np.zeros((len(t), 3))
+def dazed(t, L): # 撞晕了，四条腿撇着打晃，头耷拉着转
+    a = 2 * np.pi * t; one = np.ones(len(t)); L['hips'] = mul(spin(Z, np.sin(a) * .10), spin(Y, np.cos(a) * .06)); L['spine'] = spin(Z, np.sin(a + .5) * .06); L['chest'] = mul(spin(Z, -np.sin(a) * .14), spin(X, -.16 + np.sin(2 * a) * .03)); L['head'] = mul(spin(X, -.50 + np.cos(a) * .16), mul(spin(Y, np.sin(a) * .42), spin(Z, np.cos(a) * .22)))
+    for s, m in (('_L', -1), ('_R', 1)): L['arm' + s] = mul(spin(Z, one * .22 * m - np.sin(a) * .02), spin(X, one * .24)); L['fore' + s] = spin(X, one * -.42); L['leg' + s] = mul(spin(Z, one * .18 * m), spin(X, one * .20)); L['shin' + s] = spin(X, one * -.34)
+    return np.zeros((len(t), 3))
+beast('wolf_pounce', 1.4, pounce); beast('wolf_howl', 2.6, howl); beast('wolf_dazed', 1.7, dazed, True)
 json.dump(out, open(OUT + 'moves.json', 'w'))
