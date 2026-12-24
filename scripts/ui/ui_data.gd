@@ -19,6 +19,9 @@ var hull := 100.0:
 ## 玩家生命，0 到 100。
 var hp := 100.0:
 	set(value): hp = _keep(&"hp", hp, clampf(value, 0.0, 100.0))
+## 生命的上限，血条里写的是真实数字。
+var hp_max := 100.0:
+	set(value): hp_max = _keep(&"hp_max", hp_max, value)
 ## 饱食度，0 到 100。
 var hunger := 100.0:
 	set(value): hunger = _keep(&"hunger", hunger, clampf(value, 0.0, 100.0))
@@ -44,13 +47,9 @@ var car_name := "":
 	set(value): car_name = _keep(&"car_name", car_name, value)
 var car_level := 0:
 	set(value): car_level = _keep(&"car_level", car_level, value)
-## 手上的武器。weapon_note 是品质，枪写弹药。
-var weapon_name := "":
-	set(value): weapon_name = _keep(&"weapon_name", weapon_name, value)
+## 手上的武器，画在攻击键上。weapon_note 是枪和炮台剩的弹药，别的武器是空的。
 var weapon_note := "":
 	set(value): weapon_note = _keep(&"weapon_note", weapon_note, value)
-var weapon_color := UiTheme.TEXT:
-	set(value): weapon_color = _keep(&"weapon_color", weapon_color, value)
 var weapon_icon: Texture2D:
 	set(value): weapon_icon = _keep(&"weapon_icon", weapon_icon, value)
 

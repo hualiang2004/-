@@ -3,7 +3,6 @@
 [ext_resource type="Theme" path="res://scenes/ui/wasteland_theme.tres" id="1"]
 [ext_resource type="Script" path="res://scripts/ui/build_hud.gd" id="build_hud"]
 [ext_resource type="Script" path="res://scripts/ui/hud_top.gd" id="hud_top"]
-[ext_resource type="Script" path="res://scripts/ui/vital_panel.gd" id="vital_panel"]
 [ext_resource type="Script" path="res://scripts/ui/ui_glyph.gd" id="ui_glyph"]
 [ext_resource type="Script" path="res://scripts/ui/ui_touchable.gd" id="ui_touchable"]
 [ext_resource type="Script" path="res://scripts/ui/item_view.gd" id="item_view"]
@@ -33,20 +32,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-
-[node name="Vitals" type="HBoxContainer" parent="."]
-unique_name_in_owner = true
-script = ExtResource("vital_panel")
-mouse_filter = 2
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 0
-small = true
 
 [node name="StockPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

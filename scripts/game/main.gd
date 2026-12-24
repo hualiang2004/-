@@ -425,16 +425,9 @@ func _on_action(id: String) -> void:
 			_open_garage(true)
 		"context":
 			_on_context()
-		"swap", "equipped":
-			if flow.state == GameFlow.State.GUNNING:
-				gunner.next()
-				hud.show_toast(gunner.title())
-			elif state.is_zombie:
-				hud.show_toast("丧尸只会用爪子")
-			else:
-				state.next_weapon()
-				player.set_look(state)
-				hud.show_toast("换上%s" % state.weapon().title())
+		"swap":
+			gunner.next()
+			hud.show_toast(gunner.title())
 		"medkit":
 			_use(state.heal(), "生命恢复了", "不用包扎" if state.health >= state.max_health() and state.infection <= 0.0 else "没有急救包")
 		"food":
@@ -442,6 +435,27 @@ func _on_action(id: String) -> void:
 		"serum":
 			if _use(state.use_serum(), "血清起效了，感染清除", "现在不用打血清"):
 				player.set_look(state)
+		_ when id.begins_with("slot:"):
+			_use_slot(state.quick.key(state, int(id.get_slice(":", 1))))
+
+
+## 点了快捷栏的一格：武器拿到手上，药和吃的当场用掉，能摆的开始摆。
+func _use_slot(key: String) -> void:
+	var id := key.get_slice(":", 1)
+	match key.get_slice(":", 0):
+		"":
+			hud.show_toast("这格空着，在背包里把东西拖进来")
+		"weapon":
+			if state.is_zombie:
+				hud.show_toast("丧尸只会用爪子")
+			elif flow.state == GameFlow.State.GUNNING:
+				hud.show_toast("先从炮台上下来")
+			elif state.hold(int(id)):
+				Sounds.play("pickup", -8.0)
+				player.set_look(state)
+				hud.show_toast(state.weapon().title())
+		"supply":
+			_on_action(id)
 
 
 func _open_bag(tab: BagPanel.Tab) -> void:

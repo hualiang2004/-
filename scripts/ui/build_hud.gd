@@ -184,7 +184,6 @@ func _show_page() -> void:
 	%PlaceButtons.visible = page == Page.PLACING
 	%ManageBox.visible = page == Page.MANAGE
 	top.visible = page == Page.MANAGE
-	vitals.visible = page == Page.MANAGE
 	%TopActions.visible = page != Page.MANAGE
 
 

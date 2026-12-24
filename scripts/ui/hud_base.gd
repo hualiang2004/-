@@ -1,6 +1,6 @@
 class_name HudBase
 extends Control
-## 三个 HUD 共用的部分：绑定数据、上半部分和数值条、附加按钮。
+## 三个 HUD 共用的部分：绑定数据、上半部分、附加按钮。
 ## 整个 HUD 根节点和所有容器都不挡手指，挡手指的只有 UiTouchable。
 
 ## 附加按钮被按下，id 是 UiAction 的编号。
@@ -8,9 +8,8 @@ signal action_pressed(id: String)
 
 var data: UiData
 
-## 上半部分：等级、任务、菜单、车况。
+## 上半部分：等级、生命、任务、菜单、车况。
 @onready var top: HudTop = %Top
-@onready var vitals: VitalPanel = %Vitals
 
 var _buttons: Dictionary[String, TouchButton] = {}
 var _bars: Array[StatBar] = []
@@ -30,7 +29,6 @@ func bind(new_data: UiData) -> void:
 		data.changed.disconnect(_on_changed)
 	data = new_data
 	top.data = new_data
-	vitals.data = new_data
 	data.changed.connect(_on_changed)
 	refresh_all()
 
@@ -48,7 +46,6 @@ func _on_changed(field: StringName) -> void:
 		if bar.field == field:
 			bar.show_value(data.get(field))
 	top.show_field(field)
-	vitals.show_field(field)
 
 
 ## 摆一组附加按钮到某个容器里。编号没变就只改文字，不会打断正按着的手指。

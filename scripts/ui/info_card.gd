@@ -1,7 +1,7 @@
 @tool
 class_name InfoCard
 extends PanelContainer
-## 整页右边的说明卡：名字、大图、几行数值、要用的材料，底下一到三个按钮。背包、成长、属性页共用。
+## 整页右边的说明卡：名字、大图、几行数值、要用的材料，底下一到四个按钮。背包、成长、属性页共用。
 ## 只负责显示，按了第几个按钮由 action_pressed 告诉外面。
 
 signal action_pressed(index: int)
@@ -66,7 +66,7 @@ func _init() -> void:
 	column.add_child(buttons)
 	var pair := HBoxContainer.new()
 	pair.add_theme_constant_override("separation", 14)
-	for i in 3:
+	for i in 4:
 		var button := TouchButton.new()
 		button.shape = TouchButton.Shape.BAR
 		button.custom_minimum_size = Vector2(0, 104 if i == 0 else 92)
@@ -201,6 +201,9 @@ func set_actions(actions: Array) -> void:
 			# 按不了的主按钮不用路牌黄，免得看着像能按。
 			button.look = actions[i][1] if actions[i][2] or actions[i][1] != TouchButton.Look.PRIMARY else TouchButton.Look.NORMAL
 			button.disabled = not actions[i][2]
+			# 下面一行挤三个时字小一号。
+			if i > 0:
+				button.font_size = 34 if actions.size() < 4 else 28
 
 
 func action(index: int) -> TouchButton:

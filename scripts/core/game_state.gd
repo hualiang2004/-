@@ -84,6 +84,8 @@ var saved_at := 0.0
 var parts: Dictionary[String, int] = {}
 var weapons: Array[Weapon] = []
 var equipped := -1
+## 屏幕底部那排快捷格放着什么。
+var quick := QuickBar.new()
 ## 装到炮台上的武器，-1 用自带的机枪。
 var turret_weapon := -1
 
@@ -169,10 +171,12 @@ func turret_gun() -> Weapon:
 	return weapons[turret_weapon] if turret_weapon >= 0 and turret_weapon < weapons.size() else null
 
 
-## 换到下一把武器。
-func next_weapon() -> void:
-	if not weapons.is_empty():
-		equipped = (equipped + 1) % weapons.size()
+## 把第几把武器拿在手上，返回换成了没有。
+func hold(index: int) -> bool:
+	if is_zombie or index == equipped or index < 0 or index >= weapons.size():
+		return false
+	equipped = index
+	return true
 
 
 ## 把一把武器拆掉，随机收回一半部件。返回收回了什么。
@@ -940,7 +944,7 @@ func to_dict() -> Dictionary:
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege,
 		"camp": camp_out, "fence": fence,
-		"worn": worn, "armor": armor, "extra_xp": extra_xp, "bosses": Bosses.to_dict(self),
+		"worn": worn, "armor": armor, "extra_xp": extra_xp, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
@@ -1056,6 +1060,7 @@ static func from_dict(data: Dictionary) -> GameState:
 			state.cut[int(str(id))] = clampf(float(half[id]), 0.0, 1.0)
 	if int(data.get("map", 1)) != WorldMap.EDITION:
 		state._move_to_new_map()
+	state.quick.load_dict(state, data.get("quick"))
 	return state
 
 

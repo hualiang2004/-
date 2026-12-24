@@ -67,8 +67,8 @@ var _any_ready := false
 var _bag_text := ""
 ## “正在攒”盯着哪个节点，最近一次投料的那个优先。
 var _tracked := ""
-## 有没有别的武器能换，下一把长什么样。
-var _spare: Texture2D
+## 快捷栏现在放着什么，按编号找按钮时用。
+var _quick_keys: Array[String] = []
 ## 人正在操作哪座炮台，空的是没有。
 var _gun_slot := ""
 var _camp_text := ""
@@ -143,6 +143,7 @@ func _connect_ui() -> void:
 	ui.cruise.parking_pressed.connect(func() -> void: action_pressed.emit(_parking_id))
 	ui.cruise.cabin_pressed.connect(func() -> void: action_pressed.emit(_cabin_id))
 	ui.explore.swap_pressed.connect(action_pressed.emit.bind("swap"))
+	ui.explore.slot_pressed.connect(func(index: int) -> void: action_pressed.emit("slot:%d" % index))
 	ui.explore.jump_pressed.connect(action_pressed.emit.bind("jump"))
 	tech_panel.invest_pressed.connect(func(id: String) -> void: _tracked = id)
 	ui.explore.flashlight_toggled.connect(flashlight_toggled.emit)
@@ -249,6 +250,10 @@ func button(id: String) -> TouchButton:
 			return ui.explore.swap_button()
 		"jump":
 			return ui.explore.jump_button()
+	# 快捷栏里的东西也能按编号找，例如 medkit、weapon:0、facility:bed。
+	for key in [id, "supply:" + id]:
+		if key in _quick_keys and ui.explore.visible:
+			return ui.explore.bar.slot(_quick_keys.find(key))
 	return ui.find_button(id)
 
 
@@ -273,6 +278,7 @@ func show_status(state: GameState, stats: String) -> void:
 	data.fuel = state.fuel / state.build.tank() * 100.0
 	data.hull = state.car_health / maxf(1.0, state.build.durability()) * 100.0
 	data.hp = state.health / maxf(1.0, state.max_health()) * 100.0
+	data.hp_max = state.max_health()
 	data.hunger = state.food
 	data.infection = state.infection if state.infection > 0.0 else -1.0
 	data.power_used = state.build.power_used()
@@ -296,26 +302,37 @@ func show_status(state: GameState, stats: String) -> void:
 	_bag_text = "%d/%d" % [state.bag_used(), state.bag_size()]
 	_show_track(state)
 	var weapon := state.weapon()
-	data.weapon_name = weapon.title()
-	data.weapon_note = "弹药 %d" % state.supplies["ammo"] if weapon.is_gun() else ("空着手" if weapon.is_empty() else str(Weapon.QUALITIES[weapon.quality]["name"]))
-	data.weapon_color = weapon.color() if not weapon.is_empty() else UiTheme.LINE
-	data.weapon_icon = Portraits.of(weapon, true)
+	data.weapon_icon = Portraits.of(weapon)
+	data.weapon_note = str(state.supplies["ammo"]) if weapon.is_gun() or _gun_slot != "" else ""
 	if _gun_slot != "":
-		var gun: String = state.build.mounted[_gun_slot]
-		data.weapon_name = Catalog.MOUNTS[gun]["name"]
-		data.weapon_note = "%d 级　弹药 %d" % [state.build.gun_levels[_gun_slot], state.supplies["ammo"]]
-		data.weapon_color = UiTheme.LINE
-		data.weapon_icon = Icons.icon("mount:" + gun)
-	_spare = Portraits.of(state.weapons[(state.equipped + 1) % state.weapons.size()]) if not state.is_zombie and state.weapons.size() > 1 else null
-	var quick: Array[UiAction] = []
-	for id: String in ["medkit", "food", "serum"]:
-		if id == "serum" and state.supplies[id] <= 0:
+		data.weapon_icon = Icons.icon("mount:" + state.build.mounted[_gun_slot])
+	state.quick.refresh(state)
+	_quick_keys.assign(range(QuickBar.SIZE).map(func(i: int) -> String: return state.quick.key(state, i)))
+	ui.explore.bar.show_slots(quick_items(state), -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find("weapon:%d" % state.equipped))
+
+
+## 快捷栏里的八样东西怎么画，走路和背包页共用，空格是 null。
+static func quick_items(state: GameState) -> Array[UiItem]:
+	var items: Array[UiItem] = []
+	for i in QuickBar.SIZE:
+		var key := state.quick.key(state, i)
+		if key == "":
+			items.append(null)
 			continue
-		var action := UiAction.make(id, "", TouchButton.Look.NORMAL, Icons.icon("supply:" + id))
-		action.badge = str(state.supplies[id])
-		action.enabled = state.supplies[id] > 0
-		quick.append(action)
-	ui.explore.set_quick(quick)
+		var item := UiItem.make(key, "")
+		item.glyph = ""
+		if key.begins_with("weapon:"):
+			var weapon := state.weapons[int(key.get_slice(":", 1))]
+			item.icon = Portraits.of(weapon)
+			item.rarity = weapon.color()
+			item.badge = str(state.supplies["ammo"]) if weapon.is_gun() else ""
+			item.enabled = not state.is_zombie
+		else:
+			item.icon = Icons.icon(key)
+			item.badge = str(QuickBar.count(state, key))
+			item.enabled = QuickBar.count(state, key) > 0
+		items.append(item)
+	return items
 
 
 ## 左上角的“正在攒”：最近投过料的那样，投满了就换成差得最少的。车辆的下一级和工坊的节点都算。只列还没投满的料，最多三样。
@@ -402,21 +419,22 @@ func set_route(progress: float, kind: UiData.Poi, title := "", distance := 0.0, 
 
 
 ## 下车以后。context 是上车、对话这类按一下的操作，target 是攻击键会做什么，例如“砍松树”，ratio 是砸了几成。
-## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。gun_slot 是人正操作的炮台，这时换武器键换的是下一座。
+## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。gun_slot 是人正操作的炮台，这时跳换成“换炮台”。
 func show_walk(context: String, target: String, ratio: float, can_drive: bool, gun_slot := "") -> void:
 	_gun_slot = gun_slot
 	ui.state.switch_mode(UIStateManager.Mode.EXPLORE)
 	_interact_id = "context" if context != "" else "attack"
 	salvage_ratio = ratio
 	ui.explore.set_interact(context if context != "" else target, ratio, context == "")
-	ui.explore.set_swap(null if gun_slot != "" else _spare, gun_slot != "" or _spare != null)
-	ui.explore.set_jump(gun_slot == "")
+	ui.explore.set_gunning(gun_slot != "")
 	var actions: Array[UiAction] = []
 	if can_drive:
 		actions.append(UiAction.make("drive", "开车"))
 		actions[0].glyph = "drive"
 	ui.explore.set_extra(actions)
-	ui.explore.set_top(_corner_actions())
+	var corner := _corner_actions()
+	ui.explore.set_bag(corner.pop_front())
+	ui.explore.set_top(corner)
 
 
 ## 准星。at 是屏幕位置，null 表示在正中间。
