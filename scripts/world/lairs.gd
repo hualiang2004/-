@@ -219,7 +219,7 @@ func _groove(points: Array) -> void:
 		for j in ceili(points[i].distance_to(points[i + 1]) / 0.8):
 			for hand: float in [-1.0, 1.0]:
 				var at: Vector2 = points[i] + way * (j * 0.8 + _random.randf() * 0.4) + way.orthogonal() * hand * _random.randf_range(0.38, 0.52)
-				_part(Vector3(at.x, 0.03, at.y), Vector3(_random.randf_range(0.22, 0.4), _random.randf_range(0.14, 0.26), _random.randf_range(0.5, 0.95)), Color(Lands.of(_plan.index)["dirt"]).darkened(0.1 + _random.randf() * 0.2), _S.BALL, Vector3(0, rad_to_deg(atan2(way.x, way.y)) + _random.randf_range(-14, 14), 0))
+				_part(Vector3(at.x, 0.03, at.y), Vector3(_random.randf_range(0.22, 0.4), _random.randf_range(0.14, 0.26), _random.randf_range(0.5, 0.95)), Color(Lands.of(_plan.index)["dirt"]).darkened(0.1 + _random.randf() * 0.2), "rock_c", Vector3(0, rad_to_deg(atan2(way.x, way.y)) + _random.randf_range(-14, 14), 0))
 
 
 ## 印子上不长树、不放东西。
@@ -244,8 +244,10 @@ func _stroke(from: Vector2, to: Vector2, wide: float, tone: Color, up: float) ->
 func _paws(points: Array, size: float) -> void:
 	_steps(points, 1.15 * size, 0.24 * size, func(at: Vector2, way: Vector2) -> void:
 		_disc_flat(at, 0.13 * size, _GOUGE)
+		# 脚趾小，用细长的薄片，省面数。
 		for i in 4:
-			_disc_flat(at + way.rotated((i - 1.5) * 0.52) * 0.21 * size, 0.052 * size, _GOUGE))
+			var toe := way.rotated((i - 1.5) * 0.52)
+			_stroke(at + toe * 0.17 * size, at + toe * 0.25 * size, 0.075 * size, _GOUGE, 0.038))
 
 
 ## 烧焦的脚印。
@@ -394,6 +396,8 @@ func _police_car(at: Vector2, yaw: float, roll: float) -> void:
 
 ## 烧剩下的车壳，轮胎烧没了，车身塌下去一截。up 是垫了多高，垫高的不另外挡路。
 func _burnt_car(title: String, at: Vector2, yaw: float, up := 0.0) -> void:
+	# 烧黑了看不出细节，用远处的简版就够。
+	title += "_far"
 	var part := Sculpts.part(title)
 	var pose := _pose(at, yaw)
 	pose.origin.y = up - 0.16
@@ -435,7 +439,7 @@ func _sandbags(at: Vector2, yaw: float) -> void:
 	var pose := _pose(at, yaw)
 	for row in 3:
 		for i in 4 - row:
-			_piece(pose, Vector3((i - (3 - row) * 0.5) * 0.70, 0.14 + row * 0.25, 0), Vector3(0.74, 0.28, 0.44), _S.SAND.darkened(0.06 * ((i + row) % 3)), Basis(Vector3.UP, 0.08 * (i % 2)), _S.SOFT)
+			_piece(pose, Vector3((i - (3 - row) * 0.5) * 0.70, 0.14 + row * 0.25, 0), Vector3(0.74, 0.28, 0.44), _S.SAND.darkened(0.06 * ((i + row) % 3)), Basis(Vector3.UP, 0.08 * (i % 2)), _S.BOX)
 	_wall(Vector3(at.x, 0.4, at.y), _foot(yaw, Vector3(2.6, 0.8, 0.5)), _S.SAND, false)
 
 
