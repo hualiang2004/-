@@ -249,6 +249,14 @@ func _test_bosses() -> void:
 				problems.append("%s 的 %s 不在身上：%s" % [kind, spot, actor.anchor(spot)])
 		actor.free()
 	_check(problems.is_empty(), "六个首领的招式、破损和要害：%s" % [problems])
+	var wide: Array[String] = []
+	for kind in ActorModel.BOSSES:
+		var bust := ActorModel.portrait(kind)
+		var box := bust.get_aabb()
+		if absf(box.get_center().x) > 0.12 or box.size.y < 0.8:
+			wide.append("%s %s" % [kind, box])
+		bust.free()
+	_check(wide.is_empty(), "首领的头像在正中间：%s" % [wide])
 	var plain := ActorModel.new("walker")
 	plain.act("smash")
 	plain.stun(1.0)
