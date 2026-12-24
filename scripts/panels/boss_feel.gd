@@ -149,6 +149,9 @@ func _draw() -> void:
 		var swell := 1.0 + 0.7 * pow(1.0 - minf(1.0, pop.age / 0.16), 2.0)
 		var up := 64.0 * (1.0 - pow(1.0 - t, 3.0))
 		var at := _camera.unproject_position(pop.at) + Vector2(pop.lean * t, -up)
+		if bar.visible:
+			# 首领贴着镜头时头顶很高，数字不能飘到血条后面去。
+			at.y = maxf(at.y, bar.position.y + bar.size.y + pop.size)
 		var text := ("-%d" if pop.minus else "%d") % roundi(pop.amount)
 		var wide := UiTheme.text_width(self, text, roundi(pop.size))
 		draw_set_transform(at, 0.0, Vector2.ONE * swell)

@@ -7,9 +7,10 @@ extends Node
 ## 格子里用方的，武器斜着放；说明卡、主画面上用扁的，放平一点；车用最大的。
 const SQUARE := Vector2i(256, 256)
 const WIDE := Vector2i(400, 210)
-## 首领的头像：从头顶往下拍身高的几成，四条腿的多拍一点。
-const _BUST := 0.31
-const _BUST_BEAST := 0.46
+## 首领的头像取多大一块，都按身高的几成算：脸往右偏多少、离最高处多远、画面多高。
+## 框是六角形，画面要比头大一圈，下巴才不会被切掉。狼王背上的晶刺比头高，头要往下找。
+const _BUST := Vector3(0.0, 0.155, 0.387)
+const _BUST_BEAST := Vector3(-0.09, 0.345, 0.43)
 const _GARAGE := Vector2i(1200, 560)
 ## 最多留几张，多了扔掉最早的。
 const _KEEP := 60
@@ -19,7 +20,7 @@ class Shot:
 	var film: ImageTexture
 	var space := SQUARE
 	var turn := Basis.IDENTITY
-	var bust := 1.0
+	var bust := Vector3.ZERO
 	var build := Callable() ## 拍的时候才搭模型，返回 Node3D
 
 
@@ -70,7 +71,7 @@ static func face(id: String) -> Texture2D:
 		return null
 	var look: String = id if ActorModel.LOOKS.has(id) else Bosses.ALL[id]["look"]
 	var beast: bool = ActorModel.LOOKS[look].get("beast", false)
-	return _booth._ask("face|" + look, SQUARE, Basis.from_euler(Vector3(-0.08, PI + (0.22 if beast else 0.45), 0)), _person.bind(look), _BUST_BEAST if beast else _BUST)
+	return _booth._ask("face|" + look, SQUARE, Basis.from_euler(Vector3(-0.08, PI + (0.22 if beast else 0.45), 0)), ActorModel.portrait.bind(look), _BUST_BEAST if beast else _BUST)
 
 
 ## 第几级的车。现在这一级拍的是自己改过的那辆，连同挂着的车厢；别的级别拍原样。
@@ -90,7 +91,7 @@ static func _can_shoot() -> bool:
 	return _booth != null and DisplayServer.get_name() != "headless"
 
 
-func _ask(key: String, space: Vector2i, turn: Basis, build: Callable, bust := 1.0) -> Texture2D:
+func _ask(key: String, space: Vector2i, turn: Basis, build: Callable, bust := Vector3.ZERO) -> Texture2D:
 	if not _album.has(key):
 		if _album.size() >= _KEEP:
 			_album.erase(_album.keys()[0])
@@ -150,8 +151,8 @@ static func studio(space: Vector2i) -> SubViewport:
 	return room
 
 
-## 相机朝着 turn 的方向，刚好装下整件东西。bust 小于 1 时只拍最上面那几成。
-func _aim(turn: Basis, bust: float) -> void:
+## 相机朝着 turn 的方向，刚好装下整件东西。给了 bust 就只拍头。
+func _aim(turn: Basis, bust: Vector3) -> void:
 	var low := Vector3.INF
 	var high := -Vector3.INF
 	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false) + ([_model] if _model is MeshInstance3D else []):
@@ -163,23 +164,13 @@ func _aim(turn: Basis, bust: float) -> void:
 			low = low.min(at)
 			high = high.max(at)
 	var span := high - low
-	if bust < 1.0:
-		low.y = high.y - span.y * bust
-		span = high - low
-		# 头像框是六角形，四周留一点，下巴才不会被切掉。
-		span = Vector3(0.0, span.y * 1.2, span.z)
+	var middle := (low + high) * 0.5
 	_camera.size = maxf(span.y, span.x * _room.size.y / _room.size.x) * 1.04
-	_camera.transform = Transform3D(turn, turn * ((low + high) * 0.5 + Vector3.BACK * (span.z * 0.5 + 5.0)))
+	if bust != Vector3.ZERO:
+		middle += Vector3(span.y * bust.x, span.y * (0.5 - bust.y), 0.0)
+		_camera.size = span.y * bust.z
+	_camera.transform = Transform3D(turn, turn * (middle + Vector3.BACK * (span.z * 0.5 + 5.0)))
 	_camera.far = span.z + 20.0
-
-
-## 人的原样，不带骨架：带着骨架会随机停在某个动作上，脸就歪了。
-static func _person(look: String) -> Node3D:
-	var title: String = ActorModel.LOOKS[look]["models"][0]
-	var body := MeshInstance3D.new()
-	body.mesh = load("res://assets/people/%s.res" % title)
-	body.material_override = ActorModel._paint(title)
-	return body
 
 
 ## 只要外壳，车厢里面不要。

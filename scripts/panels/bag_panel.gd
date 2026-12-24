@@ -225,11 +225,9 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
 	if state.antibody > 0:
 		tiles.append(_tile("supply:antibody", Bosses.title("supply:antibody"), str(state.antibody)))
-		tiles[-1].picture = treasure("supply:antibody")
 	for gem in state.gems:
 		if state.gems[gem] > 0:
 			tiles.append(_tile("gem:" + gem, Bosses.gem_name(gem), str(state.gems[gem])))
-			tiles[-1].picture = treasure("gem:" + gem)
 	for material in Catalog.MATERIALS:
 		if state.chips.get(material, 0) > 0:
 			tiles.append(_tile("material:" + material, Catalog.MATERIALS[material], str(state.chips[material])))
@@ -307,7 +305,7 @@ func _show_detail() -> void:
 			_calls = GearCard.fill(card, state, id, _done)
 			return
 		"supply" when id == "antibody":
-			card.show_head("用品", Bosses.title(_chosen), _ANTIBODY, _BLUE, treasure(_chosen))
+			card.show_head("用品", Bosses.title(_chosen), _ANTIBODY, _BLUE, picture)
 			card.show_rows([["手上有", "%d 份" % state.antibody]])
 		"supply":
 			card.show_head("用品", "%s" % Props.SUPPLIES[id], _SUPPLY_NOTES[id], _BLUE, picture)
@@ -392,7 +390,7 @@ func _show_fitting(index: int) -> void:
 		_gem = weapon.gem if weapon.gem != "" else gems[0]
 	card.show_head("镶晶体", weapon.title(), "", weapon.color(), Portraits.of(weapon, true))
 	card.show_choices(gems.map(func(gem: String) -> Array:
-		return [treasure("gem:" + gem), Weapon.PERKS[gem]["name"] + ("·镶着" if gem == weapon.gem else ""), "" if gem == weapon.gem else str(state.gems[gem])]), gems.find(_gem))
+		return [Icons.icon("gem:" + gem), Weapon.PERKS[gem]["name"] + ("·镶着" if gem == weapon.gem else ""), "" if gem == weapon.gem else str(state.gems[gem])]), gems.find(_gem))
 	var problem := Bosses.fit_problem(state, index, _gem) if _gem != weapon.gem else ""
 	card.show_text("%s：%s%s" % [Bosses.gem_name(_gem), Weapon.PERKS[_gem]["note"], "\n" + problem if problem != "" else ""], Color("ffe3a0"))
 	if _gem == weapon.gem:
@@ -408,7 +406,7 @@ func _show_fitting(index: int) -> void:
 
 
 func _show_gem(gem: String) -> void:
-	card.show_head("特殊晶体", Bosses.gem_name(gem), "镶进武器：" + str(Weapon.PERKS[gem]["note"]), Hero.CRYSTALS["gold"]["color"].darkened(0.2), treasure("gem:" + gem))
+	card.show_head("特殊晶体", Bosses.gem_name(gem), "镶进武器：" + str(Weapon.PERKS[gem]["note"]), Hero.CRYSTALS["gold"]["color"].darkened(0.2), Portraits.thing("gem:" + gem))
 	card.show_rows([["手上有", "%d 颗" % state.gems[gem]]])
 	var held := state.weapon()
 	if held.is_empty():

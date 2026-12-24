@@ -318,7 +318,8 @@ func _gear_card(id: String) -> LadderView.Card:
 	made.icon = Portraits.of(Gear.sample(id)) if info["group"] == "weapon" else Portraits.thing("armor:" + id)
 	if Gear.PLANS.has(id):
 		made.kind = "特殊图纸"
-		made.icon = Page.treasure("plan:" + id)
+		if info["known"]:
+			made.icon = Icons.icon("plan:" + id)
 	if Gear.PLANS.has(id) and not info["known"]:
 		made.mark = LadderView.Mark.LOCKED
 		made.title = "还没找到"
