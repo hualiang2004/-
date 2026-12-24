@@ -44,6 +44,10 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(0, 1.15, 0), Vector3(0.96, 0.10, 0.76), Shapes.STEEL],
 		[Vector3(0, 1.32, 0), Vector3(0.18, 0.26, 0.18), Shapes.GOOD_GLOW, Shapes.ROD],
 		[Vector3(0, 0.60, 0.36), Vector3(0.50, 0.50, 0.02), Shapes.BLUE_GLOW]]},
+	"radio": {"action": "听收音机", "parts": [
+		[Vector3(0, 0.30, 0), Vector3(0.50, 0.60, 0.40), Shapes.WOOD],
+		[Vector3(0, 0.74, 0), Vector3(0.40, 0.26, 0.16), Shapes.RED], [Vector3(-0.09, 0.74, 0.09), Vector3(0.16, 0.02, 0.16), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.11, 0.78, 0.09), Vector3(0.12, 0.05, 0.02), Shapes.WARM_GLOW], [Vector3(0.17, 1.02, 0), Vector3(0.02, 0.36, 0.02), Shapes.STEEL]]},
 	"filter": {"action": "拆下滤芯", "parts": [
 		[Vector3(0, 0.70, 0), Vector3(1.10, 1.40, 0.90), Shapes.BLUE],
 		[Vector3(-0.30, 1.60, 0), Vector3(0.30, 0.60, 0.30), Shapes.WHITE, Shapes.ROD],
@@ -630,17 +634,18 @@ func _show_card(cell: Cell, spot: ZonePlan.Spot, on: bool) -> void:
 		(card[0] as MultiMesh).set_instance_transform(card[1], _tree_pose(spot) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(spot.position.x, -40, spot.position.z)))
 
 
-## 车停到新位置，丧尸会绕着它走。box 是车身外框。
-func park_car(pose: Transform3D, box: AABB) -> void:
+## 车停到新位置，丧尸会绕着它走。每一截是 [姿势, 外框]，后面挂的车厢也算。
+func park_car(blocks: Array) -> void:
 	lift_car()
-	_parked = [pose, box]
-	grid.block_box(pose, box, 1)
+	_parked = blocks
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], 1)
 
 
 func lift_car() -> void:
-	if not _parked.is_empty():
-		grid.block_box(_parked[0], _parked[1], -1)
-		_parked.clear()
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], -1)
+	_parked = []
 
 
 ## 物理形状属于哪一件东西，墙和地面返回 -1。
@@ -739,6 +744,9 @@ func nearest_landmark(from: Vector3) -> String:
 	var nearest := INF
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
+			# 听过以后不再抢床边的按钮。
+			if id == "radio" and _state.flags.has("radio"):
+				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):
 				if not _state.flags.has("big_parts") or _state.flags.has(id):
@@ -771,7 +779,7 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has("sample")
 		"filter":
 			return not _state.flags.has("filter")
-		"plan_van", "plan_fire", "plan_tesla":
+		"plan_van", "plan_fire", "plan_tesla", "roof_kit", "old_trailer", "cooler", "wreck_fire", "big_gen", "blast_plate":
 			return not _state.flags.has(id)
 		"can":
 			return not _state.flags.has("can_joined")
@@ -831,11 +839,17 @@ func _block_landmark(cell: Cell, place: Node3D, size: Vector3) -> void:
 	var blocker := Shapes.add_blocker(cell.body, place.position + Vector3.UP * size.y * 0.5, size)
 	blocker.rotation = place.rotation
 	place.set_meta("blocker", blocker)
+	# 寻路也要绕开，不然丧尸会贴着机器走不动。
+	var flat := Vector2(size.z, size.x) if absf(sin(place.rotation.y)) > 0.7 else Vector2(size.x, size.z)
+	var foot := Rect2(Vector2(place.position.x, place.position.z) - flat * 0.5, flat)
+	cell.patch.block(foot, 1, grid.moving())
+	place.set_meta("foot", foot)
 
 
 func _remove_landmark(cell: Cell, id: String) -> void:
 	var place := cell.landmarks[id]
 	(place.get_meta("blocker") as Node).queue_free()
+	cell.patch.block(place.get_meta("foot"), -1, grid.moving())
 	place.queue_free()
 	cell.landmarks.erase(id)
 

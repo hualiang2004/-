@@ -11,6 +11,8 @@ var can_forge := false
 
 var _stock := Control.new()
 var _stock_items: Array[Array] = []
+## [等级, 文字, 条满几成, 颜色]，空的就画材料。
+var _rank: Array = []
 
 
 func _init() -> void:
@@ -28,6 +30,7 @@ func show_nav(current: String) -> void:
 ## 右上角的材料，每样是 [图片, 数量]。
 func show_stock(items: Array[Array]) -> void:
 	_stock_items = items
+	_rank = []
 	_stock.custom_minimum_size = Vector2(items.size() * 124.0, HEAD)
 	_stock.queue_redraw()
 
@@ -43,7 +46,31 @@ static func stock_of(state: GameState, wanted: Array = ["wood", "scrap", "steel"
 	return result
 
 
+## 右上角改成等级：螺母、一行字、一根条。人物和车辆那两页用。
+func show_rank(level: int, text: String, ratio: float, ink: Color) -> void:
+	show_stock([])
+	_rank = [level, text, ratio, ink]
+	_stock.custom_minimum_size = Vector2(440, HEAD)
+
+
+## 手上有几份，材料和部件都能问。
+static func stock_count(state: GameState, id: String) -> int:
+	return (state.build.materials if Catalog.MATERIALS.has(id) else state.parts).get(id, 0)
+
+
+## 说明卡里“要用的东西”的一格，put 是已经投进去的。
+static func need_of(state: GameState, id: String, put: int, total: int) -> Array:
+	var material := Catalog.MATERIALS.has(id)
+	return [Icons.icon(("material:" if material else "part:") + id), Catalog.MATERIALS[id] if material else Components.ALL[id]["name"],
+		mini(total, put + stock_count(state, id)), total]
+
+
 func _draw_stock() -> void:
+	if not _rank.is_empty():
+		UiTheme.draw_nut(_stock, Vector2(44, HEAD * 0.5), 42.0, str(_rank[0]))
+		UiTheme.draw_text(_stock, Vector2(104, 52), _rank[1], 32, UiTheme.TEXT)
+		UiTheme.draw_bar(_stock, Rect2(102, 70, 320, 16), _rank[2], _rank[3])
+		return
 	for i in _stock_items.size():
 		var x := i * 124.0
 		if _stock_items[i][0] != null:

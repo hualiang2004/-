@@ -10,10 +10,14 @@ const _FAINT_HOURS := 2.0
 const _SLEEP_SPEED := 10.0
 ## 拆东西大约多久抡一下。
 const _CHOP_SECONDS := 0.85
+## 砍下来的材料飞出来时缩到图标模型的几成。
+const _CHUNK := 0.4
 ## 收招的时候点了一下攻击，记住这么久，收完就接着打。
 const _TAP_MEMORY := 0.3
 ## 合成机响着的时候离开研究所，过几秒就算丢下它了。
 const _LEAVE_SECONDS := 10.0
+## 车离得多近才搬得动大件。
+const _LOAD_DISTANCE := 45.0
 const _RETRY := "备好了再守一夜，下次来的会少一些。"
 
 ## 背包对倒时的分类，按垃圾里最多的那种材料算。
@@ -43,6 +47,10 @@ var _chop_beat := _CHOP_SECONDS
 var _tap_left := 0.0
 ## 感染快到顶的提醒说过了。
 var _fever_warned := false
+## 上次看到的人物等级，涨了就报喜。
+var _hero_level := 0
+## 打开改造界面时车几级。
+var _car_level := 0
 ## 离开响着的合成机，还剩几秒。
 var _leave_left := _LEAVE_SECONDS
 ## 正躺着睡觉睡了几秒，睡着后时间过得快。
@@ -87,6 +95,7 @@ var _full_warned := false
 @onready var gunner: Gunner = $Gunner
 @onready var shop: Shop = $Shop
 @onready var cart: Cart = $Cart
+@onready var dread: Dread = $Dread
 
 
 func _ready() -> void:
@@ -107,7 +116,11 @@ func _ready() -> void:
 				state.store_junk(prop)
 		_show_transfer())
 	hud.ui.inventory_popup.closed.connect(_save)
-	build_mode.changed.connect(_save)
+	build_mode.changed.connect(func() -> void:
+		if state.build.car_level > _car_level:
+			_announce_car()
+		_car_level = state.build.car_level
+		_save())
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
 	workshop.changed.connect(_save)
@@ -115,6 +128,9 @@ func _ready() -> void:
 	forge.closed.connect(_close_garage)
 	driver.picked.connect(_on_driver_picked)
 	driver.route_ended.connect(_on_route_ended)
+	driver.stranded.connect(func() -> void:
+		hud.show_toast("这儿转不开身，把车倒回马路上接着走")
+		_switch(driver.put_on_road))
 	hud.map_panel.closed.connect(hud.map_panel.close)
 	hud.map_panel.pin_pressed.connect(func(at: Vector3) -> void:
 		state.pin = at
@@ -144,6 +160,9 @@ func _ready() -> void:
 	hud.bag_panel.closed.connect(func() -> void:
 		hud.bag_panel.close()
 		_save())
+	hud.tech_panel.changed.connect(func() -> void:
+		player.set_look(state)
+		_save())
 	hud.bag_panel.changed.connect(func() -> void:
 		player.set_look(state)
 		if state.turret_gun() != _turret_shown:
@@ -169,7 +188,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, shop]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop]:
 		part.set("state", state)
 	gunner.stop()
 	driver.active = false
@@ -181,6 +200,7 @@ func _use_state(new_state: GameState) -> void:
 	hud.tech_panel.close()
 	_turret_shown = state.turret_gun()
 	_salvaging = -1
+	_hero_level = 0
 	_cracks.clear()
 	_place = -1
 	car.transform = state.car_pose
@@ -199,6 +219,8 @@ func _use_state(new_state: GameState) -> void:
 	else:
 		_stand_at(state.foot, -90.0)
 	battle.populate()
+	battle.bring_back(state.wave_left)
+	dread.reset()
 	_show_dropped()
 	_play_ambience()
 
@@ -206,8 +228,9 @@ func _use_state(new_state: GameState) -> void:
 ## 车停在现在的位置，挡住走路。还没拼好的车不挡。
 func _park() -> void:
 	world.lift_car()
+	car.tow.arrange()
 	if state.build.stage != CarBuild.Stage.PARTS:
-		world.park_car(car.transform, car.outline_box())
+		world.park_car(car.parked_blocks())
 
 
 ## 人站在外面的某一处，第三人称。
@@ -265,13 +288,14 @@ func _process(delta: float) -> void:
 	_run_time(delta)
 	_look_around(delta)
 	_run_factory(delta)
-	player.sway = _sway()
+	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
 	if cart.visible:
-		cart.follow(player, state.bag, delta)
+		cart.follow(player, state.cargo(), delta)
 	_rest(delta)
 	_check_quest()
+	_announce_hero()
 	_check_infection()
 	_hud_feed.refresh()
 	_watch_speed(delta)
@@ -327,6 +351,8 @@ func _look_around(delta: float) -> void:
 		state.pin = Vector3.INF
 	if driver.travelled > 120.0:
 		state.flags["drove"] = true
+	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
+		state.flags["city_exit"] = true
 
 
 func _touch_mode() -> TouchControls.Mode:
@@ -518,6 +544,10 @@ func _on_context() -> void:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		_use_landmark(landmark)
+	elif _wagon_door() >= 0:
+		_enter_wagon(_wagon_door())
+	elif _hitch_text() != "":
+		_toggle_hitch()
 	elif _at_bay():
 		_fit_next_part()
 	elif shop.nearest(player.position) != "":
@@ -532,6 +562,56 @@ func _on_context() -> void:
 				battle.calm()
 				_sit_inside()
 				_save())
+
+
+# ---- 后面的车厢 ----
+
+## 站在第几节能住人的车厢门口，没有返回 -1。
+func _wagon_door() -> int:
+	return car.tow.door_near(player.position) if state.build.is_home() and not player.is_high() else -1
+
+
+## 从门口走进后面的车厢。出来还在这个门口。
+func _enter_wagon(index: int) -> void:
+	_stop_salvage()
+	if not flow.try_go(GameFlow.State.IN_CAR):
+		return
+	_unload_bag()
+	_switch(func() -> void:
+		battle.calm()
+		car.set_storey(CarBuild.WAGON + index)
+		_sit_inside(car.driver_spot())
+		_save())
+
+
+## 人在后面的车厢里时，开车前先回到驾驶座旁边。
+func _back_to_cab() -> void:
+	if car.in_wagon() and not flow.is_on_foot():
+		player.get_up()
+		_sit_inside()
+
+
+## 站在车钩边上能做什么。
+func _hitch_text() -> String:
+	return ("卸下车厢" if state.build.hitched else "挂上车厢") if car.tow.near_hook(player.position) else ""
+
+
+func _toggle_hitch() -> void:
+	if state.build.hitched:
+		car.tow.unhitch()
+		hud.show_toast("车厢卸在这儿了，车跑得快一些。回来停在它前面就能再挂上")
+	else:
+		var problem := car.tow.hitch_problem()
+		if problem != "":
+			hud.show_toast(problem)
+			return
+		car.tow.hitch()
+		hud.show_toast("车厢挂好了。倒车会顺着开过来的路退")
+	Sounds.play("clank", -4.0)
+	Sounds.buzz(40)
+	car.camp.refresh()
+	_park()
+	_save()
 
 
 func _step_outside() -> void:
@@ -554,9 +634,10 @@ func _start_driving() -> void:
 		_unload_bag()
 	if not flow.try_go(GameFlow.State.DRIVING):
 		return
+	car.set_storey(0)
 	driver.route.clear()
 	_hide_player()
-	car.seat_driver(true, "zombie_hero" if state.is_zombie else "hero", null)
+	car.seat_driver(true, "zombie_hero" if state.is_zombie else "hero", null, state.worn)
 	battle.visible = true
 	driver.start()
 	Sounds.ambience({"engine": -12.0, "wind": -18.0, "music": -12.0})
@@ -594,8 +675,10 @@ func _on_go_pressed(at: Vector3) -> void:
 		driver.set_route(at)
 		_route_total = maxf(1.0, driver.route_left())
 		_play_records()
-	if from_wheel:
-		_switch(begin)
+	if from_wheel or car.in_wagon():
+		_switch(func() -> void:
+			_back_to_cab()
+			begin.call())
 	else:
 		begin.call()
 
@@ -618,7 +701,7 @@ func _hide_player() -> void:
 
 
 func _near_car() -> bool:
-	return state.build.stage != CarBuild.Stage.PARTS and not player.is_high() and car.distance_to(player.position) < Car.ENTER_DISTANCE
+	return state.build.stage != CarBuild.Stage.PARTS and not player.is_high() and car.cab_distance(player.position) < Car.ENTER_DISTANCE
 
 
 ## 站在能倒东西的地方：车边，或者修车铺的院子里。
@@ -636,7 +719,7 @@ func _use_station(id: String) -> void:
 			var bed := Shop.at("straw")
 			_stop_salvage()
 			_unload_bag()
-			player.lie_down(bed + Vector3(0, 0.42, 0.85), 0.0)
+			player.lie_down(bed + Vector3(0, 0.50, 0.85), 0.0)
 			_lying = true
 			hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身")
 		"furnace", "grinder":
@@ -675,27 +758,81 @@ func _fit_next_part() -> void:
 	_save()
 
 
+## 投料。car 是升车，wagon 是加车厢，别的是工坊节点。
 func _on_invest(id: String) -> void:
-	var stage := state.build.stage
+	if id == Garage.CAR or id == Garage.WAGON:
+		_invest_car(id)
+		return
 	var put := Tech.invest(state, id)
 	if put.is_empty() and not state.lit.has(id):
 		hud.show_toast("手上没有它要的材料")
 		return
 	Sounds.play("weld" if state.lit.has(id) else "clank", -4.0)
 	if state.lit.has(id):
-		_on_lit(id, stage)
+		_on_lit(id)
 	hud.tech_panel.refresh()
 	_save()
 
 
+func _invest_car(id: String) -> void:
+	var stage := state.build.stage
+	var level := state.build.car_level
+	var wagons: int = state.build.levels["trailer"]
+	var put := Garage.invest(state) if id == Garage.CAR else Garage.invest_wagon(state)
+	var done := state.build.car_level > level or state.build.levels["trailer"] > wagons
+	if put.is_empty() and not done:
+		hud.show_toast("手上没有它要的材料")
+		return
+	Sounds.play("weld" if done else "clank", -4.0)
+	if done:
+		if state.build.car_level > level:
+			_announce_car()
+		else:
+			Sounds.play("win", -6.0)
+			hud.show_alert("车厢 %d 级" % state.build.levels["trailer"])
+		_show_new_car(stage)
+	hud.tech_panel.refresh()
+	_save()
+
+
+## 车升级了，说清楚多了什么。
+func _announce_car() -> void:
+	var level := state.build.car_level
+	Sounds.play("win", -6.0)
+	Sounds.buzz(80)
+	hud.show_alert("车辆 %d 级：%s" % [level, Catalog.CAR_LEVELS[level - 1]["name"]])
+	var names := Garage.gives(level).map(func(item: Array) -> String: return item[0])
+	hud.show_toast("能造：" + "、".join(names) if not names.is_empty() else Catalog.CAR_LEVELS[level - 1]["note"])
+
+
+## 人升级了，说清楚学会了什么。
+func _announce_hero() -> void:
+	var level := state.hero_level()
+	if _hero_level > 0 and level > _hero_level:
+		var names: Array[String] = []
+		for step in range(_hero_level + 1, level + 1):
+			for id in Gear.learns(step):
+				names.append(Gear.name_of(id))
+		Sounds.play("win", -8.0)
+		hud.show_alert("人物 %d 级" % level)
+		hud.show_toast("学会了：%s" % "、".join(names))
+	_hero_level = level
+
+
 ## 点亮了一个节点，世界里跟着变样。
-func _on_lit(id: String, stage: CarBuild.Stage) -> void:
+func _on_lit(id: String) -> void:
 	Sounds.play("win", -6.0)
 	Sounds.buzz(80)
 	hud.show_alert("点亮：%s" % Tech.title(id))
 	hud.show_toast(Tech.NODES[id]["gives"])
 	shop.refresh()
 	player.set_look(state)
+	if state.build.stage != CarBuild.Stage.PARTS:
+		_show_new_car(state.build.stage)
+
+
+## 车变样了，重新画出来。stage 是变之前造到哪一步；刚从骨架变成小屋时人坐在车顶外面，要下来。
+func _show_new_car(stage: CarBuild.Stage) -> void:
 	if stage != state.build.stage and flow.state == GameFlow.State.DRIVING:
 		driver.stop()
 		flow.try_go(GameFlow.State.EXPLORING)
@@ -733,7 +870,11 @@ func _near_dropped() -> bool:
 func _pick_up_bag() -> void:
 	for prop: String in state.dropped["bag"]:
 		state.bag.append(prop)
-	hud.show_toast("包找回来了，里面 %d 件东西都在" % state.dropped["bag"].size())
+	var chips: Dictionary = state.dropped.get("chips", {})
+	for material: String in chips:
+		state.chips[material] = state.chips.get(material, 0) + chips[material]
+	state.chip_load += state.dropped.get("load", 0.0)
+	hud.show_toast("包找回来了，里面的东西都在")
 	state.dropped = {}
 	Sounds.play("pickup")
 	_show_dropped()
@@ -759,13 +900,34 @@ func _salvage(delta: float) -> void:
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
-		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, 0.0)))
+		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, state.cut.get(near, 0.0))))
 		_chop_time = 0.0
-	_cracks[near] = _cracks.get(near, 0.0) + delta / whole
+	_cracks[near] = _cracks.get(near, state.cut.get(near, 0.0)) + delta / whole
 	player.face(spot.position)
 	_chop(spot, delta)
 	if _cracks[near] >= 1.0:
 		_finish_salvage(spot)
+
+
+## 砍中一下，掰下来的那份马上飞进背包，最后一下在 _finish_salvage 里给剩下的。
+func _earn(spot: ZonePlan.Spot) -> void:
+	var before: float = state.cut.get(spot.id, 0.0)
+	var now := minf(_cracks[spot.id], 1.0)
+	if now >= 1.0:
+		return
+	state.cut[spot.id] = now
+	_show_pieces(state.chip(spot.prop, spot.loot_seed, before, now), spot.position + Vector3.UP * 0.8, player)
+
+
+## 掰下来的东西飞过来，左边列出拿到了什么。
+func _show_pieces(got: Dictionary, from: Vector3, receiver: Node3D) -> void:
+	var delay := 0.0
+	for kind: String in ["materials", "comps", "supplies"]:
+		for id: String in got[kind]:
+			hud.feed(id, got[kind][id])
+			if kind != "supplies":
+				effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"] if kind == "comps" else Icons.parts_of("material:" + id)), from, receiver, delay, 1.0 if kind == "comps" else _CHUNK)
+				delay += 0.08
 
 
 ## 每一下多长：凑成整数下，最后一下打中的时候东西正好拆掉，总时间不变。
@@ -790,6 +952,7 @@ func _chop(spot: ZonePlan.Spot, delta: float) -> void:
 	player.shake(0.06)
 	var dust: Color = Shapes.WOOD if Props.TRUNKS.has(spot.prop) else Shapes.WARM_GLOW
 	effects.burst(spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6), dust, 5, 0.06)
+	_earn(spot)
 
 
 ## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
@@ -815,6 +978,7 @@ func _stop_salvage() -> void:
 
 func _finish_salvage(spot: ZonePlan.Spot) -> void:
 	var info := Props.ALL[spot.prop]
+	var done: float = state.cut.get(spot.id, 0.0)
 	_stop_salvage()
 	_cracks.erase(spot.id)
 	world.remove_spot(spot.id)
@@ -824,35 +988,23 @@ func _finish_salvage(spot: ZonePlan.Spot) -> void:
 			if not state.flags.has(flag):
 				state.flags[flag] = true
 				break
-	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, false)
+	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, done)
 	Sounds.play("break")
 	Sounds.buzz(45)
 	player.shake(0.25)
 
 
 ## 拆开一件东西，部件飞出来，提示拿到了什么。
-func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D, in_car: bool) -> void:
-	var got := state.salvage(prop, loot_seed, hidden, in_car)
-	var names: Array[String] = []
-	var delay := 0.0
-	for id: String in got["comps"]:
-		names.append(Components.ALL[id]["name"])
-		effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"]), from, receiver, delay)
-		delay += 0.12
+func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D, done: float) -> void:
+	var got := state.salvage(prop, loot_seed, hidden, false, done)
+	_show_pieces(got, from, receiver)
 	for part: Array in Props.ALL[prop]["parts"].slice(0, 4):
 		effects.burst(from, part[2], 3, 0.12)
 	var lines: Array[String] = []
-	if not names.is_empty():
-		lines.append("部件：" + "、".join(names))
-	var supplies := GameState.describe_supplies(got["supplies"])
-	if supplies != "":
-		lines.append(supplies)
-	if got["junk"]:
-		lines.append("丢上了车" if in_car else "背上了 %d / %d" % [state.bag.size(), state.bag_size()])
+	if not Props.ALL[prop]["cost"].is_empty():
+		lines.append("背上了 %d / %d" % [state.bag_used(), state.bag_size()])
 	if hidden != "":
 		lines.append("捡到装饰：%s！" % Catalog.FACILITIES[hidden]["name"])
-	if in_car and not got["junk"]:
-		lines.append("料堆满了，没带上")
 	if Props.ALL[prop].has("kit"):
 		lines.push_front("底下压着一副完好的车架！")
 	hud.show_toast("%s\n%s" % [Props.ALL[prop]["name"], "\n".join(lines)])
@@ -863,21 +1015,33 @@ func _unload_bag() -> void:
 	var near := not flow.is_on_foot() or _near_pile()
 	if not near:
 		_keep_bag = false
-	if _keep_bag or state.bag.is_empty() or not near:
+	if _keep_bag or not state.is_loaded() or not near:
 		return
 	var before := state.build.materials.duplicate()
+	var loose := state.chips.duplicate()
 	var moved := state.unload()
 	var target: Node3D = shop.pile if Shop.is_home(player.position) and flow.is_on_foot() else car
 	for i in mini(moved.size(), 8):
 		effects.collect(Shapes.model_mesh(Props.ALL[moved[i]]["parts"]), player.position + Vector3.UP, target, i * 0.07)
+	for material: String in loose:
+		loose[material] -= state.chips.get(material, 0)
+		if loose[material] > 0:
+			effects.collect(Shapes.model_mesh(Icons.parts_of("material:" + material)), player.position + Vector3.UP, target, 0.0, _CHUNK)
 	for material: String in before:
-		if state.build.materials[material] > before[material]:
-			hud.feed(material, state.build.materials[material] - before[material])
+		# 散料砍下来的时候已经报过一次了。
+		var more: int = state.build.materials[material] - before[material] - loose.get(material, 0)
+		if more > 0:
+			hud.feed(material, more)
+	var poured: Array[String] = []
+	if loose.values().any(func(amount: int) -> bool: return amount > 0):
+		poured.append(Catalog.describe(loose))
 	if not moved.is_empty():
+		poured.append("%d 件大件" % moved.size())
+	if not poured.is_empty():
 		Sounds.play("clank", -6.0)
-		hud.show_toast("%d 件东西倒进料堆%s" % [moved.size(), "，分解机开始干活" if state.lit.has("grinder") else ""])
-	_full_warned = _full_warned and not state.bag.is_empty()
-	if not state.bag.is_empty() and not _full_warned:
+		hud.show_toast("%s倒进料堆%s" % ["和".join(poured), "，分解机开始干活" if state.lit.has("grinder") and not moved.is_empty() else ""])
+	_full_warned = _full_warned and state.is_loaded()
+	if state.is_loaded() and not _full_warned:
 		_full_warned = true
 		hud.show_toast("料堆满了，先在“成长”里花掉一些")
 
@@ -887,7 +1051,7 @@ func _show_transfer() -> void:
 	for prop in state.bag:
 		counts[prop] = counts.get(prop, 0) + 1
 	hud.ui.inventory_popup.show_stock(_junk_items(counts), _junk_items(state.factory.trunk),
-		"%d / %d" % [state.bag.size(), state.bag_size()], "%d / %d" % [state.factory.trunk_count(), state.build.trunk()])
+		"%d / %d" % [state.bag_used(), state.bag_size()], "%d / %d" % [state.factory.trunk_count(), state.build.trunk()])
 
 
 static func _junk_items(counts: Dictionary[String, int]) -> Array[UiItem]:
@@ -913,7 +1077,7 @@ func _on_driver_picked(prop: String, from: Vector3) -> void:
 	state.salvaged += 1
 	if Props.ALL[prop]["cost"].is_empty():
 		return
-	if state.stow(prop):
+	if state.stow(prop, true):
 		effects.collect(Shapes.model_mesh(Props.ALL[prop]["parts"]), from, car, 0.0)
 		hud.show_toast("撞下%s，丢上了车" % Props.ALL[prop]["name"])
 	else:
@@ -1012,7 +1176,7 @@ func _fight(delta: float) -> void:
 func _check_infection() -> void:
 	if state.infection >= GameState.SAFE_INFECTION and state.infection_cap() < GameState.TURN_AT and not state.is_zombie and not _fever_warned:
 		_fever_warned = true
-		hud.show_toast("伤口在发烧。急救包能压下去一些，在草床上睡一觉也管用")
+		hud.show_toast("伤口在发烧。急救包能压下去一些，在床上睡一觉也管用")
 	elif state.infection < GameState.SAFE_INFECTION - 20.0:
 		_fever_warned = false
 	if not state.must_choose() or switching or hud.is_blocking() or not flow.is_on_foot() or player.is_resting():
@@ -1051,11 +1215,11 @@ func _on_player_down() -> void:
 	Sounds.play("lose")
 	_switch(func() -> void:
 		player.get_up()
-		var lost := not state.bag.is_empty()
+		var lost := state.is_loaded()
 		if lost:
 			# 包留在倒下的地方，自己回去捡。
-			state.dropped = {"at": [player.position.x, player.position.z], "bag": state.bag.duplicate()}
-			state.bag.clear()
+			state.dropped = {"at": [player.position.x, player.position.z], "bag": state.bag.duplicate(), "chips": state.chips.duplicate(), "load": state.chip_load}
+			state.empty_bag()
 			_show_dropped()
 		# 冲着车来的那一波还在外面，不会因为你昏倒就散了。
 		battle.clear(home)
@@ -1070,7 +1234,7 @@ func _on_player_down() -> void:
 			_stand_at(Shop.at("straw") + Vector3(-1.6, 0, -1.2), 90.0)
 		_arrive_here(home)
 		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
-			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
+			"车" if home else "家", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
 			"\n\n没人看着，合成机停了。" + _RETRY if final else ""], [["继续", func() -> void: pass]])
 		_save())
 
@@ -1176,7 +1340,7 @@ func _on_dawn() -> void:
 	var lines := state.finish_night(not flow.is_on_foot())
 	shop.refresh()
 	car.camp.refresh()
-	var ground := car.outline_box()
+	var ground := car.camp_box()
 	if car.camp.is_out():
 		var space := car.camp.area().grow(0.5)
 		ground = AABB(Vector3(space.position.x, 0, space.position.y), Vector3(space.size.x, 1, space.size.y))
@@ -1250,11 +1414,15 @@ func _use_landmark(id: String) -> void:
 	match id:
 		"sample":
 			_take("sample", "拿到病毒样本。下一步要找草药和合成机。")
+		"radio":
+			state.flags["radio"] = true
+			Sounds.play("tap")
+			hud.show_dialog("收音机", "停电一整夜了，只有这台收音机还在响。\n\n“……不要留在城市。重复，不要留在城市。往北走，山里的研究所还在做疫苗。天黑以后别待在外面……”\n\n后面就只剩沙沙声了。\n你背好包。先弄件趁手的家伙，再想办法弄辆车。", [["出发", func() -> void: pass]])
+			_save()
 		"filter":
 			_take("filter", "拿到净水滤芯。林婶一定用得上。")
 		"plan_van", "plan_fire", "plan_tesla":
-			var opens: String = {"plan_van": "面包车", "plan_fire": "消防车", "plan_tesla": "电弧塔"}[id]
-			_take(id, "拿到%s的图纸，去“成长”里看看还要什么" % opens)
+			_take(id, "拿到%s，去“成长”里看看还要什么" % Catalog.FINDS[id]["name"])
 		"lin":
 			_talk_to_lin()
 		"can":
@@ -1262,6 +1430,12 @@ func _use_landmark(id: String) -> void:
 		"synth":
 			if state.flags.has("vaccine"):
 				hud.show_toast("合成机还在生产疫苗")
+			elif state.flags.has("sample") and state.flags.has("herb") and not state.flags.has("synth") and not state.flags.has(Quests.BIG_PARTS):
+				_take(Quests.BIG_PARTS, "合成机响了两声就跳闸了")
+				Sounds.play("zap")
+				hud.show_dialog("合成机跳闸了", "机器烫得没法碰，屏幕上写着两行字：\n\n冷却系统缺失。供电不足。\n\n绿谷农场的温室里有一台大冷却机，烂尾工地上有一台大发电机。都太大了，得把车升上去，挂上车厢去拉。", [["知道了", func() -> void: pass]])
+			elif not state.flags.has("synth") and state.flags.has(Quests.BIG_PARTS) and not (state.flags.has("cooler_pad") and state.flags.has("gen_pad")):
+				hud.show_toast("合成机还缺%s" % ("大冷却机，在绿谷农场的温室里" if not state.flags.has("cooler_pad") else "大发电机，在烂尾工地上"))
 			elif state.flags.has("synth"):
 				if state.siege:
 					hud.show_toast("合成机响着，守到天亮就好了")
@@ -1270,6 +1444,39 @@ func _use_landmark(id: String) -> void:
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+		_:
+			_move_big(id)
+
+
+## 搬大件：拆下来、装上车、拉到研究所接上。
+func _move_big(id: String) -> void:
+	var problem := Quests.big_problem(state, id)
+	if problem == "" and car.distance_to(player.position) > _LOAD_DISTANCE:
+		problem = "太重了，把车开近一点再搬"
+	if problem != "":
+		hud.show_toast(problem)
+		return
+	Sounds.play("weld")
+	Sounds.buzz(60)
+	match id:
+		"roof_kit", "wreck_fire", "blast_plate":
+			_take(id, "%s捆在了车上，去“成长”里升级" % Catalog.FINDS[id]["name"])
+		"old_trailer":
+			state.build.levels["trailer"] = maxi(2, state.build.levels["trailer"])
+			state.build.hitched = true
+			_take(id, "旧拖车修好了，挂在车后面。走到它门口能进去住")
+			state.trail.reset(car.transform)
+			car.rebuild(state.build, state.turret_gun())
+			_park()
+			if car.covers(player.position, 0.4):
+				player.position = car.push_out(player.position, 0.5)
+		"cooler", "big_gen":
+			_take(id, "装上车了，拉回研究所。它一路上哐哐响，丧尸会追过来")
+			battle.ambush()
+		"cooler_pad":
+			_take(id, "冷却机接上了，机器凉了下来。可是电还是不够")
+		"gen_pad":
+			_take(id, "大发电机轰的一声，整栋楼都亮了")
 
 
 ## 守最后一夜之前，还差什么一条条写清楚。
@@ -1299,7 +1506,9 @@ func _talk_to_lin() -> void:
 	elif state.flags.has("filter") and not state.flags.has("herb"):
 		state.flags["herb"] = true
 		state.gain_supplies({"food": 3, "serum": 1})
-		text = "“水通了！草药给你，再带上一支血清。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
+		for material: String in Quests.LIN_GIFT:
+			state.build.materials[material] += Quests.LIN_GIFT[material]
+		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
 	elif not state.flags.has("filter"):
 		text = "“滤芯在工地那台蓝色的大过滤器上，小心戴安全帽的那些家伙。”"
 	Sounds.play("pickup")
@@ -1316,7 +1525,7 @@ func _talk_to_can() -> void:
 			needs.append(short)
 		if not has_bed:
 			needs.append("车里还没有床")
-		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 10 个电子件修好对讲机，车上再给我留张床，我就跟你走。晚上我帮你开枪，天亮了帮你修车。”\n\n%s。" % "，".join(needs), [["回头再来", func() -> void: _save()]])
+		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 %d 个电子件修好对讲机，车上再给我留张床，我就跟你走。晚上我帮你开枪，天亮了帮你修车。”\n\n%s。" % [Quests.CAN_COST["electronics"], "，".join(needs)], [["回头再来", func() -> void: _save()]])
 		return
 	hud.show_dialog("阿灿", "“电子件有了，床也有了。那我可就上车了！”", [["一起走", func() -> void:
 		state.build.pay(Quests.CAN_COST)
@@ -1332,8 +1541,8 @@ func _target_position() -> Variant:
 	var target: Variant = Quests.target(state)
 	if target != null:
 		return target + Vector3.UP * 1.6
-	var wanted: Array = {"gather": ["branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
-	if wanted.is_empty() or not flow.is_on_foot() or state.bag.size() >= state.bag_size():
+	var wanted: Array = {"gather": ["chair", "branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
+	if wanted.is_empty() or not flow.is_on_foot() or state.bag_used() >= state.bag_size():
 		return null
 	if Time.get_ticks_msec() < _hint_until:
 		return _hint
@@ -1357,6 +1566,7 @@ func _open_garage(weapon_mode: bool, decorating := false) -> void:
 	_switch(func() -> void:
 		player.get_up()
 		player.process_mode = Node.PROCESS_MODE_DISABLED
+		_car_level = state.build.car_level
 		if weapon_mode:
 			forge.open()
 		elif decorating:
@@ -1480,7 +1690,7 @@ func _use_text() -> String:
 ## 站在梯子边才有上下楼的按钮。
 func _ladder_text(step: int) -> String:
 	var target := car.storey() + step
-	if player.is_outside() or player.is_resting() or target < 0 or target >= state.build.storeys() or not car.near_ladder(player.position):
+	if player.is_outside() or player.is_resting() or car.in_wagon() or target < 0 or target >= state.build.storeys() or not car.near_ladder(player.position):
 		return ""
 	return "上楼" if step > 0 else "下楼"
 
@@ -1516,7 +1726,7 @@ func _open_title() -> void:
 	if state.salvaged > 0:
 		options.append(["重新开始", _ask_new_game])
 	options.append(["画质：" + ("高" if sky.high_quality else "流畅"), _toggle_quality])
-	hud.show_title("公路求生", "从两手空空开始，砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
+	hud.show_title("公路求生", "丧尸爆发第二天，你在家里醒来。砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
 
 
 func _close_title() -> void:
@@ -1588,6 +1798,7 @@ func _save() -> void:
 	if driver.active:
 		state.car_pose = car.transform
 	if not _title_open:
+		state.wave_left = battle.wave_left()
 		var out := flow.is_on_foot() or not state.build.is_home()
 		state.foot = (player.position if flow.is_on_foot() else car.exit_spots()[0]) * Vector3(1, 0, 1) if out else Vector3.INF
 		if flow.is_on_foot() and player.is_high():
@@ -1625,7 +1836,8 @@ func _switch(swap: Callable) -> void:
 
 
 func _outside_sounds() -> void:
-	Sounds.ambience({"night": -6.0, "music": -14.0} if state.clock.is_night() else {"wind": -14.0, "music": -10.0})
+	# 夜里在外面不放音乐，才听得清哪边有动静。
+	Sounds.ambience({"night": -6.0} if state.clock.is_night() else {"wind": -14.0, "music": -10.0})
 
 
 func _sway() -> Vector2:
@@ -1648,6 +1860,10 @@ func _context_text() -> String:
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]
+	if _wagon_door() >= 0:
+		return "进车厢"
+	if _hitch_text() != "":
+		return _hitch_text()
 	if player.is_high():
 		return "下来"
 	if car.camp.near_lift(player.position):

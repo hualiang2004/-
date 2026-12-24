@@ -23,9 +23,16 @@ func _stop_game() -> void:
 	main = null
 
 
+## 一局跑到这么多秒还没完，多半是卡住了。
+const _HANG := 9600.0
+
+
 func _frame() -> void:
 	await tree.process_frame
 	clock += tree.root.get_process_delta_time()
+	if clock > _HANG and clock < _HANG + 1.0:
+		# 机器人卡在哪个循环里，跑太久时说一声。
+		print_stack()
 
 
 func _seconds(duration: float) -> void:
@@ -55,7 +62,7 @@ func _settle() -> void:
 		state.build.lit[id] = true
 	state.build.stage = CarBuild.Stage.HOME
 	state.build.on_tech()
-	state.build.give_turret()
+	state.build._fit("gun1", "turret")
 	state.gain_weapon(Weapon.of(["sign_pole", "knife"]))
 	state.car_health = state.build.durability()
 	state.step = Quests.index_of("sample")
@@ -118,8 +125,14 @@ func _tap_at(at: Vector2, finger := 5) -> void:
 
 
 func _menu(id: String) -> void:
-	# 按钮在下一帧才跟着状态更新。
+	# 按钮要等状态变完才出来，机器慢的时候不止一帧。
 	await _frame()
+	var end := clock + 2.0
+	while main.hud.button(id) == null and clock < end:
+		await _frame()
+	if main.hud.button(id) == null:
+		_check(false, "找不到按钮 %s：%s，弹窗 %s" % [id, GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open()])
+		return
 	await _tap(main.hud.button(id))
 
 
@@ -150,6 +163,15 @@ func _hold_attack(on: bool) -> void:
 		_press(1, main.hud.button("attack").get_global_rect().get_center())
 	elif not on:
 		_lift(1)
+
+
+## 踩住或者松开油门 gas、刹车 brake。
+func _hold_pedal(id: String, on: bool) -> void:
+	var finger := 6 if id == "gas" else 7
+	if on and not main.hud.is_held(id):
+		_press(finger, main.hud.button(id).get_global_rect().get_center())
+	elif not on:
+		_lift(finger)
 
 
 # ---- 改造和拼装 ----

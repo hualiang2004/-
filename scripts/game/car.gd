@@ -24,12 +24,16 @@ const _FLOOR_LOOKS: Array[Dictionary] = [
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"},
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"}]
 ## 手机一次能照亮一面墙的灯有限，只有前几盏真的发光，其余只是看着亮。
+const _LAMP_ENERGY := 0.55
 const _MAX_LIGHTS := 5
 const _LIGHT_COLORS: Array[Color] = [
 	Shapes.WARM_GLOW, Shapes.PINK_GLOW, Shapes.BLUE_GLOW, Shapes.FIRE_GLOW]
 
 ## 焊在车上的折叠营地。
 @onready var camp: Camp = $Camp
+
+## 挂在后面的车厢。
+var tow := Wagons.new()
 
 var _build: CarBuild
 var _info: Dictionary
@@ -54,8 +58,15 @@ var _junk_shown := ""
 var _time := 0.0
 ## 人在第几层，车里只搭出这一层。
 var _storey := 0
+## 被砸以后歪着多少度，见 lean。
+var _leaning := Vector2.ZERO
 ## 骨架车没有壳，开车的人坐在外面看得见。
 var _driver: ActorModel
+
+
+func _init() -> void:
+	tow.car = self
+	add_child(tow)
 
 
 ## 按改造状态重建整辆车。turret_gun 是换到炮塔上的武器，可以为空。
@@ -64,13 +75,15 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 	_info = Catalog.BODIES[build.body]
 	_span = Catalog.inner_span(build.body, build.rows())
 	_boxes = Catalog.body_boxes(build.body, build.rows(), build.storeys())
-	_storey = mini(_storey, build.storeys() - 1)
+	if not _storey in build.rooms():
+		_storey = 0
 	for body: StaticBody3D in [_exterior, _interior]:
 		if body != null:
 			body.free()
 	_mounts.clear()
 	_welds = null
 	_driver = null
+	tow.rebuild(build)
 	if not build.is_home():
 		_build_frame()
 		rebuilt.emit()
@@ -86,17 +99,27 @@ func show_interior(inside: bool) -> void:
 	_inside = inside and _build.is_home()
 	if not _build.is_home():
 		return
-	_set_active(_exterior, not inside)
+	var in_wagon := inside and _storey >= CarBuild.WAGON
+	_set_active(_exterior, not inside or in_wagon)
 	_set_active(_interior, inside)
+	# 人在哪节车厢里，就只收起那一节的外壳。
+	for i in tow.bodies.size():
+		_set_active(tow.bodies[i], not in_wagon or i != _storey - CarBuild.WAGON)
 
 
 func storey() -> int:
 	return _storey
 
 
-## 换到另一层：车里重新搭成那一层的样子。
+## 人在后面的车厢里。
+func in_wagon() -> bool:
+	return _storey >= CarBuild.WAGON
+
+
+## 换到另一层或者后面的车厢：里面重新搭成那一间的样子。编号见 CarBuild.rooms。
 func set_storey(index: int) -> void:
-	index = clampi(index, 0, _build.storeys() - 1)
+	if not index in _build.rooms():
+		index = 0
 	if index == _storey:
 		return
 	_storey = index
@@ -107,6 +130,8 @@ func set_storey(index: int) -> void:
 
 ## 这一层的前墙在哪里，车厢坐标的 z。底层前面是驾驶位，楼上只有放梯子的一小截。
 func nose() -> float:
+	if in_wagon():
+		return -0.04
 	return -float(_info["cab"]) if _storey == 0 else -Catalog.LANDING
 
 
@@ -117,11 +142,11 @@ func ladder_spot() -> Vector3:
 
 func near_ladder(point: Vector3) -> bool:
 	var at := to_room(point) - _ladder_at()
-	return Vector2(at.x, at.z).length() < 1.35
+	return not in_wagon() and Vector2(at.x, at.z).length() < 1.35
 
 
 func _ladder_at() -> Vector3:
-	return Vector3(_build.room().end.x - 0.13, 0, -0.52)
+	return Vector3(_build.room(_storey).end.x - 0.13, 0, -0.52)
 
 
 ## 像看娃娃屋一样从 eye 往车里看，挡在前面的墙和车顶先藏起来，上面挂的东西也一起藏。
@@ -130,7 +155,7 @@ func cut_away(eye: Variant = null) -> void:
 	_cut.clear()
 	if eye != null:
 		var from := to_room(eye)
-		var space := _build.room()
+		var space := _build.room(_storey)
 		for wall in _walls:
 			var outside: bool = {
 				"left": from.x < space.position.x, "right": from.x > space.end.x, "back": from.z > space.end.z,
@@ -142,6 +167,26 @@ func cut_away(eye: Variant = null) -> void:
 
 func is_cut(wall: String) -> bool:
 	return wall in _cut
+
+
+## 被砸得歪一下，tilt 是歪几度，x 前后，y 左右。wagon 是第几节车厢，-1 是车自己。
+func lean(tilt: Vector2, wagon := -1) -> void:
+	if tilt == _leaning or not _build.is_home():
+		return
+	_leaning = tilt
+	var pose := Basis.from_euler(Vector3(deg_to_rad(tilt.x), 0, deg_to_rad(tilt.y)))
+	_exterior.basis = pose if wagon < 0 else Basis.IDENTITY
+	if not tow.bodies.is_empty():
+		tow.arrange()
+	if wagon >= 0 and wagon < tow.bodies.size():
+		tow.bodies[wagon].basis *= pose
+
+
+## 车里的灯暗到几成，1 是照常。
+func dim_lights(share: float) -> void:
+	for model: Node3D in _furniture.values():
+		if model.has_node("Light"):
+			(model.get_node("Light") as OmniLight3D).light_energy = _LAMP_ENERGY * share
 
 
 ## 正在搬动的几件先藏起来。
@@ -170,17 +215,24 @@ func refresh_welds(shown: Assembly = null) -> void:
 
 # ---- 尺寸 ----
 
-## 车厢坐标的原点：地板中线上，第一排的前沿。车自己的坐标，默认是人在的这一层。
+## 这一间屋子跟着谁走：车，或者后面的某一节车厢。世界坐标。
+func frame(level := _storey) -> Transform3D:
+	return tow.bodies[level - CarBuild.WAGON].transform if level >= CarBuild.WAGON else transform
+
+
+## 车厢坐标的原点：地板中线上，第一排的前沿。用 frame 的坐标，默认是人在的这一间。
 func room_origin(level := _storey) -> Vector3:
+	if level >= CarBuild.WAGON:
+		return Vector3(0, Catalog.WAGONS["cabin"]["floor"], Catalog.WAGONS["cabin"]["grid"])
 	return Vector3(0, _info["floor"] + Catalog.storey_step(_build.body) * level, _info["grid"])
 
 
 func to_room(point: Vector3) -> Vector3:
-	return transform.affine_inverse() * point - room_origin()
+	return frame().affine_inverse() * point - room_origin()
 
 
 func from_room(point: Vector3) -> Vector3:
-	return transform * (point + room_origin())
+	return frame() * (point + room_origin())
 
 
 func floor_y() -> float:
@@ -205,19 +257,20 @@ func outer_back() -> float:
 
 ## 上车后站的地方，在驾驶座右边。
 func driver_spot() -> Vector3:
-	return from_room(Vector3(0.25, 0.01, -0.3))
+	return from_room(Vector3(0, 0.01, _build.room(_storey).end.z - 0.45) if in_wagon() else Vector3(0.25, 0.01, -0.3))
 
 
 ## 离这一点最近、站得下人的地方。摆完家具后用，免得人卡在柜子里。
 func free_spot(point: Vector3) -> Vector3:
 	const BODY := 0.24
 	var from := to_room(point)
-	var space := _build.room()
+	var space := _build.room(_storey)
 	var best := to_room(driver_spot())
 	var nearest := INF
+	var ahead := -0.4 if not in_wagon() else BODY
 	for i in ceili(space.size.x / 0.1) + 1:
-		for j in ceili((space.size.z + 0.4) / 0.1) + 1:
-			var at := Vector3(space.position.x + i * 0.1, 0.01, -0.4 + j * 0.1)
+		for j in ceili((space.size.z - ahead) / 0.1) + 1:
+			var at := Vector3(space.position.x + i * 0.1, 0.01, ahead + j * 0.1)
 			var gap := Vector2(at.x - from.x, at.z - from.z).length()
 			if gap >= nearest or absf(at.x) > space.end.x - BODY or at.z > space.end.z - BODY:
 				continue
@@ -238,7 +291,7 @@ static func _gap_to(item: Placement, at: Vector3) -> float:
 ## 坐或者躺在第几件上：眼睛的位置、朝向（世界坐标）和抬头的角度。
 func rest_pose(index: int) -> Array:
 	var item := _build.placed[index]
-	var pose := transform * Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
+	var pose := frame(item.storey) * Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
 	if Catalog.FACILITIES[item.id]["use"] == "lie":
 		# 头枕在床头，看向床尾。
 		return [pose * Vector3(0, 0.72, 0.55), -pose.basis.z, 6.0]
@@ -259,7 +312,7 @@ func refresh_item(index: int) -> void:
 ## 站在 point 朝 toward 看，手边能用的是第几件，没有返回 -1。
 func usable_item(point: Vector3, toward: Vector3) -> int:
 	var at := to_room(point)
-	var ahead := transform.basis.inverse() * toward
+	var ahead := frame().basis.inverse() * toward
 	ahead.y = 0.0
 	ahead = ahead.normalized()
 	var best := -1
@@ -282,6 +335,8 @@ func usable_item(point: Vector3, toward: Vector3) -> int:
 func exit_spots() -> Array[Vector3]:
 	var side := half_width() + 1.2
 	var spots: Array[Vector3] = []
+	if in_wagon():
+		spots.append(tow.door(_storey - CarBuild.WAGON))
 	for at: Vector3 in [Vector3(side, 0, -0.5), Vector3(-side, 0, -0.5), Vector3(side, 0, 1.2), Vector3(-side, 0, 1.2),
 			Vector3(0, 0, outer_back() + 1.0), Vector3(0, 0, outer_front() - 1.0)]:
 		spots.append(transform * at + Vector3.UP * 0.05)
@@ -295,22 +350,51 @@ func outline_box() -> AABB:
 	return _boxes.reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
 
 
+## 车身和挂在后面的每节车厢，每一截是 [姿势, 外框]，世界坐标。
+func solids() -> Array:
+	return [[transform, outline_box()]] + tow.blocks(true)
+
+
+## 停着时挡路的每一截，卸在路边的车厢也算。
+func parked_blocks() -> Array:
+	return [[transform, outline_box()]] + tow.blocks()
+
+
+## 营地要围住的范围：车身加上挂着的车厢，车自己的坐标。
+func camp_box() -> AABB:
+	var box := outline_box()
+	var inverse := transform.affine_inverse()
+	for block: Array in tow.blocks(true):
+		var part: AABB = (inverse * (block[0] as Transform3D)) * (block[1] as AABB)
+		part.size.y = minf(part.size.y, box.end.y - part.position.y)
+		box = box.merge(part)
+	return box
+
+
 func covers(point: Vector3, radius: float) -> bool:
-	var local := transform.affine_inverse() * point
-	return absf(local.x) < half_width() + radius and local.z > outer_front() - radius and local.z < outer_back() + radius
+	return solids().any(func(block: Array) -> bool: return _is_in(block, point, radius))
+
+
+static func _is_in(block: Array, point: Vector3, radius: float) -> bool:
+	var local := (block[0] as Transform3D).affine_inverse() * point
+	var box: AABB = block[1]
+	return local.x > box.position.x - radius and local.x < box.end.x + radius and local.z > box.position.z - radius and local.z < box.end.z + radius
 
 
 ## 把车身里的一点推到最近的侧面外。
 func push_out(point: Vector3, radius: float) -> Vector3:
-	var local := transform.affine_inverse() * point
-	var side := 1.0 if local.x >= 0.0 else -1.0
-	local.x = side * (half_width() + radius + 0.1)
-	return transform * local
+	for block: Array in solids():
+		if _is_in(block, point, radius):
+			var pose: Transform3D = block[0]
+			var local := pose.affine_inverse() * point
+			local.x = (1.0 if local.x >= 0.0 else -1.0) * ((block[1] as AABB).end.x + radius + 0.1)
+			point = pose * local
+	return point
 
 
 ## 让碰撞查询跳过车自己。
 func rids() -> Array[RID]:
-	return [_exterior.get_rid(), _interior.get_rid()]
+	return [_exterior.get_rid(), _interior.get_rid()] + tow.rids()
 
 
 ## 开着走的时候，人在车里要跟得上，让物理世界马上知道车挪到了哪儿。
@@ -318,11 +402,24 @@ func sync_shell() -> void:
 	_interior.force_update_transform()
 
 
-## 车身外缘离这一点最近的地方，在地面上。
+## 车身外缘离这一点最近的地方，在地面上。后面挂的车厢也算。
 func nearest_point(point: Vector3) -> Vector3:
-	var local := transform.affine_inverse() * point
-	return transform * Vector3(clampf(local.x, -half_width(), half_width()), 0,
-		clampf(local.z, outer_front(), outer_back()))
+	var best := Vector3.ZERO
+	var nearest := INF
+	for block: Array in solids():
+		var edge := _edge_of(block, point)
+		var away := Vector2(point.x - edge.x, point.z - edge.z).length()
+		if away < nearest:
+			nearest = away
+			best = edge
+	return best
+
+
+static func _edge_of(block: Array, point: Vector3) -> Vector3:
+	var pose: Transform3D = block[0]
+	var box: AABB = block[1]
+	var local := pose.affine_inverse() * point
+	return pose * Vector3(clampf(local.x, box.position.x, box.end.x), 0, clampf(local.z, box.position.z, box.end.z))
 
 
 func distance_to(point: Vector3) -> float:
@@ -330,10 +427,16 @@ func distance_to(point: Vector3) -> float:
 	return Vector2(point.x - edge.x, point.z - edge.z).length()
 
 
+## 只算车身，不算后面的车厢：能不能上车看它。
+func cab_distance(point: Vector3) -> float:
+	var edge := _edge_of([transform, outline_box()], point)
+	return Vector2(point.x - edge.x, point.z - edge.z).length()
+
+
 ## 炮台能转的那一截，枪口朝它自己的 -Z。换了武器时下面有名为 Gun 的节点。
 ## 落地炮架只有营地展开时才有。
 func turret(slot: String) -> Node3D:
-	if not _mounts.has(slot) or not _mounts[slot].visible:
+	if not _mounts.has(slot) or not _mounts[slot].visible or slot == "gun5" and not _build.hitched:
 		return null
 	return _mounts[slot].get_node("Head")
 
@@ -373,7 +476,7 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 			var out := -1.0 if slot == "gun3" else 1.0
 			return Transform3D(Basis.IDENTITY, Vector3(out * (half + 0.55), _boxes[0].end.y + 0.1, outer_front() + 2.2))
 		"post1", "post2":
-			return Transform3D(Basis.IDENTITY, Camp.post_spot(outline_box(), _build.levels["lift"] > 0, int(slot.trim_prefix("post")) - 1) + Vector3.UP * Camp.POST_HEIGHT)
+			return Transform3D(Basis.IDENTITY, Camp.post_spot(camp_box(), _build.levels["lift"] > 0, int(slot.trim_prefix("post")) - 1) + Vector3.UP * Camp.POST_HEIGHT)
 		"nose":
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(0, middle_y - 0.25, outer_front()))
 		"rear":
@@ -382,6 +485,9 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 			return Transform3D(Basis(Vector3.UP, -PI * 0.5 if faces_side else 0.0), Vector3(0, middle_y, outer_back() + 0.05))
 		"left":
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(-half - 0.05, middle_y, outer_back() - 1.8))
+		"gun5":
+			# 第一节车厢的车顶，车厢自己的坐标。
+			return Transform3D(Basis.IDENTITY, Vector3(0, Catalog.WAGONS["cabin"]["height"], 0))
 		"right":
 			return Transform3D(Basis.IDENTITY, Vector3(half + 0.05, middle_y, outer_back() - 1.8))
 	# 车顶位在前后两座炮台之间，每隔 1.05 米一个，加长车厢后往后多出来。
@@ -418,7 +524,7 @@ func _build_frame() -> void:
 
 
 ## 开骨架车的人坐在座位上。
-func seat_driver(on: bool, look: String, weapon: Weapon) -> void:
+func seat_driver(on: bool, look: String, weapon: Weapon, worn: Dictionary = {}) -> void:
 	if _driver != null:
 		_driver.queue_free()
 		_driver = null
@@ -429,6 +535,7 @@ func seat_driver(on: bool, look: String, weapon: Weapon) -> void:
 	_exterior.add_child(_driver)
 	_driver.position = Vector3(-0.30, 0.34, 0.12)
 	_driver.hold(weapon)
+	_driver.wear(worn.get("head", ""), worn.get("body", ""))
 	_driver.animate(0.0, 0.0)
 
 
@@ -515,7 +622,7 @@ func _build_exterior(turret_gun: Weapon) -> void:
 			model.add_child(Shapes.model([
 				[Vector3(inward * 0.12, -0.05, 0), Vector3(1.10, 0.10, 1.10), Shapes.STEEL],
 				[Vector3(inward * 0.30, -0.36, 0), Vector3(0.09, 0.80, 0.09), Shapes.DARK_STEEL, Shapes.BOX, Vector3(0, 0, inward * -48.0)]]))
-		_exterior.add_child(model)
+		(tow.bodies[0] if slot == "gun5" else _exterior).add_child(model)
 		_mounts[slot] = model
 	show_posts(false)
 
@@ -573,6 +680,9 @@ static func shell_parts(build: CarBuild) -> Array:
 	match build.body:
 		"taxi":
 			_hut_details(parts, low, high, half, seam)
+			# 铁甲是照 3 级车的长度做的，旧存档里更长的小屋套不上。
+			if build.car_level == 3 and build.rows() == 7:
+				parts.append(Sculpts.part("hut_armor"))
 		"van":
 			_van_details(parts, low, high, half, paint, seam)
 		"fire":
@@ -609,13 +719,6 @@ static func upgrade_parts(build: CarBuild, track: String) -> Array:
 			var levels: Dictionary[String, int] = {"engine": 0, "battery": 0}
 			levels[track] = build.levels[track] + 1
 			_add_machinery(parts, levels, boxes[0], half)
-		"length":
-			var longer := Catalog.body_boxes(build.body, build.rows() + 2, build.storeys())
-			for box in longer:
-				parts.append([Vector3(0, box.get_center().y, box.end.z - 0.5), Vector3(box.size.x, box.size.y, 1.0), Shapes.CAR_BODY])
-		"storey":
-			var taller := Catalog.body_boxes(build.body, build.rows(), build.storeys() + 1)
-			_storey_details(parts, taller[-1], half, true, Shapes.WOOD)
 	return parts
 
 
@@ -828,10 +931,11 @@ func _build_interior() -> void:
 	_interior = room
 	room.name = "Interior"
 	add_child(room)
+	room.transform = transform.affine_inverse() * frame()
 	_walls.clear()
 	_cut.clear()
 	_hidden.clear()
-	var space := _build.room()
+	var space := _build.room(_storey)
 	var height := space.size.y
 	var length := space.size.z
 	var half := space.end.x
@@ -877,6 +981,13 @@ func _build_interior() -> void:
 	Shapes.add_mesh(_walls["back"], Shapes.merge([
 		[Vector3(0, 0.05, length - 0.012), Vector3(half * 2, 0.10, 0.024), trim],
 		[Vector3(0, height - 0.03, length - 0.012), Vector3(half * 2, 0.06, 0.024), trim]], false)).position = origin
+	if in_wagon():
+		# 车厢的门在车尾，和外面看到的是同一扇。
+		Shapes.add_mesh(_walls["back"], Shapes.merge([
+			[Vector3(0, 0.92, length - 0.02), Vector3(0.84, 1.84, 0.03), trim],
+			[Vector3(0, 0.90, length - 0.04), Vector3(0.72, 1.76, 0.03), Shapes.WOOD],
+			[Vector3(0, 1.35, length - 0.06), Vector3(0.42, 0.46, 0.02), Shapes.GLASS],
+			[Vector3(0.28, 0.88, length - 0.08), Vector3(0.05, 0.05, 0.08), Shapes.YELLOW, Shapes.BALL]], false)).position = origin
 	if _storey == 0:
 		_add_surface(_walls["front"], [[Vector3(0, height - 0.09, nose + 0.02), Vector3(wide, 0.18, _WALL)]], paper)
 	else:
@@ -962,7 +1073,7 @@ func _build_front_window(half: float, height: float, nose: float, paper: Diction
 
 ## 靠右墙的梯子。能上楼就顶到天花板的洞口，能下楼就在地上开一个盖板。
 func _add_ladder(parts: Array, height: float) -> void:
-	if _build.storeys() == 1:
+	if _build.storeys() == 1 or in_wagon():
 		return
 	var at := _ladder_at()
 	var goes_up := _storey < _build.storeys() - 1
@@ -1058,7 +1169,7 @@ func make_furniture(item: Placement, lit := false) -> Node3D:
 		var light := OmniLight3D.new()
 		light.name = "Light"
 		light.light_color = glow[1]
-		light.light_energy = 0.55
+		light.light_energy = _LAMP_ENERGY
 		light.omni_range = 2.6
 		light.position = glow[0] + Vector3(0.12, 0, 0)
 		model.add_child(light)

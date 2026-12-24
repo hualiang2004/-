@@ -277,7 +277,8 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 			event["item"] = job["item"]
 			var cost: Dictionary = Props.ALL[job["item"]]["cost"]
 			for material: String in cost:
-				var amount: float = cost[material] * (YIELD_BASE + YIELD_STEP * (levels[id] - 1)) + _crumbs.get(material, 0.0)
+				# 拆的时候已经掰下来的那份不再给一遍。
+				var amount: float = cost[material] * (YIELD_BASE + YIELD_STEP * (levels[id] - 1)) - Props.chipped(job["item"]).get(material, 0) + _crumbs.get(material, 0.0)
 				_crumbs[material] = amount - floorf(amount)
 				made[material] = floori(amount)
 			# 仓库装不下的送给过路的人，换成经验。
@@ -288,6 +289,7 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 			var spot := _next_spot(state)
 			if spot == null or trunk_count() >= build.trunk():
 				return
+			build.gain(Props.chipped(spot.prop))
 			state.take_spot(spot)
 			event["spot"] = spot.id
 			event["item"] = spot.prop
@@ -390,6 +392,8 @@ func _next_spot(state: GameState) -> ZonePlan.Spot:
 # ---- 订单 ----
 
 static func title(id: String) -> String:
+	if Components.ALL.has(id):
+		return Components.ALL[id]["name"]
 	return Catalog.MATERIALS[id] if Catalog.MATERIALS.has(id) else Props.SUPPLIES[id]
 
 

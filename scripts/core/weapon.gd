@@ -127,9 +127,12 @@ func copy() -> Weapon:
 
 ## 部件放好以后掷骰子：种类、品质、词条全随机。luck 是运气，0.3 表示好品质的机会多三成；
 ## 部件放得越多，机会也越大。
-func roll(luck: float, random: RandomNumberGenerator) -> void:
+## known 是已经学会的种类，一种都没学会的就只能打成短棍；空的表示什么都会。
+func roll(luck: float, random: RandomNumberGenerator, known: Array[String] = []) -> void:
 	var all := options()
-	style = all[random.randi_range(0, all.size() - 1)]
+	if not known.is_empty():
+		all = all.filter(func(id: String) -> bool: return id in known)
+	style = all[random.randi_range(0, all.size() - 1)] if not all.is_empty() else "club"
 	quality = roll_quality(luck + maxi(0, ids.size() - 2) * 0.12, random)
 	_roll_perks(random)
 	level = 0
@@ -198,7 +201,7 @@ func color() -> Color:
 
 func kind() -> String:
 	var all := options()
-	return style if style in all else all[0]
+	return style if style in all or style == "club" and not is_empty() else all[0]
 
 
 func info() -> Dictionary:
@@ -362,7 +365,7 @@ func barrel_offsets() -> Array[Vector2]:
 func muzzles() -> Array[Muzzle]:
 	var cores := _with("core")
 	var result: Array[Muzzle] = []
-	if cores.is_empty():
+	if cores.is_empty() or style == "club":
 		return result
 	for offset in barrel_offsets():
 		var muzzle := Muzzle.new()
@@ -373,7 +376,7 @@ func muzzles() -> Array[Muzzle]:
 
 
 func is_gun() -> bool:
-	return not tube_ids().is_empty() and not _with("core").is_empty()
+	return style != "club" and not tube_ids().is_empty() and not _with("core").is_empty()
 
 
 ## 开一次火的间隔，取最慢的机构。
