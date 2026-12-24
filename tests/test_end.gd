@@ -1,14 +1,13 @@
 extends "res://tests/test_late.gd"
-## 最后一程：开着面包车切开隧道，进研究所守一夜，做出疫苗。
+## 最后一程：开着面包车切开隧道，回农场和工地拉两样大件，把车升到移动堡垒，进研究所守一夜，做出疫苗。
 
 
 func _begin() -> void:
 	await super()
 	var state := main.state
-	for id: String in ["fence", "furnace", "grinder", "lathe", "power", "van", "pack", "train", "scatter"]:
+	for id: String in ["furnace", "grinder", "lathe", "power", "pack", "train"]:
 		Tech.light(state, id)
-	state.build.invested["body:van"] = Catalog.BODIES["van"]["cost"].merged(Catalog.BODIES["van"].get("comps", {}))
-	state.change_body("van")
+	state.grow_car(4)
 	# 照着 test_late 跑完时的家底来。
 	state.build.levels.merge({"fence": 1, "campfire": 1}, true)
 	state.build.gun_levels["gun1"] = 3

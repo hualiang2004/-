@@ -102,8 +102,6 @@ func _ready() -> void:
 ## tab 是先打开哪一页。给了 eye（世界坐标）就站在那里往车尾看，不给就从外面看。
 func open(tab := Tab.BODY, eye: Variant = null) -> void:
 	_panel.visible = true
-	# 车停在哪里、朝哪边，镜头就跟到哪里。
-	transform = car.transform
 	_zoom = 1.0
 	_room_zoom = 1.0
 	_tab = tab
@@ -136,13 +134,15 @@ func is_open() -> bool:
 func _refresh() -> void:
 	var build := state.build
 	var inside := _shows_room()
+	# 车停在哪里、朝哪边，镜头就跟到哪里；布置后面的车厢时跟着那一节。
+	transform = car.frame() if inside else car.transform
 	car.show_interior(inside)
 	car.camp.preview(_shows_camp())
 	car.show_posts(_tab == Tab.DEFENSE and not inside or car.camp.is_out())
 	car.hide_furniture(_carried_along())
 	_clear_preview()
 	_panel.show_view("" if not inside else ("从上面看" if _standing else "站进去看"),
-		"第 %d 层" % (car.storey() + 1) if inside and not _placing and build.storeys() > 1 else "")
+		build.room_name(car.storey()) if inside and not _placing and build.rooms().size() > 1 else "")
 	if _placing and not _dragging:
 		_show_placing()
 	elif _dragging:
@@ -198,8 +198,11 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 			gun.color = Color(1.0, 0.82, 0.45)
 			tiles.append(gun)
 	if _tab == Tab.BODY:
-		for id in Catalog.BODIES:
-			tiles.append(_body_tile(id))
+		if not build.next_car().is_empty():
+			tiles.append(_car_tile())
+		var paint := _tile("body:" + build.body, "换颜色", Catalog.PAINTS[build.paint]["name"], true)
+		paint.icon = "car:%d" % build.car_level
+		tiles.append(paint)
 	for track in Catalog.TRACKS:
 		if tab_of("track:" + track) == _tab:
 			tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
@@ -223,14 +226,14 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 	return tiles
 
 
-## 现在这辆用来换颜色，别的写着材料投了几成。
-func _body_tile(id: String) -> TileGrid.Tile:
+## 升到下一级车，写着材料投了几成。
+func _car_tile() -> TileGrid.Tile:
 	var build := state.build
-	if id == build.body:
-		return _tile("body:" + id, "换颜色", Catalog.PAINTS[build.paint]["name"], true)
-	var problem := build.body_problem(id)
-	var progress := floori(build.project_progress("body:" + id, Catalog.BODIES[id]) * 100.0)
-	return _tile("body:" + id, Catalog.BODIES[id]["name"], "可换" if problem == "" else "%d%%" % progress, problem == "")
+	var next := build.next_car()
+	var ready := build.raise_problem() == ""
+	var tile := _tile("car:%d" % (build.car_level + 1), next["name"],
+		"可升级" if ready else "%d%%" % floori(build.project_progress(build.car_project(), next) * 100.0), ready)
+	return tile
 
 
 ## 每一项归在哪一页，key 是图标编号。
@@ -309,7 +312,9 @@ func _make_offer() -> BuildPanel.Offer:
 		"track":
 			return _track_offer(id)
 		"body":
-			return _body_offer(id)
+			return _paint_offer()
+		"car":
+			return _car_offer()
 		"mount":
 			return _mount_offer(id)
 		"slot":
@@ -333,36 +338,43 @@ func _track_offer(track: String) -> BuildPanel.Offer:
 	var act := func() -> void:
 		state.build.upgrade(track)
 		_apply()
-	if next.get("project", false):
+	if next.has("where") or state.build.car_level < next.get("car", 0):
+		_price(offer, "升级", next, state.build.upgrade_problem(track), act)
+	elif next.get("project", false):
 		_project(offer, "track:" + track, "盖上去", next, state.build.upgrade_problem(track), act)
 	else:
 		_price(offer, "升级", next, state.build.upgrade_problem(track), act)
 	return offer
 
 
-func _body_offer(id: String) -> BuildPanel.Offer:
-	var info := Catalog.BODIES[id]
+func _paint_offer() -> BuildPanel.Offer:
 	var offer := BuildPanel.Offer.new()
-	offer.title = info["name"]
-	if id == state.build.body:
-		offer.note = "车身颜色：%s。共 %d 种颜色，随时可换。" % [Catalog.PAINTS[state.build.paint]["name"], Catalog.PAINTS.size()]
-		offer.cost = "免费"
-		offer.action = "换颜色"
-		offer.can_act = true
-		offer.on_action = func() -> void:
-			state.build.next_paint()
-			_apply()
-		return offer
-	offer.note = "%s。车厢 %.1f×%.1f 米，耐久 %d。家具、炮台和营地会一起搬过去，车外挂件退成材料。" % [
-		info["note"], info["columns"] * Catalog.CELL, info["rows"] * Catalog.CELL, info["durability"]]
-	var act := func() -> void:
-		state.change_body(id)
-		_chosen = ""
+	offer.title = Catalog.CAR_LEVELS[state.build.car_level - 1]["name"]
+	offer.note = "车身颜色：%s。共 %d 种颜色，随时可换。" % [Catalog.PAINTS[state.build.paint]["name"], Catalog.PAINTS.size()]
+	offer.cost = "免费"
+	offer.action = "换颜色"
+	offer.can_act = true
+	offer.on_action = func() -> void:
+		state.build.next_paint()
 		_apply()
-	if info.get("project", false):
-		_project(offer, "body:" + id, "换车", info, state.build.body_problem(id), act)
-	else:
-		_price(offer, "换车", info, state.build.body_problem(id), act)
+	return offer
+
+
+func _car_offer() -> BuildPanel.Offer:
+	var build := state.build
+	var next := build.next_car()
+	var offer := BuildPanel.Offer.new()
+	if next.is_empty():
+		return null
+	var card := Garage.card(state, build.car_level + 1)
+	offer.title = "%d 级：%s" % [card["level"], card["name"]]
+	offer.note = "%s。车厢 %s，耐久 %d，%d 个炮位，炮台能升到 %d 级。" % [card["note"], card["space"], card["durability"], card["slots"], card["gun_level"]]
+	if next["body"] != build.body:
+		offer.note += "家具、炮台和营地会一起搬过去，车外挂件退成材料。"
+	_project(offer, build.car_project(), "升级", next, build.raise_problem(), func() -> void:
+		state.raise_car()
+		_chosen = ""
+		_apply())
 	return offer
 
 
@@ -374,7 +386,7 @@ func _mount_offer(id: String) -> BuildPanel.Offer:
 	offer.title = info["name"] + ("  已装 %d" % used.size() if not used.is_empty() else "")
 	offer.note = "%s（%s）" % [_describe(info), _fits_text(info["fits"])] if not info.has("gun") else "%s。%s\n炮位用了 %d / %d，%s" % [
 		_describe(info), _gun_text(info["gun"], 1), build.armed_slots().size(), build.gun_slots().size(),
-		"换大车、造落地炮架会多出炮位" if build.free_slot(id) == "" else "装在" + Catalog.SLOTS[build.free_slot(id)]]
+		"升车、造落地炮架会多出炮位" if build.free_slot(id) == "" else "装在" + Catalog.SLOTS[build.free_slot(id)]]
 	_price(offer, "安装", info, build.mount_problem(id), func() -> void:
 		build.mount(id)
 		_apply())
@@ -535,12 +547,11 @@ func _show_preview() -> void:
 				var bigger := car.slot_transform(id, build.mounted[id])
 				bigger.basis = bigger.basis.scaled(Vector3.ONE * 1.03)
 				_add_preview(Shapes.model(PartModels.mount_parts(build.mounted[id], build.gun_levels[id] + 1)), bigger)
-		"body":
-			if id != build.body:
+		"car":
+			if int(id) <= Catalog.CAR_LEVELS.size():
 				var other := CarBuild.new()
-				other.body = id
-				other.paint = Catalog.BODIES[id]["paint"]
-				other.levels["storey"] = build.levels["storey"]
+				other.car_level = int(id)
+				other.paint = build.paint if other.body == build.body else Catalog.BODIES[other.body]["paint"]
 				_add_preview(Shapes.add_mesh(null, Shapes.merge(Car.shell_parts(other), false)), Transform3D.IDENTITY)
 				car.show_interior(true)
 				car.visible = false
@@ -550,7 +561,7 @@ func _show_preview() -> void:
 					else Camp.track_parts(id, build.levels[id] + 1, car.outline_box(), build.levels["lift"] > 0)
 				if not parts.is_empty():
 					_add_preview(Shapes.add_mesh(null, Shapes.merge(parts, false)), Transform3D.IDENTITY)
-	car.visible = _preview == null or not _chosen.begins_with("body:")
+	car.visible = _preview == null or not _chosen.begins_with("car:")
 
 
 func _add_preview(model: MeshInstance3D, pose: Transform3D) -> void:
@@ -572,7 +583,7 @@ func _hold_new(id: String) -> void:
 
 func _start_new(id: String) -> void:
 	_placing = true
-	_held = Placement.new(id, Vector3(0, 0, state.build.room().size.z * 0.5), 0.0, car.storey())
+	_held = Placement.new(id, Vector3(0, 0, state.build.room(car.storey()).size.z * 0.5), 0.0, car.storey())
 	_held.off = Catalog.FACILITIES[id].get("use") == "music"
 	_held_index = _NOTHING
 	_turned = false
@@ -591,7 +602,7 @@ func _take_placed(index: int) -> void:
 
 ## 背靠着哪面墙，面朝车厢里。
 func _faces_wall(item: Placement) -> bool:
-	var space := state.build.room()
+	var space := state.build.room(car.storey())
 	var reach := item.extents()
 	return item.turn == 0.0 and item.at.x + reach.position.x - space.position.x < 0.03 \
 		or item.turn == 180.0 and space.end.x - item.at.x - reach.end.x < 0.03 \
@@ -706,10 +717,11 @@ func _on_view() -> void:
 	_refresh()
 
 
-## 换到下一层继续布置，到顶了回到底层。
+## 换到下一层或者后面的车厢继续布置，转一圈回到底层。
 func _on_storey() -> void:
-	car.set_storey((car.storey() + 1) % state.build.storeys())
-	_eye_at = Vector3(0.25, 0.01, -0.3)
+	var rooms := state.build.rooms()
+	car.set_storey(rooms[(rooms.find(car.storey()) + 1) % rooms.size()])
+	_eye_at = car.to_room(car.driver_spot())
 	_refresh()
 
 
@@ -809,7 +821,7 @@ func _on_released(at: Vector2) -> void:
 		_refresh()
 	elif tapped and _standing:
 		var spot: Variant = _on_plane(at, Vector3.UP, 0.0)
-		if spot != null and absf(spot.x) < state.build.room().end.x and spot.z > -0.5 and spot.z < state.build.room().end.z:
+		if spot != null and absf(spot.x) < state.build.room(car.storey()).end.x and spot.z > -0.5 and spot.z < state.build.room(car.storey()).end.z:
 			_eye_at = car.to_room(car.free_spot(car.from_room(spot)))
 			_aim_camera()
 
@@ -833,7 +845,7 @@ func _item_at(at: Vector2) -> int:
 func _hit(item: Placement, at: Vector2) -> float:
 	var into := item.pose().affine_inverse()
 	var from := car.to_room(_camera.project_ray_origin(at))
-	var way := car.global_basis.inverse() * _camera.project_ray_normal(at)
+	var way := car.frame().basis.inverse() * _camera.project_ray_normal(at)
 	var own := Catalog.bounds(item.id).grow(0.05 if item.on() in ["small", "wall", "ceiling"] else 0.0)
 	var point: Variant = own.intersects_ray(into * from, into.basis * way)
 	return INF if point == null else (point as Vector3).distance_to(into * from)
@@ -842,14 +854,14 @@ func _hit(item: Placement, at: Vector2) -> float:
 ## 视线和一个平面的交点，车厢坐标。背对着就是 null。
 func _on_plane(at: Vector2, normal: Vector3, distance: float) -> Variant:
 	var from := car.to_room(_camera.project_ray_origin(at))
-	var way := car.global_basis.inverse() * _camera.project_ray_normal(at)
+	var way := car.frame().basis.inverse() * _camera.project_ray_normal(at)
 	return Plane(normal, distance).intersects_ray(from, way)
 
 
 ## 手指指着的、这件东西能放上去的那一面。指着天上就是 null。
 func _surface_at(at: Vector2, item: Placement, index: int) -> Variant:
 	var build := state.build
-	var space := build.room()
+	var space := build.room(car.storey())
 	match item.on():
 		"ceiling":
 			return _on_plane(at, Vector3.UP, space.size.y)
@@ -897,7 +909,7 @@ func _drag_to(at: Vector2) -> void:
 
 ## 对齐到五厘米，留在车厢里，靠近墙时贴上去、转过来面朝车厢。
 func _fit_held() -> void:
-	var space := state.build.room()
+	var space := state.build.room(car.storey())
 	var own := Catalog.bounds(_held.id)
 	if _held.on() == "wall":
 		var on_side := _held.turn != 90.0
@@ -949,9 +961,10 @@ func _aim_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
 	if not _shows_room():
 		_camera.fov = 45.0
-		# 预览别的车身时按那辆车的大小来取景。
-		var id := _chosen.trim_prefix("body:") if _chosen.begins_with("body:") else state.build.body
-		var boxes := Catalog.body_boxes(id, state.build.rows() if id == state.build.body else Catalog.BODIES[id]["rows"], state.build.storeys())
+		# 预览下一级车时按那辆车的大小来取景。
+		var shown := Catalog.CAR_LEVELS[int(_chosen.trim_prefix("car:")) - 1] if _chosen.begins_with("car:") else {}
+		var boxes := Catalog.body_boxes(state.build.body, state.build.rows(), state.build.storeys()) if shown.is_empty() \
+			else Catalog.body_boxes(shown["body"], shown["rows"], shown["storeys"])
 		# 车顶上面留出炮台的高度，不然炮台会伸到画面外。
 		var top: float = boxes.map(func(box: AABB) -> float: return box.end.y).max()
 		boxes.append(AABB(Vector3(0, top, 0), Vector3(0, _ROOF_SPACE, 0)))
@@ -968,7 +981,7 @@ func _aim_camera() -> void:
 		return
 	_camera.fov = 45.0
 	var alone := _placing and not _dragging
-	var space := state.build.room()
+	var space := state.build.room(car.storey())
 	var nose := -car.nose()
 	var center := car.room_origin() + Vector3(0, 0.7, (space.end.z - nose * 0.6) * 0.5)
 	# 从侧面看时车厢横在屏幕上，从车尾看时是竖着的。

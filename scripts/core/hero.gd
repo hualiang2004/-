@@ -23,6 +23,10 @@ const STATS: Dictionary[String, Dictionary] = {
 	"luck": {"name": "运气", "note": "晶体更多、合成的品质更好 +%d%%", "step": 0.06},
 }
 const MAX_LEVEL := 10
+
+## 人物等级：做什么得多少经验，和每一级一共要攒多少。等级只教会武器和防具，不加属性，见 Gear。
+const XP: Dictionary[String, int] = {"salvage": 2, "kill": 4, "place": 5, "step": 10}
+const LEVELS: Array[int] = [0, 100, 180, 290, 430, 560, 740, 940, 1200, 1550, 1950, 2400]
 ## 每升一级要哪种晶体、要几颗。
 const _COSTS: Array[Array] = [
 	["white", 3], ["white", 6], ["white", 10], ["blue", 3], ["blue", 6],
@@ -44,11 +48,8 @@ func bonus(stat: String) -> float:
 	return STATS[stat]["step"] * levels[stat]
 
 
-func total_level() -> int:
-	var total := 1
-	for stat in levels:
-		total += levels[stat]
-	return total
+static func level_at(xp: int) -> int:
+	return LEVELS.filter(func(needed: int) -> bool: return xp >= needed).size()
 
 
 ## 升下一级要什么：[晶体, 几颗]，满级返回空数组。

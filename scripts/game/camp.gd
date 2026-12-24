@@ -197,7 +197,7 @@ func _block(panel: Section, solid: bool) -> void:
 
 ## 护栏围出的地方，车自己坐标里的 x 和 z。
 func area() -> Rect2:
-	return area_for(car.outline_box(), build().levels["lift"] > 0)
+	return area_for(car.camp_box(), build().levels["lift"] > 0)
 
 
 static func area_for(box: AABB, has_lift: bool) -> Rect2:
@@ -394,9 +394,9 @@ func _make_things() -> void:
 	for track: String in ["spikes", "beacon", "campfire"]:
 		if levels[track] > 0:
 			# 合成一个网格，少画几次。
-			_body.add_child(Shapes.model(track_parts(track, levels[track], car.outline_box(), levels["lift"] > 0)))
+			_body.add_child(Shapes.model(track_parts(track, levels[track], car.camp_box(), levels["lift"] > 0)))
 	if levels["campfire"] > 0:
-		var at := fire_spot(car.outline_box())
+		var at := fire_spot(car.camp_box())
 		_flames = Node3D.new()
 		_flames.add_child(Shapes.model([
 			[Vector3(0, 0.34, 0), Vector3(0.40, 0.62, 0.40), Shapes.FIRE_GLOW, Shapes.CONE],
@@ -412,7 +412,7 @@ func _make_things() -> void:
 	if levels["posts"] > 0:
 		for i in levels["posts"]:
 			var stand := Shapes.model(_post_parts())
-			stand.position = post_spot(car.outline_box(), levels["lift"] > 0, i)
+			stand.position = post_spot(car.camp_box(), levels["lift"] > 0, i)
 			_body.add_child(stand)
 	if levels["lift"] > 0:
 		_make_lift(levels["lift"])
@@ -522,7 +522,7 @@ static func fire_spot(box: AABB) -> Vector3:
 
 ## 站在火边每秒回多少血，不在火边是 0。
 func warmth(point: Vector3) -> float:
-	if not is_out() or build().levels["campfire"] == 0 or _flat(car.transform * fire_spot(car.outline_box()), point) > _FIRE_REACH:
+	if not is_out() or build().levels["campfire"] == 0 or _flat(car.transform * fire_spot(car.camp_box()), point) > _FIRE_REACH:
 		return 0.0
 	return build().camp_value("campfire", "heal")
 
@@ -561,7 +561,7 @@ static func lift_height(level: int, box: AABB) -> float:
 
 
 func _make_lift(level: int) -> void:
-	var box := car.outline_box()
+	var box := car.camp_box()
 	var at := lift_spot(box)
 	var high := lift_height(level, box)
 	var tower := Shapes.model(_tower_parts(high))
@@ -582,19 +582,19 @@ func _make_lift(level: int) -> void:
 func near_lift(point: Vector3) -> bool:
 	if not is_out() or build().levels["lift"] == 0:
 		return false
-	var local := car.transform.affine_inverse() * point - lift_spot(car.outline_box())
+	var local := car.transform.affine_inverse() * point - lift_spot(car.camp_box())
 	return local.y < 1.0 and absf(local.x) < _PLATFORM.x * 0.5 + 1.3 and local.z > -_PLATFORM.y * 0.5 - 0.2 and local.z < _PLATFORM.y * 0.5 + 1.3
 
 
 ## 台面中间，世界坐标。
 func lift_top() -> Vector3:
-	var box := car.outline_box()
+	var box := car.camp_box()
 	return car.transform * (lift_spot(box) + Vector3.UP * (lift_height(build().levels["lift"], box) + 0.05))
 
 
 ## 从台子上下来站的地方。
 func lift_foot() -> Vector3:
-	return car.transform * (lift_spot(car.outline_box()) + Vector3(_PLATFORM.x * 0.5 + 0.6, 0.05, 0))
+	return car.transform * (lift_spot(car.camp_box()) + Vector3(_PLATFORM.x * 0.5 + 0.6, 0.05, 0))
 
 
 ## 剪刀叉架子。

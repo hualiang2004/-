@@ -1,0 +1,237 @@
+class_name Dread
+extends Node3D
+## 夜里的动静：不弹字预告，全靠听和看。虫鸣忽然停下、远处的嚎叫和狗叫、黑暗里一双双发亮的眼睛，说明要来了，
+## 声音和眼睛在哪边，尸潮就从哪边来。跑近了有脚步和低吼，砸车时车身往另一边晃、灯忽明忽暗。
+## 提前多久、先响哪一样，每波都不同，但同一夜读档重来还是一样。
+
+## 尸潮来之前几秒虫子不叫了，最短和最长。
+const _LEAD := Vector2(9.0, 24.0)
+## 静下来以后几秒内出现第一声嚎叫、狗叫和眼睛。
+const _HOWL_AFTER := Vector2(0.6, 4.0)
+const _DOG_AFTER := Vector2(2.0, 8.0)
+const _EYES_AFTER := Vector2(1.0, 6.0)
+const _DOG_CHANCE := 0.65
+## 声音从多远传来；眼睛在多远的地方亮。
+const _HOWL_FROM := 34.0
+const _EYES_FROM := Vector2(30.0, 40.0)
+const _PAIRS := 8
+## 这么远以内眼睛按真实大小画。
+const _EYES_REAL := 13.0
+## 这么近的丧尸才听得见脚步和低吼。
+const _HEAR := 30.0
+const _CRICKETS := -9.0
+## 被砸一下车身歪几度，多快晃回来，灯闪几秒。
+const _ROLL := 2.6
+const _STIFF := 190.0
+const _DAMP := 7.5
+const _FLICKER := 0.55
+
+@export var battle: Battle
+@export var car: Car
+@export var player: Player
+@export var sky: SkyLight
+
+## 车厢现在歪了几度：x 是前后，y 是左右。人坐在里面时镜头跟着歪。
+var tilt := Vector2.ZERO
+
+var _push := Vector2.ZERO
+var _hit_wagon := -1
+var _flicker_left := 0.0
+var _feet_left := 0.0
+var _growl_left := 0.0
+## 正在预告第几波，-1 是没有；预告开始了几秒，还没出的几样各在第几秒。
+var _omen := -1
+var _omen_time := 0.0
+var _cues: Dictionary[String, float] = {}
+var _side := 0.0
+var _eyes := MultiMeshInstance3D.new()
+var _pairs: Array[Dictionary] = []
+var _eyes_shown := 0.0
+var _random := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 0.055
+	ball.height = 0.11
+	ball.radial_segments = 6
+	ball.rings = 3
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.9, 0.8, 0.16)
+	glow.disable_fog = true
+	ball.material = glow
+	_eyes.multimesh = MultiMesh.new()
+	_eyes.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_eyes.multimesh.mesh = ball
+	_eyes.multimesh.instance_count = _PAIRS * 2
+	_eyes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 眼睛的位置是世界坐标，范围要盖住整张地图，不然离原点远了就被当成看不见。
+	_eyes.custom_aabb = AABB(Vector3.ONE * -4000.0, Vector3.ONE * 8000.0)
+	_eyes.visible = false
+	top_level = true
+	add_child(_eyes)
+	battle.car_struck.connect(_on_car_struck)
+	battle.ticked.connect(tick)
+
+
+## 人在车里时镜头跟着车歪：x 是抬头低头，y 是左右歪。view 是朝哪边看，弧度。
+func view_tilt(view: float) -> Vector2:
+	var lean := Basis(Vector3.UP, view).inverse() * (car.basis * Vector3(tilt.x, 0, tilt.y))
+	return -Vector2(lean.x, lean.z)
+
+
+## 换了进度，或者天亮了：什么都不剩。
+func reset() -> void:
+	_omen = -1
+	_pairs.clear()
+	_eyes.visible = false
+	_eyes_shown = 0.0
+
+
+## 战斗在走的时候每帧调用。
+func tick(delta: float) -> void:
+	if not battle.is_night():
+		reset()
+		return
+	_run_omen(delta)
+	_run_eyes(delta)
+	_run_steps(delta)
+	Sounds.fade("crickets", -60.0 if is_quiet() else _CRICKETS - (8.0 if not player.is_outside() else 0.0))
+
+
+## 虫子不叫了：要么有东西正在靠近，要么已经到了。
+func is_quiet() -> bool:
+	return _omen >= 0 or battle.raiders_left() > 0
+
+
+# ---- 来之前 ----
+
+func _run_omen(delta: float) -> void:
+	var index := battle.next_wave()
+	if index < 0:
+		_omen = -1
+		return
+	if _omen != index:
+		_random.seed = hash([battle.state.clock.day, index, "omen"])
+		if battle.seconds_to_wave() > _random.randf_range(_LEAD.x, _LEAD.y):
+			_omen = -1
+			return
+		_begin_omen(index)
+	_omen_time += delta
+	for cue: String in _cues.keys():
+		if _omen_time < _cues[cue]:
+			continue
+		_cues.erase(cue)
+		var at := battle.focus() + Vector3(cos(_side), 0.05, sin(_side)) * _HOWL_FROM
+		match cue:
+			"howl":
+				Sounds.play_at("howl%d" % _random.randi_range(1, 2), at, 4.0, 0.06)
+			"dog":
+				# 狗不一定和丧尸在同一个方向，它只是先听见了。
+				Sounds.play_at("dog%d" % _random.randi_range(1, 2), battle.focus() + Vector3.FORWARD.rotated(Vector3.UP, _random.randf() * TAU) * _HOWL_FROM, 0.0, 0.05)
+			"eyes":
+				_open_eyes()
+
+
+func _begin_omen(index: int) -> void:
+	_omen = index
+	_omen_time = 0.0
+	_side = battle.wave_side(index)
+	_cues = {"howl": _random.randf_range(_HOWL_AFTER.x, _HOWL_AFTER.y), "eyes": _random.randf_range(_EYES_AFTER.x, _EYES_AFTER.y)}
+	if _random.randf() < _DOG_CHANCE:
+		_cues["dog"] = _random.randf_range(_DOG_AFTER.x, _DOG_AFTER.y)
+
+
+func _open_eyes() -> void:
+	_pairs.clear()
+	for i in clampi(battle.wave_size(_omen), 3, _PAIRS):
+		var angle := _side + _random.randf_range(-0.45, 0.45)
+		var away := _random.randf_range(_EYES_FROM.x, _EYES_FROM.y)
+		_pairs.append({"at": battle.focus() + Vector3(cos(angle), 0, sin(angle)) * away + Vector3.UP * _random.randf_range(0.95, 1.45),
+			"blink": _random.randf_range(0.5, 4.0), "speed": _random.randf_range(0.25, 0.7), "phase": _random.randf() * TAU})
+	_eyes_shown = 0.0
+	_eyes.visible = true
+
+
+## 眼睛慢慢往这边挪，偶尔眨一下，尸潮真的跑出来以后就灭了。
+func _run_eyes(delta: float) -> void:
+	if _pairs.is_empty():
+		return
+	_eyes_shown = clampf(_eyes_shown + (delta if _omen >= 0 else -delta), 0.0, 1.5)
+	if _eyes_shown <= 0.0 and _omen < 0:
+		_pairs.clear()
+		_eyes.visible = false
+		return
+	var here := battle.focus()
+	var open := minf(1.0, _eyes_shown / 0.8)
+	for i in _PAIRS:
+		var size := 0.0
+		var pose := Transform3D.IDENTITY
+		if i < _pairs.size():
+			var pair := _pairs[i]
+			var way: Vector3 = (here - pair["at"]) * Vector3(1, 0, 1)
+			if way.length() > 24.0:
+				pair["at"] += way.normalized() * pair["speed"] * delta
+			pair["blink"] -= delta
+			if pair["blink"] < -0.14:
+				pair["blink"] = randf_range(1.2, 5.0)
+			# 按真实大小，三十米外不到两个像素，远了就画大些。
+			size = open * maxf(1.0, way.length() / _EYES_REAL) if pair["blink"] >= 0.0 else 0.0
+			pose = Transform3D(Basis.looking_at(way.normalized()), pair["at"] + Vector3.UP * sin(_eyes_shown + pair["phase"] + Time.get_ticks_msec() * 0.0015) * 0.05)
+		for side in 2:
+			_eyes.multimesh.set_instance_transform(i * 2 + side, pose.translated_local(Vector3(-0.09 + side * 0.18, 0, 0)).scaled_local(Vector3.ONE * maxf(size, 0.001)))
+
+
+# ---- 跑近了 ----
+
+func _run_steps(delta: float) -> void:
+	_feet_left -= delta
+	_growl_left -= delta
+	if _feet_left > 0.0 and _growl_left > 0.0:
+		return
+	var here := battle.focus()
+	var near := battle.foes.filter(func(foe: Zombie) -> bool: return foe.alive and foe.hunting and foe.position.distance_to(here) < _HEAR)
+	if near.is_empty():
+		return
+	near.sort_custom(func(a: Zombie, b: Zombie) -> bool: return a.position.distance_squared_to(here) < b.position.distance_squared_to(here))
+	if _feet_left <= 0.0:
+		_feet_left = randf_range(0.9, 1.5)
+		Sounds.play_at("feet%d" % randi_range(1, 3), near[0].position, minf(4.0, near.size() * 0.8 - 4.0), 0.1)
+	if _growl_left <= 0.0:
+		_growl_left = randf_range(1.6, 4.5)
+		var foe: Zombie = near.pick_random()
+		var close := foe.position.distance_to(here) < 9.0
+		Sounds.play_at("snarl%d" % randi_range(1, 3) if close else "growl%d" % randi_range(1, 4), foe.chest(), -1.0 if close else 2.0, 0.12)
+
+
+# ---- 砸车 ----
+
+## 从 at 那边砸过来一下：铁皮响，车身往另一边歪，灯跟着闪。
+func _on_car_struck(at: Vector3, strength: float) -> void:
+	Sounds.play_at("bang%d" % randi_range(1, 3), at, linear_to_db(clampf(strength, 0.4, 1.6)), 0.1)
+	_hit_wagon = car.tow.nearest(at) if car.tow.is_hitched() else -1
+	var pose := car.transform if _hit_wagon < 0 else car.tow.bodies[_hit_wagon].transform
+	var way := pose.basis.inverse() * (at - pose.origin)
+	var side := Vector2(-way.z / maxf(1.0, car.outline_box().size.z * 0.5), way.x / maxf(1.0, car.half_width())).limit_length(1.0)
+	_push += side * _ROLL * clampf(strength, 0.4, 1.6) * sqrt(_STIFF)
+	_push = _push.limit_length(_ROLL * 2.0 * sqrt(_STIFF))
+	_flicker_left = _FLICKER
+	if not player.is_outside():
+		player.shake(0.35 * strength)
+		Sounds.buzz(25)
+
+
+## 每帧把车晃回来，车开着的时候不晃。
+func _process(delta: float) -> void:
+	_push -= (tilt * _STIFF + _push * _DAMP) * minf(delta, 0.03)
+	tilt += _push * minf(delta, 0.03)
+	if tilt.length_squared() + _push.length_squared() * 0.001 < 0.0004:
+		tilt = Vector2.ZERO
+		_push = Vector2.ZERO
+	car.lean(tilt, _hit_wagon)
+	if _flicker_left > 0.0:
+		_flicker_left -= delta
+		var dim := randf_range(0.1, 0.9) if _flicker_left > 0.0 and randf() < 0.6 else 1.0
+		sky.dim_lamp(dim)
+		car.dim_lights(dim)

@@ -35,7 +35,7 @@ func start(gun: String) -> void:
 	slot = gun
 	battle.manned_slot = gun
 	_idle = 0.0
-	_yaw = rad_to_deg(car.rotation.y + car.turret(gun).rotation.y)
+	_yaw = rad_to_deg(car.turret(gun).global_rotation.y)
 	_pitch = -14.0
 	_camera.make_current()
 	_aim()
@@ -84,7 +84,7 @@ func tick(firing: bool, delta: float) -> void:
 func _aim() -> void:
 	var head := car.turret(slot)
 	if not is_auto():
-		head.rotation.y = deg_to_rad(_yaw) - car.rotation.y
+		head.rotation.y = deg_to_rad(_yaw) - (head.get_parent() as Node3D).global_rotation.y
 	var turn := Basis.from_euler(Vector3(deg_to_rad(_pitch), deg_to_rad(_yaw), 0))
 	_camera.transform = Transform3D(turn, head.global_position + Vector3.UP * 1.55 + turn.z * 2.3)
 

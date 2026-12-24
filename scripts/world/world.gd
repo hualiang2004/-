@@ -55,6 +55,31 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 	"plan_van": {"action": "捡起图纸", "parts": _PLAN},
 	"plan_fire": {"action": "捡起图纸", "parts": _PLAN},
 	"plan_tesla": {"action": "捡起图纸", "parts": _PLAN},
+	# 合成机跳闸以后才用得上的大件，样子先占位。
+	"roof_kit": {"action": "拆下屋架", "big": true, "parts": [
+		[Vector3(0, 0.35, 0), Vector3(1.10, 0.30, 2.60), Shapes.WOOD],
+		[Vector3(0, 0.62, 0), Vector3(0.90, 0.20, 2.40), Shapes.DARK_WOOD],
+		[Vector3(0, 0.80, 0.7), Vector3(1.20, 0.12, 0.10), Shapes.STEEL], [Vector3(0, 0.80, -0.7), Vector3(1.20, 0.12, 0.10), Shapes.STEEL]]},
+	"old_trailer": {"action": "修好旧拖车", "big": true, "parts": [
+		[Vector3(0, 0.55, 0), Vector3(2.00, 0.16, 3.00), Shapes.RUST], [Vector3(0, 1.45, 0), Vector3(1.90, 1.70, 2.80), Shapes.CREAM],
+		[Vector3(-1.0, 0.36, 0.3), Vector3(0.20, 0.72, 0.72), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(1.0, 0.36, 0.3), Vector3(0.20, 0.72, 0.72), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 90)]]},
+	"cooler": {"action": "装上冷却机", "big": true, "parts": [
+		[Vector3(0, 0.75, 0), Vector3(1.50, 1.50, 1.10), Shapes.WHITE], [Vector3(0, 0.80, 0.56), Vector3(0.90, 0.90, 0.06), Shapes.BLUE_GLOW, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 1.58, 0), Vector3(1.30, 0.16, 0.90), Shapes.STEEL]]},
+	"wreck_fire": {"action": "切下车壳", "big": true, "parts": [
+		[Vector3(0, 1.10, 0), Vector3(2.30, 1.80, 4.60), Shapes.RED], [Vector3(0, 2.05, 0.3), Vector3(2.10, 0.20, 3.60), Shapes.RUST],
+		[Vector3(0, 1.55, -2.32), Vector3(1.90, 0.70, 0.06), Shapes.GLASS]]},
+	"big_gen": {"action": "装上发电机", "big": true, "parts": [
+		[Vector3(0, 0.80, 0), Vector3(1.40, 1.40, 2.40), Shapes.YELLOW], [Vector3(0, 0.12, 0), Vector3(1.60, 0.24, 2.60), Shapes.DARK_STEEL],
+		[Vector3(0.40, 1.75, 0.7), Vector3(0.18, 0.60, 0.18), Shapes.STEEL, Shapes.ROD]]},
+	"cooler_pad": {"action": "接上冷却机", "big": true, "parts": [
+		[Vector3(0, 0.06, 0), Vector3(1.60, 0.12, 1.20), Shapes.DARK_STEEL], [Vector3(0, 0.13, 0), Vector3(1.20, 0.02, 0.80), Shapes.BLUE_GLOW]]},
+	"gen_pad": {"action": "接上发电机", "big": true, "parts": [
+		[Vector3(0, 0.06, 0), Vector3(1.60, 0.12, 1.20), Shapes.DARK_STEEL], [Vector3(0, 0.13, 0), Vector3(1.20, 0.02, 0.80), Shapes.WARM_GLOW]]},
+	"blast_plate": {"action": "搬走防爆钢板", "big": true, "parts": [
+		[Vector3(0, 0.50, 0), Vector3(1.60, 0.12, 1.10), Shapes.STEEL], [Vector3(0, 0.66, 0.05), Vector3(1.60, 0.12, 1.10), Shapes.DARK_STEEL],
+		[Vector3(-0.60, 0.22, 0), Vector3(0.14, 0.44, 0.90), Shapes.DARK_WOOD], [Vector3(0.60, 0.22, 0), Vector3(0.14, 0.44, 0.90), Shapes.DARK_WOOD]]},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -503,17 +528,18 @@ func _show_card(cell: Cell, spot: ZonePlan.Spot, on: bool) -> void:
 		(card[0] as MultiMesh).set_instance_transform(card[1], _tree_pose(spot) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(spot.position.x, -40, spot.position.z)))
 
 
-## 车停到新位置，丧尸会绕着它走。box 是车身外框。
-func park_car(pose: Transform3D, box: AABB) -> void:
+## 车停到新位置，丧尸会绕着它走。每一截是 [姿势, 外框]，后面挂的车厢也算。
+func park_car(blocks: Array) -> void:
 	lift_car()
-	_parked = [pose, box]
-	grid.block_box(pose, box, 1)
+	_parked = blocks
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], 1)
 
 
 func lift_car() -> void:
-	if not _parked.is_empty():
-		grid.block_box(_parked[0], _parked[1], -1)
-		_parked.clear()
+	for block: Array in _parked:
+		grid.block_box(block[0], block[1], -1)
+	_parked = []
 
 
 ## 物理形状属于哪一件东西，墙和地面返回 -1。
@@ -605,6 +631,8 @@ func nearest_landmark(from: Vector3) -> String:
 	var nearest := INF
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
+			if LANDMARKS[id].get("big", false) and (not _state.flags.has(Quests.BIG_PARTS) or _state.flags.has(id)):
+				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if away < LANDMARK_REACH + (0.8 if id == "synth" else 0.0) and away < nearest:
 				nearest = away
@@ -632,7 +660,7 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has("sample")
 		"filter":
 			return not _state.flags.has("filter")
-		"plan_van", "plan_fire", "plan_tesla":
+		"plan_van", "plan_fire", "plan_tesla", "roof_kit", "old_trailer", "cooler", "wreck_fire", "big_gen", "blast_plate":
 			return not _state.flags.has(id)
 		"can":
 			return not _state.flags.has("can_joined")
