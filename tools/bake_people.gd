@@ -43,6 +43,12 @@ func _bake(folder: String, title: String) -> void:
 	var result := mesh.get_mesh()
 	# 骨头的名字、上一级和关节位置跟着网格走。
 	result.set_meta("bones", data["bones"])
+	# 主角穿防具时要换下几块，记住每块是哪些三角。
+	if title == "hero":
+		var lumps := {}
+		for lump: String in data["parts"]:
+			lumps[lump] = PackedInt32Array(data["parts"][lump])
+		result.set_meta("parts", lumps)
 	ResourceSaver.save(result, _TO.path_join(title + ".res"), ResourceSaver.FLAG_COMPRESS)
 	for end: String in ["", "_n"]:
 		DirAccess.copy_absolute(folder.path_join(title + end + ".png"), ProjectSettings.globalize_path(_TO.path_join(title + end + ".png")))

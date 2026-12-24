@@ -10,6 +10,7 @@ func run() -> void:
 	_test_icons()
 	_test_budget()
 	_test_people()
+	_test_gear()
 
 
 func _test_shapes() -> void:
@@ -81,3 +82,39 @@ func _test_people() -> void:
 		actor.fall_down()
 		actor.free()
 	_check(true, "每个角色都能动")
+
+
+## 七件防具都能穿、能脱，盖住的那几块真的换下来了，变成丧尸时收起来。
+func _test_gear() -> void:
+	var problems: Array[String] = []
+	var whole: ArrayMesh = load("res://assets/people/hero.res")
+	var lumps: Dictionary = whole.get_meta("parts")
+	var full := whole.surface_get_array_index_len(0)
+	var actor := ActorModel.new("hero")
+	tree.root.add_child(actor)
+	for id in ActorModel.GEAR:
+		var info: Dictionary = ActorModel.GEAR[id]
+		actor.wear(id if info["slot"] == "head" else "", id if info["slot"] == "body" else "")
+		var left := full
+		for lump: String in info["off"]:
+			left -= lumps[lump].size()
+		if actor._gear.size() != 1 or actor._mesh.mesh.surface_get_array_index_len(0) != left:
+			problems.append(id)
+		elif left / 3 + actor._gear[0].mesh.surface_get_array_index_len(0) / 3 > _MAX_TRIANGLES * 1.25:
+			problems.append(id + " 太重")
+		actor.swing(0.8)
+		for i in 6:
+			actor.animate(0.05, i * 0.8)
+	actor.wear("riot_helmet", "riot_suit")
+	actor.flash(Color.RED)
+	actor.set_look("zombie_hero")
+	if not actor._gear.is_empty():
+		problems.append("变成丧尸还穿着")
+	actor.set_look("hero")
+	if actor._gear.size() != 2:
+		problems.append("变回来没穿上")
+	actor.wear("", "")
+	if not actor._gear.is_empty() or actor._mesh.mesh != whole:
+		problems.append("脱不下来")
+	actor.free()
+	_check(problems.is_empty(), "七件防具都能穿能脱：%s" % [problems])
