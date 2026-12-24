@@ -36,6 +36,12 @@ def torso_skin(p):
         for k, v in arm_skin(q, side).items(): w[k] = v * s
     return w
 
+def body_skin(p):
+    """主角的上衣。只有离胳膊够近的地方才跟着胳膊走，抬手时腰侧不会被扯开。"""
+    w = torso_skin(p); q = mirror(p); v = q - SHO.astype(F); far = np.linalg.norm(v - (v @ DOWN.astype(F))[:, None] * DOWN.astype(F), axis=1); keep = smooth(.104, .070, far); y = p[:, 1]
+    up = smooth(.62, .72, y); top = smooth(.73, .83, y); rest = {'hips': 1 - up, 'spine': up * (1 - top), 'chest': up * top}
+    return {k: a * keep + rest.get(k, 0) * (1 - keep) for k, a in w.items()}
+
 def leg_skin(p):
     w = {}; y = p[:, 1]; up = smooth(.50, .60, y); side = smooth(.02, -.02, p[:, 0])
     k = smooth(.305 + .04, .305 - .04, y); f = smooth(.115, .075, y); w['hips'] = up
@@ -191,6 +197,7 @@ def shirt_shape(p):
     d = join(d, limb(p, (0, .90, .010), (0, .935, .012), .064, .054), .025) # 领子
     a = limb(q, SHO, SHO + DOWN * .150, .053, .050); a = a + folds(q, (30, 60, 30), .006)
     d = join(d, a, .028); d = join(d, limb(q, SHO + DOWN * .138, SHO + DOWN * .160, .0535, .0535), .008) # 卷起的袖口
+    d = np.maximum(d, np.where(q[:, 0] < -.17, (q - SHO.astype(F)) @ DOWN.astype(F) - .184, -1)) # 袖口切平，弯胳膊时边才整齐
     return d - folds(p, (16, 34, 16), .006)
 
 def fore_shape(p): return limb(p, SHO + DOWN * .13, WRI, .040, .031) + .004 * np.sin(np.clip(((p - ELB) @ DOWN) / .16, 0, 1) * math.pi) * -1
@@ -317,15 +324,15 @@ def hero():
     return [
         Part('head', head_shape, (-.19, .90, -.21), (.19, 1.36, .20), 900, face_paint(skin, '7a5a34', '2a1e24'), rigid('head'), 1.2, res=.0035, rough=.62, focus=lambda c: 1 + 1.1 * smooth(-.02, -.10, c[:, 2])),
         hair_part(hero_locks(), hair, hair_mass, 900),
-        Part('shirt', shirt_shape, (-.31, .58, -.15), (.31, .98, .15), 420, cloth('d9ccb0'), torso_skin, .85),
-        Part('vest', vest_shape, (-.17, .65, -.15), (.17, .97, .13), 420, vest_paint('5d6242'), torso_skin, 1.0, res=.0035),
+        Part('shirt', shirt_shape, (-.31, .58, -.15), (.31, .98, .15), 420, cloth('d9ccb0'), body_skin, .85),
+        Part('vest', vest_shape, (-.17, .65, -.15), (.17, .97, .13), 420, vest_paint('5d6242'), body_skin, 1.0, res=.0035),
         Part('scarf', scarf_shape, (-.13, .80, -.15), (.13, .99, .13), 200, cloth('b23f2c', '5a2a22'), rigid('chest'), 1.0),
         Part('belt', belt_shape, (-.16, .57, -.14), (.16, .67, .13), 170, belt_paint, rigid('hips'), 1.0),
         Part('pants', pants_shape, (-.20, .10, -.14), (.20, .66, .13), 470, pants_paint('4c5f4e', '7b5a3c'), leg_skin, .85),
         Part('fore', fore_shape, (-.40, .60, -.07), (-.17, .85, .07), 60, lambda p, n, b: np.tile(rgb(skin), (len(p), 1)), arm_skin, .9, twin=True),
         Part('hand', hand_shape, (-.46, .46, -.09), (-.30, .66, .06), 190, glove_paint('6b4a30', skin), arm_skin, 1.1, twin=True, res=.003),
         Part('boot', boot_shape, (-.18, -.01, -.17), (-.01, .18, .11), 175, boot_paint('6d4527'), boot_skin, 1.0, twin=True),
-        Part('pad', pad_shape, (.04, .84, -.10), (.24, 1.00, .10), 90, pad_paint, lambda p: {'arm_R': np.full(len(p), .6, F), 'chest': np.full(len(p), .4, F)}, 1.0, res=.003),
+        Part('pad', pad_shape, (.04, .84, -.10), (.24, 1.00, .10), 90, pad_paint, lambda p: {'arm_R': np.full(len(p), .6, F), 'chest': np.full(len(p), .4, F)}, 1.0, res=.003, loose=True),
         Part('pack', pack_shape, (-.15, .65, -.15), (.15, 1.00, .25), 440, pack_paint, rigid('chest'), .8, res=.0035),
     ]
 

@@ -11,7 +11,7 @@ extends RefCounted
 enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE, SOFT, ROUND }
 
 ## 材质种类，决定画成什么质感，和 painted.gdshader 里的编号一致。
-enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK }
+enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK, BIRCH }
 
 const SAND := Color(0.62, 0.52, 0.37)
 const GRAVEL := Color(0.50, 0.47, 0.43)
