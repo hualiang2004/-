@@ -104,4 +104,4 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 
 ## 素材许可
 
-模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），图标由模型渲染，音效由脚本合成。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Saira Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。
+模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），图标由模型渲染，音效由脚本合成。树木改自 [Quaternius](https://quaternius.com) 的 Stylized Nature 和 Ultimate Nature Pack（CC0）。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Saira Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。
