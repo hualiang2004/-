@@ -477,6 +477,8 @@ func _use_slot(key: String) -> void:
 				Sounds.play("pickup", -8.0)
 				player.set_look(state)
 				hud.show_toast(state.weapon().title())
+				# 黄框马上跳过去，不等状态栏下一次刷新。
+				_hud_feed.refresh(true)
 		"supply":
 			_on_action(id)
 		"kit":
@@ -520,7 +522,7 @@ func _man_gun() -> void:
 		_hide_player()
 		battle.visible = true
 		gunner.start(gunner.guns()[0])
-		hud.show_toast("%s\n拖动瞄准，按住攻击键开火。换武器键换下一座" % gunner.title()))
+		hud.show_toast("%s\n拖动瞄准，按住攻击键开火。点“换炮台”换下一座" % gunner.title()))
 
 
 func _leave_gun() -> void:

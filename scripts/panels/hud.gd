@@ -169,7 +169,8 @@ func _process(delta: float) -> void:
 	if not page_open:
 		for page in _pages():
 			page.can_forge = ui.state.base_mode == UIStateManager.Mode.BUILD
-	_walking.visible = not (page_open or build_panel.visible or ui.state.mode == UIStateManager.Mode.MODAL_POPUP)
+	var siting := ui.build.siting and build_panel.visible
+	_walking.visible = not (page_open or build_panel.visible and not siting or ui.state.mode == UIStateManager.Mode.MODAL_POPUP)
 	_bars_layer.visible = _walking.visible
 	boss_feel.visible = _walking.visible
 	# 首领的血条占着顶上，提示往下让。
@@ -186,7 +187,7 @@ func _process(delta: float) -> void:
 	_hurt.color.a = _hurt_left * 0.35
 
 	var own := ui.state.base_mode != UIStateManager.Mode.EXPLORE
-	_stick.visible = own and controls.is_stick_active()
+	_stick.visible = own and (siting or controls.is_stick_active())
 	var stick := _stick if own else ui.explore.stick
 	if controls.is_stick_active():
 		stick.show_at(controls.stick_center, controls.get_move())

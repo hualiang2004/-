@@ -45,10 +45,10 @@ static func where(key: String) -> String:
 		"home":
 			match key.get_slice(":", 1):
 				"straw":
-					return "摆在屋里，走过去再点“摆放”。"
+					return "摆在屋里。拿出来以后边走边挑地方。"
 				"fire":
-					return "摆在屋外空地上，走过去再点“摆放”。"
-			return "屋里屋外都能摆，走到想放的地方再点“摆放”。"
+					return "摆在屋外空地上。拿出来以后边走边挑地方。"
+			return "屋里屋外都能摆。拿出来以后边走边挑地方。"
 		"camp":
 			return "摆在车的周围，停车展开营地时就在那儿。"
 		"mount":

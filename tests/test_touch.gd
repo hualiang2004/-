@@ -7,7 +7,7 @@ func run() -> void:
 	await _start_game()
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_place_home, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
-			_settle, _test_first_steps, _test_two_fingers, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
+			_settle, _test_first_steps, _test_two_fingers, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
@@ -984,6 +984,70 @@ func _test_forge() -> void:
 	_check(not state.weapon().is_empty(), "手上还有武器")
 
 
+## 快捷栏：点一格就换武器，背包里能拖进来、拖出去，工作台点一下就开始摆。
+func _test_quick_bar() -> void:
+	var state := main.state
+	var panel := main.hud.bag_panel
+	if not main.flow.is_on_foot():
+		await _menu("exit")
+		await _seconds(0.5)
+	for i in 3 - state.weapons.size():
+		var made := Weapon.new()
+		made.ids.assign(["pipe"])
+		state.gain_weapon(made)
+	main.battle.clear()
+	await _seconds(0.3)
+	for index in [1, 0, 2]:
+		await _tap(main.hud.button("weapon:%d" % index))
+		_check(state.equipped == index, "点一下就换成第 %d 把" % (index + 1))
+	_check(not main.hud.button("swap").is_visible_in_tree(), "没有轮着换武器的键了")
+	await _menu("bag")
+	var slots: Array = range(8).map(func(i: int) -> Vector2: return panel.bar_slot(i).get_global_rect().get_center())
+	# 按住一会儿拎起来，拖到第八格。
+	var from: Vector2 = panel.grid().button("weapon:0").global_position
+	await _carry(from, slots[7], 0.4)
+	_check(state.quick.key(state, 7) == "weapon:0", "从背包拖进第八格：%s" % state.quick.key(state, 7))
+	await _carry(slots[7], slots[2], 0.0)
+	_check(state.quick.key(state, 2) == "weapon:0", "格子之间能挪")
+	await _carry(slots[2], from, 0.0)
+	_check(state.quick.find(state, "weapon:0") == -1, "拖出去就拿掉")
+	await _tap(panel.grid().button("weapon:0"))
+	await _tap_at(slots[2])
+	_check(state.quick.key(state, 2) == "weapon:0", "选中以后点空格子也能放")
+	# 大件拎不起来。
+	state.bag = ["fridge"]
+	panel.refresh()
+	await _carry(panel.grid().button("junk:fridge").global_position, slots[6], 0.4)
+	_check(not state.quick.key(state, 6).begins_with("junk"), "大件放不进去")
+	# 八格都满了，按“放进快捷栏”再点一格换掉。
+	var spare := state.quick.key(state, 2)
+	state.quick.clear(state, 2)
+	for i in 8:
+		if state.quick.key(state, i) == "":
+			state.quick._slots[i] = "supply:serum"
+	await _tap(panel.grid().button("weapon:0"))
+	var buttons := range(4).map(func(i: int) -> TouchButton: return panel.action_button(i)).filter(func(button: TouchButton) -> bool: return button.visible and button.text == "放进快捷栏")
+	_check(buttons.size() == 1, "说明卡上有“放进快捷栏”")
+	if not buttons.is_empty():
+		await _tap(buttons[0])
+		await _tap_at(slots[1])
+		_check(state.quick.key(state, 1) == spare, "满了就点一格换掉")
+	state.quick = QuickBar.new()
+	await _tap(panel.close_button())
+	await _frame()
+
+
+## 手指按下，等一会儿，拖过去松手。
+func _carry(from: Vector2, to: Vector2, wait: float) -> void:
+	_press(6, from)
+	await _seconds(wait)
+	for i in 6:
+		_drag(6, from.lerp(to, (i + 1) / 6.0), (to - from) / 6.0)
+		await _frame()
+	_lift(6)
+	await _frame()
+
+
 func _wait_roll() -> void:
 	var end := clock + 3.0
 	while main.forge.is_rolling() and clock < end:
@@ -1019,13 +1083,15 @@ func _test_bag() -> void:
 	await _tap(panel.grid().button("part:pipe"))
 	await _tap(panel.action_button(0))
 	_check(state.parts.get("pipe", 0) == pipes - 1, "能把部件敲成材料")
-	# 每一样都点开看看说明。
+	# 每一样都点开看看说明。分解机先停下，免得正要点的那件被它拿走。
+	state.factory.paused["grinder"] = true
 	for tab: int in [2, 0, 1]:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
 			await _tap(panel.grid().button(tile.key))
 			_check(panel.card.title() != "" and panel.card.note() != "" and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
 	state.factory.store("toilet")
+	state.factory.paused.erase("grinder")
 	await _tap(panel.tab_button(1))
 	await _tap(panel.grid().button("junk:toilet"))
 	await _tap(panel.action_button(0))

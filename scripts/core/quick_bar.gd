@@ -7,7 +7,7 @@ const SIZE := 8
 
 ## 新东西先往哪几格放。武器只占左边四格，右边留给药、吃的和能摆的东西，免得捡几把武器就塞满了。
 const _HOMES: Dictionary[String, Array] = {
-	"weapon": [0, 1, 2, 3], "supply:medkit": [4], "supply:food": [5], "supply": [6, 7, 3], "kit": [6, 7]}
+	"weapon": [0, 1, 2, 3], "supply:medkit": [4], "supply:food": [5], "supply": [7, 6, 3], "kit": [6, 7]}
 const _SUPPLIES: Array[String] = ["supply:medkit", "supply:food", "supply:serum"]
 
 var _slots: Array = []
@@ -111,6 +111,14 @@ func _welcome(state: GameState, wanted: String, home: String) -> void:
 			_slots[index] = thing
 			_noted[thing] = true
 			return
+	# 血清是救命的，挤掉一件等着摆的，那件回头再排队。
+	if home == "supply":
+		for index: int in _HOMES[home]:
+			var other: Variant = _slots[index]
+			if other is String and other.begins_with("kit:"):
+				_noted[other] = false
+				_slots[index] = thing
+				return
 
 
 static func _is_supply(thing: Variant) -> bool:

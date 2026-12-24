@@ -74,6 +74,7 @@ func _ready() -> void:
 	%Rotate.pressed.connect(rotate_pressed.emit.bind(90.0))
 	%Confirm.pressed.connect(confirm_pressed.emit)
 	bar.slot_pressed.connect(slot_pressed.emit)
+	bar.tail.hide()
 	%Remove.pressed.connect(func() -> void:
 		if _removable:
 			remove_pressed.emit()
@@ -198,6 +199,8 @@ func _show_page() -> void:
 	%PlaceButtons.visible = page == Page.PLACING
 	%ManageBox.visible = page == Page.MANAGE
 	top.visible = page == Page.MANAGE or siting
+	top.menu.visible = not siting
+	%PowerPanel.visible = not siting
 	bar.visible = siting
 	%TopActions.visible = page != Page.MANAGE
 

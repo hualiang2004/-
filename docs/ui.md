@@ -18,31 +18,41 @@ GameUI                        game_ui.tscn，整套界面的入口
 ├─ UIStateManager             四种模式，决定谁显示、哪些操作允许
 ├─ SafeArea                   避开刘海、挖孔和圆角
 │  ├─ CruiseHUD               cruise_hud.tscn
-│  │  ├─ Top                  HudTop，三个 HUD 共用。左上：等级、主线、正在攒；右上：菜单、车的耐久和油、时钟
+│  │  ├─ Top                  HudTop，三个 HUD 共用。左上：等级、血条、饱食、感染、主线、正在攒；右上：菜单、车的耐久和油、时钟
 │  │  ├─ RoutePanel           顶部中央：路线进度、下一个地点和距离
-│  │  ├─ Vitals               VitalPanel，三个 HUD 共用。底部中央：快捷格、手上的武器、血条、饱食、感染
 │  │  ├─ Side                 右下：停车、车内管理
 │  │  └─ Keys                 右下角：油门、刹车、车速
 │  ├─ ExploreHUD              explore_hud.tscn
 │  │  ├─ Stick                左下：虚拟摇杆
-│  │  ├─ Top、Vitals          同上
+│  │  ├─ Top                  同上
 │  │  ├─ Compass、Crosshair   顶部中央的方位条，准星
 │  │  ├─ Prompt/Interact      人物右边的提示“拾取 [物品名]”，靠近才出现
-│  │  └─ Keys                 右下角：攻击、换武器、手电、跳
+│  │  ├─ Bar                  Hotbar，底部中央八个快捷格，左边手电，右边背包
+│  │  └─ Keys                 右下角：攻击（画着手上的武器）、跳，站在炮台后面时是换炮台
 │  └─ BuildHUD                build_hud.tscn
-│     ├─ Top、Vitals          同上，进改造页时收起
+│     ├─ Top                  同上，进改造页时收起
 │     ├─ StockPanel           左上：材料
 │     ├─ Middle/PowerPanel    顶部中央：用电，超载变红
 │     ├─ TopActions           右上：完成、焊接部件
 │     ├─ ManageBox            右下：站在车里时的入口按钮
 │     ├─ Catalog              底部：分类标签和横向滚动的格子
 │     ├─ Detail               右下：选中一件的说明和造价
-│     └─ PlaceButtons         右侧：旋转 90°、确认放置、收回背包或取消
+│     ├─ PlaceButtons         右下，和攻击键同一个位置：放下、转一下、收回
+│     └─ Bar                  边走边摆时（siting）底部的快捷格
 ├─ Pages                      整屏的几页和标题画面，由 Hud 放进来
 └─ Popups
    ├─ EventPopup              event_popup.tscn，标题、描述、1 到 3 个选择
    └─ InventoryTransferPopup  inventory_transfer_popup.tscn，背包和车载箱两列
 ```
+
+## 快捷栏
+
+花凉 2026-12-24 选的甲方案：底部一排八格，武器、药、吃的、等着摆的东西混着放，点哪格就用哪格。
+
+- 每格放着什么记在 `scripts/core/quick_bar.gd`，跟着存档走。武器记的是那把武器本身，拆掉别的武器不会错位；别的记编号，`supply:medkit`、`kit:home:bench`。
+- 新东西自己进空格：武器占左边四格，急救包和食物是第五、第六格，等着摆的排在第七、第八格，纯装饰的不自动进。玩家拿掉的不会自己回来。
+- 走路时和背包页各有一个 `Hotbar`，大小和位置一样。背包页里按住格子拎起来往下拖，或者选中以后点“放进快捷栏”；拖出去就是拿掉。
+- 屏幕窄时格子自己缩小，给右边的跳和攻击键让位。
 
 ## 3D 那边在哪里接
 
@@ -56,7 +66,8 @@ GameUI                        game_ui.tscn，整套界面的入口
 | 摇杆 | `ui.explore.move_changed(direction)` | 移动人物，y 朝前 |
 | 攻击 | `ui.explore.attack_changed(on)` | 出手 |
 | 拾取、交互 | `ui.explore.interact_changed(on)` | 捡起准星对着的东西 |
-| 换武器 | `ui.explore.swap_pressed` | 换下一把 |
+| 快捷栏 | `ui.explore.bar.slot_pressed(index)`、`ui.build.slot_pressed(index)` | `hud.action_pressed` 发 `slot:第几格`，武器拿到手上，药和吃的用掉，能摆的开始摆 |
+| 换炮台 | `ui.explore.swap_pressed` | 换下一座，只在操作炮台时出现 |
 | 跳 | `ui.explore.jump_pressed` | `hud.action_pressed` 发一次 `jump`，操作炮台时收起来 |
 | 手电 | `ui.explore.flashlight_toggled(on)` | 开关灯 |
 | `OnFurnitureSelected` | `ui.build.furniture_selected(id)` | 生成半透明预览，然后调 `ui.build.show_placing(能不能放)` |

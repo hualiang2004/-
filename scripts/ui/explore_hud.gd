@@ -95,6 +95,8 @@ func _on_changed(field: StringName) -> void:
 	match field:
 		&"weapon_icon":
 			%Attack.icon = data.weapon_icon
+			# 单色的斧子图标自己就撑满了，武器的照片四周有空，放大些。
+			%Attack.icon_size = 130 if data.weapon_icon == null else 184
 		&"weapon_note":
 			%Attack.badge = data.weapon_note
 		&"car_angle":

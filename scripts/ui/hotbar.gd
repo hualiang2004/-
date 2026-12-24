@@ -14,7 +14,7 @@ signal slot_dropped(index: int, at: Vector2, cancelled: bool)
 const SIZE := 8
 const SLOT := 118.0
 ## 屏幕窄的时候格子跟着缩，右边要给攻击键和跳留出这么宽。
-const _KEEP := 422.0
+const _KEEP := 412.0
 const _GAP := 8.0
 ## 手指挪开这么远才算拖。
 const _TAP := 16.0
@@ -95,7 +95,8 @@ func _ready() -> void:
 ## 八格整体正好在屏幕中间，两边的按钮往外排。
 func _fit() -> void:
 	var room: float = get_parent().size.x
-	var side := clampf((room - _KEEP * 2.0 - _GAP * SIZE) / (SIZE + 1.0), 90.0, SLOT)
+	# 从正中间往右，要排下四格半的缝、四格，再加背包那一格。
+	var side := clampf((room * 0.5 - _KEEP - _GAP * 4.5) / 5.0, 84.0, SLOT)
 	for slot in _slots:
 		slot.icon_size = roundi(side * 0.8)
 	for child: Control in get_children():

@@ -27,6 +27,8 @@ var vehicle: Dictionary[String, int] = {"钢铁": 40, "布料": 15, "罐头": 6}
 var world_touches := 0
 
 var _held := ""
+## 手上是快捷栏第几格。
+var _in_hand := 0
 var _log := Label.new()
 var _cruising := true
 var _target_left := 3.0
@@ -60,13 +62,23 @@ func _ready() -> void:
 	data.car_level = 4
 	data.track_title = "双层面包车"
 	data.track_needs = [[null, 52, 70], [null, 18, 18]]
-	data.weapon_name = "战斧"
-	data.weapon_note = "精良"
-	data.weapon_color = Color("62d957")
-	ui.explore.set_quick([_action("medkit", "", "medkit", "2"), _action("food", "", "hunger", "3")])
+	_show_bar()
+	ui.explore.set_bag(_action("bag", "背包", "bag", "5/14"))
 	for hud: HudBase in [ui.cruise, ui.explore, ui.build]:
-		hud.set_top([_action("bag", "背包", "bag", "5/14"), _action("tree", "成长", "grow", "!"), _action("map", "地图", "map", "")])
+		var menu: Array[UiAction] = [_action("bag", "背包", "bag", "5/14"), _action("tree", "成长", "grow", "!"), _action("map", "地图", "map", "")]
+		hud.set_top(menu.slice(1) if hud == ui.explore else menu)
 	_show_furniture()
+
+
+## 快捷栏：两把武器、急救包、食物、一件等着摆的，后面空着。
+func _show_bar() -> void:
+	var items: Array[UiItem] = []
+	for row: Array in [["axe", "attack", ""], ["gun", "gun", "24"], ["medkit", "medkit", "2"], ["food", "hunger", "3"], ["bed", "decorate", ""]]:
+		var item := UiItem.make(row[0], "", "", row[2])
+		item.glyph = row[1]
+		items.append(item)
+	items.resize(Hotbar.SIZE)
+	ui.explore.bar.show_slots(items, _in_hand)
 
 
 # ---- 接线范例：3D 那边要接的信号都在这里 ----
@@ -90,7 +102,12 @@ func _connect_ui() -> void:
 	ui.explore.attack_changed.connect(func(on: bool) -> void: note("攻击 %s" % on))
 	ui.explore.interact_changed.connect(_on_interact)
 	ui.explore.flashlight_toggled.connect(func(on: bool) -> void: note("手电筒 %s" % on))
-	ui.explore.swap_pressed.connect(func() -> void: note("换武器"))
+	ui.explore.swap_pressed.connect(func() -> void: note("换炮台"))
+	ui.explore.bar.slot_pressed.connect(func(index: int) -> void:
+		note("快捷栏第 %d 格" % (index + 1))
+		if index < 2:
+			_in_hand = index
+			_show_bar())
 	ui.explore.jump_pressed.connect(func() -> void: note("跳"))
 	ui.explore.action_pressed.connect(func(id: String) -> void:
 		note("快捷键 " + id)
