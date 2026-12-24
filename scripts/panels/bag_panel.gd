@@ -21,6 +21,7 @@ const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"serum": "清掉全部感染，变成丧尸也能变回来。",
 	"ammo": "枪和车顶炮台都要用。开枪自动消耗，在“改造”的补给页能做。",
 }
+const _ANTIBODY := "从大家伙身上抽出来的。\n最后一夜倒进合成机，每份能少守一波。"
 const _MATERIAL_NOTES: Dictionary[String, String] = {
 	"scrap": "拆汽车、货架、柜子，再交给分解机。造车壳、装甲和机器都要用。",
 	"wood": "捡树枝、砍树、拆家具。工具越好，一棵树得的木头越多。",
@@ -39,6 +40,9 @@ var card := InfoCard.new()
 var _tab := Tab.BAG
 var _kind := "all"
 var _chosen := ""
+## 说明卡正在给武器挑晶体，和挑中的那颗。
+var _fitting := false
+var _gem := ""
 ## 离车够近，或者人在车里，才能动储物箱。
 var _near_car := true
 var _grid := TileGrid.new()
@@ -104,6 +108,10 @@ func _ready() -> void:
 
 	row.add_child(card)
 	card.action_pressed.connect(_press_action)
+	card.choice_pressed.connect(func(index: int) -> void:
+		Sounds.play("tap", -12.0)
+		_gem = _gems_for(state.weapons[int(_chosen.get_slice(":", 1))])[index]
+		refresh())
 
 
 func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
@@ -153,6 +161,7 @@ func _on_kind(kind: String) -> void:
 func _reset() -> void:
 	_grid.first_page()
 	_chosen = ""
+	_fitting = false
 	refresh()
 
 
@@ -163,7 +172,7 @@ func refresh() -> void:
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:"))
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:"))
 			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
@@ -214,6 +223,13 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
+	if state.antibody > 0:
+		tiles.append(_tile("supply:antibody", Bosses.title("supply:antibody"), str(state.antibody)))
+		tiles[-1].picture = treasure("supply:antibody")
+	for gem in state.gems:
+		if state.gems[gem] > 0:
+			tiles.append(_tile("gem:" + gem, Bosses.gem_name(gem), str(state.gems[gem])))
+			tiles[-1].picture = treasure("gem:" + gem)
 	for material in Catalog.MATERIALS:
 		if state.chips.get(material, 0) > 0:
 			tiles.append(_tile("material:" + material, Catalog.MATERIALS[material], str(state.chips[material])))
@@ -264,6 +280,7 @@ func _tile(key: String, title: String, badge: String) -> TileGrid.Tile:
 	tile.badge = badge
 	tile.on_press = func() -> void:
 		_chosen = key
+		_fitting = false
 		refresh()
 	return tile
 
@@ -280,10 +297,18 @@ func _show_detail() -> void:
 	var picture := Icons.icon(_chosen)
 	match _chosen.get_slice(":", 0):
 		"weapon":
-			_show_weapon(int(id))
+			if _fitting:
+				_show_fitting(int(id))
+			else:
+				_show_weapon(int(id))
+		"gem":
+			_show_gem(id)
 		"armor":
 			_calls = GearCard.fill(card, state, id, _done)
 			return
+		"supply" when id == "antibody":
+			card.show_head("用品", Bosses.title(_chosen), _ANTIBODY, _BLUE, treasure(_chosen))
+			card.show_rows([["手上有", "%d 份" % state.antibody]])
 		"supply":
 			card.show_head("用品", "%s" % Props.SUPPLIES[id], _SUPPLY_NOTES[id], _BLUE, picture)
 			card.show_rows([["手上有", "%d 份" % state.supplies[id] if id != "ammo" else "%d 发" % state.supplies[id]]])
@@ -341,6 +366,67 @@ func _show_weapon(index: int) -> void:
 		Sounds.play("break", -6.0)
 		state.scrap_weapon(index)
 		_done())
+	if not _gems_for(weapon).is_empty():
+		_add_action("镶晶体" if weapon.gem == "" else "换晶体", TouchButton.Look.NORMAL, func() -> void:
+			_fitting = true
+			_gem = ""
+			refresh())
+
+
+# ---- 特殊晶体 ----
+
+## 这把武器能挑的：手上有的，和已经镶着的那颗。
+func _gems_for(weapon: Weapon) -> Array[String]:
+	return Weapon.PERKS.keys().filter(func(gem: String) -> bool: return state.gems.get(gem, 0) > 0 or gem == weapon.gem)
+
+
+## 给第几把武器挑晶体：上面几格挑一颗，看清效果再镶。
+func _show_fitting(index: int) -> void:
+	var weapon := state.weapons[index]
+	var gems := _gems_for(weapon)
+	if gems.is_empty():
+		_fitting = false
+		_show_weapon(index)
+		return
+	if not _gem in gems:
+		_gem = weapon.gem if weapon.gem != "" else gems[0]
+	card.show_head("镶晶体", weapon.title(), "", weapon.color(), Portraits.of(weapon, true))
+	card.show_choices(gems.map(func(gem: String) -> Array:
+		return [treasure("gem:" + gem), Weapon.PERKS[gem]["name"] + ("·镶着" if gem == weapon.gem else ""), "" if gem == weapon.gem else str(state.gems[gem])]), gems.find(_gem))
+	var problem := Bosses.fit_problem(state, index, _gem) if _gem != weapon.gem else ""
+	card.show_text("%s：%s%s" % [Bosses.gem_name(_gem), Weapon.PERKS[_gem]["note"], "\n" + problem if problem != "" else ""], Color("ffe3a0"))
+	if _gem == weapon.gem:
+		_add_action("取下来", TouchButton.Look.NORMAL, func() -> void:
+			Bosses.take_out(state, index)
+			_done())
+	else:
+		_add_action("镶上去" if weapon.gem == "" else "换上这颗", TouchButton.Look.PRIMARY, func() -> void:
+			_set_gem(index, _gem), problem == "")
+	_add_action("返回", TouchButton.Look.NORMAL, func() -> void:
+		_fitting = false
+		refresh())
+
+
+func _show_gem(gem: String) -> void:
+	card.show_head("特殊晶体", Bosses.gem_name(gem), "镶进武器：" + str(Weapon.PERKS[gem]["note"]), Hero.CRYSTALS["gold"]["color"].darkened(0.2), treasure("gem:" + gem))
+	card.show_rows([["手上有", "%d 颗" % state.gems[gem]]])
+	var held := state.weapon()
+	if held.is_empty():
+		card.show_text("先拿一把武器在手上。")
+		return
+	var problem := Bosses.fit_problem(state, state.equipped, gem)
+	card.show_text(problem if problem != "" else "手上是%s%s。" % [held.title(), "，已经镶着" + Bosses.gem_name(held.gem) if held.gem != "" else ""])
+	_add_action("镶到手上这把", TouchButton.Look.PRIMARY, func() -> void:
+		_chosen = "weapon:%d" % state.equipped
+		_set_gem(state.equipped, gem), problem == "")
+
+
+## 镶上去，回到那把武器的说明。换下来的那颗自己回背包。
+func _set_gem(index: int, gem: String) -> void:
+	if Bosses.fit(state, index, gem):
+		Sounds.play("weld", -6.0)
+	_fitting = false
+	_done()
 
 
 ## 一行数值，和手上那把差多少写在最右边，差得很小就不写。

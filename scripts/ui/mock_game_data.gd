@@ -91,6 +91,7 @@ func _connect_ui() -> void:
 	ui.explore.interact_changed.connect(_on_interact)
 	ui.explore.flashlight_toggled.connect(func(on: bool) -> void: note("手电筒 %s" % on))
 	ui.explore.swap_pressed.connect(func() -> void: note("换武器"))
+	ui.explore.jump_pressed.connect(func() -> void: note("跳"))
 	ui.explore.action_pressed.connect(func(id: String) -> void:
 		note("快捷键 " + id)
 		if id == "bag":

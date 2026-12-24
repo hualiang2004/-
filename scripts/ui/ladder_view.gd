@@ -16,6 +16,7 @@ class Card:
 	var title := ""
 	var icon: Texture2D
 	var glyph := "" ## 没有图片时画哪个图标
+	var shaded := false ## 只画剪影
 	var foot := ""
 	var mark := Mark.OPEN
 	var progress := 0.0 ## 材料投了几成
@@ -201,7 +202,7 @@ func _draw_card(card: Card, area: Rect2, picked: bool) -> void:
 	if card.icon != null:
 		var shape := card.icon.get_size()
 		var fit := shape * minf(picture.size.x / shape.x, picture.size.y / shape.y)
-		draw_texture_rect(card.icon, Rect2(picture.get_center() - fit * 0.5, fit), false, Color(0.6, 0.7, 0.78, 0.75) if locked else Color.WHITE)
+		draw_texture_rect(card.icon, Rect2(picture.get_center() - fit * 0.5, fit), false, UiTheme.SHADE if card.shaded else (Color(0.6, 0.7, 0.78, 0.75) if locked else Color.WHITE))
 	elif card.glyph != "":
 		UiGlyph.paint(self, card.glyph, picture.grow(-16), Color(UiTheme.DIM, fade))
 	UiTheme.draw_text(self, area.position + Vector2(18, 34), card.kind, 24, Color(UiTheme.TAG, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)

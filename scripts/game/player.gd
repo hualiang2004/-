@@ -216,7 +216,8 @@ func facing() -> Vector3:
 
 
 func shake(amount: float) -> void:
-	_shake = minf(1.0, maxf(_shake, amount))
+	if Comfort.shaking:
+		_shake = minf(1.0, maxf(_shake, amount))
 
 
 func is_moving() -> bool:

@@ -9,6 +9,9 @@ signal car_struck(at: Vector3, strength: float)
 ## 这一帧打斗走过了，夜里的动静跟着走，见 Dread。
 signal ticked(delta: float)
 signal crystal_found(tier: String)
+## 打中首领掉了多少血，和往哪边推的；首领打中人，人掉了多少血。给界面做反馈用。
+signal boss_hit(boss: Boss, amount: float, push: Vector3)
+signal boss_struck(amount: float)
 ## 打赢了一个首领，things 是掉的特殊晶体、图纸、抗体的图标键。
 signal boss_fell(id: String, things: Array[String])
 
@@ -428,7 +431,10 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 	if not quiet:
 		foe.flash(Color.WHITE)
 		foe.shove(push, push.length())
-		effects.number(foe.chest() + Vector3.UP * 0.7, str(roundi(amount)), Color(1, 0.92, 0.55) if amount < 40 else Color(1, 0.5, 0.2))
+		if foe is Boss:
+			boss_hit.emit(foe, amount, push)
+		else:
+			effects.number(foe.chest() + Vector3.UP * 0.7, str(roundi(amount)), Color(1, 0.92, 0.55) if amount < 40 else Color(1, 0.5, 0.2))
 	elif randf() < 0.2:
 		effects.ember(foe.position + Vector3.UP * 0.5)
 	if foe.health <= 0.0:
@@ -436,14 +442,17 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
-	_hurt_player(amount, bite)
+	_hurt_player(amount, bite, false, foe is Boss)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
 		foe.shove(foe.position - player.position, 2.0)
 
 
-func _hurt_player(amount: float, bite: float, acid := false) -> void:
+func _hurt_player(amount: float, bite: float, acid := false, by_boss := false) -> void:
+	var before := state.health
 	state.hurt(amount, bite, acid)
-	player.shake(0.5)
+	if by_boss:
+		boss_struck.emit(before - state.health)
+	player.shake(0.9 if by_boss else 0.5)
 	player.model.flash(Color(1, 0.15, 0.1))
 	player.model.flinch()
 	effects.burst(player.position + Vector3.UP, Shapes.RED, 4, 0.07)
@@ -478,7 +487,7 @@ func throw_at(from: Vector3, target: Vector3, color: Color, reach: float, amount
 		if state == null:
 			return
 		effects.burst(target + Vector3.UP * 0.2, color, 8, 0.14)
-		_splash(target, reach, amount, 5.0, acid)
+		_splash(target, reach, amount, 5.0, acid, true)
 		if pool > 0.0:
 			add_pool(target, reach, pool, amount * 0.25, acid))
 
@@ -533,7 +542,7 @@ func sweep(at: Vector3, reach: float, amount: float, bite: float, facing := Vect
 	var away := (player.position - at) * Vector3(1, 0, 1)
 	if facing == Vector3.ZERO or away.length() < 0.6 or facing.dot(away.normalized()) > -0.2:
 		if player.is_outside() and not driving and not player.is_high() and away.length() < reach:
-			_hurt_player(amount, bite)
+			_hurt_player(amount, bite, false, true)
 	if car.distance_to(at) < reach * 0.6:
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
 		hurt_car(amount)
@@ -557,12 +566,12 @@ func slam(foe: Zombie, amount: float) -> void:
 
 
 ## 一片范围里的人和车都受伤。站在升降架上只有酸液溅得到，焊了钢板的再挡掉一半。
-func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := false) -> void:
+func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := false, by_boss := false) -> void:
 	if state == null:
 		return
 	if player.is_outside() and not driving and Vector2(player.position.x - at.x, player.position.z - at.z).length() < reach:
 		if not player.is_high():
-			_hurt_player(amount, bite, acid)
+			_hurt_player(amount, bite, acid, by_boss)
 		elif acid:
 			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
@@ -604,7 +613,8 @@ func _land_swing() -> void:
 		else:
 			_elements(foe, weapon)
 		_strike(foe, amount * randf_range(0.9, 1.1), offset.normalized() * (3.0 + weapon.weight() * 0.5), weapon, true)
-		effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
+		if not foe is Boss:
+			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
 		hits += 1
 		if hits >= weapon.targets():
 			break
