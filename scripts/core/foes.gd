@@ -51,6 +51,11 @@ const _POOL: Array[Array] = [
 	["screamer", 1, 7], ["fat", 2, 9], ["riot", 3, 10]]
 
 
+## 一种丧尸或者首领的资料。
+static func info(kind: String) -> Dictionary:
+	return Bosses.ALL[kind] if Bosses.ALL.has(kind) else ALL[kind]
+
+
 ## 每守过一夜，后来的丧尸都更耐打一点。
 static func toughness(nights: int) -> float:
 	return 1.0 + 0.15 * mini(nights, 12)
@@ -80,14 +85,14 @@ static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := f
 	for i in count:
 		result.append(pick(nights, wild, random))
 	if boss:
-		result.append("brute")
+		result.append("zero")
 	return result
 
 
 ## 打死以后掉哪些晶体。bonus 是运气加成，0.3 表示机会多三成。
 static func drops(kind: String, elite: bool, bonus: float, random: RandomNumberGenerator) -> Array[String]:
 	var result: Array[String] = []
-	var chances: Dictionary = ALL[kind]["crystal"]
+	var chances: Dictionary = info(kind).get("crystal", {})
 	for tier: String in chances:
 		if random.randf() < chances[tier] * (1.0 + bonus):
 			result.append(tier)
