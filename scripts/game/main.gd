@@ -129,7 +129,7 @@ func _ready() -> void:
 	driver.picked.connect(_on_driver_picked)
 	driver.route_ended.connect(_on_route_ended)
 	driver.stranded.connect(func() -> void:
-		hud.show_toast("这儿转不开身，把车倒回马路上接着走")
+		hud.show_toast("这儿过不去，绕到前面的马路上接着走")
 		_switch(driver.put_on_road))
 	hud.map_panel.closed.connect(hud.map_panel.close)
 	hud.map_panel.pin_pressed.connect(func(at: Vector3) -> void:
