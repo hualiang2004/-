@@ -491,6 +491,7 @@ func _mount_offer(id: String) -> BuildPanel.Offer:
 		_offer_kit(offer, build.fit_problem(kit), build.kits[kit], _start_siting.bind("mount:" + kit))
 	elif not used.is_empty() and not info.has("gun"):
 		offer.undo = "拆下"
+		offer.undo_removes = true
 		offer.can_undo = build.unmount_problem(used[-1]) == ""
 		offer.on_undo = func() -> void:
 			build.unmount(used[-1])
@@ -516,6 +517,7 @@ func _gun_offer(slot: String) -> BuildPanel.Offer:
 	else:
 		offer.cost = "已经满级"
 	offer.undo = "拆下"
+	offer.undo_removes = true
 	offer.can_undo = build.unmount_problem(slot) == ""
 	offer.on_undo = func() -> void:
 		build.unmount(slot)

@@ -229,6 +229,13 @@ func _test_build() -> void:
 	_touch(2, strip - Vector2(300, 0), false)
 	_check(chosen.is_empty() and ui.build.item_view()._scroll > 20.0, "横着拖是滚动")
 	_check(not ui.build.get_node("%PlaceButtons").visible, "没拿东西时不显示三个按钮")
+	var detail := BuildHUD.Detail.new()
+	for pair: Array in [["拆下", true], ["升级", false]]:
+		detail.undo = pair[0]
+		detail.undo_removes = pair[1]
+		ui.build.show_detail(detail)
+		_check((ui.build.named_button("undo").look == TouchButton.Look.DANGER) == pair[1], "只有拆东西的键是红的：" + pair[0])
+	ui.build.show_detail(null)
 	ui.build.item_view()._speed = 0.0
 	await _tap(ui.build.item_view().reveal("toilet"))
 	_check(chosen == ["toilet"] and ui.build.page == BuildHUD.Page.PLACING and ui.build.named_button("confirm").is_visible_in_tree(), "点一下选中，出现三个按钮")
