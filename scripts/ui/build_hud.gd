@@ -37,6 +37,7 @@ class Detail:
 	var can_act := false
 	var undo := ""
 	var can_undo := false
+	var undo_removes := false ## 第二个键会把东西拆掉，才用红色
 	var progress := -1.0 ## 分批投料的进度，负数不显示
 
 
@@ -141,6 +142,7 @@ func show_detail(detail: Detail) -> void:
 	%DetailUndo.text = detail.undo
 	%DetailUndo.visible = detail.undo != ""
 	%DetailUndo.disabled = not detail.can_undo
+	%DetailUndo.look = TouchButton.Look.DANGER if detail.undo_removes else TouchButton.Look.NORMAL
 
 
 ## 手上拿着东西。removable 表示它原来就摆着，这时收回发 remove_pressed；新拿出来的发 cancel_pressed。两样都是回背包。
