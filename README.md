@@ -65,6 +65,9 @@
 | `scripts/core/quests.gd` | 主线的每一步 |
 | `scripts/world/world_map.gd` | 整张地图：哪一格是什么地方，马路怎么走，任务地点在哪 |
 | `scripts/world/zone_plan.gd` | 每一格里摆些什么 |
+| `scripts/world/city_plan.gd`、`wild_plan.gd` | 城区，还有湖边、隧道、放升级大件的院子这些要一处处摆的地方 |
+| `scripts/world/lands.gd` | 十一种地形各自的颜色、树、土坡和丧尸 |
+| `scripts/world/water.gd`、`backdrop.gd` | 湖和江；天边的群山、城市天际线和烟 |
 | `scripts/core/` 其余 | 纯规则：流程、拼装、存档，不碰画面 |
 | `scripts/world/world.gd` | 边走边把附近的格子摆出来，走远了收掉 |
 | `scripts/game/shop.gd` | 修车铺：工作台、草床、门、料堆 |

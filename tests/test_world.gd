@@ -5,6 +5,7 @@ extends "res://tests/test_case.gd"
 func run() -> void:
 	_test_roads()
 	_test_world_is_playable()
+	_test_convoy()
 
 
 ## 整张地图：东西不重叠，任务地点和绝大多数东西都走得到。
@@ -22,6 +23,8 @@ func _test_world_is_playable() -> void:
 		for wall in plan.walls:
 			if wall.box.position.y < 1.5:
 				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+		for bank in plan.banks() + Water.banks(index):
+			patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
 		for i in plan.spots.size():
 			var spot := plan.spots[i]
 			if not Props.ALL[spot.prop].get("walk", false):
@@ -49,9 +52,14 @@ func _test_world_is_playable() -> void:
 		for landmark in plan.landmarks:
 			marks[landmark] = plan.landmarks[landmark]
 			var at := Vector2(plan.landmarks[landmark].x, plan.landmarks[landmark].z)
+			var foot := Rect2(at, Vector2.ZERO)
+			if ZonePlan.BIG.has(landmark):
+				# 大件自己挡路，走到边上就算到了。
+				foot = ZonePlan.big_area(landmark, plan.landmarks[landmark])
+				patch.block(foot, 1)
 			_check(starts.any(func(from: Vector3) -> bool:
 				var path := grid.path(from, plan.landmarks[landmark])
-				return path.size() > 0 and path[-1].distance_to(at) < 1.8), "%s的任务地点走得到：%s" % [name, landmark])
+				return path.size() > 0 and path[-1].distance_to(path[-1].clamp(foot.position, foot.end)) < 1.8), "%s的任务地点走得到：%s" % [name, landmark])
 		spots += plan.spots.size()
 		crowded = maxf(crowded, plan.spots.size())
 	print("整张地图 %d 件东西，最挤的一格 %d 件" % [spots, crowded])
@@ -89,6 +97,82 @@ func _test_roads() -> void:
 			if spot.prop != "blockade" and not Props.TRUNKS.has(spot.prop) and WorldMap.road_distance(spot.position) < 1.0:
 				littered.append("%d %s" % [index, spot.prop])
 	_check(littered.is_empty(), "马路中线上没有东西挡着：%s" % [littered.slice(0, 5)])
+
+
+## 最大的车挂两节车厢，能开进放大件的院子、停到每样大件旁边再开出来，也能穿过隧道。
+func _test_convoy() -> void:
+	# 每条路线：哪一格、拐弯半径、沿途的点（从格子中心算）、要停到谁旁边。
+	var trips: Array[Array] = [
+		[Vector2i(2, 3), 6.5, [Vector2(0, 72), Vector2(0, 47.4), Vector2(-16.6, 47.4), Vector2(-16.6, 17), Vector2(0, 17), Vector2(0, -30)], ["roof_kit", "old_trailer", "cooler"]],
+		[Vector2i(7, 5), 6.5, [Vector2(0, 60), Vector2(0, 25.4), Vector2(14, 25.4), Vector2(14, -4.6), Vector2(0, -4.6), Vector2(0, -40)], ["big_gen", "wreck_fire"]],
+		[Vector2i(8, 1), 5.4, [Vector2(0, 45), Vector2(0, 7.4), Vector2(19.6, 7.4), Vector2(19.6, -3.6), Vector2(0, -3.6), Vector2(0, 40)], ["cooler_pad", "gen_pad"]],
+		[Vector2i(8, 1), 5.4, [Vector2(0, -10), Vector2(0, 28.8), Vector2(-20.6, 28.8), Vector2(-20.6, 41.4), Vector2(0, 41.4), Vector2(0, 72)], ["blast_plate"]],
+		[Vector2i(8, 3), 6.0, [Vector2(0, 60), Vector2(0, -60)], []],
+	]
+	for trip in trips:
+		var index := WorldMap.index_of(trip[0])
+		var plan := ZonePlan.new(index)
+		var here := Vector2(plan.origin.x, plan.origin.z)
+		var solid: Array[Rect2] = []
+		for wall in plan.walls:
+			if wall.box.position.y < 6.0:
+				solid.append(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z))
+		for spot in plan.spots:
+			if spot.prop != "blockade" and not Props.ALL[spot.prop].get("walk", false):
+				solid.append(spot.foot())
+		for bank in plan.banks() + Water.banks(index):
+			solid.append(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z))
+		for id in plan.landmarks:
+			if ZonePlan.BIG.has(id):
+				solid.append(ZonePlan.big_area(id, plan.landmarks[id]))
+		var way := _smooth(trip[2], trip[1])
+		var hits: Dictionary[String, bool] = {}
+		var closest: Dictionary[String, float] = {}
+		for i in range(80, way.size()):
+			# 车头和两节车厢各是一段弦，前后隔着车钩。点和点相隔四分之一米。
+			for part: Array in [[0, 37, 3.2], [40, 56, 2.7], [59, 75, 2.7]]:
+				var front := way[i - part[0]] + here
+				var back := way[i - part[1]] + here
+				var box := Rect2(0, -part[2] * 0.5, front.distance_to(back), part[2])
+				var pose := Transform2D((back - front).angle(), front)
+				var around := pose * box
+				for block in solid:
+					if block.intersects(around) and _overlaps(pose, box, block):
+						hits["%s" % [block.get_center() - here]] = true
+			for id: String in trip[3]:
+				var foot := ZonePlan.big_area(id, plan.landmarks[id])
+				closest[id] = minf(closest.get(id, INF), (way[i] + here).distance_to((way[i] + here).clamp(foot.position, foot.end)))
+		_check(hits.is_empty(), "挂着两节车厢能开过%s，撞到 %s" % [WorldMap.title(index), hits.keys().slice(0, 5)])
+		for id in closest:
+			_check(closest[id] < 7.0, "长车能停到%s旁边，差 %.1f 米" % [id, closest[id]])
+
+
+## 把折线的拐角磨圆，每四分之一米一个点。
+static func _smooth(corners: Array, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array([corners[0]])
+	var add := func(to: Vector2) -> void:
+		var from := points[-1]
+		for i in range(1, maxi(1, roundi(from.distance_to(to) / 0.25)) + 1):
+			points.append(from.lerp(to, float(i) / maxi(1, roundi(from.distance_to(to) / 0.25))))
+	for i in range(1, corners.size() - 1):
+		var into: Vector2 = (corners[i] - corners[i - 1]).normalized()
+		var out: Vector2 = (corners[i + 1] - corners[i]).normalized()
+		add.call(corners[i] - into * radius)
+		var middle: Vector2 = corners[i] - into * radius + out * radius
+		var steps := ceili(radius * PI * 0.5 / 0.25)
+		for j in range(1, steps + 1):
+			points.append(middle + (-out * cos(PI * 0.5 * j / steps) + into * sin(PI * 0.5 * j / steps)) * radius)
+	add.call(corners[-1])
+	return points
+
+
+## 斜着的长方形和一块正的地方有没有叠上，按半米一个点查。
+static func _overlaps(pose: Transform2D, box: Rect2, block: Rect2) -> bool:
+	for x in ceili(box.size.x / 0.5) + 1:
+		for y in ceili(box.size.y / 0.5) + 1:
+			if block.has_point(pose * (box.position + Vector2(minf(x * 0.5, box.size.x), minf(y * 0.5, box.size.y)))):
+				return true
+	return false
 
 
 static func _back(arm: int) -> int:

@@ -221,6 +221,7 @@ junk:log_pile
 junk:backpack
 junk:gas_pump
 junk:ore
+junk:rubble
 junk:branches
 junk:stones
 junk:scrap_pile

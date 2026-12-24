@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
 // 不用 diffuse_lambert：开关手电、天黑亮灯、换画质时引擎要现编译着色，头几帧用的通用版本在这种写法下没有阳光，
 // 整片地会闪暗一下。粗糙度写 0 的 wrap 和它算出来一样亮。
+// 土坡用同一个着色器，陡的地方露出石头，和平地接得上。
 // 整张大地图一块地：泥土、草皮、碎石路肩、柏油路面、裂缝和标线。
 // 每一格的地貌和路口写在 dirts、turfs、roads 三张小图里，一格一个像素。路的算法和 WorldMap.local_road_distance 一致。
 
@@ -17,10 +18,14 @@ uniform vec3 tar : source_color = vec3(0.50, 0.475, 0.455);
 uniform vec3 line : source_color = vec3(0.85, 0.56, 0.14);
 uniform float road_half = 4.5;
 
-varying vec2 at;
+uniform sampler2D cliffs : source_color, repeat_disable, filter_nearest; // 坡上石头的颜色
+
+varying vec3 place;
+varying float lean;
 
 void vertex() {
-	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lean = NORMAL.y;
 }
 
 float stripe(float x, float center, float half_width) {
@@ -53,6 +58,7 @@ float road_distance(vec2 p, int bits) {
 }
 
 void fragment() {
+	vec2 at = place.xz;
 	vec2 size = vec2(textureSize(roads, 0));
 	vec2 grid = (at - corner) / cell;
 	vec2 here = clamp(floor(grid), vec2(0.0), size - 1.0);
@@ -82,6 +88,14 @@ void fragment() {
 	vec3 soil = dirt * (0.55 + grain.r * 0.9) * (0.82 + rough.r * 0.36);
 	soil = mix(soil, soil * vec3(0.78, 0.74, 0.70), smoothstep(0.55, 0.7, rough.b));
 	vec3 lawn = turf * (0.45 + grain.b * 1.1) * mix(vec3(0.82, 0.92, 0.9), vec3(1.25, 1.12, 0.8), rough.g);
+	// 大块大块的深浅：有的地方茂盛，有的地方晒黄了，远看才有层次。
+	float patch = texture(noise, at * 0.0065 + 0.31).g;
+	float sunny = texture(noise, at * 0.017 + 0.7).b;
+	lawn *= mix(vec3(0.62, 0.80, 0.74), vec3(1.14, 1.04, 0.80), smoothstep(0.32, 0.68, patch * 0.65 + sunny * 0.35));
+	// 晒干的黄草地和踩秃的土，一块一块的，平地远看也不单调。
+	float parched = smoothstep(0.52, 0.66, texture(noise, at * 0.0125 + 0.53).b * 0.7 + rough.r * 0.3);
+	lawn = mix(lawn, turf * vec3(1.75, 1.32, 0.78) * (0.55 + grain.b * 0.9), parched * 0.62 * step(turf.r, turf.g));
+	grass *= 1.0 - 0.8 * smoothstep(0.60, 0.68, texture(noise, at * 0.021 + 0.17).g * 0.72 + rough.b * 0.28);
 	vec3 c = mix(soil, lawn, grass);
 	c = mix(c, dirt * vec3(0.95, 0.95, 1.0) * (0.45 + texture(ground, at * 0.6).g * 1.1), gravel * 0.75);
 
@@ -105,6 +119,20 @@ void fragment() {
 		}
 		c = mix(c, way, road);
 	}
+	// 坡：越陡越露石头，一层层的横纹；坡脚压暗，和平地分得开。
+	float steep = 1.0 - smoothstep(0.66, 0.90, lean + (rough.g - 0.5) * 0.28);
+	if (place.y > 0.03) {
+		vec3 rock = mix(texelFetch(cliffs, low, 0), texelFetch(cliffs, high, 0), blend.y).rgb;
+		float layer = texture(noise, vec2(place.y * 0.16 + rough.r * 0.10, at.x * 0.004 + at.y * 0.004)).g;
+		float crack = texture(noise, vec2((at.x + at.y) * 0.11, place.y * 0.05)).r;
+		rock *= (0.42 + layer * 0.95) * (0.70 + crack * 0.6) * (0.8 + fine.r * 0.4);
+		c = mix(c, rock, steep);
+		c *= mix(0.66, 1.0, smoothstep(0.0, 1.5, place.y));
+		c *= mix(1.0, 1.14, smoothstep(2.0, 7.0, place.y) * (1.0 - steep));
+	}
+	// 云影慢慢飘过去。
+	float cloud = texture(noise, at * 0.0042 + TIME * vec2(0.0016, 0.0007)).r;
+	c *= mix(0.74, 1.06, smoothstep(0.40, 0.56, cloud));
 	ALBEDO = c;
 	ROUGHNESS = 0.0;
 }
