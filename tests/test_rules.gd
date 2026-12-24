@@ -894,6 +894,18 @@ func _test_story_order() -> void:
 		if Quests.advance(state) != 1:
 			wrong.append(id + " 没有推进")
 	_check(wrong.is_empty() and Quests.step(state)["id"] == "free", "主线能从头走到尾：%s" % [wrong])
+	# 以前做好就自动放好的旧存档：都还摆在原来的地方，背包里不会多出一份。
+	var settled := GameState.new()
+	for id: String in ["bench", "fire_pit", "straw", "furnace"]:
+		settled.lit[id] = true
+	for track: String in ["fence", "campfire", "posts"]:
+		settled.build.levels[track] = 1
+	var early: Dictionary = _through_json(settled.to_dict())
+	for key: String in ["homestead", "camp", "kits"]:
+		_check(early["car"].erase(key), "新存档里才有 " + key)
+	var moved := GameState.from_dict(early).build
+	_check(moved.homestead.placed.size() == 4 and moved.homestead.placed["bench"].origin == Shop.at("bench"), "旧存档的工作台还在原处")
+	_check(moved.camp.has("fence") and moved.camp.has("campfire") and moved.camp.has("post1") and moved.packed().is_empty(), "旧存档的营地照原样立着：%s" % [moved.packed()])
 	# 样本挪到了造小屋前面。走过那里却没拿的旧存档回头补上，拿过的接着走。
 	var old := _settled()
 	old.step = Quests.index_of("camp")

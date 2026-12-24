@@ -286,6 +286,9 @@ func _is_full() -> bool:
 
 ## 背着的东西送回去：有车送到车边，没车送回修车铺。
 func _drop_off() -> void:
+	if main.state.is_loaded() and main.flow.state == GameFlow.State.IN_CAR:
+		# 背着满满一包坐在车里，不下车倒不掉，会原地空转。
+		await _go_outside()
 	if not main.state.is_loaded() or not main.flow.is_on_foot():
 		return
 	var car_near := main.state.build.stage != CarBuild.Stage.PARTS
