@@ -218,11 +218,12 @@ func _run_chase(delta: float) -> void:
 
 
 func _chaser(angle: float, distance: float) -> void:
-	var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance
-	if not world.grid.is_free(at):
-		return
-	var foe := _spawn("runner" if _random.randf() < 0.7 else "walker", at)
-	foe.alert()
+	# 那儿正好有墙有树就近一点出来，免得地方挤时只来一两只。
+	for nearer: float in [1.0, 0.85, 0.7]:
+		var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance * nearer
+		if world.grid.is_free(at):
+			_spawn("runner" if _random.randf() < 0.7 else "walker", at).alert()
+			return
 
 
 ## 白天车不会彻底坏掉，只有夜里会被拆烂。
@@ -771,10 +772,10 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 	var id := state.build.mounted[slot]
 	var info: Dictionary = Catalog.MOUNTS[id]["gun"]
 	var racked := state.build.has("ammo")
-	var faster := 1.4 if racked else 1.0
+	var faster := GameState.RACK_SPEED if racked else 1.0
 	if state.supplies["ammo"] <= 0 and info["ammo"] > 0.0:
 		faster /= _EMPTY_SLOWDOWN
-	var thrift := 0.5 if racked else 1.0
+	var thrift := GameState.RACK_THRIFT if racked else 1.0
 	var custom := _custom_gun(slot)
 	if custom != null and target != null:
 		var level: float = Catalog.GUN_POWER[state.build.gun_levels[slot] - 1]

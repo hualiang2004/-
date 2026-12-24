@@ -25,6 +25,8 @@ const _EMPTY_SPEED := 3.0
 ## 自动开的时候看着前面多远打方向、按最高速度的几成开。
 const _LOOK_AHEAD := 7.0
 const _CRUISE := 0.85
+## 挪回马路时，前面几米内也不能有撞不开的东西，不然一开又顶在同一处。
+const _CLEAR_AHEAD: Array[float] = [3.0, 6.0, 9.0, 12.0]
 ## 自动开顶住了墙，每次倒几秒，最多试几次。
 const _BACK_SECONDS := 1.8
 const _BACK_TRIES := 2
@@ -171,7 +173,7 @@ func put_on_road() -> void:
 			way.remove_at(0)
 			continue
 		var pose := Transform3D(Basis.looking_at(heading.normalized()), way[0] + heading.normalized() * ahead)
-		if ahead <= 60.0 and not _fits(pose):
+		if ahead <= 60.0 and (_CLEAR_AHEAD.any(func(far: float) -> bool: return _is_blocked(pose.translated_local(Vector3.FORWARD * far))) or not _fits(pose)):
 			ahead += 4.0
 			continue
 		car.transform = pose
@@ -327,8 +329,8 @@ func _bump() -> void:
 		battle.hurt_car(hard - 5.0)
 
 
-## 车放在这里会不会撞上东西。撞得开的顺手撞开。
-func _fits(pose: Transform3D) -> bool:
+## 车放在这里会碰到哪些东西。
+func _touching(pose: Transform3D) -> Array[Dictionary]:
 	var box := car.outline_box()
 	_shape.size = Vector3(box.size.x - 0.1, 0.9, box.size.z - 0.1)
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -336,8 +338,20 @@ func _fits(pose: Transform3D) -> bool:
 	query.collision_mask = 1
 	query.exclude = car.rids()
 	query.transform = pose.translated_local(Vector3(0, 0.75, box.get_center().z))
+	return get_world_3d().direct_space_state.intersect_shape(query, 24)
+
+
+## 有没有墙、路障、报废车这些撞不开的。只看不撞。
+func _is_blocked(pose: Transform3D) -> bool:
+	return _touching(pose).any(func(hit: Dictionary) -> bool:
+		var id := world.spot_of_shape(hit["collider"], hit["shape"])
+		return id < 0 or world.spot(id).prop in Props.HEAVY and not _has_ram())
+
+
+## 车放在这里会不会撞上东西。撞得开的顺手撞开。
+func _fits(pose: Transform3D) -> bool:
 	var smashed: Array[int] = []
-	for hit in get_world_3d().direct_space_state.intersect_shape(query, 24):
+	for hit in _touching(pose):
 		var id := world.spot_of_shape(hit["collider"], hit["shape"])
 		if id < 0 or not _can_smash(world.spot(id).prop):
 			return false

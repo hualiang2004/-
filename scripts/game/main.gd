@@ -129,7 +129,7 @@ func _ready() -> void:
 	driver.picked.connect(_on_driver_picked)
 	driver.route_ended.connect(_on_route_ended)
 	driver.stranded.connect(func() -> void:
-		hud.show_toast("这儿转不开身，把车倒回马路上接着走")
+		hud.show_toast("这儿过不去，绕到前面的马路上接着走")
 		_switch(driver.put_on_road))
 	hud.map_panel.closed.connect(hud.map_panel.close)
 	hud.map_panel.pin_pressed.connect(func(at: Vector3) -> void:
@@ -900,6 +900,8 @@ func _salvage(delta: float) -> void:
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
+		if Props.TRUNKS.has(spot.prop):
+			player.take_axe(Tech.tier(state.lit))
 		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, state.cut.get(near, 0.0))))
 		_chop_time = 0.0
 	_cracks[near] = _cracks.get(near, state.cut.get(near, 0.0)) + delta / whole
@@ -974,6 +976,7 @@ func _stop_salvage() -> void:
 	if _salvaging >= 0:
 		world.shake_spot(_salvaging, 0.0)
 		_salvaging = -1
+		player.set_look(state)
 
 
 func _finish_salvage(spot: ZonePlan.Spot) -> void:
@@ -1378,7 +1381,7 @@ func _on_car_wrecked() -> void:
 		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n%s" % [
 			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
 			"\n合成机停了。" + _RETRY if retry else "",
-			"天黑前把营地展开，护栏和炮台升上去，记得修车。" if home else "骨架车挡不住丧尸，夜里把它停在一边，人躲进铺子里。"], [["继续", func() -> void: pass]])
+			"天黑前把营地展开，护栏和炮台升上去，记得修车。" if home else "骨架车挡不住丧尸，夜里把它停在一边，人躲回家里关好门。"], [["继续", func() -> void: pass]])
 		_save())
 
 

@@ -14,6 +14,7 @@ func run() -> void:
 	await _test_lap("fire", 3)
 	await _test_reverse()
 	await _test_road()
+	await _test_barrier()
 	await _test_unhitch()
 	await _test_live_in_wagon()
 	await _test_big_parts()
@@ -128,6 +129,23 @@ func _test_road() -> void:
 		await _until_ready()
 		_check(main.car.position.distance_to(goal) < 25.0, "挂着车厢 %d 秒开到%s，停在 %s" % [clock - began, WorldMap.title(WorldMap.zone_index(zone)), main.car.position])
 		_check(_deepest < _SCRAPE, "路上不穿墙：%.2f" % _deepest)
+
+
+## 主街西头横着路障和大巴，最大的车自动开过来会顶住，得绕到前面去，不能来回倒个没完。
+func _test_barrier() -> void:
+	_give("fire", 3)
+	await _park_in_town()
+	await _park_at(Vector3(-60, 0, 150))
+	main._on_go_pressed(WorldMap.LANDMARKS["lin"])
+	var passed := false
+	for i in 60:
+		await _seconds(1.0)
+		passed = main.car.position.x > -10.0
+		if passed or not main.driver.is_auto():
+			break
+	_check(passed, "自动开遇到堵死的路障能绕过去，停在 %s" % main.car.position)
+	if main.driver.is_auto():
+		await _menu("park")
 
 
 ## 卸在路边，开走再回来挂上；存档读档以后车厢还在原来的地方。

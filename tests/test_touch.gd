@@ -87,7 +87,11 @@ func _test_tree() -> void:
 	var end := clock + 20.0
 	while state.chips.is_empty() and clock < end:
 		await _frame()
+	_check(main.player.model._swings == main.player.model._SWINGS["axe"], "砍树时手里是斧头")
 	_hold_attack(false)
+	await _frame()
+	await _frame()
+	_check(main.player.model._swings == main.player.model._SWINGS[state.weapon().kind()], "砍完换回自己的武器")
 	var early: int = state.chips.get("wood", 0)
 	_check(main.world.has_spot(tree) and early > 0 and state.cut[tree] < 1.0, "树没倒就先拿到木头：%d" % early)
 	await _take(tree)
@@ -591,6 +595,18 @@ func _test_gunner() -> void:
 	main.gunner.look_at_point(foe.chest())
 	await _frame()
 	_check(main.gunner.aimed_at() == foe, "瞄得准")
+	# 贴着车的丧尸：低头镜头探到车顶外沿，看得到也瞄得准。
+	for beside: Vector3 in [Vector3(main.car.half_width() + 0.5, 0, 0.5), Vector3(-main.car.half_width() - 0.5, 0, 0.5)]:
+		var close := main.battle._spawn("walker", main.car.to_global(beside))
+		close.stunned = 60.0
+		main.gunner.look_at_point(close.chest())
+		await _frame()
+		var eye := main.gunner._camera.global_position
+		_check(main.gunner.aimed_at() == close and main.gunner._camera.is_position_in_frustum(close.position + Vector3.UP * 0.3) and not main.car.covers(eye, -0.15), "看得到贴着车的丧尸：%s，瞄着 %s，低头 %d 度，镜头 %s" % [beside, main.gunner.aimed_at() == close, main.gunner._pitch, main.car.to_local(eye)])
+		main.battle.foes.erase(close)
+		close.free()
+	main.gunner.look_at_point(foe.chest())
+	await _frame()
 	var ammo := main.state.supplies["ammo"]
 	_hold_attack(true)
 	await _seconds(2.0)
@@ -1070,6 +1086,10 @@ func _test_dread() -> void:
 	_check(main.dread.tilt.y > 0.2, "右边挨砸，车身往左歪：%s" % main.dread.tilt)
 	await _seconds(3.0)
 	_check(main.dread.tilt == Vector2.ZERO and main.car._exterior.basis.is_equal_approx(Basis.IDENTITY), "晃几下就停稳")
+	_check(main.dread.wound() == 0.0 and not main.dread._smoke.emitting, "车好好的不冒烟")
+	state.car_health = state.build.durability() * 0.1
+	await _frame()
+	_check(main.dread.wound() > 0.7 and main.dread._smoke.emitting and main.dread._sparks.emitting, "车快烂时冒烟掉火星")
 	main.battle.clear()
 	state.clock.day = 1
 	state.waves_done = 0
