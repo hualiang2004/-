@@ -8,7 +8,7 @@ func run() -> void:
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_jump, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
-			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_welding, _test_storeys, _test_zones,
+			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
@@ -876,6 +876,87 @@ func _test_gear() -> void:
 	state.worn.clear()
 	state.health = state.max_health()
 	state.infection = 0.0
+
+
+## 首领掉的东西：晶体能镶能取，特殊图纸做得出来，抗体看得到，见过的首领上地图。
+func _test_treasure() -> void:
+	var state := main.state
+	state.gift()
+	state.gift()
+	state.gems["quick"] = 1
+	state.gems["pierce"] = 1
+	state.antibody = 1
+	state.plans["riot_maul"] = true
+	while state.weapons.size() >= GameState.MAX_WEAPONS:
+		state.weapons.pop_back()
+	if state.weapons.is_empty():
+		state.gain_weapon(Gear.sample("club"))
+	state.equipped = 0
+	state.weapons[0].perks.clear()
+	await _menu("bag")
+	var panel := main.hud.bag_panel
+	await _tap(panel.grid().button("supply:antibody"))
+	_check(panel.card.title() == "抗体", "抗体在背包里看得到")
+	await _tap(panel.grid().button("gem:quick"))
+	await _tap(panel.action_button(0))
+	_check(state.weapons[0].gem == "quick" and state.gems["quick"] == 0, "点晶体能直接镶到手上那把")
+	await _tap(panel.grid().button("weapon:0"))
+	await _tap(panel.action_button(1))
+	await _tap(panel.card.choice(panel._gems_for(state.weapons[0]).find("pierce")))
+	await _tap(panel.action_button(0))
+	_check(state.weapons[0].gem == "pierce" and state.gems["quick"] == 1, "能换一颗，原来那颗退回背包")
+	await _tap(panel.action_button(1))
+	await _tap(panel.action_button(0))
+	_check(state.weapons[0].gem == "" and state.gems["pierce"] == 1, "能取下来")
+	await _tap(panel.nav_button("tree"))
+	var growth := main.hud.tech_panel
+	await _tap(growth.tile("gear:zero_arc"))
+	_check(growth.card.title() == "还没找到" and not growth.action_button().visible, "没拿到的图纸不说是什么")
+	await _tap(growth.tile("gear:riot_maul"))
+	await _tap(growth.action_button())
+	_check(state.weapons[-1].plan == "riot_maul", "照特殊图纸做得出来")
+	state.met["alpha"] = true
+	await _tap(growth.nav_button("map"))
+	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上只标见过的首领")
+	await _tap(main.hud.map_panel.close_button())
+	state.met.clear()
+	state.gems.clear()
+	state.plans.clear()
+	state.antibody = 0
+
+
+## 大血条开打才出现，掉血有拖尾，打完收起来；震屏关得掉。
+func _test_boss_bar() -> void:
+	await _menu("exit")
+	var battle := main.battle
+	var bar := main.hud.boss_feel.bar
+	battle.clear()
+	# 车上的炮台先拆下来，免得它先动手。
+	var guns := main.state.build.mounted.duplicate()
+	main.state.build.mounted.clear()
+	var boss := battle._spawn("foreman", main.player.position + Vector3(0, 0, 6.0)) as Boss
+	boss.stunned = 60.0
+	await _seconds(0.3)
+	_check(not bar.visible, "还没开打没有血条")
+	battle.damage(boss, 300.0, Vector3.FORWARD)
+	await _seconds(0.3)
+	# 不是人亲手打的，首领只吃几成。
+	var dealt: float = 300.0 * Bosses.ALL["foreman"]["guns"]
+	_check(bar.is_open() and bar.visible and absf(bar.lost() - dealt) < 1.0, "打了一下，血条出来，后面留着这一下掉的：%.0f" % bar.lost())
+	await _seconds(2.0)
+	_check(bar.lost() < 1.0, "拖尾追上了")
+	Comfort.shaking = false
+	main.player.shake(1.0)
+	_check(main.player._shake == 0.0, "震屏能关")
+	Comfort.shaking = true
+	battle.damage(boss, 99999.0, Vector3.FORWARD)
+	await _seconds(0.3)
+	_check(not bar.is_open() and bar.visible, "打倒以后空血条留一会儿")
+	await _seconds(2.5)
+	_check(not bar.visible, "然后收起来")
+	battle.clear()
+	main.state.build.mounted.assign(guns)
+	await _enter_car()
 
 
 func _test_welding() -> void:

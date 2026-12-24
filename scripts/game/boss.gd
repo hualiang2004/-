@@ -13,6 +13,8 @@ const _IDLE_NOISE := Vector2(9.0, 15.0)
 ## 平时的动静：声音和音量。
 const _VOICES := {"captain": ["bang2", 4.0], "croaker": ["growl4", 4.0], "alpha": ["howl1", 2.0], "oiler": ["growl3", 4.0], "foreman": ["bang1", 6.0], "zero": ["growl2", 8.0]}
 
+## 刚才那一下打在哪里，算几倍：盾上不到一，破绽和气罐大于一。
+var edge := 1.0
 ## 身上破到第几档，0 是完好。
 var stage := 0
 
@@ -75,10 +77,12 @@ func rammed(amount: float) -> void:
 func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 	hunting = true
 	_grudge = 8.0
+	edge = 1.0
 	if not mine:
 		amount *= _info["guns"]
 	if is_weak():
-		return amount * Bosses.WEAK
+		edge = Bosses.WEAK
+		return amount * edge
 	var way := (from * Vector3(1, 0, 1)).normalized()
 	var facing := -basis.z.normalized()
 	match kind:
@@ -86,11 +90,13 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 			if stunned <= 0.0 and way != Vector3.ZERO and way.dot(facing) < -0.35:
 				Sounds.play_at("clank", chest(), 0.0, 0.1)
 				_battle.effects.burst(chest() + facing * 0.7, Shapes.WARM_GLOW, 4, 0.06)
-				return amount * Bosses.SHIELD
+				edge = Bosses.SHIELD
+				return amount * edge
 		"zero":
 			if way.dot(facing) > 0.35:
 				_battle.effects.burst(chest() - facing * 0.6, Shapes.BLUE_GLOW, 5, 0.08)
-				return amount * Bosses.TANKS
+				edge = Bosses.TANKS
+				return amount * edge
 		"croaker":
 			if mine and _windup == "spit" and _again == 2:
 				_choked += amount

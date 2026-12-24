@@ -9,6 +9,7 @@ signal attack_changed(on: bool)
 signal interact_changed(on: bool)
 signal flashlight_toggled(on: bool)
 signal swap_pressed
+signal jump_pressed
 
 @onready var stick: StickArea = %Stick
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	%Attack.held_changed.connect(attack_changed.emit)
 	%Interact.held_changed.connect(interact_changed.emit)
 	%Swap.pressed.connect(swap_pressed.emit)
+	%Jump.pressed.connect(jump_pressed.emit)
 	%Light.pressed.connect(func() -> void:
 		set_flashlight(not %Light.active)
 		flashlight_toggled.emit(%Light.active))
@@ -56,6 +58,11 @@ func set_swap(icon: Texture2D, on := true) -> void:
 	%Swap.icon = icon
 
 
+## 站在炮台后面时不用跳，收起来。
+func set_jump(on: bool) -> void:
+	%Jump.visible = on
+
+
 ## 屏幕底部中间那一排格子：急救包、食物、血清。
 func set_quick(actions: Array[UiAction]) -> void:
 	set_actions(vitals.quick, actions, Vector2(96, 96), 22, 74, TouchButton.Shape.SLOT)
@@ -76,6 +83,10 @@ func interact_button() -> TouchButton:
 
 func swap_button() -> TouchButton:
 	return %Swap
+
+
+func jump_button() -> TouchButton:
+	return %Jump
 
 
 func light_button() -> TouchButton:

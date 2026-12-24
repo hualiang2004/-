@@ -65,6 +65,20 @@ static func need_of(state: GameState, id: String, put: int, total: int) -> Array
 		mini(total, put + stock_count(state, id)), total]
 
 
+## 特殊晶体、特殊图纸和抗体的图。大图标里还没画的，先拿样子最近的顶上。
+static func treasure(key: String) -> Texture2D:
+	var drawn := Icons.icon(key)
+	if drawn != null:
+		return drawn
+	var id := key.get_slice(":", 1)
+	match key.get_slice(":", 0):
+		"plan":
+			return Portraits.of(Gear.sample(id))
+		"gem":
+			return Icons.icon("crystal:" + Hero.TIERS[Weapon.PERKS.keys().find(id) % Hero.TIERS.size()])
+	return Icons.icon("supply:serum")
+
+
 func _draw_stock() -> void:
 	if not _rank.is_empty():
 		UiTheme.draw_nut(_stock, Vector2(44, HEAD * 0.5), 42.0, str(_rank[0]))

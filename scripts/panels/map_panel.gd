@@ -96,6 +96,9 @@ func choose(at: Vector3) -> void:
 		rows.append(["危险", "★".repeat(info["danger"])])
 	card.show_rows(rows)
 	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else ""
+	for id in _bosses():
+		if _flat(Bosses.place(id), at) < 60.0:
+			text += ("\n" if text != "" else "") + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙")
 	if target != null and _flat(target, at) < 60.0:
 		text += ("\n" if text != "" else "") + "任务目标在这附近"
 	card.show_text(text, Color("ffe3a0"))
@@ -113,6 +116,11 @@ static func _finds(index: int) -> String:
 	var kinds := scatter.keys()
 	kinds.sort_custom(func(a: String, b: String) -> bool: return scatter[a] > scatter[b])
 	return "、".join(kinds.slice(0, 3).map(func(id: String) -> String: return Props.ALL[id]["name"]))
+
+
+## 自己碰见过的首领。没见过的不标，零号没有固定的地盘也不标。
+func _bosses() -> Array[String]:
+	return Bosses.ALL.keys().filter(func(id: String) -> bool: return id != "zero" and (_state.met.has(id) or _state.felled.has(id)))
 
 
 func _press_pin() -> void:
@@ -206,6 +214,8 @@ func _draw_map() -> void:
 			var middle := to_map(WorldMap.origin(index))
 			UiTheme.draw_text(_canvas, middle + Vector2(-80, 58), WorldMap.title(index), 25, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 160)
 	_mark("home", WorldMap.LANDMARKS["bay"], UiTheme.TAG)
+	for id in _bosses():
+		_mark("confirm" if _state.felled.has(id) else "boss", Bosses.place(id), UiTheme.DIM if _state.felled.has(id) else UiTheme.DANGER)
 	if _car != Vector3.INF:
 		_mark("car", _car, UiTheme.TEXT)
 	if not _state.dropped.is_empty():

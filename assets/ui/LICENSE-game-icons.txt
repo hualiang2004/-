@@ -5,6 +5,7 @@
 文件名和原来的名字：
 attack.svg  battle-axe
 bag.svg  backpack
+boss.svg  daemon-skull
 box.svg  cardboard-box
 build.svg  spanner
 camp.svg  camping-tent
@@ -25,6 +26,7 @@ hp.svg  hearts
 hull.svg  checked-shield
 hunger.svg  hot-meal
 infection.svg  biohazard
+jump.svg  jump-across（去掉了脚下的两个方块）
 light.svg  flashlight
 lock.svg  padlock
 map.svg  treasure-map

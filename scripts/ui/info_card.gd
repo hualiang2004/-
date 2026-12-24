@@ -5,6 +5,8 @@ extends PanelContainer
 ## 只负责显示，按了第几个按钮由 action_pressed 告诉外面。
 
 signal action_pressed(index: int)
+## 按了中间那几格里的第几个，见 show_choices。
+signal choice_pressed(index: int)
 
 const WIDTH := 552.0
 
@@ -15,8 +17,11 @@ var _title := Label.new()
 var _note := Label.new()
 var _picture := Control.new()
 var _image: Texture2D
+## 只画剪影，还没弄到手的东西用。
+var _shaded := false
 var _ink := UiTheme.LINE
 var _rows := VBoxContainer.new()
+var _choices := GridContainer.new()
 var _needs_title := Label.new()
 var _needs := GridContainer.new()
 var _text := Label.new()
@@ -44,6 +49,10 @@ func _init() -> void:
 	column.add_child(_picture)
 	_rows.add_theme_constant_override("separation", 0)
 	column.add_child(_rows)
+	_choices.columns = 3
+	_choices.add_theme_constant_override("h_separation", 10)
+	_choices.add_theme_constant_override("v_separation", 10)
+	column.add_child(_choices)
 	_style(_needs_title, 27, Color("ffe3a0"))
 	column.add_child(_needs_title)
 	_needs.columns = 2
@@ -80,6 +89,7 @@ func _init() -> void:
 func clear() -> void:
 	show_head("", "", "")
 	show_rows([])
+	show_choices([], 0)
 	show_needs("", [])
 	show_text("")
 	show_foot("")
@@ -87,7 +97,8 @@ func clear() -> void:
 
 
 ## ink 是品质色，卡片的底和上边那条线都跟着它。picture 为空就不画中间的圆。
-func show_head(tag: String, title: String, note: String, ink := UiTheme.LINE.darkened(0.3), picture: Texture2D = null) -> void:
+func show_head(tag: String, title: String, note: String, ink := UiTheme.LINE.darkened(0.3), picture: Texture2D = null, shaded := false) -> void:
+	_shaded = shaded
 	_ink = ink
 	_tag_text = tag
 	_tag_ink = ink
@@ -121,6 +132,29 @@ func show_rows(rows: Array) -> void:
 			row.set_meta("row", rows[i])
 			row.queue_redraw()
 	_rows.visible = not rows.is_empty()
+
+
+## 几个里面挑一个。每样是 [图片, 名字, 右下角的数]，chosen 是挑中的第几个。
+func show_choices(items: Array, chosen: int) -> void:
+	while _choices.get_child_count() < items.size():
+		var made := TouchButton.new()
+		made.shape = TouchButton.Shape.SLOT
+		made.custom_minimum_size = Vector2(0, 132)
+		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		made.stacked = true
+		made.icon_size = 70
+		made.font_size = 26
+		made.pressed.connect(choice_pressed.emit.bind(_choices.get_child_count()))
+		_choices.add_child(made)
+	for i in _choices.get_child_count():
+		var button: TouchButton = _choices.get_child(i)
+		button.visible = i < items.size()
+		if button.visible:
+			button.icon = items[i][0]
+			button.text = items[i][1]
+			button.badge = items[i][2]
+			button.active = i == chosen
+	_choices.visible = not items.is_empty()
 
 
 ## 每样是 [图片, 名字, 已经有的, 要多少]。
@@ -173,6 +207,10 @@ func action(index: int) -> TouchButton:
 	return _buttons[index]
 
 
+func choice(index: int) -> TouchButton:
+	return _choices.get_child(index)
+
+
 func title() -> String:
 	return _title.text
 
@@ -204,7 +242,7 @@ func _draw_picture() -> void:
 	var shape := _image.get_size()
 	var room := Vector2(_picture.size.x, radius * 2.0) if shape.x > shape.y * 1.2 else Vector2.ONE * radius * 1.7
 	var fit := shape * minf(room.x / shape.x, room.y / shape.y)
-	_picture.draw_texture_rect(_image, Rect2(middle - fit * 0.5, fit), false)
+	_picture.draw_texture_rect(_image, Rect2(middle - fit * 0.5, fit), false, UiTheme.SHADE if _shaded else Color.WHITE)
 
 
 func _draw_row(row: Control) -> void:
