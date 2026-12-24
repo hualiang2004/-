@@ -30,7 +30,65 @@ func run() -> void:
 			continue
 		where = Bosses.ALL[id]["name"] + "："
 		await _test_boss(id)
+	if only == "" or only == "rules":
+		where = "破绽："
+		await _test_openings()
+		where = "逃跑："
+		await _test_run_away()
 	_stop_game()
+
+
+## 摆一个不会动的首领在跟前。
+func _dummy(id: String) -> Boss:
+	main.battle.clear()
+	var boss := main.battle._spawn(id, main.player.position + Vector3(0, 0, 4.0)) as Boss
+	boss.rotation.y = 0.0
+	return boss
+
+
+## 盾挡正面、气罐在背后、吐酸前打得断、电棍麻不倒、炮台打得轻。朝 -Z 站着，从前面打来的方向就是 +Z。
+func _test_openings() -> void:
+	await _settle()
+	await _menu("exit")
+	var front := Vector3(0, 0, 3.0)
+	var captain := _dummy("captain")
+	_check(captain.take(100.0, front, false, true) < 20.0 and captain.take(100.0, -front, false, true) == 100.0, "队长正面打不动，背后打得动")
+	_check(captain.take(100.0, -front, false, false) < 50.0, "炮台帮得上忙，但代替不了人")
+	captain.daze(5.0)
+	_check(captain.stunned <= 0.0, "电棍麻不倒首领")
+	captain._crash()
+	_check(captain.is_weak() and captain.take(100.0, front, false, true) > 100.0, "撞晕以后正面也打得动，还更疼")
+	var zero := _dummy("zero")
+	_check(zero.take(100.0, -front, false, true) > zero.take(100.0, front, false, true), "零号背后的气罐最怕打")
+	var croaker := _dummy("croaker")
+	croaker._begin("spit", main.player.position, false)
+	croaker.take(10.0, front, false, false)
+	croaker.take(Bosses.CHOKE + 1.0, front, false, true)
+	_check(croaker.is_weak() and croaker._windup == "", "喉囊鼓起来的时候打中，酸就吐不出来")
+	main.battle.clear()
+
+
+## 跑出地盘就不追了，走回去血回满；夜里也守在原地，不混进尸潮。
+func _test_run_away() -> void:
+	await _settle()
+	var home: Vector3 = Bosses.ALL["alpha"]["at"]
+	await _park_at(WorldMap.nearest_on_road(home, WorldMap.index_at(home)) + Vector3(45, 0, 0))
+	main.state.build.mounted.clear()
+	await _menu("exit")
+	main.player.teleport(main.world.grid.way_out(home + Vector3(0, 0, -20)) + Vector3.UP * 0.05, 0.0, 0.0)
+	await _seconds(1.0)
+	var boss := _boss("alpha")
+	boss.health = 500.0
+	boss.alert()
+	main.state.clock.hour = 22.0
+	var end := clock + 60.0
+	while clock < end and is_instance_valid(boss) and (boss.hunting or boss.health < boss.max_health):
+		main.state.health = main.state.max_health()
+		# 站在它够不着的远处。
+		main.player.teleport(home + Vector3(0, 0.05, -Bosses.LEASH - 6.0), 0.0, 0.0)
+		await _frame()
+	_check(is_instance_valid(boss) and not boss.raider and boss._flat(home) < 3.0 and boss.health == boss.max_health, "追不上就回去，血回满")
+	main.battle.clear()
 
 
 func _test_boss(id: String) -> void:

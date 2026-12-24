@@ -1492,6 +1492,8 @@ func _show_checklist(opening: String) -> void:
 	var lines: Array[String] = []
 	for item in state.siege_checklist():
 		lines.append("%s　%s" % ["备好了" if item["ready"] else "还不够", item["text"]])
+	if state.antibody > 0:
+		opening += "\n你把 %d 份抗体倒了进去，机器转得快了不少，今晚能少守 %d 波。" % [state.antibody, state.antibody]
 	hud.show_dialog("守一夜", "%s\n车要停在研究所，人倒下、车烂了或者走开，都得重来。\n\n%s" % [opening, "\n".join(lines)],
 		[["知道了", func() -> void: pass]])
 
