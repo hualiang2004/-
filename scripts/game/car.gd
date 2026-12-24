@@ -656,6 +656,9 @@ static func shell_parts(build: CarBuild) -> Array:
 	match build.body:
 		"taxi":
 			_hut_details(parts, low, high, half, seam)
+			# 铁甲是照 3 级车的长度做的，旧存档里更长的小屋套不上。
+			if build.car_level == 3 and build.rows() == 7:
+				parts.append(Sculpts.part("hut_armor"))
 		"van":
 			_van_details(parts, low, high, half, paint, seam)
 		"fire":

@@ -71,7 +71,7 @@ class Model:
         dg=bpy.context.evaluated_depsgraph_get(); ev=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bpy.data.objects.remove(o)
         ev.materials.clear(); ev.materials.append(mat(m)); ev.polygons.foreach_set('use_smooth',[True]*len(ev.polygons))
         q=bpy.data.objects.new('p',ev); bpy.context.collection.objects.link(q); s.parts.append(q); return q
-    def export(s,path,rays=40,dist=.9,ground=True):
+    def export(s,path,rays=40,dist=.9,ground=True,low=0,cull=False):
         random.seed(1)
         bm=bmesh.new(); mats=[]; isl=[]
         for o in s.parts:
@@ -84,6 +84,18 @@ class Model:
         dirs=[]
         for i in range(rays):
             z=1-(i+.5)/rays; a=i*2.399963; q=math.sqrt(1-z*z); dirs.append(V((q*math.cos(a),q*math.sin(a),z)))
+        if cull: # 四面八方都被别的零件或地面挡死的面，玩家看不到，删掉
+            def shut(f):
+                c=f.calc_center_median(); q=V((0,0,1)).rotation_difference(f.normal)
+                for p in [c]+[c.lerp(e,k) for k in(.9,.65,.4,.2) for e in [v.co for v in f.verts]+[(a.co+b.co)/2 for a,b in zip(f.verts,[*f.verts][1:]+[f.verts[0]])]]:
+                    o=p+f.normal*.003
+                    for d in dirs:
+                        w=q@d; end=o+w*20
+                        if (not ground or end.z>0) and bvh.ray_cast(o,w,20)[0] is None: return False
+                return True
+            gone=[f for f in bm.faces if shut(f)]; bmesh.ops.delete(bm,geom=gone,context='FACES_ONLY')
+            bm.verts.index_update(); bm.verts.ensure_lookup_table(); keep=[v for v in bm.verts if v.link_faces]; isl=[isl[v.index] for v in keep]
+            bmesh.ops.delete(bm,geom=[e for e in bm.edges if not e.link_faces],context='EDGES'); bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS'); bm.verts.index_update(); bm.faces.ensure_lookup_table()
         val=[]
         for v in bm.verts:
             n=v.normal; q=V((0,0,1)).rotation_difference(n); hit=0; o=v.co+n*.004
@@ -96,7 +108,7 @@ class Model:
             for e in v.link_edges:
                 u=(e.other_vert(v).co-v.co)
                 if u.length>1e-6: cv+=-n.dot(u.normalized()); k+=1
-            val.append((max(0,ao),max(0,min(1,(cv/max(k,1))*3.2)),isl[v.index]))
+            val.append((max(low,ao),max(0,min(1,(cv/max(k,1))*3.2)),isl[v.index]))
         for f in bm.faces:
             for l in f.loops: a=val[l.vert.index]; l[L]=(a[0],a[1],a[2],1)
         me=bpy.data.meshes.new(s.name); bm.to_mesh(me); bm.free()

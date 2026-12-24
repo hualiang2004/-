@@ -76,6 +76,7 @@ apt-get update && apt-get install -y libegl1 mesa-vulkan-drivers   # 只有拍�
 
 ```
 python3 tools/art/vehicles.py /tmp/models      # 先建好这个目录
+python3 tools/art/rigs.py /tmp/models          # 拖斗、车厢、大件，后面可以加名字只做几个
 export BLENDER_EXE="$PWD/tools/dev/blender"
 RUN=.claude/skills/blender-core/scripts/run_in_blender.py
 python3 $RUN --blend /tmp/models/sedan.glb --tool qa_check -- --profile game --no-uv
