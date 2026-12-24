@@ -115,7 +115,7 @@ static func card(state: GameState, id: String) -> Dictionary:
 	return {
 		"id": id, "name": name_of(id), "group": info["slot"] if is_armor else "weapon",
 		"note": info["note"] if info.has("note") else Weapon.KINDS[id]["note"],
-		"icon": "armor:" + id if is_armor else "part:" + sample(id).main_part(),
+		"icon": "armor:" + id if is_armor else ("plan:" + id if PLANS.has(id) else "part:" + sample(id).main_part()),
 		"level": level_of(id), "known": is_known(state, id),
 		"owned": state.armor.has(id) if is_armor else state.weapons.any(func(weapon: Weapon) -> bool: return weapon.plan == id if PLANS.has(id) else weapon.kind() == id),
 		"stats": _armor_stats(state, id) if is_armor else _weapon_stats(state, id),

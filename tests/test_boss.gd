@@ -161,10 +161,6 @@ func _fight(id: String, smart: bool) -> Array:
 			result = "输"
 			break
 		_hurts += int(state.health < health - 3.0)
-		if OS.has_environment("TRACE") and state.health < health - 0.5:
-			print("%5.1f %s 挨了 %.0f，它离 %.1f 招%s，旁边 %s，地上 %d 摊" % [clock - start, smart, health - state.health, boss._flat(main.player.position), boss._windup,
-				main.battle.foes.filter(func(foe: Zombie) -> bool: return foe != boss and foe.position.distance_to(main.player.position) < 4.0).map(func(foe: Zombie) -> String: return foe.kind),
-				main.battle._pools.filter(func(pool: Array) -> bool: return pool[0].distance_to(main.player.position) < pool[1]).size()])
 		health = state.health
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			state.heal()
@@ -172,8 +168,6 @@ func _fight(id: String, smart: bool) -> Array:
 		_dazes += int(boss.is_weak() and not was_weak)
 		was_weak = boss.is_weak()
 		_move(boss, smart)
-		if OS.has_environment("TRACE") and fmod(clock, 0.5) < 0.034:
-			print("%5.1f %s 我%s 离%.1f 血%d | 它%s 招%s %.2f 冲%.1f 歇%.1f 晕%.1f 血%d 追%s" % [clock - start, smart, Vector2(main.player.position.x, main.player.position.z).round(), boss._flat(main.player.position), state.health, Vector2(boss.position.x, boss.position.z).round(), boss._windup, boss._windup_left, boss._rush_left, boss._rest, boss.stunned, boss.health, boss.hunting])
 		await _frame()
 	var left := roundi(boss.health) if is_instance_valid(boss) and result != "赢" else 0
 	_push_stick(Vector3.ZERO)

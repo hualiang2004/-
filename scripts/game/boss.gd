@@ -85,18 +85,18 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 		"captain":
 			if stunned <= 0.0 and way != Vector3.ZERO and way.dot(facing) < -0.35:
 				Sounds.play_at("clank", chest(), 0.0, 0.1)
-				_battle.effects.burst(chest() + facing * 0.7, Shapes.WARM_GLOW, 4, 0.06)
+				_battle.effects.burst(_model.anchor("shield"), Shapes.WARM_GLOW, 4, 0.06)
 				return amount * Bosses.SHIELD
 		"zero":
 			if way.dot(facing) > 0.35:
-				_battle.effects.burst(chest() - facing * 0.6, Shapes.BLUE_GLOW, 5, 0.08)
+				_battle.effects.burst(_model.anchor("back"), Shapes.BLUE_GLOW, 5, 0.08)
 				return amount * Bosses.TANKS
 		"croaker":
 			if mine and _windup == "spit" and _again == 2:
 				_choked += amount
 				if _choked >= Bosses.CHOKE:
 					Sounds.play_at("growl4", chest(), 6.0, 0.3)
-					_battle.effects.burst(chest() + facing * 0.4, Shapes.GOOD_GLOW, 12, 0.14)
+					_battle.effects.burst(_model.anchor("mouth"), Shapes.GOOD_GLOW, 12, 0.14)
 					_reel(Bosses.DAZE)
 	return amount
 
@@ -108,10 +108,7 @@ func _reel(seconds: float) -> void:
 	stunned = seconds
 	_rest = 0.8
 	_again = 0
-	if _model.has_method("stun"):
-		_model.call("stun", seconds)
-	else:
-		_model.flinch()
+	_model.stun(seconds)
 
 
 func tick(delta: float) -> void:
@@ -154,8 +151,7 @@ func _change_looks() -> void:
 
 
 func _show_stage() -> void:
-	if _model.has_method("hurt"):
-		_model.call("hurt", stage)
+	_model.hurt(stage)
 	Sounds.play_at("snarl%d" % randi_range(1, 3), chest(), 4.0)
 
 
@@ -218,8 +214,7 @@ func _go_home(delta: float) -> void:
 	if health < max_health and _battle.focus().distance_to(position) > Bosses.SIGHT:
 		health = max_health
 		stage = 0
-		if _model.has_method("hurt"):
-			_model.call("hurt", 0)
+		_model.hurt(0)
 
 
 func _skill_ready(_target: Vector3, _distance: float, _at_car: bool) -> bool:
@@ -299,8 +294,8 @@ func _begin(move: String, target: Vector3, at_car: bool, quick := 0.0) -> void:
 
 func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) -> void:
 	super(move, target, at_car, seconds)
-	if _model.has_method("act") and _moves.has(move):
-		_model.call("act", move, seconds)
+	if _moves.has(move):
+		_model.act(move, seconds)
 
 
 func _wind_up(delta: float) -> void:
@@ -350,7 +345,7 @@ func _land_move(move: String) -> void:
 		"slam":
 			_smash(position, radius + 2.4, amount)
 		"spit":
-			_battle.throw_at(chest() + facing * 0.6 + Vector3.UP * 0.5, _aim, Shapes.GOOD_GLOW, 1.4, amount, 0.7, true, 6.0)
+			_battle.throw_at(_model.anchor("mouth"), _aim, Shapes.GOOD_GLOW, 1.4, amount, 0.7, true, 6.0)
 			if _again > 0:
 				_again -= 1
 				_begin("spit", _aim, _aims_car, 0.35)
@@ -482,10 +477,7 @@ func _smoulder(delta: float) -> void:
 
 
 func _glow() -> void:
-	if _model.has_method("glow"):
-		_model.call("glow", _heat)
-	else:
-		_model.set_aura(Color(1.0, 0.45, 0.1, _heat * 0.7))
+	_model.glow(_heat)
 
 
 func die() -> void:

@@ -250,8 +250,7 @@ func _fly(delta: float) -> void:
 			Sounds.play("step", -6.0, 0.15)
 	model.position.y = _air
 	# 腾空和落地的姿势由模型自己接上。
-	if model.has_method("stand"):
-		model.call("stand", not is_airborne())
+	model.stand(not is_airborne())
 
 
 func _drop_down() -> void:

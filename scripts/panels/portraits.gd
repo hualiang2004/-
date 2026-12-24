@@ -47,7 +47,7 @@ static func of(weapon: Weapon, wide := false) -> Texture2D:
 		return Icons.icon("part:" + weapon.main_part())
 	# 武器沿 +Z 伸出：从侧面看，头朝左下、柄朝右上，和样张一样斜着放。
 	var turn := Basis.from_euler(Vector3(-0.25, 1.15, 0)) * Basis(Vector3.BACK, -0.34 if wide else -0.72)
-	return _booth._ask("%s|%s|%s" % [wide, weapon.kind(), ",".join(weapon.ids)], WIDE if wide else SQUARE, turn, WeaponModels.build.bind(weapon))
+	return _booth._ask("%s|%s|%s|%s" % [wide, weapon.kind(), weapon.plan, ",".join(weapon.ids)], WIDE if wide else SQUARE, turn, WeaponModels.build.bind(weapon))
 
 
 ## 有图标的东西拍一张大的，说明卡上用，免得把小图标拉糊。编号见 Icons。
