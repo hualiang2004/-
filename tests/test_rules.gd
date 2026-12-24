@@ -840,6 +840,14 @@ func _test_whole_game_save() -> void:
 			_check(_same(_through_json(state.to_dict())[key], _through_json(again.to_dict())[key]), "整局进度读档后一致：" + key)
 	_check(again.car_pose.is_equal_approx(state.car_pose), "车停在哪里记得住")
 	_check(again.weapons[0].ids.size() == Weapon.LIMIT and again.build.welded.pieces.size() == 8 and again.taken == state.taken and again.taken.size() == 60 and again.seen.size() == 2, "武器、焊接和拆过的东西都还在")
+	# 旧地图上的存档：进度都在，拆过什么清掉，车挪到马路上。
+	var moved := state.to_dict()
+	moved.erase("map")
+	moved["car_at"] = [40.0, -60.0, 1.0]
+	var settled := GameState.from_dict(_through_json(moved))
+	var road := WorldMap.route(settled.car_pose.origin, settled.car_pose.origin)[0]
+	_check(settled.taken.is_empty() and settled.pin == Vector3.INF and settled.build.car_level == 4 and settled.weapons.size() == state.weapons.size(), "换了地图，车和武器都还在")
+	_check(settled.car_pose.origin.distance_to(road) < 0.5 and settled.foot == Vector3.INF, "换了地图，车停在马路上，人在车里：%s" % settled.car_pose.origin)
 	file.erase()
 	var broken := GameState.from_dict({"weapons": [5, [{"id": "没有"}]], "taken": "坏", "health": -5, "flags": 3, "supplies": [], "seen": [999, "坏"], "dropped": 4, "foot": [1]})
 	_check(broken.health >= 1.0 and broken.foot == GameState.START and broken.weapon().is_empty(), "坏掉的存档不会崩溃")

@@ -712,7 +712,7 @@ func _use_station(id: String) -> void:
 			var bed := Shop.at("straw")
 			_stop_salvage()
 			_unload_bag()
-			player.lie_down(bed + Vector3(0, 0.42, 0.85), 0.0)
+			player.lie_down(bed + Vector3(0, 0.50, 0.85), 0.0)
 			_lying = true
 			hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身")
 		"furnace", "grinder":
