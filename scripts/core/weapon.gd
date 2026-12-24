@@ -81,6 +81,10 @@ var quality := 0
 var perks: Array[String] = []
 ## 强化到几级。
 var level := 0
+## 镶着的特殊晶体，编号和词条一样，空的是没镶。
+var gem := ""
+## 照哪张特殊图纸做的，见 Gear.PLANS；平常是空的。
+var plan := ""
 
 
 ## 赤手空拳。
@@ -120,6 +124,8 @@ func copy() -> Weapon:
 	result.quality = quality
 	result.perks = perks.duplicate()
 	result.level = level
+	result.gem = gem
+	result.plan = plan
 	return result
 
 
@@ -162,7 +168,7 @@ func trim_perks() -> void:
 func _roll_perks(random: RandomNumberGenerator) -> void:
 	while perks.size() > QUALITIES[quality]["perks"]:
 		perks.pop_back()
-	var left := PERKS.keys().filter(func(id: String) -> bool: return not id in perks)
+	var left := PERKS.keys().filter(func(id: String) -> bool: return not id in perks and id != gem)
 	while perks.size() < QUALITIES[quality]["perks"]:
 		perks.append(left.pop_at(random.randi_range(0, left.size() - 1)))
 
@@ -185,7 +191,7 @@ func upgrade(luck: float, random: RandomNumberGenerator) -> bool:
 
 
 func has_perk(id: String) -> bool:
-	return id in perks
+	return id in perks or id == gem and gem != ""
 
 
 ## 品质和强化一共乘多少，近战和枪都算。
@@ -416,6 +422,8 @@ func gun_dps() -> float:
 func title() -> String:
 	if is_empty():
 		return "拳头"
+	if plan != "":
+		return Gear.PLANS[plan]["name"]
 	var name := ""
 	if sum("shock") >= 5.0 and not kind() in ["baton", "arc"]:
 		name += "带电"
@@ -482,6 +490,8 @@ func perk_text() -> String:
 	var lines: Array[String] = []
 	for id in perks:
 		lines.append("%s：%s" % [PERKS[id]["name"], PERKS[id]["note"]])
+	if gem != "":
+		lines.append("%s（晶体）：%s" % [PERKS[gem]["name"], PERKS[gem]["note"]])
 	return "\n".join(lines)
 
 
@@ -508,7 +518,7 @@ func summary() -> String:
 # ---- 存档 ----
 
 func to_dict() -> Dictionary:
-	return {"ids": ids, "style": style, "quality": quality, "perks": perks, "level": level}
+	return {"ids": ids, "style": style, "quality": quality, "perks": perks, "level": level, "gem": gem, "plan": plan}
 
 
 ## 0.4.0 及更早的存档里是一串带位置的部件，只取编号。返回装不下、要退给玩家的部件。
@@ -523,6 +533,8 @@ func load_data(data: Variant) -> Array[String]:
 		for perk: Variant in data.get("perks") if data.get("perks") is Array else []:
 			if PERKS.has(str(perk)) and not str(perk) in perks and perks.size() < QUALITIES[quality]["perks"]:
 				perks.append(str(perk))
+		gem = str(data.get("gem", "")) if PERKS.has(str(data.get("gem", ""))) else ""
+		plan = str(data.get("plan", "")) if Gear.PLANS.has(str(data.get("plan", ""))) else ""
 		data = data.get("ids")
 	for item: Variant in data if data is Array else []:
 		var id := str(item.get("id")) if item is Dictionary else str(item)

@@ -9,6 +9,8 @@ signal car_struck(at: Vector3, strength: float)
 ## 这一帧打斗走过了，夜里的动静跟着走，见 Dread。
 signal ticked(delta: float)
 signal crystal_found(tier: String)
+## 打赢了一个首领，things 是掉的特殊晶体、图纸、抗体的图标键。
+signal boss_fell(id: String, things: Array[String])
 
 ## 弹药打光以后，炮台只能慢慢点射。
 const _EMPTY_SLOWDOWN := 3.0
@@ -26,6 +28,8 @@ const _MAX_ACTIVE := 32
 ## 游荡的丧尸：离人这么近才摆出来，走远了就收走，同时最多这么多只。
 const _ROAM_NEAR := 62.0
 const _ROAM_FAR := 92.0
+## 首领在这么近的时候就在那里等着，走远了收走，回来又是满血。
+const _BOSS_NEAR := 80.0
 const _ROAM_LIMIT := 22
 ## 还没有小屋的时候，夜里最多几只在外面转悠。
 const _STRAYS := 4
@@ -42,6 +46,8 @@ const NIGHT_RESERVE := 45
 const _SAVING_RANGE := 7.0
 ## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
 const _TRICKLE_SECONDS := 6.0
+## 地上的酸水和火隔几秒烫一下。
+const _POOL_TICK := 0.5
 const _TRICKLE_LIMIT := Vector2i(5, 12)
 ## 爆炸和酸液伤到车有多重。
 const _BURST_DAMAGE := 26.0
@@ -82,6 +88,11 @@ var _trickle_left := 0.0
 var _random := RandomNumberGenerator.new()
 var _attack_left := 0.0
 var _ammo_debt := 0.0
+## 这一下是玩家亲手打的，不是炮台和队友。
+var _mine := false
+## 地上还没干的酸水和火：[在哪里, 多大, 还剩几秒, 每秒伤多少, 是不是酸]。
+var _pools: Array[Array] = []
+var _pool_left := 0.0
 ## 这一波从哪边来，算过就记着。
 var _side := 0.0
 var _side_key: Array = []
@@ -112,6 +123,7 @@ func clear(keep_raiders := false) -> void:
 	_night_on = false
 	_out.clear()
 	_dead.clear()
+	_pools.clear()
 	effects.clear()
 	_send_mate_home()
 
@@ -148,6 +160,14 @@ func _roam(closest: float) -> void:
 			var foe := _spawn(spot.kind, spot.position)
 			foe.set_meta("roam", id)
 			_out[id] = foe
+	for id in Bosses.waiting(state):
+		var at: Vector3 = Bosses.ALL[id]["at"]
+		var away := at.distance_to(here)
+		if away < _BOSS_NEAR and world.is_loaded(WorldMap.index_at(at)) and not foes.any(func(foe: Zombie) -> bool: return foe.kind == id):
+			_spawn(id, world.grid.way_out(at))
+	for foe in foes:
+		if foe is Boss and not state.met.has(foe.kind) and foe.position.distance_to(here) < Bosses.MEET and can_see(here + Vector3.UP * 1.2, foe.chest()):
+			state.met[foe.kind] = true
 
 
 func _remove(foe: Zombie) -> void:
@@ -166,6 +186,8 @@ func calm() -> void:
 	if is_night():
 		return
 	for foe in foes:
+		if foe is Boss:
+			continue
 		foe.hunting = false
 		if car.distance_to(foe.position) < 12.0:
 			foe.position = foe.home
@@ -175,7 +197,7 @@ func calm() -> void:
 ## 离车不到几米的都散掉。
 func _send_away(distance: float) -> void:
 	for foe: Zombie in foes.duplicate():
-		if car.distance_to(foe.position) < distance:
+		if car.distance_to(foe.position) < distance and not foe is Boss:
 			_remove(foe)
 
 
@@ -186,7 +208,10 @@ func run_over(speed: float) -> int:
 		if not foe.alive or not car.covers(foe.position, foe.radius):
 			continue
 		var side := foe.position - car.position
-		if absf(speed) > 3.0:
+		if absf(speed) > 3.0 and foe is Boss:
+			(foe as Boss).rammed(absf(speed))
+			hurt_car(2.0)
+		elif absf(speed) > 3.0:
 			damage(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
 			Sounds.play("hit", -2.0)
 			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
@@ -311,6 +336,7 @@ func tick(delta: float) -> void:
 	if camp.is_out():
 		_run_spikes(delta)
 		camp.swing_gates(player.position if player.is_outside() else Vector3.INF)
+	_run_pools(delta)
 	_run_turrets(delta)
 	_run_mate(delta)
 	_run_chase(delta)
@@ -396,8 +422,7 @@ func can_see(from: Vector3, to: Vector3) -> bool:
 func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce := false) -> void:
 	if not foe.alive:
 		return
-	if not quiet and not pierce:
-		amount = foe.armored(amount)
+	amount = foe.take(amount, push, pierce or quiet, _mine)
 	foe.health -= amount
 	foe.hurt_left = 4.0
 	if not quiet:
@@ -444,6 +469,75 @@ func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
 		effects.burst(target + Vector3.UP * 0.2, Shapes.GOOD_GLOW, 6, 0.12)
 		_splash(target, 1.3, amount, 6.0, true))
+
+
+## 从 at 抛一团东西到 target，落地砸到一片。pool 是地上留几秒，0 是不留。
+func throw_at(from: Vector3, target: Vector3, color: Color, reach: float, amount: float, seconds: float, acid: bool, pool := 0.0) -> void:
+	target.y = 0.1
+	effects.lob(from, target, color, seconds, func() -> void:
+		if state == null:
+			return
+		effects.burst(target + Vector3.UP * 0.2, color, 8, 0.14)
+		_splash(target, reach, amount, 5.0, acid)
+		if pool > 0.0:
+			add_pool(target, reach, pool, amount * 0.25, acid))
+
+
+## 地上留一摊酸水或者火，踩着就疼。
+func add_pool(at: Vector3, reach: float, seconds: float, amount: float, acid: bool) -> void:
+	_pools.append([at, reach, seconds, amount, acid])
+
+
+func _run_pools(delta: float) -> void:
+	_pool_left -= delta
+	if _pools.is_empty() or _pool_left > 0.0:
+		return
+	_pool_left = _POOL_TICK
+	var burnt := 0.0
+	var acid := false
+	for pool in _pools:
+		pool[2] -= _POOL_TICK
+		var at: Vector3 = pool[0]
+		var spread := Vector3(randf_range(-0.6, 0.6), 0.05, randf_range(-0.6, 0.6)) * float(pool[1])
+		if pool[4]:
+			effects.ring(at, pool[1] * 0.8, Shapes.GOOD_GLOW)
+		else:
+			effects.ember(at + spread)
+			effects.ember(at - spread)
+		if player.is_outside() and not driving and not player.is_high() and Vector2(player.position.x - at.x, player.position.z - at.z).length() < pool[1]:
+			burnt = maxf(burnt, pool[3])
+			acid = pool[4]
+	_pools = _pools.filter(func(pool: Array) -> bool: return pool[2] > 0.0)
+	if burnt > 0.0:
+		_hurt_player(burnt * _POOL_TICK, 0.5, acid)
+
+
+## 首领叫来的帮手，从 caller 四周跑过来。
+func call_help(caller: Zombie, kind: String, count: int) -> void:
+	for i in count:
+		var at := caller.position
+		for attempt in 12:
+			at = caller.position + _way(randf() * TAU) * randf_range(12.0, 18.0)
+			if world.grid.is_free(at) and world.grid.path(at, player.position).size() > 3:
+				break
+		var foe := _spawn(kind, world.grid.way_out(at))
+		foe.set_meta("called", true)
+		foe.raider = caller.raider
+		foe.alert()
+
+
+## 首领横扫、砸地：at 周围 reach 米里的人、车和护栏都挨一下。facing 不是零的话只打前面大半圈。
+func sweep(at: Vector3, reach: float, amount: float, bite: float, facing := Vector3.ZERO) -> bool:
+	var before := state.health
+	var away := (player.position - at) * Vector3(1, 0, 1)
+	if facing == Vector3.ZERO or away.length() < 0.6 or facing.dot(away.normalized()) > -0.2:
+		if player.is_outside() and not driving and not player.is_high() and away.length() < reach:
+			_hurt_player(amount, bite)
+	if car.distance_to(at) < reach * 0.6:
+		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
+		hurt_car(amount)
+	camp.splash(at, reach, amount * 1.5)
+	return state.health < before
 
 
 func scream(foe: Zombie) -> void:
@@ -523,6 +617,13 @@ func _land_swing() -> void:
 
 ## 武器打中一下：算上暴击、吸血、破甲和爆裂。mine 是玩家自己打的。
 func _strike(foe: Zombie, amount: float, push: Vector3, weapon: Weapon, mine: bool) -> void:
+	_mine = mine
+	_strike_as(foe, amount, push, weapon)
+	_mine = false
+
+
+func _strike_as(foe: Zombie, amount: float, push: Vector3, weapon: Weapon) -> void:
+	var mine := _mine
 	if state.is_zombie and mine:
 		damage(foe, amount, push)
 		return
@@ -538,13 +639,13 @@ func _strike(foe: Zombie, amount: float, push: Vector3, weapon: Weapon, mine: bo
 ## 电、火、震晕三种附加效果。
 func _elements(foe: Zombie, weapon: Weapon) -> void:
 	if weapon.shock() > 0.0:
-		foe.stunned = maxf(foe.stunned, (0.25 + weapon.shock() * 0.05) * _MELEE_DAZE)
+		foe.daze((0.25 + weapon.shock() * 0.05) * _MELEE_DAZE)
 		effects.arc(foe.chest() + Vector3(0.3, 0.5, 0), foe.position)
 		Sounds.play("zap", -8.0)
 	if weapon.fire() > 0.0:
 		foe.burning = maxf(foe.burning, 1.5 + weapon.fire() * 0.25)
 	if weapon.stun() > 0.0:
-		foe.stunned = maxf(foe.stunned, weapon.stun() * _MELEE_DAZE)
+		foe.daze(weapon.stun() * _MELEE_DAZE)
 
 
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
@@ -562,7 +663,9 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 					var offset := foe.position - target.position
 					if offset.length() < 1.3:
 						foe.burning = maxf(foe.burning, 2.0)
+						_mine = mine
 						damage(foe, core["damage"] * power, Vector3.ZERO, true)
+						_mine = false
 			"shock":
 				Sounds.play("zap", -4.0)
 				var chained := 0
@@ -572,7 +675,7 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 						break
 					effects.arc(before, foe.chest())
 					before = foe.chest()
-					foe.stunned = maxf(foe.stunned, 0.8)
+					foe.daze(0.8)
 					_strike(foe, core["damage"] * power * (1.0 - chained * 0.25), Vector3.ZERO, weapon, mine)
 					chained += 1
 			_:
@@ -592,7 +695,7 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 					if weapon.fire() > 0.0:
 						foe.burning = maxf(foe.burning, 1.5)
 					if weapon.has_perk("zap"):
-						foe.stunned = maxf(foe.stunned, 0.4)
+						foe.daze(0.4)
 					_strike(foe, dealt[foe], (foe.position - from).normalized() * (4.0 if shots > 1 else 1.2), weapon, mine)
 	player.shake(0.06)
 
@@ -637,6 +740,9 @@ func _kill(foe: Zombie) -> void:
 		_out.erase(foe.get_meta("roam"))
 	state.kills += 1
 	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
+	if foe is Boss:
+		_drop_treasure(foe)
+		return
 	_drop_crystals(foe)
 	if foe.kind == "bomber":
 		# 倒下以后过一小会儿才炸，来得及退开。
@@ -650,6 +756,24 @@ func _kill(foe: Zombie) -> void:
 		_drop(foe, {"food": 1})
 	elif luck < 0.34:
 		_drop(foe, {"medkit": 1})
+
+
+## 首领掉的东西一定给，一样一样弹出来。
+func _drop_treasure(foe: Zombie) -> void:
+	for other: Zombie in foes.duplicate():
+		if other.has_meta("called"):
+			_kill(other)
+	_pools.clear()
+	var target: Node3D = player if player.is_outside() and not driving else car
+	var delay := 0.0
+	var crystals: Dictionary = Bosses.ALL[foe.kind]["leaves"]["crystals"]
+	for tier: String in crystals:
+		for i: int in crystals[tier]:
+			state.gain_crystal(tier)
+			effects.collect(Effects.crystal_mesh(tier), foe.chest(), target, delay)
+			crystal_found.emit(tier)
+			delay += 0.08
+	boss_fell.emit(foe.kind, Bosses.fell(state, foe.kind))
 
 
 ## 晶体弹起来，飞到玩家或者车上。
@@ -673,14 +797,16 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
 	var tough := Foes.toughness(state.danger())
-	if kind == "brute":
-		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
+	if Bosses.ALL.has(kind):
+		# 首领的血是定死的，不跟着天数和昼夜变；零号上次没打过，这次带着伤。
+		tough = 1.0 - state.leniency() * 0.2 if kind == "zero" else 1.0
+	elif kind == "brute":
 		tough *= 1.0 - state.leniency() * 0.2
 	elif night:
 		# 刚输过的话，今晚来的也弱一点。
 		tough *= Foes.NIGHT["health"] * (1.0 - state.leniency() * 0.12)
-	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
-	var foe := Zombie.new(self, kind, tough, elite)
+	var elite := kind != "brute" and not Bosses.ALL.has(kind) and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
+	var foe := Boss.new(self, kind, tough) if Bosses.ALL.has(kind) else Zombie.new(self, kind, tough, elite)
 	add_child(foe)
 	foe.position = Vector3(at.x, 0, at.z)
 	foe.home = foe.position
@@ -834,7 +960,7 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 					break
 				effects.arc(before, foe.chest())
 				before = foe.chest()
-				foe.stunned = maxf(foe.stunned, 0.5)
+				foe.daze(0.5)
 				damage(foe, amount * (1.0 - hits * 0.15), Vector3.ZERO, false, true)
 				hits += 1
 			if hits == 0:
