@@ -7,6 +7,7 @@ func run() -> void:
 	_test_clock()
 	_test_hero()
 	_test_foes()
+	_test_bosses()
 	_test_tools()
 	_test_first_car()
 	_test_tech()
@@ -89,6 +90,59 @@ func _test_hero() -> void:
 	_check(again.levels == hero.levels and again.crystals == hero.crystals, "人物等级和晶体能存档")
 
 
+## 首领：掉落每个只给一次，特殊晶体镶得上取得下，图纸照着做得出来，抗体让最后一夜少几波，存档都记得。
+func _test_bosses() -> void:
+	var state := _settled()
+	for id: String in Bosses.ALL:
+		var info := Bosses.ALL[id]
+		_check(ActorModel.LOOKS.has(id) or ActorModel.LOOKS.has(info["look"]), info["name"] + "有样子")
+		for move: String in info["moves"]:
+			_check(info["moves"][move]["wind"] >= 0.8, "%s的%s看得清起手" % [info["name"], move])
+		var got := Bosses.fell(state, id)
+		_check(got.size() == 2 and got.all(func(thing: String) -> bool: return Bosses.title(thing) != ""), "%s掉两样：%s" % [info["name"], got.map(Bosses.title)])
+		_check(Bosses.fell(state, id).is_empty(), "只给一次")
+	_check(state.gems.size() == 6 and state.plans.size() == Gear.PLANS.size() and state.antibody == 2, "六颗晶体、四张图纸、两份抗体")
+	_check(Bosses.waiting(state).is_empty(), "打过的不再等人")
+
+	# 特殊图纸不看等级，品质和词条是定死的。
+	for id: String in Gear.PLANS:
+		var fresh := GameState.new()
+		_check(Gear.problem(fresh, id) == "还没找到图纸", "没图纸做不了")
+		state.weapons.clear()
+		for part: String in Gear.PLANS[id]["parts"]:
+			state.gain_part(part, Gear.PLANS[id]["parts"][part])
+		for material: String in Gear.PLANS[id]["cost"]:
+			state.build.materials[material] = Gear.PLANS[id]["cost"][material]
+		_check(Gear.problem(state, id) == "" and Gear.make(state, id), "做得出" + Gear.name_of(id))
+		var made := state.weapons[0]
+		_check(made.kind() == Gear.PLANS[id]["kind"] and made.perks.size() == Gear.PLANS[id]["perks"].size() and made.title() == Gear.name_of(id), "%s 是 %s" % [made.full_title(), made.kind()])
+		_check(Gear.card(state, id)["owned"], "看得出已经有了")
+
+	# 镶晶体。
+	var weapon := Gear.sample("spear")
+	state.weapons.assign([weapon, Gear.sample("riot_maul")])
+	var before := weapon.swing_seconds()
+	_check(Bosses.fit(state, 0, "quick") and state.gems["quick"] == 0 and weapon.has_perk("quick") and weapon.swing_seconds() < before, "镶上轻快晶体出手更快")
+	_check(not Bosses.fit(state, 1, "quick"), "一颗只能镶一把")
+	_check(Bosses.fit(state, 0, "crit") and state.gems["quick"] == 1 and not weapon.has_perk("quick") and weapon.has_perk("crit"), "换一颗，原来那颗退回来")
+	state.felled = {"alpha": true}
+	state.met = {"captain": true}
+	var again := GameState.from_dict(_through_json(state.to_dict()))
+	_check(again.weapons[0].gem == "crit" and again.weapons[1].plan == "riot_maul" and again.weapons[1].title() == "防暴长锤", "镶着的和特殊武器读档还在")
+	_check(again.gems == state.gems and again.plans == state.plans and again.antibody == 2 and again.felled == state.felled and again.met == state.met, "打过谁、见过谁、手上有什么都记得")
+	again.scrap_weapon(0)
+	_check(again.gems["crit"] == 1, "拆掉武器，晶体退回来")
+	_check(GameState.from_dict(_through_json(GameState.new().to_dict())).gems.is_empty(), "旧存档没有首领也读得了")
+
+	# 抗体：少两波，最后一波一只不少。
+	state.siege = true
+	var short := state.night_waves()
+	state.antibody = 0
+	var long := state.night_waves()
+	_check(long.size() - short.size() == 2 and short[-1] == long[-1] and short[0] == long[0], "两份抗体少守两波：%s 变成 %s" % [long, short])
+	state.siege = false
+
+
 ## 越强的丧尸越耐打，掉的晶体越好；夜越深来的越多越杂。
 func _test_foes() -> void:
 	var random := RandomNumberGenerator.new()
@@ -106,9 +160,9 @@ func _test_foes() -> void:
 	for night in 8:
 		for wave in 5:
 			for kind in Foes.wave(night, wave, 12, wave == 4, wave == 3):
-				_check(Foes.ALL.has(kind), "认得出 " + kind)
+				_check(not Foes.info(kind).is_empty(), "认得出 " + kind)
 				seen[kind] = true
-	_check(seen.size() == Foes.ALL.size(), "十种丧尸都会来：%s" % [seen.keys()])
+	_check(seen.has("zero") and seen.size() == Foes.ALL.size(), "九种丧尸都会来，最后一波跟着零号：%s" % [seen.keys()])
 	_check(not "riot" in Foes.wave(0, 0, 60, false) and Foes.toughness(5) > Foes.toughness(1), "头一夜没有防暴尸，往后越来越硬")
 	var state := _settled()
 	var first := state.night_waves()

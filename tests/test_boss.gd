@@ -12,6 +12,11 @@ const _KIT := {
 	"foreman": ["hammer", ["tin_plate", "riot_helmet"], 3],
 }
 
+## 地图上还没给它们定位置的，先在这里打。
+const _ARENA := {
+	"captain": Vector3(2.0, 0, 186.0), "croaker": Vector3(133.0, 0, -588.0), "oiler": Vector3(133.0, 0, -588.0), "foreman": Vector3(133.0, 0, -588.0),
+}
+
 var _dazes := 0
 var _hurts := 0
 
@@ -21,7 +26,7 @@ func run() -> void:
 	await _start_game()
 	var only := OS.get_environment("BOSS")
 	for id: String in Bosses.ALL:
-		if Bosses.ALL[id]["at"] == Vector3.INF or only != "" and id != only:
+		if not _KIT.has(id) or only != "" and id != only:
 			continue
 		where = Bosses.ALL[id]["name"] + "："
 		await _test_boss(id)
@@ -69,16 +74,26 @@ func _fight(id: String, smart: bool) -> Array:
 	state.hero.levels["power"] = kit[2]
 	state.health = state.max_health()
 	state.clock.hour = 8.0
-	var home: Vector3 = Bosses.ALL[id]["at"]
+	var fixed: bool = Bosses.ALL[id]["at"] != Vector3.INF
+	for other: String in Bosses.ALL:
+		if other != id:
+			state.felled[other] = true
+	var home: Vector3 = Bosses.ALL[id]["at"] if fixed else _ARENA[id]
 	# 车停在远处，不帮忙。
 	var road := WorldMap.nearest_on_road(home, WorldMap.index_at(home))
 	await _park_at(road + (road - home).normalized() * 0.0 + Vector3(45, 0, 0))
 	state.build.mounted.clear()
 	await _menu("exit")
-	main.player.teleport(main.world.grid.way_out(home + (road - home).normalized() * 22.0) + Vector3.UP * 0.05, 0.0, 0.0)
+	var side := (road - home).normalized() if road.distance_to(home) > 6.0 else Vector3.FORWARD
+	main.player.teleport(main.world.grid.way_out(home + side * 22.0) + Vector3.UP * 0.05, 0.0, 0.0)
+	if not fixed:
+		main.battle._spawn(id, main.world.grid.way_out(home))
 	await _seconds(1.0)
 	var boss := _boss(id)
 	_check(boss != null, "在地盘上等着")
+	for foe: Zombie in main.battle.foes.duplicate():
+		if foe != boss:
+			main.battle._remove(foe)
 	if boss == null:
 		return ["没有", 0.0, 0, 0, 0]
 	_dazes = 0
@@ -96,6 +111,10 @@ func _fight(id: String, smart: bool) -> Array:
 			result = "输"
 			break
 		_hurts += int(state.health < health - 3.0)
+		if OS.has_environment("TRACE") and state.health < health - 0.5:
+			print("%5.1f %s 挨了 %.0f，它离 %.1f 招%s，旁边 %s，地上 %d 摊" % [clock - start, smart, health - state.health, boss._flat(main.player.position), boss._windup,
+				main.battle.foes.filter(func(foe: Zombie) -> bool: return foe != boss and foe.position.distance_to(main.player.position) < 4.0).map(func(foe: Zombie) -> String: return foe.kind),
+				main.battle._pools.filter(func(pool: Array) -> bool: return pool[0].distance_to(main.player.position) < pool[1]).size()])
 		health = state.health
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			state.heal()
@@ -121,8 +140,19 @@ func _move(boss: Boss, smart: bool) -> void:
 	var gap := way.length() - boss.radius
 	var gun := main.state.weapon().is_gun()
 	way = way.normalized()
+	if smart and boss.kind == "croaker" and boss._windup == "spit" and boss._again == 2:
+		# 喉囊鼓起来的时候赶紧打。
+		_hold_attack(true)
+		_push_stick(Vector3.ZERO)
+		return
 	if smart and boss._windup != "" and boss.stunned <= 0.0 or smart and boss._rush_left > 0.0:
 		_dodge(boss, way, gap)
+		return
+	if smart and boss.kind == "captain" and boss.stunned <= 0.0 and gap < 4.0:
+		# 正面打不动，绕到盾后面去。
+		var back := boss.position + boss.basis.z.normalized() * (boss.radius + 1.2)
+		_hold_attack((-boss.basis.z).dot(way) > -0.2 and gap < 1.8)
+		_push_stick((way.cross(Vector3.UP) * signf(way.cross(Vector3.UP).dot(back - me)) + way * 0.3) if back.distance_to(me) > 0.7 else Vector3.ZERO)
 		return
 	var reach := 9.0 if gun and boss.stunned <= 0.0 else main.state.weapon().reach() - 0.3
 	_hold_attack(gap < reach + 0.4)

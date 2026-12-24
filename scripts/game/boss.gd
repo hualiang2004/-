@@ -83,7 +83,7 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 	var facing := -basis.z.normalized()
 	match kind:
 		"captain":
-			if way != Vector3.ZERO and way.dot(facing) < -0.35:
+			if stunned <= 0.0 and way != Vector3.ZERO and way.dot(facing) < -0.35:
 				Sounds.play_at("clank", chest(), 0.0, 0.1)
 				_battle.effects.burst(chest() + facing * 0.7, Shapes.WARM_GLOW, 4, 0.06)
 				return amount * Bosses.SHIELD
@@ -94,7 +94,7 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 		"croaker":
 			if mine and _windup == "spit" and _again == 2:
 				_choked += amount
-				if _choked >= max_health * 0.025:
+				if _choked >= Bosses.CHOKE:
 					Sounds.play_at("growl4", chest(), 6.0, 0.3)
 					_battle.effects.burst(chest() + facing * 0.4, Shapes.GOOD_GLOW, 12, 0.14)
 					_reel(Bosses.DAZE)
@@ -175,6 +175,9 @@ func _think(delta: float) -> void:
 	# 人在跟前就打人；人躲着或者站得远、车离得近，就去拆车。
 	var at_car := not on_foot or away > 7.0 and car_away < 9.0 and not _battle.state.build.armed_slots().is_empty() or raider and _battle.raids_car() and away > 5.0
 	var target := _battle.car.nearest_point(position) if at_car else me.position
+	if on_foot and away < radius + 0.4:
+		# 不让人钻进身子里面打。
+		_step((position - me.position + Vector3(0.01, 0, 0)).normalized() * Vector3(1, 0, 1) * 5.0 * delta)
 	var gap := car_away if at_car else away
 	if not raider and (Vector2(target.x - home.x, target.z - home.z).length() > Bosses.LEASH or at_car and car_away > 24.0 or not hunting and not _notices(on_foot, away)):
 		_go_home(delta)
@@ -265,8 +268,10 @@ func _face(target: Vector3, delta: float) -> void:
 ## 现在该出哪一招，都用不上就是空的。
 func _choose(gap: float, target: Vector3) -> String:
 	var fits: Array[String] = []
+	# 人贴到身上也照样打得到。
+	var room := maxf(0.0, gap - radius)
 	for move: String in _moves:
-		if _moves[move].has("far") and gap - radius >= _moves[move]["near"] and gap - radius <= _moves[move]["far"]:
+		if _moves[move].has("far") and room >= _moves[move]["near"] and room <= _moves[move]["far"]:
 			fits.append(move)
 	if not _battle.can_see(chest(), target + Vector3.UP * 0.9):
 		fits = fits.filter(func(move: String) -> bool: return _moves[move]["far"] < 4.0)
@@ -339,6 +344,9 @@ func _land_move(move: String) -> void:
 			_smash(position + facing * (1.6 if kind == "foreman" else 1.0), 2.4, amount)
 			if kind == "foreman":
 				_reel(Bosses.DAZE)
+			else:
+				# 盾砸在地上，要缓一下才提得起来。
+				stunned = 1.4
 		"slam":
 			_smash(position, radius + 2.4, amount)
 		"spit":
@@ -393,6 +401,8 @@ func _run_rush(delta: float) -> void:
 		var me := _battle.player
 		if me.is_outside() and not _battle.driving and not me.is_high() and _flat(me.position) < radius + 0.7:
 			_battle.player_bitten(self, amount, _info["bite"])
+			# 扑中了就不再接第二下，不会还没回过神又挨一次。
+			_again = 0
 			_end_rush()
 			return
 		if _battle.car.covers(next, radius + 0.1):
