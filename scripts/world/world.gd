@@ -17,6 +17,9 @@ const _MUST_DISTANCE := 14.0
 ## 一帧最多花几毫秒摆东西。
 const _BUDGET := 2.5
 
+## 城区到这里为止，再往北是草坡。
+const CITY_EDGE := -56.0
+
 const _SHOW_DISTANCE := 58.0
 const _TALL_DISTANCE := 92.0
 ## 同一种树有两个样子，按编号轮着用。
@@ -83,6 +86,10 @@ class Draft:
 	var patch: WalkGrid.Patch
 	var walls: ArrayMesh
 	var flat: ArrayMesh
+	var facades: ArrayMesh
+	var hills: ArrayMesh
+	var crops: ArrayMesh
+	var banks: Array[AABB] = []
 	var roofs: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
 	var known: Dictionary[String, bool] = {}
@@ -116,6 +123,7 @@ var _look_left := 0.0
 func _ready() -> void:
 	Landscape.warm_up()
 	Landscape.add_ground(self)
+	add_child(Backdrop.new())
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	add_child(body)
@@ -241,6 +249,9 @@ static func _prepare(draft: Draft) -> void:
 	var walls: Array = []
 	for wall in plan.walls:
 		var box := wall.box
+		draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+		if not wall.shown:
+			continue
 		if wall.shape == Shapes.BALL:
 			# 石头用雕好的模型，每块样子和朝向不同。
 			var lot := absi(hash(box.position.snappedf(0.1)))
@@ -251,21 +262,25 @@ static func _prepare(draft: Draft) -> void:
 			# 墙脚压一条深色，和地面分得开。
 			walls.append([box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
 				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
-		draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+	walls.append_array(plan.details)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
 	for roof in plan.roofs:
 		draft.roofs.append(Shapes.merge(roof.parts, false))
 	var flat: Array = []
-	if plan.zone >= 0 and not ZonePlan.ZONES[plan.zone].get("wild", false):
-		for side: float in [-1.0, 1.0]:
-			# 一块块的人行道砖，每隔几米有道缝。
-			for i in ceili(ZonePlan.HALF_Z * 2 / 3.0):
-				flat.append([plan.origin + Vector3(side * 5.35, 0.05, -ZonePlan.HALF_Z + 1.5 + i * 3.0), Vector3(1.3, 0.12, 2.96), Shapes.CONCRETE])
+	if _has_pavement(plan):
+		flat.append_array(_pavement(plan))
 	for block in plan.decor:
 		flat.append([block.box.get_center(), block.box.size, block.color, block.shape if block.shape != Shapes.BOX or block.box.size.y >= 0.1 else Shapes.SLAB])
 	if not flat.is_empty():
 		draft.flat = Shapes.merge(flat, false)
+	draft.facades = Facades.build(plan.facades)
+	draft.crops = Landscape.sow(plan.crops)
+	if not plan.hills.is_empty():
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), 2.0, plan.lift)
+		draft.banks = plan.banks()
+		for bank in draft.banks:
+			draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
 	var woods: Dictionary[String, Array] = {}
 	for spot in plan.spots:
 		if draft.skip.has(spot.id):
@@ -282,12 +297,46 @@ static func _prepare(draft: Draft) -> void:
 		var key := _look_key(spot)
 		if not draft.known.has(key) and not draft.looks.has(key):
 			draft.looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
+	# 坡上的树：远处是树片，走近了换成真的。
+	for thing in plan.scenery:
+		var lot := hash(thing[1].origin)
+		var title: String = _TREES[thing[0]][absi(lot) % 2]
+		var kept: Array = woods.get_or_add(title, [[], []])
+		kept[0].append(thing[1])
+		kept[1].append(-1)
 	for title in woods:
 		var places: Array[Transform3D] = []
 		places.assign(woods[title][0])
 		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
 	if draft.with_grass:
-		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan))
+		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.lift)
+
+
+## 城里和热闹的地方，马路两边有人行道。
+static func _has_pavement(plan: ZonePlan) -> bool:
+	return plan.zone >= 0 and not ZonePlan.ZONES[plan.zone].get("wild", false) or WorldMap.land(plan.index) == "C"
+
+
+## 一块块的人行道砖，每隔几米有道缝。沿着每个方向的路铺，路口断开。
+static func _pavement(plan: ZonePlan) -> Array:
+	var result: Array = []
+	var bits := WorldMap.arms(plan.index)
+	if WorldMap.is_bend(bits):
+		return result
+	for arm: int in WorldMap.WAYS:
+		if not bits & arm:
+			continue
+		var way := Vector2(WorldMap.WAYS[arm])
+		var side := way.orthogonal()
+		var reach := absf(way.dot(WorldMap.CELL)) * 0.5
+		for i in floori((reach - 1.0) / 3.0) + 1:
+			for hand: float in [-1.0, 1.0]:
+				var at := way * (i * 3.0 + 1.5) + side * hand * 5.35
+				# 出城的那一头没有人行道。
+				if WorldMap.local_road_distance(bits, at) < 5.2 or plan.origin.z + at.y < CITY_EDGE:
+					continue
+				result.append([plan.origin + Vector3(at.x, 0.05, at.y), Vector3(1.3 + absf(way.x) * 1.66, 0.12, 1.3 + absf(way.y) * 1.66), Shapes.CONCRETE, Shapes.SLAB])
+	return result
 
 
 ## 有马路、房子、地板的地方，一米一格，不长草。
@@ -296,7 +345,7 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 	var wide := int(WorldMap.CELL.x)
 	var tall := int(WorldMap.CELL.y)
 	mask.resize(wide * tall)
-	var verge := 6.3 if plan.zone >= 0 and not ZonePlan.ZONES[plan.zone].get("wild", false) else 5.4
+	var verge := 6.3 if _has_pavement(plan) else 5.4
 	var arms := WorldMap.arms(plan.index)
 	if arms != 0:
 		for y in tall:
@@ -308,6 +357,10 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 		for x in range(maxi(0, floori(block.box.position.x - corner.x)), mini(wide, ceili(block.box.end.x - corner.x))):
 			for y in range(maxi(0, floori(block.box.position.z - corner.y)), mini(tall, ceili(block.box.end.z - corner.y))):
 				mask[y * wide + x] = 1
+	for crop in plan.crops:
+		for x in range(maxi(0, floori(crop.position.x - corner.x)), mini(wide, ceili(crop.end.x - corner.x))):
+			for y in range(maxi(0, floori(crop.position.y - corner.y)), mini(tall, ceili(crop.end.y - corner.y))):
+				mask[y * wide + x] = 2
 	return mask
 
 
@@ -349,9 +402,17 @@ func _assemble(draft: Draft, budget: float) -> void:
 			fresh.body.add_child(woods)
 			var ids: Array = draft.woods[title][1]
 			for i in ids.size():
-				fresh.cards[ids[i]] = [woods.multimesh, i]
+				if ids[i] >= 0:
+					fresh.cards[ids[i]] = [woods.multimesh, i]
+				else:
+					_add_far_tree(fresh.body, title, draft.woods[title][0].get_instance_transform(i))
 		for wall in plan.walls:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
+		for bank in draft.banks:
+			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.facades, Facades.paint()]]:
+			if pair[0] != null:
+				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
 	var cell := draft.cell
 	while draft.placed < plan.spots.size():
@@ -371,6 +432,13 @@ func _assemble(draft: Draft, budget: float) -> void:
 	add_child(cell.body)
 	refresh_landmarks()
 	cell_ready.emit(cell.index)
+
+
+## 坡上的树，走近时画真的树，远处已经有树片。
+func _add_far_tree(body: Node3D, title: String, pose: Transform3D) -> void:
+	var model := Shapes.add_mesh(body, Sculpts.mesh(title))
+	model.transform = pose
+	model.visibility_range_end = Landscape.NEAR + 1.0
 
 
 func _drop(index: int) -> void:
@@ -698,7 +766,7 @@ func _hide_roofs() -> void:
 			cell.roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
 
 
-## 地图外面围两圈远树，看着像走不进去的密林。
+## 地图外面是长满树的山坡，走不出去。
 func _add_border_woods(space: Rect2) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 5
@@ -706,11 +774,12 @@ func _add_border_woods(space: Rect2) -> void:
 	const STRETCH := 150.0
 	for part in ceili(length / STRETCH):
 		var kinds: Dictionary[String, Array] = {}
-		for i in 34:
+		for i in 40:
 			var along := part * STRETCH + random.randf() * STRETCH
-			var at := _around(space.grow(3.0 + pow(random.randf(), 1.3) * 26.0), along / length)
-			var pine := WorldMap.biome(WorldMap.index_at(at)) in [3, 5]
+			var at := _around(space.grow(4.0 + random.randf() * 52.0), along / length)
+			var pine := WorldMap.land(WorldMap.index_at(at)) in ["N", "D", "S", "M"]
 			var title: String = Landscape.FAR_TREES[(0 if pine else 2) + random.randi() % 2]
+			at.y = Landscape.rim(Vector2(at.x, at.z)) - 0.3
 			kinds.get_or_add(title, []).append(Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.5)), at))
 		for title in kinds:
 			var places: Array[Transform3D] = []
@@ -720,6 +789,21 @@ func _add_border_woods(space: Rect2) -> void:
 			woods.material_override = Landscape.border_material()
 			woods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(woods)
+	# 四条边各切成几段，看不见的整段不画。
+	const WIDE := 90.0
+	var strips: Array[Rect2] = []
+	for i in ceili((space.size.x + WIDE * 2.0) / STRETCH):
+		var from := space.position.x - WIDE + i * STRETCH
+		var long := minf(STRETCH, space.end.x + WIDE - from)
+		strips.append(Rect2(from, space.position.y - WIDE, long, WIDE))
+		strips.append(Rect2(from, space.end.y, long, WIDE))
+	for i in ceili(space.size.y / STRETCH):
+		strips.append(Rect2(space.position.x - WIDE, space.position.y + i * STRETCH, WIDE, STRETCH))
+		strips.append(Rect2(space.end.x, space.position.y + i * STRETCH, WIDE, STRETCH))
+	for strip in strips:
+		var slope := Shapes.add_mesh(self, Landscape.raise_ground(strip, 7.5, Landscape.rim))
+		slope.material_override = Landscape.ground_paint()
+		slope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## 沿着方框走一圈，t 从 0 到 1。

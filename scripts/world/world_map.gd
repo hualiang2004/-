@@ -15,16 +15,16 @@ const BEND := 26.0
 const ZONE_CELLS: Array[Vector2i] = [
 	Vector2i(2, 6), Vector2i(2, 3), Vector2i(7, 5), Vector2i(8, 1), Vector2i(5, 6), Vector2i(2, 0)]
 
-## 每一格的地貌，数字是 ZonePlan.ZONES 里的编号。北边在上。
-const _BIOMES: Array[String] = [
-	"5555553333",
-	"5555553333",
-	"5551153333",
-	"1111142233",
-	"1111142222",
-	"0000044222",
-	"0000444222",
-	"0000444444",
+## 每一格是哪种地形，字母见 Lands。北边在上。
+const _LANDS: Array[String] = [
+	"NNNNDDMSSS",
+	"NNNBDDMSSS",
+	"NNBBBLMSSS",
+	"NFFFLLMMMM",
+	"NFFFLLQQQQ",
+	"NCCCFXXQQQ",
+	"NCCCXXXXQQ",
+	"RRRRRXXXXX",
 ]
 
 ## 马路经过的格子，挨着的两格之间有路相连。
@@ -34,7 +34,12 @@ const _ROADS: Array[Array] = [
 		Vector2i(8, 4), Vector2i(8, 3), Vector2i(8, 2), Vector2i(8, 1), Vector2i(8, 0)],
 	[Vector2i(7, 4), Vector2i(7, 5), Vector2i(7, 6), Vector2i(7, 7), Vector2i(6, 7), Vector2i(5, 7)],
 	[Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4)],
+	# 城里的横街，还有北边林子里的山路。
+	[Vector2i(1, 6), Vector2i(2, 6), Vector2i(3, 6), Vector2i(3, 7)],
+	[Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(5, 2)],
 ]
+## 没铺柏油的几格。
+const _DIRT_ROADS: Array[Vector2i] = [Vector2i(2, 0), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]
 
 ## 山脊：开车翻不过去，只有隧道那一格留了口子。每条是连起来的格子中心。
 const _RIDGE: Array[Vector2i] = [
@@ -57,10 +62,13 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"piles": Vector3(20.4, 0, 6.0),
 	"grinder": Vector3(15.2, 0, -11.6),
 	"scrap": Vector3(25.0, 0, 5.4),
+	"radio": Vector3(20.6, 0, -5.6),
+	"city_exit": Vector3(0, 0, -74.0),
+	"camp_field": Vector3(-15.0, 0, -190.0),
 	"plan_fire": Vector3(616.4, 0, -19.6),
 	"filter": Vector3(620.4, 0, 40.0),
 	"can": Vector3(582.4, 0, -38.4),
-	"sample": Vector3(18.8, 0, 149.2),
+	"sample": Vector3(18.8, 0, 129.2),
 	"engine": Vector3(1.6, 0, 96.0),
 	"battery": Vector3(-1.6, 0, 104.0),
 	"plan_van": Vector3(379.2, 0, 108.8),
@@ -125,19 +133,29 @@ static func home_index() -> int:
 	return index_of(HOME)
 
 
-static func biome(index: int) -> int:
+## 这一格是哪种地形，见 Lands.ALL。
+static func land(index: int) -> String:
 	var at := cell(index)
-	return _BIOMES[at.y].unicode_at(at.x) - 48
+	return _LANDS[at.y][at.x]
+
+
+## 天色、声音和丧尸种类按 ZonePlan.ZONES 里的哪一种。
+static func biome(index: int) -> int:
+	return Lands.of(index)["biome"]
+
+
+static func is_paved(index: int) -> bool:
+	return not cell(index) in _DIRT_ROADS
 
 
 ## 这一格的名字：大地方有自己的名字，野外按地貌叫。
 static func title(index: int) -> String:
 	if index == home_index():
-		return "修车铺"
+		return "家"
 	if cell(index) == TUNNEL:
 		return "采石岭隧道"
 	var zone := zone_of(index)
-	return ZonePlan.ZONES[zone]["name"] if zone >= 0 else ZonePlan.WILDS[biome(index)]["name"]
+	return ZonePlan.ZONES[zone]["name"] if zone >= 0 else Lands.of(index)["name"]
 
 
 # ---- 马路 ----

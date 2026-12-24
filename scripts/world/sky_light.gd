@@ -45,7 +45,8 @@ func _ready() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_density = 1.0
+	# 最远处也留一点本来的颜色，树影叠在远山前面才不会发白。
+	environment.fog_density = 0.84
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
 	_sky.shader = preload("res://scripts/shaders/sky.gdshader")
@@ -116,8 +117,8 @@ func show_time(hour: float, zone: int, lamp_at: Vector3) -> void:
 	var look: Array = []
 	for i in a.size():
 		look.append(lerp(a[i], b[i], t))
-	_apply(look[1], look[2], look[3], look[4], look[5], look[6], look[7], look[8])
 	sun.rotation_degrees = Vector3(look[9], look[10], 0)
+	_apply(look[1], look[2], look[3], look[4], look[5], look[6], look[7], look[8])
 
 
 func _day_look(row: Array) -> Array:
@@ -142,6 +143,7 @@ func _apply(top: Color, horizon: Color, ambient: Color, ambient_energy: float, l
 	_ambient = ambient_energy
 	sun.light_color = light
 	sun.light_energy = energy
+	Backdrop.show_light(horizon, light, energy, ambient, ambient_energy, sun.basis.z)
 
 
 ## 手机屏幕分辨率很高，三维画面最多按 1080 线渲染，省电又不发烫。界面仍然是满分辨率。
