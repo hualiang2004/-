@@ -219,6 +219,24 @@ static func gear_mesh(id: String) -> MeshInstance3D:
 	return piece
 
 
+## 拍头像用的原样，不带骨架。首领是刚遇到时的样子，手里的大件不算，免得挡脸、把取景框撑歪。
+static func portrait(look: String) -> MeshInstance3D:
+	var title: String = LOOKS[look]["models"][0]
+	var person := MeshInstance3D.new()
+	person.material_override = _paint(title)
+	person.mesh = load("res://assets/people/%s.res" % title)
+	if title in BOSSES:
+		var off := BossActs.new(title).hidden()
+		off.append_array(["grip", "shield_0", "shield_1", "shield_2", "beam"])
+		# 重新归整一遍，去掉的那几块才不会还占着外框。
+		var tidy := SurfaceTool.new()
+		tidy.create_from(_without(title, off), 0)
+		tidy.deindex()
+		tidy.index()
+		person.mesh = tidy.commit()
+	return person
+
+
 ## 去掉几块以后的网格。防具盖住的地方不画，才不会穿出来；首领掉了的东西也这样藏。
 static func _without(title: String, off: Array[String]) -> ArrayMesh:
 	var whole: ArrayMesh = load("res://assets/people/%s.res" % title)
