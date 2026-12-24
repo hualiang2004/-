@@ -30,6 +30,10 @@ static func build(weapon: Weapon) -> MeshInstance3D:
 static func parts_of(weapon: Weapon) -> Array:
 	if weapon.is_empty():
 		return []
+	# 照特殊图纸做的有自己的样子。
+	var special := Trophies.weapon_parts(str(weapon.get("plan")), weapon)
+	if not special.is_empty():
+		return special
 	var parts: Array = []
 	var used: Array[String] = []
 	var kind := weapon.kind()
