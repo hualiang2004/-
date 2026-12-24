@@ -162,7 +162,7 @@ func _test_tools() -> void:
 	state = GameState.new()
 	for i in GameState.POCKETS:
 		state.salvage("branches", i)
-	_check(state.bag_problem("branches").contains("修车铺"), "背满了要回修车铺")
+	_check(state.bag_problem("branches").contains("家里"), "背满了要回家")
 	state.lit["cart"] = true
 	_check(state.bag_size() == GameState.POCKETS + GameState.CART_ROOM and state.bag_problem("branches") == "", "手推车能多背")
 
@@ -732,6 +732,9 @@ func _test_story_order() -> void:
 	var state := GameState.new()
 	var fit := func(id: String) -> void: state.build.fitted[id] = true
 	var actions: Dictionary[String, Callable] = {
+		"radio": func() -> void: state.flags["radio"] = true,
+		"last_night": func() -> void: Quests.spend_night(state),
+		"city_exit": func() -> void: state.flags["city_exit"] = true,
 		"gather": func() -> void: state.salvaged = 4,
 		"unload": func() -> void: state.build.gain({"wood": 3, "stone": 2}),
 		"trees": func() -> void: state.flags["trees"] = true,
@@ -775,6 +778,16 @@ func _test_story_order() -> void:
 		if Quests.advance(state) != 1:
 			wrong.append(id + " 没有推进")
 	_check(wrong.is_empty() and Quests.step(state)["id"] == "free", "主线能从头走到尾：%s" % [wrong])
+	# 样本挪到了造小屋前面。走过那里却没拿的旧存档回头补上，拿过的接着走。
+	var old := _settled()
+	old.step = Quests.index_of("camp")
+	_check(Quests.step(GameState.from_dict(_through_json(old.to_dict())))["id"] == "sample", "旧存档没拿过样本，就先去拿")
+	old.flags["sample"] = true
+	var resumed := GameState.from_dict(_through_json(old.to_dict()))
+	_check(Quests.step(resumed)["id"] == "camp", "拿过样本的旧存档接着走")
+	old.step = Quests.index_of("sample")
+	Quests.advance(old)
+	_check(Quests.index_of("camp") <= old.step or Quests.step(old)["id"] in ["turret", "defend"], "已经有小屋的不用再出一次城：%s" % Quests.step(old)["id"])
 	state = _settled()
 	state.flags["synth"] = true
 	state.car_pose.origin = WorldMap.origin(WorldMap.zone_index(Quests.LAB_ZONE))
@@ -975,7 +988,7 @@ func _test_orders() -> void:
 	var damaged := GameState.from_dict({"factory": {"orders": [3, {"wants": {"没有": 1}}], "trunk": {"没有": 2}, "jobs": {"grinder": {"need": 1, "item": "没有"}}, "levels": 3}, "step": 4.0})
 	damaged.factory.tick(1.0, damaged)
 	_check(damaged.factory.orders[1].has("wants") and damaged.factory.trunk.is_empty() and damaged.factory.jobs.is_empty(), "坏订单换成新的")
-	_check(Quests.step(damaged)["id"] == "gather", "认不出的任务从头开始")
+	_check(Quests.step(damaged)["id"] == "radio", "认不出的任务从头开始")
 
 
 func _test_upgrades() -> void:

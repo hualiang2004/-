@@ -44,6 +44,10 @@ const TUNNEL := Vector2i(8, 3)
 ## 任务地点和修车铺里各处的世界坐标，test_rules 会核对它们和平面图一致。
 const LANDMARKS: Dictionary[String, Vector3] = {
 	"plan_tesla": Vector3(734.0, 0, -640.0),
+	# 家里的收音机、出城的路口、第一片营地。
+	"radio": Vector3(21.0, 0, -5.0),
+	"city_exit": Vector3(0, 0, -78.0),
+	"camp_field": Vector3(-15.0, 0, -190.0),
 	"synth": Vector3(739.6, 0, -620.0),
 	"lin": Vector3(14.0, 0, -338.2),
 	"tunnel": Vector3(720.0, 0, -291.0),
@@ -141,7 +145,7 @@ static func biome(index: int) -> int:
 ## 这一格的名字：大地方有自己的名字，野外按地貌叫。
 static func title(index: int) -> String:
 	if index == home_index():
-		return "修车铺"
+		return "家"
 	if cell(index) == TUNNEL:
 		return "采石岭隧道"
 	var zone := zone_of(index)

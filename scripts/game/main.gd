@@ -346,6 +346,8 @@ func _look_around(delta: float) -> void:
 		state.pin = Vector3.INF
 	if driver.travelled > 120.0:
 		state.flags["drove"] = true
+	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
+		state.flags["city_exit"] = true
 
 
 func _touch_mode() -> TouchControls.Mode:
@@ -1142,7 +1144,7 @@ func _fight(delta: float) -> void:
 func _check_infection() -> void:
 	if state.infection >= GameState.SAFE_INFECTION and state.infection_cap() < GameState.TURN_AT and not state.is_zombie and not _fever_warned:
 		_fever_warned = true
-		hud.show_toast("伤口在发烧。急救包能压下去一些，在草床上睡一觉也管用")
+		hud.show_toast("伤口在发烧。急救包能压下去一些，在床上睡一觉也管用")
 	elif state.infection < GameState.SAFE_INFECTION - 20.0:
 		_fever_warned = false
 	if not state.must_choose() or switching or hud.is_blocking() or not flow.is_on_foot() or player.is_resting():
@@ -1200,7 +1202,7 @@ func _on_player_down() -> void:
 			_stand_at(Shop.at("straw") + Vector3(-1.6, 0, -1.2), 90.0)
 		_arrive_here(home)
 		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
-			"车" if home else "修车铺", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
+			"车" if home else "家", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
 			"\n\n没人看着，合成机停了。" + _RETRY if final else ""], [["继续", func() -> void: pass]])
 		_save())
 
@@ -1380,6 +1382,11 @@ func _use_landmark(id: String) -> void:
 	match id:
 		"sample":
 			_take("sample", "拿到病毒样本。下一步要找草药和合成机。")
+		"radio":
+			state.flags["radio"] = true
+			Sounds.play("tap")
+			hud.show_dialog("收音机", "停电一整夜了，只有这台收音机还在响。\n\n“……不要留在城市。重复，不要留在城市。往北走，山里的研究所还在做疫苗。天黑以后别待在外面……”\n\n后面就只剩沙沙声了。\n你背好包。先弄件趁手的家伙，再想办法弄辆车。", [["出发", func() -> void: pass]])
+			_save()
 		"filter":
 			_take("filter", "拿到净水滤芯。林婶一定用得上。")
 		"plan_van", "plan_fire", "plan_tesla":
@@ -1502,7 +1509,7 @@ func _target_position() -> Variant:
 	var target: Variant = Quests.target(state)
 	if target != null:
 		return target + Vector3.UP * 1.6
-	var wanted: Array = {"gather": ["branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
+	var wanted: Array = {"gather": ["chair", "branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
 	if wanted.is_empty() or not flow.is_on_foot() or state.bag.size() >= state.bag_size():
 		return null
 	if Time.get_ticks_msec() < _hint_until:
@@ -1687,7 +1694,7 @@ func _open_title() -> void:
 	if state.salvaged > 0:
 		options.append(["重新开始", _ask_new_game])
 	options.append(["画质：" + ("高" if sky.high_quality else "流畅"), _toggle_quality])
-	hud.show_title("公路求生", "从两手空空开始，砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
+	hud.show_title("公路求生", "丧尸爆发第二天，你在家里醒来。砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
 
 
 func _close_title() -> void:

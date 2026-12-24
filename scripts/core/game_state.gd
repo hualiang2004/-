@@ -43,7 +43,7 @@ const SIEGE_AMMO := 90
 const SIEGE_DANGER := 2
 const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
-const START := Vector3(-3.5, 0, 3.0)
+const START := Vector3(17.6, 0, -5.0)
 
 ## 不用拼装就能做的补给。
 const RECIPES: Dictionary[String, Dictionary] = {
@@ -293,10 +293,13 @@ func raise_car() -> void:
 ## 直接变成第几级车。拆下来的部件放回包里，车损坏的程度不变；刚装上墙和门的小屋是新的。
 func grow_car(level: int) -> void:
 	var ratio := car_health / maxf(1.0, build.durability()) if build.is_home() else 1.0
+	var moving_in := not build.is_home()
 	for part in build.grow_to(level):
 		gain_part(part)
 	car_health = maxf(1.0, build.durability() * ratio)
 	fuel = minf(fuel, build.tank())
+	if moving_in and build.is_home() and lit.has("forge"):
+		build.move_in("workbench")
 
 
 ## 测试包里的“测试加料”：工坊全点亮，材料装满，人满级，车能一级级往上升。
@@ -378,7 +381,7 @@ func bag_problem(prop: String) -> String:
 		return "发动机太沉，先造一辆手推车来拉"
 	if Props.ALL[prop]["cost"].is_empty() or bag.size() < bag_size():
 		return ""
-	return "背满了，回%s倒进料堆" % ("车边" if build.stage != CarBuild.Stage.PARTS else "修车铺")
+	return "背满了，回%s倒进料堆" % ("车边" if build.stage != CarBuild.Stage.PARTS else "家里")
 
 
 ## 拆走一件，记下哪一夜以后长回来。
@@ -671,6 +674,7 @@ func finish_night(in_car := true) -> Array[String]:
 	var lines: Array[String] = []
 	nights += 1
 	beaten = 0
+	Quests.spend_night(self)
 	threat += int(build.is_home())
 	door = DOOR_HEALTH
 	vigor = home_rest(in_car)
@@ -690,7 +694,7 @@ func finish_night(in_car := true) -> Array[String]:
 		lines.append("%s，生命 +%d" % ["在床上打了个盹" if _has("bed") else "在座位上将就一夜", int(rest)])
 	if not build.is_home() and lit.has("straw") and not is_zombie and infection > 0.0:
 		infection = maxf(0.0, infection - 15.0)
-		lines.append("在草床上歇了一夜，感染 -15")
+		lines.append("在床上歇了一夜，感染 -15")
 	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
 		infection = maxf(0.0, infection - 20.0)
 		lines.append("好好休息，感染 -20")
@@ -899,7 +903,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.dropped = {"at": [float(bag_left["at"][0]), float(bag_left["at"][1])],
 			"bag": bag_left["bag"].filter(func(prop: Variant) -> bool: return Props.ALL.has(str(prop)))}
 	state.saved_at = float(data.get("saved_at", 0.0))
-	state.step = Quests.load_step(data.get("step"))
+	state.step = Quests.load_step(data.get("step"), state.flags)
 	state.nights = maxi(0, int(data.get("nights", 0)))
 	state.beaten = clampi(int(data.get("beaten", 0)), 0, 3)
 	state.siege_losses = clampi(int(data.get("siege_losses", 0)), 0, 3)

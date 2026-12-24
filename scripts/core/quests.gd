@@ -8,27 +8,30 @@ const LAB_ZONE := 3
 
 ## at 是要去的地方，编号见 WorldMap.LANDMARKS；没写的就在手边做。
 const STEPS: Array[Dictionary] = [
-	{"id": "gather", "text": "捡点树枝和石头：走到旁边，按住攻击键"},
-	{"id": "unload", "text": "背着的东西带回修车铺，靠近就会倒进料堆", "at": "bay"},
+	{"id": "radio", "text": "停电了，床头的收音机还有声音，过去听听", "at": "radio"},
+	{"id": "gather", "text": "把屋里的椅子拆了，再去外面捡树枝和石头：走到旁边，按住攻击键"},
+	{"id": "unload", "text": "背着的东西带回家，靠近就会倒进料堆", "at": "bay"},
 	{"id": "bench", "text": "点“成长”，往“木工作台”里投料"},
 	{"id": "stone", "text": "在“成长”里点亮“石斧石镐”，就能砍树了"},
-	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回铺子"},
-	{"id": "fire", "text": "点亮“篝火”和“草床”，夜里有地方睡"},
+	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回家"},
+	{"id": "fire", "text": "点亮“篝火”，再把床修好，夜里才睡得着"},
 	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
-	{"id": "night", "text": "待在铺子里，去草床边睡到天亮", "at": "straw"},
-	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，能背 20 件"},
+	{"id": "night", "text": "天黑了别出门，去床边睡到天亮", "at": "straw"},
+	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 14 件"},
 	{"id": "crowbar", "text": "捡铁皮、敲矿石，点亮“铁斧和撬棍”"},
 	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
 	{"id": "wrench", "text": "点亮“扳手”，才拆得动报废车"},
-	{"id": "engine", "text": "沿马路往南去镇子北口，拆黄色轿车里的发动机", "at": "engine"},
+	{"id": "engine", "text": "沿主街往南，拆黄色轿车里的发动机", "at": "engine"},
 	{"id": "battery", "text": "旁边的蓝色皮卡里还有一块好电瓶", "at": "battery"},
 	{"id": "frame", "text": "凑齐 7 样部件，在车棚里一样样装上去", "at": "bay"},
 	{"id": "drive", "text": "上车，沿着马路开一段试试"},
-	{"id": "hut", "text": "攒料把车升到 2 级：铁皮小屋，有墙有门能住人"},
-	{"id": "forge", "text": "点亮“合成炉”，把部件丢进去合成一把武器"},
+	{"id": "sample", "text": "开车往南去诊所，从冷柜里取出病毒样本", "at": "sample"},
+	{"id": "forge", "text": "回家点亮“合成炉”，把部件丢进去合成一把武器"},
+	{"id": "last_night", "text": "天黑前回家关好门，睡完这一夜就走", "at": "straw"},
+	{"id": "city_exit", "text": "这里不能再待了。开车沿主街往北，离开城市", "at": "city_exit"},
+	{"id": "hut", "text": "在草坡营地停下，砍松树攒料，把车升到 2 级：铁皮小屋", "at": "camp_field"},
 	{"id": "turret", "text": "点“改造”，在防御页给车顶装一座机枪塔"},
 	{"id": "defend", "text": "天黑以后守着车，撑过一波波尸潮"},
-	{"id": "sample", "text": "去镇上的诊所，从冷柜里取出病毒样本", "at": "sample"},
 	{"id": "camp", "text": "点“改造”，在防御页造好护栏，停车后展开营地"},
 	{"id": "farm", "text": "往北开去绿谷农场，找林婶", "at": "lin"},
 	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
@@ -80,8 +83,16 @@ static func advance(state: GameState) -> int:
 
 
 ## 存档里存的是这一步的编号，以后插入新步骤也不会错位。
-static func load_step(saved: Variant) -> int:
-	return maxi(0, index_of(str(saved)))
+## 样本后来挪到了造小屋前面：已经走过那里却没拿的旧存档，回头补上这一步。
+static func load_step(saved: Variant, flags: Dictionary) -> int:
+	var at := maxi(0, index_of(str(saved)))
+	return mini(at, index_of("sample")) if not flags.has("sample") and not flags.has("synth") else at
+
+
+## 骨架车造好以后在家过的夜，天亮时记下来。
+static func spend_night(state: GameState) -> void:
+	if state.flags.has("drove") and not state.build.is_home():
+		state.flags["last_night"] = true
 
 
 static func index_of(id: String) -> int:
@@ -142,6 +153,10 @@ static func _is_done(state: GameState, id: String) -> bool:
 	if state.lit.has(id) and id in ["bench", "stone", "board", "crowbar", "wrench", "power"]:
 		return true
 	match id:
+		"radio":
+			return state.flags.has("radio") or state.salvaged > 0
+		"last_night", "city_exit":
+			return state.flags.has(id) or state.build.is_home()
 		"gather":
 			return state.salvaged >= 4
 		"unload":

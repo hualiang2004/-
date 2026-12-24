@@ -40,6 +40,10 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(0, 1.15, 0), Vector3(0.96, 0.10, 0.76), Shapes.STEEL],
 		[Vector3(0, 1.32, 0), Vector3(0.18, 0.26, 0.18), Shapes.GOOD_GLOW, Shapes.ROD],
 		[Vector3(0, 0.60, 0.36), Vector3(0.50, 0.50, 0.02), Shapes.BLUE_GLOW]]},
+	"radio": {"action": "听收音机", "parts": [
+		[Vector3(0, 0.30, 0), Vector3(0.50, 0.60, 0.40), Shapes.WOOD],
+		[Vector3(0, 0.74, 0), Vector3(0.40, 0.26, 0.16), Shapes.RED], [Vector3(-0.09, 0.74, 0.09), Vector3(0.16, 0.02, 0.16), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0.11, 0.78, 0.09), Vector3(0.12, 0.05, 0.02), Shapes.WARM_GLOW], [Vector3(0.17, 1.02, 0), Vector3(0.02, 0.36, 0.02), Shapes.STEEL]]},
 	"filter": {"action": "拆下滤芯", "parts": [
 		[Vector3(0, 0.70, 0), Vector3(1.10, 1.40, 0.90), Shapes.BLUE],
 		[Vector3(-0.30, 1.60, 0), Vector3(0.30, 0.60, 0.30), Shapes.WHITE, Shapes.ROD],
@@ -632,6 +636,9 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			if LANDMARKS[id].get("big", false) and (not _state.flags.has(Quests.BIG_PARTS) or _state.flags.has(id)):
+				continue
+			# 听过以后不再抢床边的按钮。
+			if id == "radio" and _state.flags.has("radio"):
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if away < LANDMARK_REACH + (0.8 if id == "synth" else 0.0) and away < nearest:

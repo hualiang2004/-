@@ -263,6 +263,10 @@ func _fill_wild() -> void:
 		_plot = Transform3D(Basis(Vector3.UP, deg_to_rad(site[3])), Vector3(site[1], 0, site[2]))
 		_fill_plot(site[0])
 	_plot = Transform3D.IDENTITY
+	for id: String in ["city_exit", "camp_field"]:
+		var at: Vector3 = WorldMap.LANDMARKS[id] - WorldMap.origin(index)
+		if WorldMap.index_at(WorldMap.LANDMARKS[id]) == index:
+			_mark(id, at.x, at.z)
 	if _arms != 0:
 		_fill_street(_ROADSIDE, 4 if index == WorldMap.home_index() else 11)
 	_scatter(info["scatter"], info["rocks"])
@@ -733,6 +737,9 @@ func _fill_home() -> void:
 	_mark("bench", -11.6, -12.6)
 	_mark("fire", -9.6, -1.4)
 	_mark("straw", -3.8, -12.2)
+	_mark("radio", -5.0, -14.0)
+	_put("chair", -8.6, -10.6)
+	_put("chair", -10.0, -9.0, 90)
 	_mark("furnace", -3.0, -1.6)
 	_mark("forge", -0.8, -1.6)
 	_mark("door", SHOP.position.x + 5.4 + DOOR_WIDE * 0.5, SHOP.end.y)
