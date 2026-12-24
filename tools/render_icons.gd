@@ -50,6 +50,10 @@ func _initialize() -> void:
 			turn = Basis.from_euler(Vector3(-0.55, 0.95, 0))
 		elif order[i].begins_with("facility:"):
 			turn = Basis.from_euler(Vector3(-0.40, 1.05, 0))
+		elif order[i].begins_with("gem:"):
+			turn = Basis.from_euler(Vector3(-0.30, 0.35, 0))
+		elif order[i].begins_with("plan:"):
+			turn = Basis.from_euler(Vector3(-0.16, PI * 0.5 - 0.30, 0))
 		elif gear:
 			turn = Basis.from_euler(Vector3(-0.20, PI - 0.55, 0))
 		elif order[i].get_slice(":", 0) in ["body", "car", "wagon"]:
