@@ -23,9 +23,16 @@ func _stop_game() -> void:
 	main = null
 
 
+## 一局跑到这么多秒还没完，多半是卡住了。
+const _HANG := 9600.0
+
+
 func _frame() -> void:
 	await tree.process_frame
 	clock += tree.root.get_process_delta_time()
+	if clock > _HANG and clock < _HANG + 1.0:
+		# 机器人卡在哪个循环里，跑太久时说一声。
+		print_stack()
 
 
 func _seconds(duration: float) -> void:

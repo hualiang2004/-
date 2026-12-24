@@ -543,7 +543,7 @@ func _spend_crystals() -> void:
 	await _tap(main.hud.button("bag"))
 	var panel := main.hud.bag_panel
 	await _tap(panel.tab_button(BagPanel.Tab.HERO))
-	while true:
+	for i in 40:
 		var best := ""
 		for stat: String in ["power", "body", "will", "speed", "luck", "aim"]:
 			if hero.upgrade_problem(stat) == "" and (best == "" or hero.levels[stat] < hero.levels[best]):
@@ -552,6 +552,7 @@ func _spend_crystals() -> void:
 			break
 		await _tap(panel.grid().button("stat:" + best))
 		await _tap(panel.action_button(0))
+		_check(i < 39, "晶体花得出去：%s，页 %s，开着 %s，弹窗 %s，切换中 %s，%s" % [best, panel._tab, panel.visible, main.hud.is_dialog_open(), main.switching, GameFlow.State.keys()[main.flow.state]])
 	await _tap(panel.close_button())
 
 
@@ -625,10 +626,16 @@ func _craft_weapon() -> void:
 		var made := await _forge()
 		_check(state.weapons.size() == had + 1, "点了合成就多出一把武器")
 		print("  合成了：%s｜%s" % [made.full_title(), made.summary()])
+	# 炉子还在转的时候按钮不理人。
+	while main.forge.is_rolling():
+		await _frame()
 	await _tap(panel.weapon_button(_best_weapon(_worth)))
 	await _tap(panel.button("equip"))
-	while state.strengthen_problem(state.equipped) == "" and state.hero.levels["power"] >= 2:
+	for i in 30:
+		if state.strengthen_problem(state.equipped) != "" or state.hero.levels["power"] < 2:
+			break
 		await _tap(panel.button("strengthen"))
+		_check(i < 29, "强化得动手上的武器：选中第 %d 把，手上第 %d 把，共 %d 把，弹窗 %s，%s" % [main.forge._index, state.equipped, state.weapons.size(), main.hud.is_dialog_open(), GameFlow.State.keys()[main.flow.state]])
 	var gun := _best_weapon(func(weapon: Weapon) -> float: return weapon.gun_dps())
 	if state.weapons[gun].is_gun() and state.build.custom_slot() != "" and state.turret_weapon != gun and state.weapons[gun].gun_dps() > 34.0:
 		await _tap(panel.weapon_button(gun))

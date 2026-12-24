@@ -815,12 +815,13 @@ func home_rest(in_car: bool) -> int:
 	return build.home_level() if in_car and build.is_home() and _has("bed") else 0
 
 
-## 车被拆烂了：丧尸抢走四分之一的材料，天亮了才散。返回丢了什么。
+## 车被拆烂了：丧尸抢走四分之一的材料，钢材除外，天亮了才散。返回丢了什么。
 ## 守合成机输了不抢东西，车也留得住大半，免得越输越没法再来。
 func wreck_car() -> Dictionary:
 	var lost := {}
 	for material in build.materials if not siege else {}:
-		var amount := build.materials[material] / 4
+		# 钢材太沉，它们搬不动；不然林婶给的那几块被抢走，还没有熔炉的人就卡住了。
+		var amount := build.materials[material] / 4 if material != "steel" else 0
 		if amount > 0:
 			lost[material] = amount
 			build.materials[material] -= amount
