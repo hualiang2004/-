@@ -12,8 +12,8 @@ const HIT_AT := 0.45
 ## tuck 是胳膊往里收多少，胖子要撑开；halt 是急停的动作；carry 是拿着武器跑时右胳膊的动作；beast 是四条腿的。
 const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "halt": "halt", "carry": "tote", "tuck": 0.0},
-	"lin": {"models": ["lin"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote"},
-	"can": {"models": ["can"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote"},
+	"lin": {"models": ["lin"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"can": {"models": ["can"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "walk": ["shamble", "run"], "shift": Vector2(1.6, 3.0), "claws": ["slash", "claw"], "stoop": 0.16, "tilt": 0.12, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "walk": ["shamble", "lurch"], "claws": ["claw", "slash"], "stoop": 0.12, "tilt": 0.30, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "walk": ["shamble", "lurch"], "claws": ["chop", "claw"], "stoop": 0.16, "tilt": -0.20, "reach": Vector2(1.60, 0.10)},

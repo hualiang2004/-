@@ -5,15 +5,15 @@ extends RefCounted
 
 ## 每招用哪个动作。land 是动作里打中的时刻（秒），不写就用动作自带的；pace 是打中以后收得多快；
 ## hold 是打中以后停在这个循环动作里，直到晕倒、另出一招或者停住不动；bright 是摆架势时光亮到几倍；
-## lean 是架势和打中以后上身各往前倾多少；puff 是喉囊鼓多大。
+## lean 是架势和打中以后上身各往前倾多少；puff 是喉囊鼓多大；stuck 是手里的大件砸到地上；hop 是跳起来只留几成高。
 const ACTS: Dictionary[String, Dictionary] = {
 	"captain": {"charge": {"clip": "guard", "land": 0.5, "hold": "run", "lean": Vector2(-0.30, 0.55)},
-		"smash": {"clip": "heavy", "pace": 0.8, "lean": Vector2(-0.10, 0.25)}},
+		"smash": {"clip": "crash", "hop": 0.3, "pace": 0.8, "lean": Vector2(-0.10, 0.25), "stuck": true}},
 	"croaker": {"spit": {"clip": "raise", "land": 0.35, "pace": 1.6, "bright": 2.2, "lean": Vector2(-0.45, 0.50), "puff": 0.42},
 		"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.20)}},
 	"alpha": {"bite": {"clip": "wolf_bite"}, "pounce": {"clip": "wolf_pounce", "bright": 1.6}, "howl": {"clip": "wolf_howl", "bright": 2.4}},
 	"oiler": {"claw": {"clip": "claw"}, "blast": {"clip": "raise", "land": 0.9, "bright": 3.0, "lean": Vector2(0.45, -0.40), "flicker": true}},
-	"foreman": {"sweep": {"clip": "reap", "pace": 0.8, "lean": Vector2(0.0, 0.15)}, "smash": {"clip": "heavy", "lean": Vector2(-0.12, 0.25)}, "throw": {"clip": "toss", "free": true}},
+	"foreman": {"sweep": {"clip": "reap", "pace": 0.8, "lean": Vector2(0.0, 0.15)}, "smash": {"clip": "heavy", "lean": Vector2(-0.12, 0.35), "stuck": true}, "throw": {"clip": "toss", "free": true}},
 	"zero": {"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.30)}, "shove": {"clip": "bash", "pace": 0.8, "lean": Vector2(-0.15, 0.25)},
 		"rip": {"clip": "rend", "bright": 2.5, "tear": true}},
 }
@@ -56,6 +56,8 @@ var _time := 0.0
 var _weight := 0.0
 var _daze_left := 0.0
 var _daze := 0.0
+## 手里的大件砸在地上了几成。
+var _stuck := 0.0
 var _clock := 0.0
 var _glow := 1.0
 var _puff := 0.0
@@ -122,6 +124,8 @@ func play(actor: ActorModel, delta: float) -> void:
 		var ended: bool = after > 0.0 and at >= clip["seconds"] - _EASE_OUT and not _act.has("hold")
 		_weight = move_toward(_weight, 0.0 if ended else 1.0, delta / (_EASE_OUT if ended else _EASE_IN))
 		actor._play(clip["name"], at, _weight)
+		if _act.has("hop"):
+			actor._hips.y = minf(actor._hips.y, actor._hips.y * float(_act["hop"]))
 		if _act.has("hold"):
 			actor._play(_act["hold"], _clock, smoothstep(0.0, 0.15, after))
 			_guard(actor, 1.0)
@@ -148,6 +152,8 @@ func play(actor: ActorModel, delta: float) -> void:
 	if _daze > 0.0:
 		_reel(actor, smoothstep(0.0, 1.0, _daze))
 		bright *= 1.0 - 0.6 * _daze
+	var down := _act.has("stuck") and _time > _windup - 0.05 and _time < _windup + 0.7 or _kind == "foreman" and _daze > 0.5
+	_stuck = move_toward(_stuck, 1.0 if down else 0.0, delta / (0.05 if down else 0.3))
 	_puff = lerpf(_puff, puff, 1.0 - exp(-delta * 14.0))
 	_glow = lerpf(_glow, _glow_now(bright), 1.0 - exp(-delta * 14.0))
 	actor._paint_boss(_glow, STAGES[_kind][stage]["hurt"])
@@ -207,7 +213,7 @@ func carry(actor: ActorModel) -> void:
 			pitch = maxf(pitch * 0.4 if absf(pitch) < 0.5 else pitch, -0.12) if not _act.has("hold") else -0.10
 			var turn := Basis(Vector3.RIGHT, pitch)
 			var shield := bones.find_bone("shield")
-			bones.set_bone_pose_position(shield, wrist + turn * Vector3(0.10, 0.10, -0.10))
+			bones.set_bone_pose_position(shield, wrist + turn * Vector3(0.10, 0.10 - 0.16 * _stuck, -0.10))
 			bones.set_bone_pose_rotation(shield, turn.get_rotation_quaternion())
 		"foreman":
 			var grip := actor._grip()
@@ -218,7 +224,12 @@ func carry(actor: ActorModel) -> void:
 			var lift := 0.0 if _act.has("free") else maxf(_weight, _daze)
 			var beam := bones.find_bone("beam")
 			var swung := grip.basis * Basis(Vector3.UP, PI)
-			if swung.z.y > 0.0 and grip.origin.y - swung.z.y * _BEAM < 0.06:
+			if _stuck > 0.0:
+				# 砸下去以后头扎在身前的地上，拔的时候跟着一翘一翘。
+				var deep := clampf((grip.origin.y - 0.03) / _BEAM, 0.0, 0.95)
+				var struck := Basis.looking_at(Vector3(0, -deep, -sqrt(1.0 - deep * deep)), Vector3.UP)
+				swung = Basis(swung.get_rotation_quaternion().slerp(struck.get_rotation_quaternion(), _stuck))
+			elif swung.z.y > 0.0 and grip.origin.y - swung.z.y * _BEAM < 0.06:
 				# 砸到地面就停住，不往土里扎。
 				var flat := Vector3(-swung.z.x, 0, -swung.z.z).normalized()
 				var dip := clampf((grip.origin.y - 0.06) / _BEAM, 0.0, 0.95)
