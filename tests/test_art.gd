@@ -180,6 +180,28 @@ func _test_sway() -> void:
 				last[bone] = now
 	_check(wide < 20.0 and together < 10, "跑步胳膊前后摆，不往外张：外张 %.0f 度，同手同脚 %d 帧" % [wide, together])
 	_check(jumpy < 30.0, "停下时不跳帧：%.0f 度" % jumpy)
+	# 空手跑、跑着瞄准，上身都不能是块木头：肩和胯要拧开，整个人要有起伏，每分钟的步数要像人。
+	for pose: ActorModel.Pose in [ActorModel.Pose.NORMAL, ActorModel.Pose.AIM]:
+		actor.pose = pose
+		step.call(4.6, 1.0)
+		var twist := [9.0, -9.0]
+		var bob := [9.0, -9.0]
+		var steps := 0
+		var ahead := 0.0
+		for i in 120:
+			step.call(4.6, 1.0 / 60.0)
+			var hips := bones.get_bone_global_pose(root)
+			var turned := rad_to_deg((hips.basis.inverse() * bones.get_bone_global_pose(2).basis).get_euler().y)
+			twist = [minf(twist[0], turned), maxf(twist[1], turned)]
+			bob = [minf(bob[0], hips.origin.y), maxf(bob[1], hips.origin.y)]
+			var gap := bones.get_bone_global_pose(14).origin.z - bones.get_bone_global_pose(8).origin.z
+			steps += int(gap * ahead < 0.0)
+			ahead = gap
+		var swing: float = twist[1] - twist[0]
+		var rise: float = bob[1] - bob[0]
+		_check(swing > 14.0 and rise > 0.05 and steps >= 5 and steps <= 8,
+			"跑步时肩胯对着拧、身体有起伏、步子不碎（姿势 %d）：拧 %.0f 度，起伏 %.3f 米，两秒 %d 步" % [pose, swing, rise, steps])
+	actor.pose = ActorModel.Pose.NORMAL
 	step.call(4.6, 1.0)
 	var halt: Dictionary = step.call(0.0, 0.6)
 	_check(halt["behind"] < idle["behind"] - 0.01, "急停往后仰：%s" % [halt])
