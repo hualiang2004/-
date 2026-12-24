@@ -123,8 +123,8 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "加减震，路上几乎不晃", "cost": {"scrap": 20, "parts": 20}, "tech": "lathe"},
 	]},
 	"fence": {"name": "折叠护栏", "camp": true, "levels": [
-		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 150, "cost": {"wood": 34, "scrap": 14}, "car": 2},
-		{"note": "换成钢护栏，结实一倍多", "health": 340, "cost": {"steel": 16, "parts": 10}, "car": 3},
+		{"note": "木栅栏围车一圈，丧尸得先拆它。隔着栏杆能打到外面", "health": 230, "cost": {"wood": 34, "scrap": 14}, "car": 2},
+		{"note": "换成钢护栏，再结实一半", "health": 340, "cost": {"steel": 16, "parts": 10}, "car": 3},
 		{"note": "换成高钢墙，很难啃动", "health": 720, "project": true, "cost": {"steel": 44, "parts": 26}, "car": 6},
 	]},
 	"spikes": {"name": "地刺", "camp": true, "levels": [

@@ -37,8 +37,9 @@ const QUIET_NIGHTS := 2
 const VIGOR_SPEED := 0.06
 const VIGOR_HEALTH := 6.0
 const DOOR_HEALTH := 160.0
-## 守最后一夜，建议备多少弹药。
-const SIEGE_AMMO := 90
+## 车里有弹药架，炮台打得快多少、每发省多少。
+const RACK_SPEED := 1.4
+const RACK_THRIFT := 0.5
 ## 最后一夜的丧尸最凶到第几夜的样子，和每一波来几只。
 const SIEGE_DANGER := 2
 const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
@@ -860,14 +861,27 @@ func leniency() -> int:
 	return siege_losses if siege else beaten
 
 
+## 最后一夜该备多少弹药：这几座炮台从天黑打到天亮的用量。那一夜丧尸不断，炮台几乎不停，试下来差不多就是这个数。
+func siege_ammo() -> int:
+	var second := 0.0
+	for slot in build.armed_slots():
+		var gun: Dictionary = Catalog.MOUNTS[build.mounted[slot]]["gun"]
+		var custom := turret_gun() if slot == build.custom_slot() else null
+		second += custom.ammo_per_shot() * 0.5 / custom.fire_seconds() if custom != null else float(gun["ammo"]) / float(gun["seconds"])
+	if build.has("ammo"):
+		second *= RACK_SPEED * RACK_THRIFT
+	return maxi(90, ceili(second * DayClock.NIGHT_SECONDS / 10.0) * 10)
+
+
 ## 守最后一夜该备好哪些东西：每项写着现在有多少，ready 是够不够。
 func siege_checklist() -> Array[Dictionary]:
 	var guns := build.armed_slots()
 	var best := 0
 	for slot in guns:
 		best = maxi(best, build.gun_levels[slot])
+	var ammo := siege_ammo()
 	return [
-		{"text": "弹药 %d / %d" % [supplies["ammo"], SIEGE_AMMO], "ready": supplies["ammo"] >= SIEGE_AMMO},
+		{"text": "弹药 %d / %d，够炮台打到天亮" % [supplies["ammo"], ammo], "ready": supplies["ammo"] >= ammo},
 		{"text": "车体 %d / %d" % [int(car_health), int(build.durability())], "ready": car_health >= build.durability() * 0.8},
 		{"text": "护栏 %s" % ("%d 级" % build.levels["fence"] if build.levels["fence"] > 0 else "还没造"), "ready": build.levels["fence"] > 0},
 		{"text": "炮台 %d 座，最高 %d 级" % [guns.size(), best], "ready": guns.size() >= 2 or best >= 3},
@@ -892,7 +906,8 @@ func night_waves() -> Array[int]:
 		return waves
 	var strength := maxi(2, 2 + floori(mini(danger(), 12) * 1.4) + bigger - leniency() * 2)
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
-	return [maxi(2, ceili(strength * 0.5)), strength, strength + 2]
+	# 头一回守车，最后一波也少一只。
+	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]
 
 
 func _has(id: String) -> bool:

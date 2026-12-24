@@ -84,9 +84,21 @@ static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := f
 	var result: Array[String] = []
 	for i in count:
 		result.append(pick(nights, wild, random))
+	if nights == 0:
+		_thin_out(result)
 	if boss:
 		result.append("zero")
 	return result
+
+
+## 头一回守车，1 级机枪打不动安全帽：来几只就换掉一半，换成游荡者。
+static func _thin_out(kinds: Array[String]) -> void:
+	var left := ceili(kinds.count("worker") / 2.0)
+	for i in kinds.size():
+		if kinds[i] == "worker":
+			left -= 1
+			if left < 0:
+				kinds[i] = "walker"
 
 
 ## 打死以后掉哪些晶体。bonus 是运气加成，0.3 表示机会多三成。
