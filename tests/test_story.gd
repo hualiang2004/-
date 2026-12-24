@@ -254,6 +254,9 @@ func _gather_for(cost: Dictionary) -> void:
 	# 攒料时把最后一夜守完了，就不用再攒。
 	while not missing.call().is_empty() and clock < _LIMIT and failures < 12 and not main.state.flags.has("vaccine"):
 		var wanted: Array = missing.call()
+		if not main.flow.is_on_foot():
+			# 背着满满一包坐在车里，不下车倒不掉，会原地打转。
+			await _go_outside()
 		if "steel" in wanted:
 			# 熔炉自己炼，先保证废铁和木头够。
 			for id: String in ["scrap", "wood"]:

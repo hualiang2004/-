@@ -119,13 +119,13 @@ func _choose_spot() -> void:
 		for aside in _ASIDE:
 			var spot := player.position + way * maxf(_NEAR, far - back) + side * aside
 			_at = Vector3(snappedf(spot.x, _SNAP), 0, snappedf(spot.z, _SNAP))
-			_problem = problem(id, _at, _turn)
+			_problem = "隔着墙，够不着" if _before_wall(_at) != _at else problem(id, _at, _turn)
 			if _problem == "":
 				return
 			if first == "":
 				first = _problem
 	var ahead := player.position + way * far
-	_at = Vector3(snappedf(ahead.x, _SNAP), 0, snappedf(ahead.z, _SNAP))
+	_at = _before_wall(Vector3(snappedf(ahead.x, _SNAP), 0, snappedf(ahead.z, _SNAP)))
 	_problem = first
 
 
@@ -169,6 +169,14 @@ func _is_blocked(pose: Transform3D, size: Vector3) -> bool:
 	query.exclude = [player.get_rid()]
 	query.transform = pose.translated_local(Vector3.UP * 0.6)
 	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## 人和那个地方之间隔着墙时，退到墙跟前；没隔着就是原地。
+func _before_wall(at: Vector3) -> Vector3:
+	var chest := player.position + Vector3.UP * 1.1
+	var query := PhysicsRayQueryParameters3D.create(chest, Vector3(at.x, chest.y, at.z), 1, [player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return at if hit.is_empty() else Vector3(hit["position"].x, 0, hit["position"].z)
 
 
 ## 车棚底下留给车。
