@@ -31,8 +31,17 @@ func _initialize() -> void:
 
 	var sheet := Image.create(Icons.COLUMNS * Icons.SIZE, Icons.rows() * Icons.SIZE, false, Image.FORMAT_RGBA8)
 	var order := Icons.order()
+	# 防具贴着身体的面没有做，单独看会透，用深色补上里子。
+	var inside := StandardMaterial3D.new()
+	inside.cull_mode = BaseMaterial3D.CULL_FRONT
+	inside.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	inside.albedo_color = Color(0.07, 0.07, 0.09)
 	for i in order.size():
-		var model := Shapes.add_mesh(null, Shapes.merge(Icons.parts_of(order[i]), false))
+		var gear := order[i].begins_with("armor:")
+		var model := ActorModel.gear_mesh(order[i].get_slice(":", 1)) if gear \
+			else Shapes.add_mesh(null, Shapes.merge(Icons.parts_of(order[i]), false))
+		if gear:
+			model.material_overlay = inside
 		viewport.add_child(model)
 		var box := model.get_aabb()
 		# 部件沿 +Z 伸出，从侧面看；设施正面朝 +X；其余从斜前方看。
@@ -41,6 +50,8 @@ func _initialize() -> void:
 			turn = Basis.from_euler(Vector3(-0.55, 0.95, 0))
 		elif order[i].begins_with("facility:"):
 			turn = Basis.from_euler(Vector3(-0.40, 1.05, 0))
+		elif gear:
+			turn = Basis.from_euler(Vector3(-0.20, PI - 0.55, 0))
 		elif order[i].begins_with("body:"):
 			turn = Basis.from_euler(Vector3(-0.32, PI - 0.75, 0))
 		var reach := 0.0
