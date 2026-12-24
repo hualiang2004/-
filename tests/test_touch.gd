@@ -25,7 +25,7 @@ func _test_bare_hands() -> void:
 	_check(main.hud.button("drive") == null and main.hud.button("camp") == null, "没有车就没有开车的按钮")
 	for i in 3:
 		await _take(_nearest("branches"))
-	_check(state.bag.size() == 3 and state.build.materials["wood"] == 0, "捡起来先背着")
+	_check(state.bag_used() == 3 and state.chips["wood"] == 6 and state.build.materials["wood"] == 0, "捡起来先背着")
 	# 树还砍不动，会说清楚要什么。
 	var tree := _nearest("tree")
 	await _stand_by(tree)
@@ -35,7 +35,7 @@ func _test_bare_hands() -> void:
 	_check(main._salvaging < 0 and main.hud._toast_left > 0.0 and main.world.has_spot(tree), "空手砍不了树")
 	main.player.teleport(Shop.at("piles") + Vector3(0, 0.05, 1.5), 0.0, 0.0)
 	await _seconds(0.3)
-	_check(state.bag.is_empty() and state.build.materials["wood"] > 0, "走近铺子就倒进料堆")
+	_check(not state.is_loaded() and state.build.materials["wood"] > 0, "走近铺子就倒进料堆")
 
 
 ## 站到旁边按住，直到拿下来。
@@ -80,9 +80,18 @@ func _test_tree() -> void:
 	_check(panel.chosen() == Garage.WAGON, "点得到下一节车厢")
 	await _tap(panel.close_button())
 	_check(not panel.visible and not state.weapon().is_empty(), "关掉以后手上有一根木矛")
+	# 边砍边得：树还没倒，木头已经进了包，放倒时给剩下的，一共正好一棵。
 	var tree := _nearest("tree")
+	await _stand_by(tree)
+	_hold_attack(true)
+	var end := clock + 20.0
+	while state.chips.is_empty() and clock < end:
+		await _frame()
+	_hold_attack(false)
+	var early: int = state.chips.get("wood", 0)
+	_check(main.world.has_spot(tree) and early > 0 and state.cut[tree] < 1.0, "树没倒就先拿到木头：%d" % early)
 	await _take(tree)
-	_check(state.bag.has("tree"), "有了斧子能砍树")
+	_check(state.chips["wood"] == state._raw_yield("tree")["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
 	state.unload()
 
 
@@ -305,6 +314,7 @@ func _raise_car(level: int) -> void:
 
 
 func _test_change_body() -> void:
+	main.state.build.materials["steel"] = 0
 	await _menu("build")
 	var panel := main.hud.build_panel
 	await _pick("car:3")

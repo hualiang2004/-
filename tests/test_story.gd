@@ -164,6 +164,7 @@ func _do_step(id: String) -> void:
 			await _wait_for_night()
 			await _spend_night()
 		"roof_kit", "old_trailer", "cooler", "cooler_pad", "plan_fire", "wreck_fire", "big_gen", "gen_pad", "blast_plate", "synth":
+			await _add_guns()
 			await _visit(Quests.step(state)["at"])
 		"sample", "farm", "filter", "deliver", "lab":
 			if id == "lab":
@@ -175,10 +176,12 @@ func _do_step(id: String) -> void:
 			# 车没修好、弹药不够就先去别处攒，不硬上。
 			for i in 4:
 				await _prepare(2)
-				if state.supplies["ammo"] >= 90 and state.car_health > state.build.durability() * 0.8:
+				if state.siege_checklist().all(func(row: Dictionary) -> bool: return row["ready"]) and state.build.armed_slots().size() >= 3:
 					break
-				var goal := state.salvaged + 25
-				await _salvage_until(func() -> bool: return state.salvaged >= goal)
+				if state.build.armed_slots().size() < 3:
+					await _gather_for(Catalog.MOUNTS["scatter" if state.build.slots_with("scatter").is_empty() else "mortar"]["cost"])
+				else:
+					await _gather_for({"scrap": 60, "parts": 8})
 			await _travel(WorldMap.LANDMARKS["synth"])
 			await _prepare(2)
 			await _wait_for_night()
@@ -199,6 +202,19 @@ func _light(id: String) -> void:
 	print("  点亮%s：第 %.1f 分钟，拆了 %d 件，第 %d 天 %02d 点" % [Tech.title(id), clock / 60.0, state.salvaged, state.clock.day, int(state.clock.hour)])
 
 
+## 车大了炮台也得跟上：4 级起至少两座，6 级起三座。
+func _add_guns() -> void:
+	var build := main.state.build
+	for id: String in ["scatter", "mortar"]:
+		if build.armed_slots().size() >= (3 if build.car_level >= 6 else 2 if build.car_level >= 4 else 1) or not build.slots_with(id).is_empty():
+			continue
+		await _gather_for(Catalog.MOUNTS[id]["cost"])
+		await _go_inside()
+		await _menu("build")
+		await _build_item("mount:" + id)
+		await _tap(main.hud.build_panel.button("done"))
+
+
 ## 料堆里还差这些，一趟趟去捡，够了就停。
 func _gather_for(cost: Dictionary) -> void:
 	var build := main.state.build
@@ -214,6 +230,7 @@ func _gather_for(cost: Dictionary) -> void:
 					wanted.append(id)
 			if wanted.size() == 1:
 				# 料够了，等炉子炼。
+				await _close_dialogs()
 				await _seconds(9.0)
 				continue
 		var props := Props.ALL.keys().filter(func(prop: String) -> bool:
@@ -226,12 +243,12 @@ func _gather_for(cost: Dictionary) -> void:
 
 
 func _is_full() -> bool:
-	return main.state.bag.size() >= main.state.bag_size()
+	return main.state.bag_used() >= main.state.bag_size()
 
 
 ## 背着的东西送回去：有车送到车边，没车送回修车铺。
 func _drop_off() -> void:
-	if main.state.bag.is_empty() or not main.flow.is_on_foot():
+	if not main.state.is_loaded() or not main.flow.is_on_foot():
 		return
 	var car_near := main.state.build.stage != CarBuild.Stage.PARTS
 	for attempt in 6:
@@ -246,7 +263,7 @@ func _drop_off() -> void:
 			break
 	if _is_full():
 		# 料堆满了，剩下的不要了。
-		main.state.bag.clear()
+		main.state.empty_bag()
 
 
 ## 去任务地点，把那一件指定的东西拆了。
@@ -669,6 +686,7 @@ func _prepare(level: int) -> void:
 			break
 		await _build_item("supply:ammo")
 	await _tap(main.hud.build_panel.button("done"))
+	await _repair(8)
 	if level > 1:
 		await _invest_spare()
 	await _menu("build")
@@ -691,10 +709,10 @@ func _prepare(level: int) -> void:
 	await _use_factory()
 
 
-## 主线正等着钢材和零件的时候，别的地方先不花。
+## 主线正等着钢材和电子件的时候，别的地方先不花。
 func _saves_for_quest(cost: Dictionary) -> bool:
 	var id: String = Quests.step(main.state)["id"]
-	return cost.has("steel") and id in ["sturdy", "power"]
+	return cost.has("steel") and id in ["sturdy", "power"] or cost.has("electronics") and id in ["filter", "power", "van", "fire_truck", "fort"]
 
 
 ## 在改造界面里：先把炮位装满，再挑级别最低的升，剩下的材料修营地。

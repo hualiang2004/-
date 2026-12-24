@@ -35,7 +35,7 @@ const NODES: Dictionary[String, Dictionary] = {
 	"wrench": {"name": "扳手", "line": "tool", "era": 1, "needs": ["crowbar"], "icon": "tool:wrench",
 		"cost": {"scrap": 14, "stone": 6}, "gives": "能拆报废车，卸下发动机和电瓶"},
 	"power": {"name": "电锯和切割机", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:power",
-		"cost": {"steel": 12, "parts": 12, "electronics": 8}, "gives": "眨眼放倒一棵树；能拆发电机、钢筋和堵路的废车"},
+		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "眨眼放倒一棵树；能拆发电机、钢筋和堵路的废车"},
 	"drone": {"name": "拾荒无人机", "line": "tool", "era": 3, "needs": ["power", "circuit"], "icon": "facility:drone",
 		"cost": {"steel": 10, "electronics": 24, "plastic": 24}, "gives": "车里能造无人机，自己飞出去捡东西"},
 	# ---- 车 ----

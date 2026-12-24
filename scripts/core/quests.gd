@@ -67,7 +67,7 @@ const HAULS: Dictionary[String, String] = {"cooler": "cooler_pad", "big_gen": "g
 const LIN_GIFT: Dictionary[String, int] = {"steel": 8, "parts": 8}
 
 ## 支线：救出机械师阿灿。
-const CAN_COST := {"electronics": 10}
+const CAN_COST := {"electronics": 6}
 
 
 static func step(state: GameState) -> Dictionary:
@@ -145,7 +145,7 @@ static func side_text(state: GameState) -> String:
 			names.append(Tech.CAR_PARTS[id]["name"])
 		return "车还差：" + "、".join(names)
 	if state.flags.has("met_can") and not state.flags.has("can_joined"):
-		return "支线：带 10 个电子件去工地救阿灿，车里要有一张床"
+		return "支线：带 %d 个电子件去工地救阿灿，车里要有一张床" % CAN_COST["electronics"]
 	return ""
 
 

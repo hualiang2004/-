@@ -412,6 +412,15 @@ static func supplies(id: String, loot_seed: int) -> Dictionary:
 	return result
 
 
+## 拆的时候一下一下掰下来的材料，剩下的还在壳里。木头石头这些整件都是材料，没有壳。
+static func chipped(id: String) -> Dictionary:
+	var result := {}
+	for material: String in ALL[id]["cost"]:
+		if ALL[id]["cost"][material] > 1:
+			result[material] = ALL[id]["cost"][material] / 2
+	return result
+
+
 ## 一次最多拆下几件部件，汽车这类大件每次种类不同。
 static func components(id: String, loot_seed: int, extra: int) -> Array[String]:
 	var pool: Array = ALL[id]["comps"].duplicate()

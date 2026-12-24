@@ -163,7 +163,7 @@ func refresh() -> void:
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":"))
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:"))
 			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
@@ -214,6 +214,9 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
+	for material in Catalog.MATERIALS:
+		if state.chips.get(material, 0) > 0:
+			tiles.append(_tile("material:" + material, Catalog.MATERIALS[material], str(state.chips[material])))
 	var counts: Dictionary[String, int] = {}
 	for prop in state.bag:
 		counts[prop] = counts.get(prop, 0) + 1
@@ -300,8 +303,12 @@ func _show_detail() -> void:
 					_done())
 		"material":
 			card.show_head("材料", Catalog.MATERIALS[id], _MATERIAL_NOTES[id], _GRAY, picture)
-			card.show_rows([["现在有", "%d / %d" % [state.build.materials[id], state.build.storage()]]])
-			card.show_text("家具和仓库越好，每种能存得越多。")
+			card.show_rows([["背着", str(state.chips[id])]] if _tab == Tab.BAG else [["现在有", "%d / %d" % [state.build.materials[id], state.build.storage()]]])
+			card.show_text("走到车边或者家里会自动倒进料堆。" if _tab == Tab.BAG else "家具和仓库越好，每种能存得越多。")
+			if _tab == Tab.BAG:
+				_add_action("全部丢掉", TouchButton.Look.DANGER, func() -> void:
+					state.drop_chips(id)
+					_done())
 		"facility":
 			card.show_head("摆设", Catalog.FACILITIES[id]["name"], Catalog.FACILITIES[id]["note"], _GRAY, picture)
 			card.show_text("捡来的摆设，在车里点“装修”就能摆出来。")
@@ -343,8 +350,17 @@ static func _compare(title: String, now: float, held: float, digits: int, unit :
 	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
 
 
+## 壳里还剩多少材料，拆的时候已经掰走一半。
+static func _in_shell(prop: String) -> Dictionary:
+	var left: Dictionary = Props.ALL[prop]["cost"].duplicate()
+	var gone := Props.chipped(prop)
+	for material: String in gone:
+		left[material] -= gone[material]
+	return left
+
+
 func _show_junk(prop: String) -> void:
-	card.show_head("大件", Props.ALL[prop]["name"], "分解机能拆出：" + Catalog.describe(Props.ALL[prop]["cost"]), _GRAY, Icons.icon("junk:" + prop))
+	card.show_head("大件", Props.ALL[prop]["name"], "分解机能拆出：" + Catalog.describe(_in_shell(prop)), _GRAY, Icons.icon("junk:" + prop))
 	if _tab == Tab.BAG:
 		card.show_text("背着走到车边会自动倒进后备箱。" if not _near_car or state.bag.is_empty() else "后备箱满了，等分解机腾地方。")
 		_add_action("丢掉一件", TouchButton.Look.DANGER, func() -> void:
@@ -493,11 +509,11 @@ func _draw_load() -> void:
 	if state == null:
 		return
 	var storage := _tab == Tab.STORAGE
-	var have := state.factory.trunk_count() if storage else state.bag.size()
+	var have := state.factory.trunk_count() if storage else state.bag_used()
 	var room := state.build.trunk() if storage else state.bag_size()
 	_load.draw_rect(Rect2(Vector2.ZERO, _load.size), Color(UiTheme.INK, 0.62))
 	_load.draw_rect(Rect2(0, 0, _load.size.x, 3), Color(UiTheme.LINE, 0.5))
 	UiGlyph.paint(_load, "car" if storage else "bag", Rect2(22, 26, 52, 52), UiTheme.TEXT)
-	UiTheme.draw_text(_load, Vector2(94, 48), "后备箱里的大件" if storage else "背着的大件", 31, UiTheme.TEXT)
+	UiTheme.draw_text(_load, Vector2(94, 48), "后备箱里的大件" if storage else "背着的东西", 31, UiTheme.TEXT)
 	UiTheme.draw_text(_load, Vector2(94, 48), "%d / %d" % [have, room], 33, UiTheme.BAD_TEXT if have >= room else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _load.size.x - 120)
 	UiTheme.draw_bar(_load, Rect2(94, 66, _load.size.x - 120, 15), float(have) / maxf(1.0, room), UiTheme.DANGER if have >= room else UiTheme.ACCENT)

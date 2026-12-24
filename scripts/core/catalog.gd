@@ -44,9 +44,9 @@ const CAR_LEVELS: Array[Dictionary] = [
 	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 250, "soak": 0.26, "guns": 3,
 		"cost": {"wood": 60, "scrap": 30, "glass": 16, "cloth": 20}, "flags": ["roof_kit"]},
 	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 380, "soak": 0.34, "guns": 4,
-		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 30}, "flags": ["plan_fire", "wreck_fire"]},
+		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 20}, "flags": ["plan_fire", "wreck_fire"]},
 	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "soak": 0.42, "guns": 5,
-		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 40}, "flags": ["blast_plate"]},
+		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 26}, "flags": ["blast_plate"]},
 ]
 
 ## 只有一份的大件和图纸，拿到以后记在 CarBuild.flags 里。
@@ -216,9 +216,9 @@ const GUN_COSTS: Array[float] = [0.8, 1.4, 2.0, 2.8]
 ##     ammo 每次用多少弹药    shots 一次几发    blast 炸开多大一圈    chain 电能跳几只    push 打退多远
 const MOUNTS: Dictionary[String, Dictionary] = {
 	"turret": {"name": "机枪塔", "note": "射得快、打得远，最好养。车上第一座还能换上你合成的枪", "fits": ["gun", "post"],
-		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.18, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "car": 2},
+		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.13, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "car": 2},
 	"scatter": {"name": "霰弹炮", "note": "近处一喷一大片，还能把丧尸轰退", "fits": ["gun", "post"],
-		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.7, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "car": 3},
+		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.55, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "car": 3},
 	"flamer": {"name": "喷火塔", "note": "烧成一片，护甲挡不住火", "fits": ["gun", "post"],
 		"gun": {"damage": 4.5, "seconds": 0.12, "range": 8.5, "ammo": 0.08, "blast": 1.7}, "cost": {"scrap": 30, "plastic": 16, "parts": 12}, "car": 4},
 	"mortar": {"name": "榴弹炮", "note": "打得最远，落地炸一圈，适合打成堆的", "fits": ["gun", "post"],

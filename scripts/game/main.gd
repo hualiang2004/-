@@ -290,7 +290,7 @@ func _process(delta: float) -> void:
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
 	if cart.visible:
-		cart.follow(player, state.bag, delta)
+		cart.follow(player, state.cargo(), delta)
 	_rest(delta)
 	_check_quest()
 	_announce_hero()
@@ -868,7 +868,11 @@ func _near_dropped() -> bool:
 func _pick_up_bag() -> void:
 	for prop: String in state.dropped["bag"]:
 		state.bag.append(prop)
-	hud.show_toast("包找回来了，里面 %d 件东西都在" % state.dropped["bag"].size())
+	var chips: Dictionary = state.dropped.get("chips", {})
+	for material: String in chips:
+		state.chips[material] = state.chips.get(material, 0) + chips[material]
+	state.chip_load += state.dropped.get("load", 0.0)
+	hud.show_toast("包找回来了，里面的东西都在")
 	state.dropped = {}
 	Sounds.play("pickup")
 	_show_dropped()
@@ -894,13 +898,34 @@ func _salvage(delta: float) -> void:
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
-		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, 0.0)))
+		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, state.cut.get(near, 0.0))))
 		_chop_time = 0.0
-	_cracks[near] = _cracks.get(near, 0.0) + delta / whole
+	_cracks[near] = _cracks.get(near, state.cut.get(near, 0.0)) + delta / whole
 	player.face(spot.position)
 	_chop(spot, delta)
 	if _cracks[near] >= 1.0:
 		_finish_salvage(spot)
+
+
+## 砍中一下，掰下来的那份马上飞进背包，最后一下在 _finish_salvage 里给剩下的。
+func _earn(spot: ZonePlan.Spot) -> void:
+	var before: float = state.cut.get(spot.id, 0.0)
+	var now := minf(_cracks[spot.id], 1.0)
+	if now >= 1.0:
+		return
+	state.cut[spot.id] = now
+	_show_pieces(state.chip(spot.prop, spot.loot_seed, before, now), spot.position + Vector3.UP * 0.8, player)
+
+
+## 掰下来的东西飞过来，左边列出拿到了什么。
+func _show_pieces(got: Dictionary, from: Vector3, receiver: Node3D) -> void:
+	var delay := 0.0
+	for kind: String in ["materials", "comps", "supplies"]:
+		for id: String in got[kind]:
+			hud.feed(id, got[kind][id])
+			if kind != "supplies":
+				effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"] if kind == "comps" else Icons.parts_of("material:" + id)), from, receiver, delay)
+				delay += 0.08
 
 
 ## 每一下多长：凑成整数下，最后一下打中的时候东西正好拆掉，总时间不变。
@@ -925,6 +950,7 @@ func _chop(spot: ZonePlan.Spot, delta: float) -> void:
 	player.shake(0.06)
 	var dust: Color = Shapes.WOOD if Props.TRUNKS.has(spot.prop) else Shapes.WARM_GLOW
 	effects.burst(spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6), dust, 5, 0.06)
+	_earn(spot)
 
 
 ## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
@@ -950,6 +976,7 @@ func _stop_salvage() -> void:
 
 func _finish_salvage(spot: ZonePlan.Spot) -> void:
 	var info := Props.ALL[spot.prop]
+	var done: float = state.cut.get(spot.id, 0.0)
 	_stop_salvage()
 	_cracks.erase(spot.id)
 	world.remove_spot(spot.id)
@@ -959,35 +986,23 @@ func _finish_salvage(spot: ZonePlan.Spot) -> void:
 			if not state.flags.has(flag):
 				state.flags[flag] = true
 				break
-	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, false)
+	_collect(spot.prop, spot.loot_seed, spot.hidden, spot.position + Vector3.UP * 0.6, player, done)
 	Sounds.play("break")
 	Sounds.buzz(45)
 	player.shake(0.25)
 
 
 ## 拆开一件东西，部件飞出来，提示拿到了什么。
-func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D, in_car: bool) -> void:
-	var got := state.salvage(prop, loot_seed, hidden, in_car)
-	var names: Array[String] = []
-	var delay := 0.0
-	for id: String in got["comps"]:
-		names.append(Components.ALL[id]["name"])
-		effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"]), from, receiver, delay)
-		delay += 0.12
+func _collect(prop: String, loot_seed: int, hidden: String, from: Vector3, receiver: Node3D, done: float) -> void:
+	var got := state.salvage(prop, loot_seed, hidden, false, done)
+	_show_pieces(got, from, receiver)
 	for part: Array in Props.ALL[prop]["parts"].slice(0, 4):
 		effects.burst(from, part[2], 3, 0.12)
 	var lines: Array[String] = []
-	if not names.is_empty():
-		lines.append("部件：" + "、".join(names))
-	var supplies := GameState.describe_supplies(got["supplies"])
-	if supplies != "":
-		lines.append(supplies)
-	if got["junk"]:
-		lines.append("丢上了车" if in_car else "背上了 %d / %d" % [state.bag.size(), state.bag_size()])
+	if not Props.ALL[prop]["cost"].is_empty():
+		lines.append("背上了 %d / %d" % [state.bag_used(), state.bag_size()])
 	if hidden != "":
 		lines.append("捡到装饰：%s！" % Catalog.FACILITIES[hidden]["name"])
-	if in_car and not got["junk"]:
-		lines.append("料堆满了，没带上")
 	if Props.ALL[prop].has("kit"):
 		lines.push_front("底下压着一副完好的车架！")
 	hud.show_toast("%s\n%s" % [Props.ALL[prop]["name"], "\n".join(lines)])
@@ -998,21 +1013,33 @@ func _unload_bag() -> void:
 	var near := not flow.is_on_foot() or _near_pile()
 	if not near:
 		_keep_bag = false
-	if _keep_bag or state.bag.is_empty() or not near:
+	if _keep_bag or not state.is_loaded() or not near:
 		return
 	var before := state.build.materials.duplicate()
+	var loose := state.chips.duplicate()
 	var moved := state.unload()
 	var target: Node3D = shop.pile if Shop.is_home(player.position) and flow.is_on_foot() else car
 	for i in mini(moved.size(), 8):
 		effects.collect(Shapes.model_mesh(Props.ALL[moved[i]]["parts"]), player.position + Vector3.UP, target, i * 0.07)
+	for material: String in loose:
+		loose[material] -= state.chips.get(material, 0)
+		if loose[material] > 0:
+			effects.collect(Shapes.model_mesh(Icons.parts_of("material:" + material)), player.position + Vector3.UP, target, 0.0)
 	for material: String in before:
-		if state.build.materials[material] > before[material]:
-			hud.feed(material, state.build.materials[material] - before[material])
+		# 散料砍下来的时候已经报过一次了。
+		var more: int = state.build.materials[material] - before[material] - loose.get(material, 0)
+		if more > 0:
+			hud.feed(material, more)
+	var poured: Array[String] = []
+	if loose.values().any(func(amount: int) -> bool: return amount > 0):
+		poured.append(Catalog.describe(loose))
 	if not moved.is_empty():
+		poured.append("%d 件大件" % moved.size())
+	if not poured.is_empty():
 		Sounds.play("clank", -6.0)
-		hud.show_toast("%d 件东西倒进料堆%s" % [moved.size(), "，分解机开始干活" if state.lit.has("grinder") else ""])
-	_full_warned = _full_warned and not state.bag.is_empty()
-	if not state.bag.is_empty() and not _full_warned:
+		hud.show_toast("%s倒进料堆%s" % ["和".join(poured), "，分解机开始干活" if state.lit.has("grinder") and not moved.is_empty() else ""])
+	_full_warned = _full_warned and state.is_loaded()
+	if state.is_loaded() and not _full_warned:
 		_full_warned = true
 		hud.show_toast("料堆满了，先在“成长”里花掉一些")
 
@@ -1022,7 +1049,7 @@ func _show_transfer() -> void:
 	for prop in state.bag:
 		counts[prop] = counts.get(prop, 0) + 1
 	hud.ui.inventory_popup.show_stock(_junk_items(counts), _junk_items(state.factory.trunk),
-		"%d / %d" % [state.bag.size(), state.bag_size()], "%d / %d" % [state.factory.trunk_count(), state.build.trunk()])
+		"%d / %d" % [state.bag_used(), state.bag_size()], "%d / %d" % [state.factory.trunk_count(), state.build.trunk()])
 
 
 static func _junk_items(counts: Dictionary[String, int]) -> Array[UiItem]:
@@ -1048,7 +1075,7 @@ func _on_driver_picked(prop: String, from: Vector3) -> void:
 	state.salvaged += 1
 	if Props.ALL[prop]["cost"].is_empty():
 		return
-	if state.stow(prop):
+	if state.stow(prop, true):
 		effects.collect(Shapes.model_mesh(Props.ALL[prop]["parts"]), from, car, 0.0)
 		hud.show_toast("撞下%s，丢上了车" % Props.ALL[prop]["name"])
 	else:
@@ -1186,11 +1213,11 @@ func _on_player_down() -> void:
 	Sounds.play("lose")
 	_switch(func() -> void:
 		player.get_up()
-		var lost := not state.bag.is_empty()
+		var lost := state.is_loaded()
 		if lost:
 			# 包留在倒下的地方，自己回去捡。
-			state.dropped = {"at": [player.position.x, player.position.z], "bag": state.bag.duplicate()}
-			state.bag.clear()
+			state.dropped = {"at": [player.position.x, player.position.z], "bag": state.bag.duplicate(), "chips": state.chips.duplicate(), "load": state.chip_load}
+			state.empty_bag()
 			_show_dropped()
 		# 冲着车来的那一波还在外面，不会因为你昏倒就散了。
 		battle.clear(home)
@@ -1496,7 +1523,7 @@ func _talk_to_can() -> void:
 			needs.append(short)
 		if not has_bed:
 			needs.append("车里还没有床")
-		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 10 个电子件修好对讲机，车上再给我留张床，我就跟你走。晚上我帮你开枪，天亮了帮你修车。”\n\n%s。" % "，".join(needs), [["回头再来", func() -> void: _save()]])
+		hud.show_dialog("阿灿", "“我是修车的，被困在这儿三天了。\n给我 %d 个电子件修好对讲机，车上再给我留张床，我就跟你走。晚上我帮你开枪，天亮了帮你修车。”\n\n%s。" % [Quests.CAN_COST["electronics"], "，".join(needs)], [["回头再来", func() -> void: _save()]])
 		return
 	hud.show_dialog("阿灿", "“电子件有了，床也有了。那我可就上车了！”", [["一起走", func() -> void:
 		state.build.pay(Quests.CAN_COST)
@@ -1513,7 +1540,7 @@ func _target_position() -> Variant:
 	if target != null:
 		return target + Vector3.UP * 1.6
 	var wanted: Array = {"gather": ["chair", "branches", "stones"], "trees": ["tree", "pine"]}.get(Quests.step(state)["id"], [])
-	if wanted.is_empty() or not flow.is_on_foot() or state.bag.size() >= state.bag_size():
+	if wanted.is_empty() or not flow.is_on_foot() or state.bag_used() >= state.bag_size():
 		return null
 	if Time.get_ticks_msec() < _hint_until:
 		return _hint

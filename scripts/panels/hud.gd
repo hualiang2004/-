@@ -277,7 +277,7 @@ func show_status(state: GameState, stats: String) -> void:
 
 	_can_upgrade = state.lit.has("train") and state.hero.can_upgrade_any()
 	_any_ready = TechPanel.has_news(state)
-	_bag_text = "%d/%d" % [state.bag.size(), state.bag_size()]
+	_bag_text = "%d/%d" % [state.bag_used(), state.bag_size()]
 	_show_track(state)
 	var weapon := state.weapon()
 	data.weapon_name = weapon.title()

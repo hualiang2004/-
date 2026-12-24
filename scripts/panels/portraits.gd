@@ -54,6 +54,9 @@ static func of(weapon: Weapon, wide := false) -> Texture2D:
 static func thing(key: String) -> Texture2D:
 	if not _can_shoot():
 		return Icons.icon(key)
+	if key.begins_with("armor:"):
+		# 防具不是方块拼的，直接拍穿在身上的那件，正面朝镜头。
+		return _booth._ask(key, SQUARE, Basis.from_euler(Vector3(-0.15, PI + 0.5, 0)), ActorModel.gear_mesh.bind(key.get_slice(":", 1)))
 	return _booth._ask(key, SQUARE, Basis.from_euler(Vector3(-0.42, 0.62, 0)), func() -> Node3D: return Shapes.add_mesh(null, Shapes.merge(Icons.parts_of(key), false)))
 
 
