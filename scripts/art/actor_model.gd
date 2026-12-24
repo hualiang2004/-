@@ -9,9 +9,9 @@ const HIT_AT := 0.45
 ## 各个角色的样子，没写的按 _DEFAULT。
 ## models 是模型，有几个就随机挑一个；walk 是慢走和快走的动作，shift 是从慢走换到快走的速度；
 ## claws 是空手时怎么打；stoop 是驼背多少，tilt 是歪头多少；reach 是伸手时左右胳膊各往下垂多少；
-## tuck 是胳膊往里收多少，胖子要撑开；beast 是四条腿的。
+## tuck 是胳膊往里收多少，胖子要撑开；halt 是急停的动作；carry 是拿着武器跑时右胳膊的动作；beast 是四条腿的。
 const LOOKS: Dictionary[String, Dictionary] = {
-	"hero": {"models": ["hero"]},
+	"hero": {"models": ["hero"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "halt": "halt", "carry": "tote", "tuck": 0.0},
 	"lin": {"models": ["lin"]},
 	"can": {"models": ["can"]},
 	"zombie_hero": {"models": ["zombie_hero"], "walk": ["shamble", "run"], "shift": Vector2(1.6, 3.0), "claws": ["slash", "claw"], "stoop": 0.16, "tilt": 0.12, "reach": Vector2(0.30, 0.10)},
@@ -28,7 +28,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 }
 const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
-	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "beast": false,
+	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "halt": "", "carry": "", "beast": false,
 }
 ## 防具的样子。models 在 assets/people，由 tools/art/gear.py 捏出来；slot 是穿在头上还是身上；off 是穿上以后要换下主角的哪几块。
 const GEAR: Dictionary[String, Dictionary] = {
@@ -45,6 +45,9 @@ const _SLAM_SECONDS := 1.4
 ## 离镜头多远以后动作算得稀一点。
 const _FAR := 13.0
 const _VERY_FAR := 26.0
+
+## 起步、停下时用多少秒过渡。
+const _SWITCH := 0.20
 
 ## 每种武器怎么挥，几个动作轮着来。没列出来的和空手一样。
 const _SWINGS: Dictionary[String, Array] = {
@@ -108,6 +111,14 @@ var _skip := randi() % 4
 ## 主角才有的惯性，别人是空的。
 var _sway: BodySway
 var _kicked := true
+## 急停的动作演到第几秒，负数是没在急停。
+var _halting := -1.0
+var _halt_weight := 0.0
+## 换动作的那一刻身体停在什么姿势，接下来从这个姿势慢慢过渡到新动作，不会一帧就跳过去。
+var _held: Array[Quaternion] = []
+var _held_hips := Vector3.ZERO
+var _held_for := 1.0
+var _moving := false
 
 static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
@@ -264,6 +275,8 @@ func animate(delta: float, speed: float) -> void:
 	delta = _late
 	_late = 0.0
 	_clock += delta
+	if _look["halt"] != "":
+		_brake(speed)
 	# 起步和停下都有个过程，不会一帧就换姿势。
 	_speed = lerpf(_speed, speed, 1.0 - exp(-delta * 11.0))
 	var lively: bool = _sway != null and _look["models"][0] == "hero" and is_inside_tree() and is_visible_in_tree() and pose != Pose.SIT and pose != Pose.LIE
@@ -274,6 +287,7 @@ func animate(delta: float, speed: float) -> void:
 	_walk(delta)
 	if lively:
 		_leap()
+		_ease_pose(delta)
 	_raise(delta)
 	_strike(delta)
 	_react(delta)
@@ -323,9 +337,19 @@ func _walk(delta: float) -> void:
 			_play(walk["name"], _stride * walk["seconds"], moving)
 		if running > 0.0:
 			_play(run["name"], _stride * run["seconds"], running if moving >= 1.0 else moving * running)
+			if _armed and _look["carry"] != "":
+				_play(_look["carry"], _stride * run["seconds"], moving * running, _ARM[1], _LEG[1])
+	if _halting >= 0.0:
+		_halting += delta
+	var stopping: bool = _halting >= 0.0 and _halting < _move("halt")["seconds"]
+	_halt_weight = move_toward(_halt_weight, 1.0 if stopping else 0.0, delta / (0.07 if stopping else 0.16))
+	if _halt_weight > 0.0:
+		_play(_look["halt"], maxf(_halting, 0.0), smoothstep(0.0, 1.0, _halt_weight))
 	if not _look["beast"]:
-		# 原来的动作是给宽肩膀的人做的，胳膊往里收一点。
+		# 搬来的动作是给宽肩膀的人做的，胳膊往里收一点。主角自己的动作不用收，拿着武器站着的除外。
 		var tuck: float = _look["tuck"] * (1.0 - 0.5 * running)
+		if _look["halt"] != "" and _armed:
+			tuck = 0.24 * (1.0 - moving) * (1.0 - _halt_weight)
 		for i in 2:
 			_turns[_ARM[i]] = Quaternion(Vector3.BACK, tuck if i == 0 else -tuck) * _turns[_ARM[i]]
 		var stoop: float = _look["stoop"]
@@ -343,14 +367,44 @@ func _walk(delta: float) -> void:
 	_turns[_HEAD] = Quaternion(Vector3.BACK, -_tilt * 0.6) * _turns[_HEAD]
 
 
+## 从现在的姿势开始往新动作过渡。
+func _hold_pose() -> void:
+	_held = _turns.duplicate()
+	_held_hips = _hips
+	_held_for = 0.0
+
+
+func _ease_pose(delta: float) -> void:
+	if _held_for >= _SWITCH:
+		return
+	_held_for += delta
+	var weight := 1.0 - smoothstep(0.0, _SWITCH, _held_for)
+	for i in _BONES:
+		_turns[i] = _turns[i].slerp(_held[i], weight)
+	_hips = _hips.lerp(_held_hips, weight)
+
+
+## 跑着突然停下要刹一脚；刚起步从蹬地的那一刻开始迈。
+func _brake(speed: float) -> void:
+	if (speed > 0.3) != _moving:
+		_moving = not _moving
+		_hold_pose()
+	if speed < 0.3 and _speed > 2.6 and _halting < 0.0:
+		_halting = 0.0
+	elif speed > 0.3:
+		_halting = -1.0
+		if _speed < 0.05:
+			_stride = 0.14
+
+
 ## 腾空和落地。跑着落地时腿接着跑，只有站着落地才整个人蹲一下。
 func _leap() -> void:
 	if _sway.air > 0.0:
 		var up := _move("leap")
-		_play("leap", lerpf(0.5, 1.0, minf(_sway.aloft / 0.22, 1.0)) * up["seconds"], _sway.air)
-		_play("air", _clock, _sway.air * smoothstep(0.14, 0.40, _sway.aloft))
+		_play("leap", lerpf(0.40, 1.0, minf(_sway.aloft / 0.30, 1.0)) * up["seconds"], _sway.air)
+		_play("air", _clock, _sway.air * smoothstep(0.24, 0.40, _sway.aloft))
 	if _sway.landing > 0.0:
-		_play("land", (1.0 - _sway.landing) * 0.5, smoothstep(0.0, 0.5, _sway.landing) * (1.0 - smoothstep(0.3, 1.8, _speed)) * (1.0 - _sway.air))
+		_play("land", (1.0 - _sway.landing) * 0.6, smoothstep(0.0, 0.5, _sway.landing) * (1.0 - smoothstep(0.3, 1.8, _speed)) * (1.0 - _sway.air))
 
 
 ## 上半身正忙着瞄准或者挥武器几成。

@@ -108,12 +108,12 @@ func watch(actor: Node3D, delta: float) -> void:
 	_facing = place.basis.get_euler().y
 	_land(delta)
 	# 半帧半帧地算，掉帧时弹簧不会炸开。
-	_lag.at.y = clampf(_lag.at.y - turned, -0.9, 0.9)
+	_lag.at.y = clampf(_lag.at.y - turned, -0.7, 0.7)
 	for half in 2:
 		var part := delta * 0.5
 		_lean.follow(Vector3(pull.z * 0.014, 0, -pull.x * 0.013).limit_length(0.36), 2.6, 0.55, part)
 		_torso.follow(Vector3(-pull.z * 0.015, 0, pull.x * 0.013).limit_length(0.42), 2.1, 0.36, part)
-		_swing.follow(Vector3(pull.z * 0.036, clampf(-_fall * 0.10, -0.1, 0.55) * air, -pull.x * 0.028).limit_length(1.0), 1.9, 0.30, part)
+		_swing.follow(Vector3(pull.z * 0.036, clampf(-_fall * 0.04, -0.04, 0.20) * air, -pull.x * 0.010).limit_length(0.7), 1.9, 0.30, part)
 		_lag.follow(Vector3.ZERO, 2.6, 0.42, part)
 		_dip.follow(Vector3.ZERO, 2.8, 0.50, part)
 
@@ -123,9 +123,9 @@ func _land(delta: float) -> void:
 		if not _touching:
 			var hard := clampf(-_fall * 0.16, 0.15, 1.0)
 			landing = hard
-			_dip.speed.y = -2.4 * hard
+			_dip.speed.y = -1.1 * hard
 			_torso.speed.x -= 2.6 * hard
-			_swing.speed.y += 5.0 * hard
+			_swing.speed.y += 1.6 * hard
 		aloft = 0.0
 		_fall = 0.0
 	else:
@@ -149,13 +149,12 @@ func bend(actor: Node3D, turns: Array[Quaternion], hips: Vector3, busy: float, d
 		ankles[i] = at + turn * _offset(_FOOT[i])
 		soles[i] = turn * turns[_FOOT[i]]
 	var free := 1.0 - busy
-	# 搬来的腾空动作两手平举，收下来一点。
-	var spread := (_swing.at.y - air * 0.55) * free
+	var spread := maxf(_swing.at.y, -0.04) * free
 	turns[_HIPS] = _tip(_lean.at) * turns[_HIPS]
 	turns[_SPINE] = Quaternion(Vector3.UP, _lag.at.y * 0.40 * free) * _tip(_torso.at * 0.45) * turns[_SPINE]
 	turns[_CHEST] = Quaternion(Vector3.UP, _lag.at.y * 0.45 * free) * _tip(_torso.at * 0.55 - _lean.at * 0.45) * turns[_CHEST]
 	# 头尽量端平，转身时先看过去。
-	turns[_HEAD] = Quaternion(Vector3.UP, -_lag.at.y * 1.25) * _tip(_torso.at * 0.35 - _lean.at * 0.4) * turns[_HEAD]
+	turns[_HEAD] = Quaternion(Vector3.UP, -_lag.at.y * 0.95) * _tip(_torso.at * 0.35 - _lean.at * 0.4) * turns[_HEAD]
 	for i in 2:
 		var out := -spread if i == 0 else spread
 		turns[_ARM[i]] = Quaternion(Vector3.BACK, out + _swing.at.z * free) * Quaternion(Vector3.RIGHT, _swing.at.x * free) * turns[_ARM[i]]
