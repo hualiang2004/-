@@ -1,5 +1,7 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled;
+// 不用 diffuse_lambert：开关手电、天黑亮灯、换画质时引擎要现编译着色，头几帧用的通用版本在这种写法下没有阳光，
+// 整片地会闪暗一下。粗糙度写 0 的 wrap 和它算出来一样亮。
 // 整张大地图一块地：泥土、草皮、碎石路肩、柏油路面、裂缝和标线。
 // 每一格的地貌和路口写在 dirts、turfs、roads 三张小图里，一格一个像素。路的算法和 WorldMap.local_road_distance 一致。
 
@@ -104,5 +106,5 @@ void fragment() {
 		c = mix(c, way, road);
 	}
 	ALBEDO = c;
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.0;
 }
