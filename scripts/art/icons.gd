@@ -32,6 +32,11 @@ static func order() -> Array[String]:
 			_order.append("part:" + id)
 		for id in _SUPPLY_ICONS:
 			_order.append("supply:" + id)
+		_order.append("supply:antibody")
+		for id in Trophies.GEMS:
+			_order.append("gem:" + id)
+		for id in Trophies.PLANS:
+			_order.append("plan:" + id)
 		for id in Hero.STATS:
 			_order.append("stat:" + id)
 		for id in Hero.CRYSTALS:
@@ -92,7 +97,11 @@ static func parts_of(key: String) -> Array:
 		"part":
 			return Components.ALL[id]["parts"]
 		"supply":
-			return _SUPPLY_ICONS[id]
+			return Trophies.antibody_parts() if id == "antibody" else _SUPPLY_ICONS[id]
+		"gem":
+			return Trophies.gem_parts(id)
+		"plan":
+			return Trophies.plan_parts(id)
 		"stat":
 			return _STAT_ICONS[id]
 		"crystal":
