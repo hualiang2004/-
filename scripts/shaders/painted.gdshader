@@ -82,6 +82,10 @@ void fragment() {
 		c *= 0.72 + brick * 0.55;
 		c = mix(c, vec3(0.34, 0.30, 0.25), joint * 0.7);
 		under = c * 1.3;
+	} else if (kind == 11) { // 白桦皮：横着的黑纹和疤
+		float dash = texture(strokes, vec2(UV.x * 0.6, UV.y * 0.14)).b * 0.7 + texture(strokes, vec2(UV.x * 1.5 + 0.4, UV.y * 0.25)).b * 0.3;
+		c = mix(c, vec3(0.035, 0.028, 0.026), smoothstep(0.55, 0.61, dash) * 0.9);
+		wear = 0.0; rough = 0.8;
 	}
 	// 亮处偏暖，凹处偏蓝紫。
 	c = mix(c, c * vec3(1.12, 1.0, 0.84), fine.b * 0.35);

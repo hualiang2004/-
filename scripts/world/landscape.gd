@@ -3,7 +3,7 @@ extends RefCounted
 ## 整张大地图的地面、土坡，还有草丛、麦子和远处的树片。土坡挡不挡路由 ZonePlan 管，其余只是好看。
 
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
-const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b"]
+const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b"]
 ## 画片比树本身高出多少，给两边的枝条留地方。
 const FAR_MARGIN := 1.14
 ## 多远以外换成树片。

@@ -30,6 +30,16 @@ const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
 	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "beast": false,
 }
+## 防具的样子。models 在 assets/people，由 tools/art/gear.py 捏出来；slot 是穿在头上还是身上；off 是穿上以后要换下主角的哪几块。
+const GEAR: Dictionary[String, Dictionary] = {
+	"cloth_coat": {"slot": "body", "off": ["shirt", "fore", "vest", "pad", "belt"]},
+	"pot_helmet": {"slot": "head", "off": ["hair"]},
+	"tire_vest": {"slot": "body", "off": ["vest", "pad"]},
+	"weld_mask": {"slot": "head", "off": []},
+	"tin_plate": {"slot": "body", "off": ["vest", "pad"]},
+	"riot_helmet": {"slot": "head", "off": ["hair"]},
+	"riot_suit": {"slot": "body", "off": ["shirt", "fore", "vest", "pad", "scarf"]},
+}
 ## 摆这么久的架势，就是砸地、炸开这类大招，两手举过头顶。
 const _SLAM_SECONDS := 1.4
 ## 离镜头多远以后动作算得稀一点。
@@ -67,6 +77,9 @@ var hand := Node3D.new()
 
 var _skeleton := Skeleton3D.new()
 var _mesh := MeshInstance3D.new()
+## 穿着的防具，和身体用同一副骨架。
+var _gear: Array[MeshInstance3D] = []
+var _worn: Array[String] = []
 var _hips_rest := Vector3.ZERO
 var _turns: Array[Quaternion] = []
 var _hips := Vector3.ZERO
@@ -96,6 +109,8 @@ var _skip := randi() % 4
 static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
+## 主角换下几块以后的网格，按换下了哪几块存着。
+static var _bare: Dictionary[String, ArrayMesh] = {}
 static var _flash_material: ShaderMaterial
 
 
@@ -122,16 +137,74 @@ func set_look(look: String) -> void:
 	_set_bones(mesh.get_meta("bones"))
 	if not _skins.has(title):
 		_skins[title] = _skeleton.create_skin_from_rest_transforms()
+	_mesh.mesh = mesh
+	_mesh.skin = _skins[title]
+	_mesh.skeleton = NodePath("..")
+	_mesh.material_override = _paint(title)
+	_dress()
+
+
+static func _paint(title: String) -> ShaderMaterial:
 	if not _paints.has(title):
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scripts/shaders/person.gdshader")
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
 		paint.set_shader_parameter("bumps", load("res://assets/people/%s_n.png" % title))
 		_paints[title] = paint
-	_mesh.mesh = mesh
-	_mesh.skin = _skins[title]
-	_mesh.skeleton = NodePath("..")
-	_mesh.material_override = _paints[title]
+	return _paints[title]
+
+
+## 穿上防具，编号和 scripts/core/gear.gd 的 Gear.ARMOR 一致，空的就是不穿。只有主角的身材合适，变成丧尸时先收起来，变回来还穿着。
+func wear(head: String, body: String) -> void:
+	_worn.assign([head, body].filter(func(id: String) -> bool: return id != ""))
+	_dress()
+
+
+func _dress() -> void:
+	for piece in _gear:
+		piece.queue_free()
+	_gear.clear()
+	if _look["models"] != ["hero"]:
+		return
+	var off: Array[String] = []
+	for id in _worn:
+		off.append_array(GEAR[id]["off"])
+		var piece := gear_mesh(id)
+		piece.skin = _mesh.skin
+		piece.material_overlay = _mesh.material_overlay
+		_skeleton.add_child(piece)
+		piece.skeleton = NodePath("..")
+		_gear.append(piece)
+	_mesh.mesh = _hero_without(off)
+
+
+## 单独一件防具，不带骨架就是摆正的样子，图标和掉在地上的都用它。
+static func gear_mesh(id: String) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = load("res://assets/people/gear_%s.res" % id)
+	piece.material_override = _paint("gear_" + id)
+	return piece
+
+
+## 主角去掉几块以后的网格。防具盖住的地方不画，才不会穿出来。
+static func _hero_without(off: Array[String]) -> ArrayMesh:
+	var whole: ArrayMesh = load("res://assets/people/hero.res")
+	if off.is_empty():
+		return whole
+	off.sort()
+	var key := ",".join(off)
+	if not _bare.has(key):
+		var lumps: Dictionary = whole.get_meta("parts")
+		var corners := PackedInt32Array()
+		for lump: String in lumps:
+			if lump not in off:
+				corners.append_array(lumps[lump])
+		var arrays := whole.surface_get_arrays(0)
+		arrays[Mesh.ARRAY_INDEX] = corners
+		var result := ArrayMesh.new()
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_bare[key] = result
+	return _bare[key]
 
 
 ## 骨头都是那 16 根，胖子的肩宽、狼的腿长不一样，换样子时重新摆。
@@ -428,3 +501,5 @@ static func _rim(color: Color, base: float) -> ShaderMaterial:
 
 func _set_overlay(material: Material) -> void:
 	_mesh.material_overlay = material if material != null else _aura
+	for piece in _gear:
+		piece.material_overlay = _mesh.material_overlay
