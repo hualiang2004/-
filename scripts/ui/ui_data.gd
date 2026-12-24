@@ -5,13 +5,8 @@ extends RefCounted
 
 signal changed(field: StringName)
 
-enum VehicleStage { NONE = 0, SEDAN = 1, VAN = 2, RV = 3 }
-enum ThreatLevel { NONE, ZOMBIE, STORM, RAIDER }
 ## 路线前方是什么，决定预警图标。
 enum Poi { NONE, LOOT, WRECK, ZOMBIE, PLACE }
-
-const STAGE_NAMES: Dictionary[int, String] = {0: "没有车", 1: "小屋", 2: "面包车", 3: "房车"}
-const THREAT_NAMES: Dictionary[int, String] = {0: "安全", 1: "丧尸逼近", 2: "酸雨将至", 3: "掠夺者"}
 
 # ---- 核心数值 ----
 
@@ -34,10 +29,30 @@ var power_used := 0:
 	set(value): power_used = _keep(&"power_used", power_used, value)
 var power_max := 0:
 	set(value): power_max = _keep(&"power_max", power_max, value)
-var vehicle_stage := VehicleStage.SEDAN:
-	set(value): vehicle_stage = _keep(&"vehicle_stage", vehicle_stage, value)
-var threat_level := ThreatLevel.NONE:
-	set(value): threat_level = _keep(&"threat_level", threat_level, value)
+
+# ---- 等级和手上的东西 ----
+
+## 人物几级，0 是不显示。xp 是这一级攒了多少，xp_need 是升级要多少，满级时是 0。
+var level := 0:
+	set(value): level = _keep(&"level", level, value)
+var xp := 0:
+	set(value): xp = _keep(&"xp", xp, value)
+var xp_need := 0:
+	set(value): xp_need = _keep(&"xp_need", xp_need, value)
+## 车叫什么，空的就是还没有车。car_level 是 0 时不画等级。
+var car_name := "":
+	set(value): car_name = _keep(&"car_name", car_name, value)
+var car_level := 0:
+	set(value): car_level = _keep(&"car_level", car_level, value)
+## 手上的武器。weapon_note 是品质，枪写弹药。
+var weapon_name := "":
+	set(value): weapon_name = _keep(&"weapon_name", weapon_name, value)
+var weapon_note := "":
+	set(value): weapon_note = _keep(&"weapon_note", weapon_note, value)
+var weapon_color := UiTheme.TEXT:
+	set(value): weapon_color = _keep(&"weapon_color", weapon_color, value)
+var weapon_icon: Texture2D:
+	set(value): weapon_icon = _keep(&"weapon_icon", weapon_icon, value)
 
 # ---- 路线 ----
 
@@ -75,13 +90,23 @@ var bearings := {}:
 
 var objective := "":
 	set(value): objective = _keep(&"objective", objective, value)
+## 离目标多少米，负数不显示。
+var objective_distance := -1:
+	set(value): objective_distance = _keep(&"objective_distance", objective_distance, value)
 var side_note := "":
 	set(value): side_note = _keep(&"side_note", side_note, value)
-## 数值条下面的小字，例如弹药。
+## 左上角最下面的小字，试玩包用来写帧率。
 var supplies := "":
 	set(value): supplies = _keep(&"supplies", supplies, value)
+## 正在攒什么，空的就不显示。track_needs 每一项是 [图标, 手上有几个, 要几个]。
+var track_title := "":
+	set(value): track_title = _keep(&"track_title", track_title, value)
+var track_needs: Array = []:
+	set(value): track_needs = _keep(&"track_needs", track_needs, value)
 var clock := "":
 	set(value): clock = _keep(&"clock", clock, value)
+var night := false:
+	set(value): night = _keep(&"night", night, value)
 
 
 ## 供电不够用。

@@ -13,17 +13,16 @@ func _init(main: Main) -> void:
 
 func refresh() -> void:
 	_main.hud.show_foes(_main.get_viewport().get_camera_3d(), _main.battle.foes if _main.battle.visible else ([] as Array[Zombie]))
-	_main.hud.show_threats(_main.get_viewport().get_camera_3d(), _main.battle.threats() if _main.battle.visible else ([] as Array[Dictionary]))
 	_status_left -= _main.get_process_delta_time()
 	if _status_left <= 0.0:
 		# 数字不用每帧都算。
 		_status_left = 0.15
 		_main.hud.show_status(_main.state, _main.stats.summary() if Playtest.is_on() else "")
-	_main.hud.set_threat(UiData.ThreatLevel.ZOMBIE if _main.battle.visible and _main.battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
-	_main.hud.set_camp("" if not _main.state.build.is_home() or not _main.state.build.has_camp() or not _main._can_camp() else ("收营地" if _main.car.camp.is_out() else "展开营地"),
-		_main.state.clock.is_night() and not _main.car.camp.is_out())
+	_main.hud.set_camp("" if not _main.state.build.is_home() or not _main.state.build.has_camp() or not _main._can_camp() else ("收营地" if _main.car.camp.is_out() else "展开营地"))
 	_main.hud.set_objective(Quests.step(_main.state)["text"], Quests.side_text(_main.state))
 	_main.hud.set_marker(null, null, 0.0)
+	var goal: Variant = _main._target_position()
+	_main.hud.set_goal_distance(-1.0 if goal == null else _main._flat_distance(goal, _main._focus()))
 	match _main.flow.state:
 		GameFlow.State.IN_CAR:
 			_main.hud.show_cabin(_main._use_text(), _main._ladder_text(1), _main._ladder_text(-1))
@@ -42,8 +41,7 @@ func refresh() -> void:
 		GameFlow.State.EXPLORING:
 			_show_walk()
 		GameFlow.State.GUNNING:
-			_main.hud.set_objective(_main.gunner.title() if _main.gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
-			_main.hud.show_walk("离开炮台", "", 0.0, false)
+			_main.hud.show_walk("离开炮台", "", 0.0, false, _main.gunner.slot)
 			_main.hud.set_way_back(0.0, -1.0)
 			_main.hud.set_cross(_main.gunner.slot != "", _main.gunner.slot != "" and _main.gunner.aimed_at() != null)
 

@@ -284,16 +284,15 @@ func _test_night() -> void:
 	state.clock.hour = DayClock.DUSK + 0.1
 	state.threat = 2
 	main.battle.start_night()
-	var bitten := 0
+	var bitten: Array[Vector3] = []
+	main.battle.car_struck.connect(func(at: Vector3, _strength: float) -> void: bitten.append(at))
 	var inside := 0
 	for frame in 30 * 60:
 		await _frame()
 		for foe in main.battle.foes:
-			if foe.struck == "car" and foe.struck_left > 0.0:
-				bitten += 1
 			for block: Array in main.car.tow.blocks():
 				inside += int(foe.alive and Car._is_in(block, foe.position, -0.3))
-	_check(bitten > 0, "尸潮打得到挂着车厢的车")
+	_check(not bitten.is_empty(), "尸潮打得到挂着车厢的车")
 	_check(inside < 30, "丧尸不会站进车厢里：%d" % inside)
 
 

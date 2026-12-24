@@ -1,295 +1,495 @@
 class_name TechPanel
-extends Control
-## 成长树：一行一条线，一列一个时代。够得着的是彩色，后面的是灰色，但看得出是什么。
-## 点一个节点看详情，按“投料”把手上的材料放进去，放满就点亮。
+extends Page
+## 成长页，左边切三页：
+## 人物，一根轴从 1 级到 12 级，每级的卡片是学会做的武器和防具；车辆，7 级车和后面的车厢；工坊，工具和机器，从徒手到电力。
+## 右边是选中那样的说明。工坊和车辆按“投料”放材料进去，由外面处理；人物那页直接改 GameState，改完发出 changed。
 
-signal closed
 signal invest_pressed(id: String)
-## 在这一页做了武器、防具，或者换了身上穿的。
 signal changed
 
-const _BACK := Color(0.055, 0.075, 0.094, 0.94)
-const _CARD := Color(1, 1, 1, 0.07)
-const _LEFT := 130.0
-const _TOP := 92.0
-const _COLUMN := 320.0
-const _ROW := 188.0
-const _TILE := Vector2(100, 150)
-const _SIDE := 1440.0
-const _LIT := Color("b9f29b")
-const _READY := Color("ffc247")
-## 没够着的节点：图标去掉颜色，压暗一点。
-const _LOCKED := Color(0.82, 0.86, 0.90, 0.72)
-const _GRAY := "shader_type canvas_item;
-void fragment() {
-	COLOR.rgb = vec3(dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)) * 0.75 + 0.16);
-}"
+enum View { HERO, CAR, SHOP }
 
-var _ui := TouchUi.new()
-var _body := Control.new()
-var _wires := Control.new()
-## 节点 -> {box, icon, title, bar}
-var _gray := ShaderMaterial.new()
-var _tiles: Dictionary[String, Dictionary] = {}
-var _chosen := ""
+const _ALL := "all"
+const _VIEWS: Array[Array] = [["人物", "hero"], ["车辆", "car"], ["工坊", "factory"]]
+## 每页“只看”下面的分类：[编号, 名字]。
+const _HERO_KINDS: Array[Array] = [[_ALL, "全部"], ["melee", "近战"], ["gun", "枪"], ["armor", "防具"]]
+## 人物那页的编号前面加这个，工坊里也有一根叫 spear 的矛。
+const GEAR := "gear:"
+const _AMBER := Color("ffe3a0")
+
+var card := InfoCard.new()
+
+var _view := View.SHOP
+var _sides: Array[TouchButton] = []
+var _left: VBoxContainer
+var _filter_title: Label
+var _filters: Array[TouchButton] = []
+var _wagons: Array[TouchButton] = []
+var _ladder := LadderView.new()
+var _garage := GarageView.new()
+var _filter: Dictionary[View, String] = {View.HERO: _ALL, View.SHOP: _ALL}
+var _chosen: Dictionary[View, String] = {View.HERO: "", View.CAR: "", View.SHOP: ""}
+var _calls: Array[Callable] = []
 var _state: GameState
-var _stock: Label
-var _icon: TextureRect
-var _title: Label
-var _gives: Label
-var _needs: Array[Dictionary] = []
-var _problem: Label
-var _action: Label
-var _close: Label
+var _probe := Control.new()
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	var back := TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(-300, 0, 600, 0), _BACK, 0)
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_body)
-	TouchUi.anchor(_body, Control.PRESET_CENTER_TOP, Rect2(-960, 0, 1920, 1080))
-	_body.add_child(_wires)
-	_wires.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_wires.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wires.draw.connect(_draw_wires)
-	_gray.shader = Shader.new()
-	_gray.shader.code = _GRAY
-	_build_tree()
-	_build_side()
+	super()
+	var row := _columns(28)
+	_left = _column(row, 210, 10)
+	for view: int in View.values():
+		var side := _button(_left, _VIEWS[view][0], Vector2(210, 98), 38, TouchButton.Shape.SIDE)
+		side.glyph = _VIEWS[view][1]
+		side.icon_size = 50
+		side.pressed.connect(_show_view.bind(view))
+		_sides.append(side)
+	_filter_title = _text(_left, 27, UiTheme.DIM)
+	_filter_title.custom_minimum_size.y = 54
+	_filter_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	for i in Tech.LINES.size() + 1:
+		var chip := _button(_left, "", Vector2(210, 74), 34, TouchButton.Shape.CHIP)
+		chip.pressed.connect(func() -> void: _set_filter(_kinds()[i][0]))
+		_filters.append(chip)
+	for i in 3:
+		var wagon := _button(_left, "", Vector2(210, 160), 27, TouchButton.Shape.SLOT)
+		wagon.stacked = true
+		wagon.icon_size = 84
+		wagon.pressed.connect(func() -> void: _press(wagon.get_meta("id")))
+		_wagons.append(wagon)
+	# 两种中间叠在一起，切过去时大小已经排好。
+	var middle := Control.new()
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(middle)
+	for picture: Control in [_ladder, _garage]:
+		middle.add_child(picture)
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ladder.card_pressed.connect(_press)
+	_garage.stage_pressed.connect(_press)
+	row.add_child(card)
+	card.action_pressed.connect(_on_action)
+	_probe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_probe.top_level = true
+	add_child(_probe)
 
 
-func press_at(at: Vector2) -> bool:
-	if not visible:
-		return false
-	_ui.press_at(at)
-	return true
-
-
-## 打开时先选中最该点的那个。
+## 打开时停在上次那一页，选中最该点的那个。
 func open(state: GameState, wanted := "") -> void:
 	_state = state
 	visible = true
-	var next := Tech.reachable(state)
+	for view: View in _filter:
+		_filter[view] = _ALL
 	if wanted != "":
-		_chosen = wanted
-	elif _chosen == "" or state.lit.has(_chosen):
-		_chosen = next[0] if not next.is_empty() else "bench"
+		_view = _view_of(wanted)
+		_chosen[_view] = _full(wanted)
+	else:
+		_pick(_view)
 	refresh()
-
-
-func close() -> void:
-	visible = false
+	_ladder.reveal(_chosen[_view])
 
 
 func choose(id: String) -> void:
-	_chosen = id
+	_view = _view_of(id)
+	_chosen[_view] = _full(id)
 	refresh()
 
 
 func chosen() -> String:
-	return _chosen
+	return _chosen[_view]
 
 
+## 切到它在的那一页，滚到看得见这张卡，返回它正中间的一个点。Garage.CAR 是下一级车，Garage.WAGON 是下一节车厢。
 func tile(id: String) -> Control:
-	return _tiles[id]["box"]
+	var view := _view_of(id)
+	if view != _view:
+		_show_view(view)
+	id = _full(id)
+	if view == View.CAR:
+		for wagon in _wagons:
+			if wagon.visible and wagon.get_meta("id") == id:
+				# 刚切过来还没排版，先排好再给出去。
+				_left.notification(Container.NOTIFICATION_SORT_CHILDREN)
+				return wagon
+		_probe.global_position = _garage.spot(id)
+		return _probe
+	if not _fits(id, _filter[view]):
+		_set_filter(_ALL)
+	_probe.global_position = _ladder.reveal(id)
+	return _probe
 
 
-func close_button() -> Label:
-	return _close
+func action_button() -> TouchButton:
+	return card.action(0)
 
 
-func action_button() -> Label:
-	return _action
+## 左边切人物、车辆、工坊的按钮。
+func view_button(view: View) -> TouchButton:
+	return _sides[view]
+
+
+## 有没有手上的东西一投就能成的，菜单上亮小菱形。武器随时能多做一把，不算。
+static func has_news(state: GameState) -> bool:
+	return _shop_news(state) or _car_news(state) or _hero_news(state)
+
+
+# ---- 切换和选中 ----
+
+static func _view_of(id: String) -> View:
+	if id.begins_with(GEAR):
+		return View.HERO
+	return View.CAR if id == Garage.CAR or id.begins_with(Garage.CAR + ":") or id.begins_with(Garage.WAGON) else View.SHOP
+
+
+func _full(id: String) -> String:
+	return "%s:%d" % [Garage.CAR, mini(_state.build.car_level + 1, Catalog.CAR_LEVELS.size())] if id == Garage.CAR else id
+
+
+func _show_view(view: View) -> void:
+	Sounds.play("tap", -12.0)
+	_view = view
+	_pick(view)
+	refresh()
+	_ladder.reveal(_chosen[view])
+
+
+## 没选过，或者上次选的已经办完了，就挑一个该办的。
+func _pick(view: View) -> void:
+	var last := _chosen[view]
+	match view:
+		View.SHOP:
+			if last == "" or _state.lit.has(last):
+				var next := Tech.reachable(_state)
+				_chosen[view] = next[0] if not next.is_empty() else "bench"
+		View.CAR:
+			_chosen[view] = _full(Garage.CAR)
+		View.HERO:
+			if last == "":
+				_chosen[view] = GEAR + Gear.learns(_state.hero_level())[0]
+
+
+func _press(id: String) -> void:
+	Sounds.play("tap", -12.0)
+	choose(id)
+
+
+## 左边“只看”的分类，车辆那页没有。
+func _kinds() -> Array[Array]:
+	if _view == View.HERO:
+		return _HERO_KINDS
+	var result: Array[Array] = []
+	if _view == View.SHOP:
+		result.append([_ALL, "全部"])
+		for line in Tech.LINES:
+			result.append([line, Tech.LINES[line]])
+	return result
+
+
+func _set_filter(kind: String) -> void:
+	_filter[_view] = kind
+	_ladder.scroll_home()
+	if not _fits(_chosen[_view], kind):
+		_chosen[_view] = _all_ids().filter(_fits.bind(kind))[0]
+	refresh()
+
+
+func _all_ids() -> Array:
+	if _view == View.SHOP:
+		return Tech.NODES.keys()
+	return (Gear.WEAPONS.keys() + Gear.ARMOR.keys()).map(func(id: String) -> String: return GEAR + id)
+
+
+static func _fits(id: String, kind: String) -> bool:
+	if kind == _ALL:
+		return true
+	if not id.begins_with(GEAR):
+		return Tech.NODES[id]["line"] == kind
+	id = id.trim_prefix(GEAR)
+	if Gear.ARMOR.has(id):
+		return kind == "armor"
+	return kind == ("gun" if Gear.sample(id).is_gun() else "melee")
 
 
 # ---- 显示 ----
 
 func refresh() -> void:
-	var open_nodes := Tech.reachable(_state)
-	_refresh_car()
-	for id in _tiles:
-		if not Tech.NODES.has(id):
-			continue
-		var tile := _tiles[id]
-		var info := Tech.NODES[id]
-		var lit := _state.lit.has(id)
-		var near := id in open_nodes or Tech.is_open(_state.lit, id)
-		var progress := 1.0 if lit else _state.build.project_progress("tech:" + id, info) if near else 0.0
-		tile["icon"].modulate = Color.WHITE if lit or near else _LOCKED
-		tile["icon"].material = null if lit or near else _gray
-		tile["title"].modulate = _LIT if lit else (Color.WHITE if near else Color(1, 1, 1, 0.66))
-		tile["bar"].size.x = maxf(0.0, (_TILE.x - 12.0) * progress)
-		tile["bar"].visible = progress > 0.0
-		var style: StyleBoxFlat = tile["box"].get_theme_stylebox("panel")
-		var ready := near and not lit and id in open_nodes and _left(id).is_empty()
-		style.bg_color = Color(0.45, 0.80, 0.40, 0.20) if lit else (Color(1, 1, 1, 0.14) if near else Color(1, 1, 1, 0.04))
-		style.border_color = Color.WHITE if id == _chosen else (_LIT if lit else (_READY if ready else Color(1, 1, 1, 0.22 if near else 0.08)))
-		style.set_border_width_all(4 if id == _chosen or ready else 2)
-	var stock: Array[String] = []
-	for material in Catalog.MATERIALS:
-		if _state.build.materials[material] > 0 or material in ["wood", "stone", "scrap"]:
-			stock.append("%s %d" % [Catalog.MATERIALS[material], _state.build.materials[material]])
-	_stock.text = "料堆：" + "   ".join(stock)
-	_show_side()
-	_wires.queue_redraw()
+	show_nav("tree")
+	set_nav_mark("hero", _state.lit.has("train") and _state.hero.can_upgrade_any())
+	var news: Array[bool] = [_hero_news(_state), _car_news(_state), _shop_news(_state)]
+	for i in _sides.size():
+		_sides[i].active = i == _view
+		_sides[i].badge = "!" if news[i] else ""
+	var kinds := _kinds()
+	for i in _filters.size():
+		_filters[i].visible = i < kinds.size()
+		if _filters[i].visible:
+			_filters[i].text = kinds[i][1]
+			_filters[i].active = kinds[i][0] == _filter[_view]
+	_filter_title.text = "只看"
+	_ladder.visible = _view != View.CAR
+	_garage.visible = _view == View.CAR
+	for wagon in _wagons:
+		wagon.visible = false
+	card.clear()
+	_calls.clear()
+	match _view:
+		View.HERO:
+			_show_hero()
+		View.CAR:
+			_show_garage()
+		View.SHOP:
+			_show_shop()
 
 
-## 搬运那一行后面放着车辆等级和车厢，编号见 Garage。
-func _refresh_car() -> void:
-	for id: String in [Garage.CAR, Garage.WAGON]:
-		var card := _car_card(id)
-		var tile := _tiles[id]
-		tile["icon"].texture = Icons.icon(card["icon"])
-		tile["title"].text = card["name"]
-		tile["bar"].visible = false
-		var style: StyleBoxFlat = tile["box"].get_theme_stylebox("panel")
-		var ready: bool = card["can_put"] and _left(id).is_empty()
-		style.border_color = Color.WHITE if id == _chosen else (_READY if ready else Color(1, 1, 1, 0.22))
-		style.set_border_width_all(4 if id == _chosen or ready else 2)
+func _on_action(index: int) -> void:
+	match _view:
+		View.HERO:
+			if index < _calls.size():
+				_calls[index].call()
+		View.CAR:
+			invest_pressed.emit(Garage.WAGON if _chosen[_view] == Garage.WAGON else Garage.CAR)
+		View.SHOP:
+			invest_pressed.emit(_chosen[_view])
 
 
-## 下一级车或者下一节车厢：{name, gives, icon, cost, left, problem, can_put}。
-func _car_card(id: String) -> Dictionary:
+## 手上的够不够把剩下的一次投满。
+static func _has_all(state: GameState, left: Dictionary) -> bool:
+	return left.keys().all(func(item: String) -> bool: return stock_count(state, item) >= left[item])
+
+
+## 投料的说明：要什么、投了多少，和那个按钮。
+func _show_invest(cost: Dictionary, left: Dictionary, title: String, finish: String) -> void:
+	card.show_needs(title, cost.keys().map(func(item: String) -> Array: return need_of(_state, item, cost[item] - left.get(item, 0), cost[item])))
+	var useful := left.keys().any(func(item: String) -> bool: return stock_count(_state, item) > 0)
+	var enough := _has_all(_state, left)
+	card.set_actions([[finish if enough else ("先投手上的" if useful else "材料还不够"), TouchButton.Look.PRIMARY, enough or useful]])
+
+
+# ---- 人物 ----
+
+static func _hero_news(state: GameState) -> bool:
+	return Gear.ARMOR.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "")
+
+
+func _show_hero() -> void:
+	var level := _state.hero_level()
+	var progress := _state.hero_progress()
+	show_rank(level, "已经满级" if progress.y == 0 else "%d / %d 经验" % [progress.x, progress.y], 1.0 if progress.y == 0 else float(progress.x) / progress.y, UiTheme.XP)
+	var rungs: Array[LadderView.Rung] = []
+	for step in range(1, Hero.LEVELS.size() + 1):
+		var rung := LadderView.Rung.new()
+		rung.label = str(step)
+		rung.lit = step <= level
+		rung.now = step == level
+		rung.note = "现在" if rung.now else ("已学会" if rung.lit else "还差\n%d 经验" % (Hero.LEVELS[step - 1] - _state.hero_xp()))
+		for id in Gear.learns(step):
+			if _fits(GEAR + id, _filter[View.HERO]):
+				rung.cards.append(_gear_card(id))
+		if not rung.cards.is_empty():
+			rungs.append(rung)
+	_ladder.show_rungs(rungs, _chosen[View.HERO])
+	_calls = GearCard.fill(card, _state, _chosen[View.HERO].trim_prefix(GEAR), func() -> void:
+		refresh()
+		changed.emit())
+
+
+func _gear_card(id: String) -> LadderView.Card:
+	var info := Gear.card(_state, id)
+	var made := LadderView.Card.new()
+	made.id = GEAR + id
+	made.kind = "武器" if info["group"] == "weapon" else "防具"
+	made.title = info["name"]
+	made.icon = Portraits.of(Gear.sample(id)) if info["group"] == "weapon" else Portraits.thing("armor:" + id)
+	if not info["known"]:
+		made.mark = LadderView.Mark.LOCKED
+		made.foot = "%d 级学会" % info["level"]
+	elif info["owned"]:
+		made.mark = LadderView.Mark.DONE
+		made.foot = "穿在身上" if id in _state.worn.values() else "已经做了"
+	elif info["problem"] == "":
+		made.mark = LadderView.Mark.READY
+		made.foot = "可以做了"
+	else:
+		made.foot = "还差材料" if info["problem"].begins_with("还缺") else "现在做不了"
+	return made
+
+
+# ---- 车辆 ----
+
+static func _car_news(state: GameState) -> bool:
+	var build := state.build
+	if build.car_level == 0:
+		return false
+	var next := build.next_car()
+	if not next.is_empty() and next.get("flags", []).all(func(flag: String) -> bool: return build.flags.has(flag)) \
+			and _has_all(state, build.project_left(build.car_project(), next)):
+		return true
+	var wagon: Dictionary = Garage.wagon_card(state)["next"]
+	return not wagon.is_empty() and not wagon["cost"].is_empty() and build.car_level >= wagon["level"] and _has_all(state, wagon["left"])
+
+
+func _show_garage() -> void:
 	var build := _state.build
-	if id == Garage.CAR:
-		if build.next_car().is_empty():
-			return {"name": "车辆 7 级", "gives": "已经是最高级", "icon": "car:7", "cost": {}, "left": {}, "problem": "", "can_put": false}
-		var card := Garage.card(_state, build.car_level + 1)
-		var names: Array = card["gives"].map(func(item: Array) -> String: return item[0])
-		return {"name": "车辆 %d 级：%s" % [card["level"], card["name"]], "icon": card["icon"], "cost": card["cost"], "left": card["left"], "problem": card["problem"],
-			"gives": "%s，耐久 %d，%d 个炮位。能造：%s" % [card["space"], card["durability"], card["slots"], "、".join(names)],
-			"can_put": build.car_level > 0 and not card["left"].is_empty()}
-	var next: Dictionary = Garage.wagon_card(_state)["next"]
-	if next.is_empty():
-		return {"name": "车厢已满级", "gives": "两节车厢都包上了钢板", "icon": "wagon:cabin", "cost": {}, "left": {}, "problem": "", "can_put": false}
-	return {"name": next["name"], "gives": next["note"], "icon": next["icon"], "cost": next["cost"], "left": next["left"], "problem": next["problem"],
-		"can_put": build.car_level >= next["level"] and not next["cost"].is_empty() and not next["left"].is_empty()}
+	var level := build.car_level
+	var progress := 1.0 if build.next_car().is_empty() else build.project_progress(build.car_project(), build.next_car())
+	show_rank(level, "还没有车" if level == 0 else "车辆 %d 级 · %s" % [level, Catalog.CAR_LEVELS[level - 1]["name"]], progress, UiTheme.ACCENT)
+	_show_wagons()
+	var chosen_id := _chosen[View.CAR]
+	var shown := int(chosen_id.get_slice(":", 1)) if chosen_id.begins_with(Garage.CAR) else maxi(1, level)
+	var stages: Array[GarageView.Stage] = []
+	for step in range(1, Catalog.CAR_LEVELS.size() + 1):
+		var stage := GarageView.Stage.new()
+		stage.id = "%s:%d" % [Garage.CAR, step]
+		stage.level = step
+		stage.title = Catalog.CAR_LEVELS[step - 1]["name"]
+		stage.icon = Icons.icon(stage.id)
+		stage.lit = step <= level
+		stage.now = step == level
+		stages.append(stage)
+	_garage.picture = Portraits.car(build, shown)
+	_garage.strip_title = "%d 级\n能造" % shown if shown <= level else "升到 %d 级\n能造" % shown
+	_garage.gives.assign(Garage.gives(shown).map(func(item: Array) -> Array: return [Icons.icon(item[1]), item[0]]))
+	if _garage.gives.is_empty():
+		_garage.strip_title = Catalog.CAR_LEVELS[shown - 1]["note"]
+	_garage.show_stages(stages, chosen_id)
+	if chosen_id.begins_with(Garage.WAGON):
+		_show_wagon(chosen_id)
+	else:
+		_show_car(shown)
 
 
-## 还差的料里，手上现在也凑不出来的部分。
-func _left(id: String) -> Dictionary:
-	var short := {}
-	var left: Dictionary = _state.build.project_left("tech:" + id, Tech.NODES[id]) if Tech.NODES.has(id) else _car_card(id)["left"]
-	for item: String in left:
-		var have: int = (_state.build.materials if Catalog.MATERIALS.has(item) else _state.parts).get(item, 0)
-		if have < left[item]:
-			short[item] = left[item] - have
-	return short
-
-
-func _show_side() -> void:
-	var is_node := Tech.NODES.has(_chosen)
-	var info: Dictionary = Tech.NODES[_chosen] if is_node else _car_card(_chosen)
-	var lit := _state.lit.has(_chosen)
-	_icon.texture = Icons.icon(info["icon"])
-	_title.text = info["name"]
-	_gives.text = info["gives"]
-	var cost: Dictionary = info.get("cost", {}).duplicate()
-	cost.merge(info.get("comps", {}))
-	var left: Dictionary = {} if lit else (_state.build.project_left("tech:" + _chosen, info) if is_node else info["left"])
-	var items := cost.keys()
-	for i in _needs.size():
-		var row := _needs[i]
-		row["box"].visible = i < items.size() and not lit
-		if not row["box"].visible:
-			continue
-		var item: String = items[i]
-		var material := Catalog.MATERIALS.has(item)
-		var have: int = (_state.build.materials if material else _state.parts).get(item, 0)
-		var put: int = cost[item] - left.get(item, 0)
-		row["icon"].texture = Icons.icon(("material:" if material else "part:") + item)
-		row["name"].text = Catalog.MATERIALS[item] if material else Components.ALL[item]["name"]
-		row["count"].text = "够了" if put >= cost[item] else "%d / %d" % [mini(cost[item], put + have), cost[item]]
-		row["count"].modulate = _LIT if put + have >= cost[item] else _READY
-	var problem: String = Tech.problem(_state, _chosen) if is_node else info["problem"]
-	var can_put: bool = not left.is_empty() and Tech.is_open(_state.lit, _chosen) if is_node else info["can_put"]
-	_problem.text = "" if can_put and is_node or problem.begins_with("还差") else problem
-	var short := _left(_chosen)
-	var useful: bool = can_put and left.keys().any(func(item: String) -> bool:
-		return (_state.build.materials if Catalog.MATERIALS.has(item) else _state.parts).get(item, 0) > 0)
-	TouchUi.set_button(_action, "" if not can_put else (("点亮" if is_node else "升级") if short.is_empty() else ("把有的先投进去" if useful else "材料还不够")))
-	TouchUi.tint(_action.get_parent(), TouchUi.GOOD_COLOR if short.is_empty() else TouchUi.BUTTON_COLOR)
-
-
-## 选中的节点要先点亮哪几个，拉一条线过去。
-func _draw_wires() -> void:
-	if _state == null or not Tech.NODES.has(_chosen):
+func _show_car(level: int) -> void:
+	var build := _state.build
+	var info := Garage.card(_state, level)
+	card.show_head("%d 级" % level, info["name"], info["note"], Color("2f9e6b") if info["done"] else Color("d08b10"))
+	var now := Garage.card(_state, maxi(1, build.car_level))
+	var rows: Array = []
+	for row: Array in [["空间", "space", "%s"], ["耐久", "durability", "%d"], ["炮位", "slots", "%d 个"], ["炮台能升到", "gun_level", "%d 级"]]:
+		var value: String = row[2] % info[row[1]]
+		var old: String = row[2] % now[row[1]]
+		if row[1] == "space" and build.car_level <= 1:
+			old = "没有车厢"
+		rows.append([row[0], old, ["→ " + value, UiTheme.GOOD]] if level > build.car_level and old != value else [row[0], value])
+	card.show_rows(rows)
+	if info["done"]:
+		card.show_text("现在开的就是它。" if level == build.car_level else "已经升过了。", UiTheme.GOOD)
 		return
-	var to := _center(_chosen)
-	for other: String in Tech.NODES[_chosen]["needs"]:
-		_wires.draw_line(_center(other), to, Color(_LIT if _state.lit.has(other) else _READY, 0.7), 4.0, true)
+	if level > build.car_level + 1 or build.car_level == 0:
+		card.show_needs("要用的东西", info["cost"].keys().map(func(item: String) -> Array: return need_of(_state, item, 0, info["cost"][item])))
+		card.show_text(info["problem"], _AMBER)
+		return
+	if info["plan"] != "":
+		card.show_text("还缺" + info["plan"], _AMBER)
+	var put := roundi(build.project_progress(build.car_project(), build.next_car()) * 100.0)
+	_show_invest(info["cost"], info["left"], "材料投了 %d%%" % put if put > 0 else "要用的东西", "升级" if info["plan"] == "" else "投料")
+	if info["left"].is_empty():
+		card.set_actions([])
+	card.show_foot("可以分几次投，凑齐就升级")
 
 
-func _center(id: String) -> Vector2:
-	var box: Control = _tiles[id]["box"]
-	return box.position + box.size * 0.5
+## 左边的车厢：挂着的每节一格，后面跟着下一节。
+func _show_wagons() -> void:
+	var info := Garage.wagon_card(_state)
+	var next: Dictionary = info["next"]
+	_filter_title.text = "车厢 %d / %d" % [info["wagons"].size(), info["limit"]] if info["limit"] > 0 else "车厢"
+	var used := 0
+	for i: int in info["wagons"].size():
+		_fill_wagon(used, "%s:%d" % [Garage.WAGON, i], info["wagons"][i]["icon"], info["wagons"][i]["name"], "挂着" if info["hitched"] else "卸在路边")
+		used += 1
+	if not next.is_empty():
+		_fill_wagon(used, Garage.WAGON, next["icon"], next["name"], "%d 级能挂" % next["level"] if _state.build.car_level < next["level"] else ("还没找到" if next["cost"].is_empty() else "能挂了"))
 
 
-# ---- 搭界面 ----
+func _fill_wagon(index: int, id: String, icon: String, title: String, note: String) -> void:
+	var box := _wagons[index]
+	box.visible = true
+	box.set_meta("id", id)
+	box.icon = Icons.icon(icon)
+	box.text = title + "\n" + note
+	box.active = _chosen[View.CAR] == id
+	box.tint = UiTheme.TEXT if id != Garage.WAGON or _state.build.car_level >= Garage.wagon_card(_state)["next"]["level"] else UiTheme.DIM
 
-func _build_tree() -> void:
-	var corner := Control.PRESET_TOP_LEFT
-	for i in Tech.ERAS.size():
-		var head := TouchUi.add_text(_body, corner, Rect2(_LEFT + i * _COLUMN, 26, _COLUMN, 50), 34)
-		head.text = Tech.ERAS[i]
-	var row := 0
-	for line in Tech.LINES:
-		var y := _TOP + row * _ROW
-		TouchUi.add_panel(_body, corner, Rect2(16, y, _LEFT + _COLUMN * 4 - 24, _ROW - 12), Color(1, 1, 1, 0.03), 8)
-		var name_label := TouchUi.add_text(_body, corner, Rect2(24, y, _LEFT - 32, _ROW - 12), 28)
-		name_label.text = Tech.LINES[line].replace("和", "\n和")
-		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var filled: Array[int] = [0, 0, 0, 0]
+
+func _show_wagon(id: String) -> void:
+	var info := Garage.wagon_card(_state)
+	if id != Garage.WAGON or info["next"].is_empty():
+		var wagons: Array = info["wagons"]
+		var mine: Dictionary = wagons[clampi(int(id.get_slice(":", 1)), 0, wagons.size() - 1)]
+		card.show_head("车厢", mine["name"], mine["note"], Color("2f9e6b"), Portraits.thing(mine["icon"]))
+		card.show_text("挂在车后面。" if info["hitched"] else "卸在路边，开车靠过去能再挂上。")
+		return
+	var next: Dictionary = info["next"]
+	card.show_head("车辆 %d 级能挂" % next["level"], next["name"], next["note"], Color("d08b10"), Portraits.thing(next["icon"]))
+	if _state.build.car_level >= next["level"] and not next["cost"].is_empty():
+		_show_invest(next["cost"], next["left"], "要用的东西", "挂上")
+		card.show_foot("可以分几次投，凑齐就挂上")
+		return
+	card.show_needs("要用的东西" if not next["cost"].is_empty() else "", next["cost"].keys().map(func(item: String) -> Array: return need_of(_state, item, 0, next["cost"][item])))
+	card.show_text(next["problem"], _AMBER)
+
+
+# ---- 工坊 ----
+
+static func _shop_news(state: GameState) -> bool:
+	return Tech.ready_count(state) > 0
+
+
+func _show_shop() -> void:
+	show_stock(stock_of(_state, ["wood", "stone", "scrap", "steel", "parts"]))
+	var rungs: Array[LadderView.Rung] = []
+	var newest := 0
+	for era in Tech.ERAS.size():
+		var rung := LadderView.Rung.new()
+		rung.label = str(era + 1)
+		var done := 0
 		for id in Tech.NODES:
-			if Tech.NODES[id]["line"] == line:
-				var era: int = Tech.NODES[id]["era"]
-				_add_tile(id, Vector2(_LEFT + era * _COLUMN + filled[era] * (_TILE.x + 5), y + 13))
-				filled[era] += 1
-		if line == "car":
-			_add_tile(Garage.CAR, Vector2(_LEFT + _COLUMN, y + 13))
-			_add_tile(Garage.WAGON, Vector2(_LEFT + _COLUMN * 2, y + 13))
-		row += 1
-	_stock = TouchUi.add_text(_body, corner, Rect2(24, 1036, _SIDE - 40, 40), 26)
-	_stock.modulate = Color(0.85, 0.89, 0.92)
+			if Tech.NODES[id]["era"] == era and _fits(id, _filter[View.SHOP]):
+				rung.cards.append(_node_card(id))
+				done += int(_state.lit.has(id))
+		rung.note = "%s\n%d / %d" % [Tech.ERAS[era], done, rung.cards.size()]
+		rung.lit = era == 0 or done > 0
+		if rung.lit:
+			newest = era
+		rungs.append(rung)
+	rungs[newest].now = true
+	_ladder.show_rungs(rungs, _chosen[View.SHOP])
+	_show_node()
 
 
-func _add_tile(id: String, at: Vector2) -> void:
-	var corner := Control.PRESET_TOP_LEFT
-	var label := _ui.add_button(_body, corner, Rect2(at, _TILE), choose.bind(id), 21)
-	var box: Panel = label.get_parent()
-	label.text = Tech.NODES[id]["name"] if Tech.NODES.has(id) else ""
-	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	label.offset_bottom = -8
-	label.add_theme_constant_override("line_spacing", -4)
-	var icon := TouchUi.add_icon(box, Rect2(8, 2, 84, 84))
-	icon.texture = Icons.icon(Tech.NODES[id]["icon"]) if Tech.NODES.has(id) else null
-	var bar := TouchUi.add_panel(box, corner, Rect2(6, _TILE.y - 7, _TILE.x - 12, 4), _LIT, 2)
-	_tiles[id] = {"box": box, "icon": icon, "title": label, "bar": bar}
+func _node_card(id: String) -> LadderView.Card:
+	var info := Tech.NODES[id]
+	var made := LadderView.Card.new()
+	made.id = id
+	made.kind = Tech.LINES[info["line"]]
+	made.title = info["name"]
+	made.icon = Icons.icon(info["icon"])
+	if _state.lit.has(id):
+		made.mark = LadderView.Mark.DONE
+		made.foot = "已经点亮"
+	elif not Tech.is_open(_state.lit, id):
+		made.mark = LadderView.Mark.LOCKED
+		var first: Array = info["needs"].filter(func(other: String) -> bool: return not _state.lit.has(other))
+		made.foot = "先要" + Tech.title(first[0])
+	else:
+		made.progress = _state.build.project_progress("tech:" + id, info)
+		var ready := _has_all(_state, _state.build.project_left("tech:" + id, info))
+		made.mark = LadderView.Mark.READY if ready else LadderView.Mark.OPEN
+		made.foot = "可以点亮了" if ready else ("投了 %d%%" % roundi(made.progress * 100.0) if made.progress > 0.0 else "还差材料")
+	return made
 
 
-func _build_side() -> void:
-	var corner := Control.PRESET_TOP_LEFT
-	_close = _ui.add_button(_body, corner, Rect2(1920 - 210, 20, 180, 80), closed.emit, 38)
-	_close.text = "返回"
-	TouchUi.add_panel(_body, corner, Rect2(_SIDE - 14, 120, 470, 900), _CARD, 10)
-	_icon = TouchUi.add_icon(_body, Rect2(_SIDE + 6, 136, 130, 130))
-	_title = TouchUi.add_text(_body, corner, Rect2(_SIDE + 146, 150, 300, 110), 38)
-	_title.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_gives = TouchUi.add_text(_body, corner, Rect2(_SIDE + 8, 280, 430, 130), 28)
-	_gives.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_gives.modulate = Color(0.85, 0.89, 0.92)
-	for i in 5:
-		var box := TouchUi.add_panel(_body, corner, Rect2(_SIDE + 4, 424 + i * 76, 434, 68), _CARD, 8)
-		var icon := TouchUi.add_icon(box, Rect2(6, 4, 60, 60))
-		var name_label := TouchUi.add_text(box, corner, Rect2(78, 14, 190, 40), 30)
-		var count := TouchUi.add_text(box, corner, Rect2(250, 14, 170, 40), 30)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_needs.append({"box": box, "icon": icon, "name": name_label, "count": count})
-	_problem = TouchUi.add_text(_body, corner, Rect2(_SIDE + 8, 822, 430, 90), 28)
-	_problem.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_problem.modulate = _READY
-	_action = _ui.add_button(_body, corner, Rect2(_SIDE + 4, 914, 434, 94), func() -> void: invest_pressed.emit(_chosen), 40)
+func _show_node() -> void:
+	var id := _chosen[View.SHOP]
+	var info := Tech.NODES[id]
+	var lit := _state.lit.has(id)
+	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("5f7d8e"), Icons.icon(info["icon"]))
+	if lit:
+		card.show_text("已经点亮", UiTheme.GOOD)
+		return
+	var cost: Dictionary = info.get("cost", {}).merged(info.get("comps", {}))
+	_show_invest(cost, _state.build.project_left("tech:" + id, info), "要用的东西", "点亮")
+	if not Tech.is_open(_state.lit, id):
+		card.set_actions([])
+		card.show_text(Tech.problem(_state, id), _AMBER)
+		return
+	card.show_foot("可以分几次投，凑齐就点亮")

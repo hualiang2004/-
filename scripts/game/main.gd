@@ -395,6 +395,8 @@ func _on_action(id: String) -> void:
 			hud.factory_panel.open(state)
 		"bag":
 			_open_bag(BagPanel.Tab.BAG)
+		"hero":
+			_open_bag(BagPanel.Tab.HERO)
 		"up":
 			_climb(1)
 		"down":
@@ -1287,6 +1289,7 @@ func _skip_hours(hours: float) -> void:
 			_on_dawn()
 
 
+## 天黑、尸潮、门破了都不出字，花凉要玩家自己看、自己听。
 func _on_dusk() -> void:
 	Sounds.play("horde", -10.0)
 	_play_ambience()

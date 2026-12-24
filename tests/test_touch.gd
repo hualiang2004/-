@@ -73,6 +73,11 @@ func _test_tree() -> void:
 		await _tap(panel.tile(id))
 		await _tap(panel.action_button())
 		_check(state.lit.has(id), "点亮 " + id)
+	await _tap(panel.view_button(TechPanel.View.CAR))
+	await _tap(panel.tile("car:5"))
+	_check(panel.chosen() == "car:5" and not panel.action_button().visible, "没到的车只能看")
+	await _tap(panel.tile(Garage.WAGON))
+	_check(panel.chosen() == Garage.WAGON, "点得到下一节车厢")
 	await _tap(panel.close_button())
 	_check(not panel.visible and not state.weapon().is_empty(), "关掉以后手上有一根木矛")
 	var tree := _nearest("tree")
@@ -465,7 +470,7 @@ func _test_factory() -> void:
 	_check(panel.visible and main.hud.is_blocking(), "打开工坊")
 	var ground := factory.ground
 	await _seconds(20.0)
-	_check(factory.ground > ground and panel._stocks["plastic"]["rate"].text != "", "开着界面也在分解，看得到每分钟产量")
+	_check(factory.ground > ground and factory.per_minute("plastic") > 0, "开着界面也在分解，看得到每分钟产量")
 	state.gift()
 	factory.gain_experience(30)
 	await _frame()
@@ -575,14 +580,6 @@ func _test_gunner() -> void:
 	main.gunner.look_at_point(foe.chest())
 	await _frame()
 	_check(main.gunner.aimed_at() == foe, "瞄得准")
-	# 准星对着的画红标，正后方的箭头朝下，右后方的朝右。
-	var camera := main.get_viewport().get_camera_3d()
-	var right := camera.global_basis.x
-	var back := Vector3(camera.global_basis.z.x, 0, camera.global_basis.z.z).normalized()
-	for threat: Array in [[foe.chest(), Vector2.ZERO], [camera.global_position + back * 8.0, Vector2.DOWN], [camera.global_position + right * 8.0 + back, Vector2.RIGHT]]:
-		main.hud.show_threats(camera, [{"at": threat[0], "on": "car", "fresh": 1.0}] as Array[Dictionary])
-		var arrows := main.hud.threat_marks.arrows()
-		_check(arrows.is_empty() if threat[1] == Vector2.ZERO else arrows.size() == 1 and arrows[0].way.normalized().dot(threat[1]) > 0.9, "谁在打车，指得对：%s" % threat[1])
 	var ammo := main.state.supplies["ammo"]
 	_hold_attack(true)
 	await _seconds(2.0)
@@ -771,6 +768,8 @@ func _test_bag() -> void:
 	state.bag = ["fridge", "fridge", "chair"]
 	state.food = 40.0
 	state.supplies["food"] = 2
+	# 前面随便合成时可能把水管抽光了。
+	state.parts["pipe"] = 2
 	await _frame()
 	await _tap(main.hud.button("bag"))
 	_check(panel.visible and panel.grid().button("junk:fridge") != null and panel.grid().button("part:pipe") != null \
@@ -792,11 +791,11 @@ func _test_bag() -> void:
 	await _tap(panel.action_button(0))
 	_check(state.parts.get("pipe", 0) == pipes - 1, "能把部件敲成材料")
 	# 每一样都点开看看说明。
-	for tab in 3:
+	for tab: int in [2, 0, 1]:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
 			await _tap(panel.grid().button(tile.key))
-			_check(panel._name.text != "" and panel._note.text != "" and panel._icon.texture != null, "%s 有说明和图标" % tile.key)
+			_check(panel.card.title() != "" and panel.card.note() != "" and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
 	state.factory.store("toilet")
 	await _tap(panel.tab_button(1))
 	await _tap(panel.grid().button("junk:toilet"))
@@ -831,31 +830,33 @@ func _reach_storage() -> void:
 	await _tap(main.hud.bag_panel.close_button())
 
 
-## 在背包的人物页做一件防具，穿上，强化，挨打少掉血。
+## 在成长的人物页做防具和武器，去背包里穿上、强化，挨打少掉血。
 func _test_gear() -> void:
 	var state := main.state
 	state.gift()
 	state.gift()
 	state.extra_xp = Hero.LEVELS[-1]
-	await _tap(main.hud.button("bag"))
-	var panel := main.hud.bag_panel
-	await _tap(panel.tab_button(BagPanel.Tab.HERO))
+	await _menu("tree")
+	var growth := main.hud.tech_panel
 	for id: String in ["tire_vest", "pot_helmet"]:
-		await _tap(panel.grid().button("gear:" + id))
-		await _tap(panel.action_button(0))
-		_check(state.armor.has(id), "能做" + Gear.name_of(id))
-		if not id in state.worn.values():
-			await _tap(panel.action_button(0))
-		_check(id in state.worn.values(), "能穿" + Gear.name_of(id))
+		await _tap(growth.tile("gear:" + id))
+		await _tap(growth.action_button())
+		_check(state.armor.has(id) and id in state.worn.values(), "能做，做好直接穿上：" + Gear.name_of(id))
+	if state.weapons.size() >= GameState.MAX_WEAPONS:
+		state.weapons.pop_back()
+	var before := state.weapons.size()
+	await _tap(growth.tile("gear:axe"))
+	await _tap(growth.action_button())
+	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
+	await _tap(growth.nav_button("bag"))
+	var panel := main.hud.bag_panel
+	await _tap(panel.grid().button("armor:pot_helmet"))
+	await _tap(panel.action_button(0))
+	_check(not state.worn.has("head"), "能脱下来")
+	await _tap(panel.action_button(0))
+	_check(state.worn.get("head") == "pot_helmet", "能再穿上")
 	await _tap(panel.action_button(1))
 	_check(state.armor["pot_helmet"] == 1, "能强化")
-	var before := state.weapons.size()
-	if before >= GameState.MAX_WEAPONS:
-		state.weapons.pop_back()
-		before -= 1
-	await _tap(panel.grid().button("gear:axe"))
-	await _tap(panel.action_button(0))
-	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
 	await _tap(panel.close_button())
 	state.health = state.max_health()
 	state.hurt(20.0, 10.0)

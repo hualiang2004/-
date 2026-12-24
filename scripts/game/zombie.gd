@@ -7,8 +7,6 @@ const _GIVE_UP := 28.0
 const _ATTACK_SECONDS := 1.0
 ## 抬手到咬下来有多久，来得及退开。
 const _WINDUP := 0.34
-## 打中以后，几秒内屏幕上指得出是它。
-const MARK_SECONDS := 2.0
 
 var kind: String
 var health: float
@@ -24,9 +22,6 @@ var strength := 1.0
 var hunting := false
 ## 多久以前挨过打，血条只在挨打后显示一会儿。
 var hurt_left := 0.0
-## 刚打中了什么：car、player、fence，还要指着它多久。
-var struck := ""
-var struck_left := 0.0
 var stunned := 0.0
 ## 正踩在地刺上，走不快。
 var spiked := false
@@ -87,11 +82,6 @@ func chest() -> Vector3:
 	return position + Vector3.UP * 0.85 * scale.y
 
 
-func mark(what: String) -> void:
-	struck = what
-	struck_left = MARK_SECONDS
-
-
 func alert() -> void:
 	hunting = true
 
@@ -107,7 +97,6 @@ func tick(delta: float) -> void:
 	_cooldown -= delta
 	_skill_left -= delta
 	hurt_left -= delta
-	struck_left -= delta
 	_grudge -= delta
 	_poise -= delta
 	_push = _push.move_toward(Vector3.ZERO, delta * 14.0)

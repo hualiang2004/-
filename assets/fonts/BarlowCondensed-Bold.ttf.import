@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://4hybj263o3d2"
-path="res://.godot/imported/SairaCondensed-Medium.ttf-1fff882496c3b2707498299b2945cad0.fontdata"
+uid="uid://c7yxhp3qk5nj5"
+path="res://.godot/imported/BarlowCondensed-Bold.ttf-98705ec00425e586a00a6d7340a3c35a.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/SairaCondensed-Medium.ttf"
-dest_files=["res://.godot/imported/SairaCondensed-Medium.ttf-1fff882496c3b2707498299b2945cad0.fontdata"]
+source_file="res://assets/fonts/BarlowCondensed-Bold.ttf"
+dest_files=["res://.godot/imported/BarlowCondensed-Bold.ttf-98705ec00425e586a00a6d7340a3c35a.fontdata"]
 
 [params]
 

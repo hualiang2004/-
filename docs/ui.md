@@ -8,8 +8,8 @@
 |---|---|---|---|
 | F1、F2、F3 | 巡航、搜刮、建造 | F8 | 路障事件 |
 | F4、F5、F6 | 扣油、扣耐久、扣血 | F9 | 酸雨事件 |
-| F7 | 换一种威胁 | F10 | 背包和车载箱对倒 |
-| F11 | 加用电，直到超载 | F12 | 换车阶段 |
+| F11 | 加用电，直到超载 | F10 | 背包和车载箱对倒 |
+| | | F12 | 换车的等级 |
 
 ## 节点层级
 
@@ -18,27 +18,29 @@ GameUI                        game_ui.tscn，整套界面的入口
 ├─ UIStateManager             四种模式，决定谁显示、哪些操作允许
 ├─ SafeArea                   避开刘海、挖孔和圆角
 │  ├─ CruiseHUD               cruise_hud.tscn
-│  │  ├─ StatBars             左上：燃油、车体、生命、饱食
-│  │  ├─ Top                  顶部中央：路线进度、下一个地点和距离
-│  │  ├─ Status               右上：时钟、威胁灯、快捷按钮
-│  │  └─ BottomRight          右下：停车搜刮、车内管理、刹车、加速
+│  │  ├─ Top                  HudTop，三个 HUD 共用。左上：等级、主线、正在攒；右上：菜单、车的耐久和油、时钟
+│  │  ├─ RoutePanel           顶部中央：路线进度、下一个地点和距离
+│  │  ├─ Vitals               VitalPanel，三个 HUD 共用。底部中央：快捷格、手上的武器、血条、饱食、感染
+│  │  ├─ Side                 右下：停车、车内管理
+│  │  └─ Keys                 右下角：油门、刹车、车速
 │  ├─ ExploreHUD              explore_hud.tscn
 │  │  ├─ Stick                左下：虚拟摇杆
-│  │  ├─ StatBars、Status     左上和右上
-│  │  ├─ Top/Compass          顶部中央：方位条，下面是载具的方向和米数，再下面是现在的目标
-│  │  ├─ Crosshair            准星
-│  │  ├─ Prompt/Interact      浮动按钮“拾取 [物品名]”，靠近才出现
-│  │  ├─ Quick                底部中央：手上的武器、下一把武器、急救包、食物、血清
-│  │  └─ BottomRight          右下：攻击、手电、背包
+│  │  ├─ Top、Vitals          同上
+│  │  ├─ Compass、Crosshair   顶部中央的方位条，准星
+│  │  ├─ Prompt/Interact      人物右边的提示“拾取 [物品名]”，靠近才出现
+│  │  └─ Keys                 右下角：攻击、换武器、手电
 │  └─ BuildHUD                build_hud.tscn
-│     ├─ Top/PowerPanel       顶部中央：用电，超载变红
-│     ├─ StockPanel           左上：材料（进改造后代替状态条）
-│     ├─ ManageBox            右下：车内管理的入口按钮
+│     ├─ Top、Vitals          同上，进改造页时收起
+│     ├─ StockPanel           左上：材料
+│     ├─ Middle/PowerPanel    顶部中央：用电，超载变红
+│     ├─ TopActions           右上：完成、焊接部件
+│     ├─ ManageBox            右下：站在车里时的入口按钮
 │     ├─ Catalog              底部：分类标签和横向滚动的格子
 │     ├─ Detail               右下：选中一件的说明和造价
 │     └─ PlaceButtons         右侧：旋转 90°、确认放置、拆除或取消
+├─ Pages                      整屏的几页和标题画面，由 Hud 放进来
 └─ Popups
-   ├─ EventPopup              event_popup.tscn，标题、描述、2 到 3 个选择
+   ├─ EventPopup              event_popup.tscn，标题、描述、1 到 3 个选择
    └─ InventoryTransferPopup  inventory_transfer_popup.tscn，背包和车载箱两列
 ```
 
@@ -54,6 +56,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 | 摇杆 | `ui.explore.move_changed(direction)` | 移动人物，y 朝前 |
 | 攻击 | `ui.explore.attack_changed(on)` | 出手 |
 | 拾取、交互 | `ui.explore.interact_changed(on)` | 捡起准星对着的东西 |
+| 换武器 | `ui.explore.swap_pressed` | 换下一把 |
 | 手电 | `ui.explore.flashlight_toggled(on)` | 开关灯 |
 | `OnFurnitureSelected` | `ui.build.furniture_selected(id)` | 生成半透明预览，然后调 `ui.build.show_placing(能不能放)` |
 | 旋转、确认、拆除、取消 | `rotate_pressed(degrees)`、`confirm_pressed`、`remove_pressed`、`cancel_pressed` | 转动、落地、拆掉、放弃预览 |
@@ -64,7 +67,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 
 ```gdscript
 ui.data.fuel = 42.0
-ui.data.threat_level = UiData.ThreatLevel.ZOMBIE
+ui.data.hull = 80.0                    # 比刚才低，耐久条会抖一下变红
 ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 ```
 
@@ -72,10 +75,13 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 
 ## 整屏的几页
 
-背包、改造、工坊、武器、地图和成长这几页由 `scripts/panels/*_panel.gd` 自己画，都是一样的规矩：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
+背包（含属性）、成长、地图、工坊都继承 `scripts/panels/page.gd` 的 `Page`：蓝图底、顶上一排分页、右上角的叉，中间放内容。合成和焊接要透出 3D，只有两边的侧栏。规矩都一样：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
 
+- 右边的说明卡是 `InfoCard`：标题、图、几行数字、要用的东西、最多两个按钮，整屏页都用它。
+- 成长 `tech_panel.gd`：左边切三页。人物和工坊中间是 `LadderView`（一根轴、六角螺母、每一级的卡片），车辆中间是 `GarageView`（大图、能造什么、7 级车）。数据分别来自 `gear.gd`、`tech.gd`、`garage.gd`。`invest_pressed` 投料，编号是节点名、`Garage.CAR` 或 `Garage.WAGON`；做武器和防具直接改 `GameState`，改完发 `changed`。
+- 武器和防具的说明卡在 `gear_card.gd`，成长页和背包的“防具”共用。`TechPanel.has_news()` 管菜单上的小菱形。
 - 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
-- 成长 `tech_panel.gd`：一行一条线，一列一个时代，节点写在 `scripts/core/tech.gd`。`invest_pressed` 把手上的材料投进去，投满就点亮。
+- 武器、防具和车的大图由 `Portraits` 现拍现存：先给一张空白的，一帧拍一张，拍好自己显出来。背包里站着的主角是 `HeroView`。没有显示器时（自动测试）退回图标。
 
 ## 触摸
 
@@ -85,16 +91,15 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 
 ## 样式
 
-白线极简：没有大块底板，只有白字、白色细线和很淡的深色衬底。数值正常时是白色，偏低变黄、危险变红。
+蓝图加路牌黄：整屏页是深蓝的蓝图底，面板切掉右上角；路牌黄只给选中的和最主要的按钮，看到黄色就知道该点哪里。
 
-- 颜色和线框写在 `scripts/ui/ui_theme.gd`，`scenes/ui/wasteland_theme.tres` 是同一套数值，测试会核对两边一致。
-- `TouchButton` 自己挑样子：有图标的是白圈，只有字的是左边带白线的横条，`slot` 是底部的格子（选中时四角有直角），`tab` 是分类标签。
-- `UiGlyph` 的线条图标由 Lucide 转成折线，写在代码里。
-- 压在天空上的小字用 `UiTheme.halo()` 加描边和淡影，不垫底。改造页左侧的材料清单行数多、背后是墙，用 `UiTheme.shade_box()` 垫一片淡出的暗色。
-- 整屏页面的按钮用 `TouchUi.set_look()`：主要的是白底黑字，会丢东西的是红线红字，其余是深色加白线。选中的格子四角有直角。
-- 成长页没够着的节点是灰色图标，够得着的才有颜色。
-- 谁在打车、打人、啃护栏由 `ThreatMarks` 画：在画面里的头顶一个小标，在画面外的在屏幕边缘画箭头。红色实心是打车和打人，橙色空心是啃护栏。同方向合成一个，最多四个，左下、右下角让开摇杆和按键。数据来自 `Battle.threats()`，由 `Hud.show_threats` 换算成屏幕位置。
-- 顶部方位条是 `Compass`，黄色三角指着自己的车，下面的小图标是修车铺、任务和地图上标的点。
-- 新文案用到字体里没有的字，`-- ui` 测试会报出来。
+- 颜色和画法写在 `scripts/ui/ui_theme.gd`，切角底板是 `CutBox`。`scenes/ui/wasteland_theme.tres` 是同一套数值，测试会核对两边一致。
+- `TouchButton` 的样子由 `look`（主要、普通、会丢东西的）和 `shape`（方块、圆键、分类签等）决定。按不了的主按钮不用黄色。
+- 格子都由 `ItemView.draw_cell()` 画，底色和底边是品质的颜色。
+- 等级一律装在六角螺母里，`UiTheme.draw_nut()`。
+- `UiGlyph` 的实心图标在 `assets/ui`，来自 game-icons.net（CC BY 3.0，标题画面有署名，不能删）；零碎的小图标是 Lucide 转成的折线。
+- 数字和拉丁字母用 Barlow Condensed，中文用裁剪过的 Noto Sans SC Bold。新文案用到字体里没有的字，`-- ui` 测试会报出来。
+- 步行时画面中间留空：“正在攒”和左边的拾取提示几秒后自动淡出，站在车里才一直显示。
+- **不提醒危险**：没有天黑倒计时、尸潮字幕、丧尸逼近和指方向的箭头，花凉要玩家自己看、自己听。人挨打屏幕边泛红，车挨打耐久条抖一下，都不指方向。
 
-酸雨、路障和掠夺者目前只在演示场景里有，正式游戏还没有这些玩法。
+酸雨和路障目前只在演示场景里有，正式游戏还没有这些玩法。

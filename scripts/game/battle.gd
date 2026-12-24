@@ -289,16 +289,6 @@ func call_pack(caller: Zombie) -> void:
 			foe.alert()
 
 
-## 刚打中车、人或者护栏的丧尸，给屏幕边上的箭头用。at 是胸口的位置，on 是 car、player 或 fence，
-## fresh 刚打中是 1，慢慢降到 0。
-func threats() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for foe in foes:
-		if foe.alive and foe.struck_left > 0.0:
-			result.append({"at": foe.chest(), "on": foe.struck, "fresh": foe.struck_left / Zombie.MARK_SECONDS})
-	return result
-
-
 func hunting_count() -> int:
 	return foes.filter(func(foe: Zombie) -> bool: return foe.hunting).size()
 
@@ -415,7 +405,6 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
-	foe.mark("player")
 	_hurt_player(amount, bite)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
 		foe.shove(foe.position - player.position, 2.0)
@@ -434,7 +423,6 @@ func _hurt_player(amount: float, bite: float, acid := false) -> void:
 
 
 func car_bitten(foe: Zombie, amount: float) -> void:
-	foe.mark("car")
 	car_struck.emit(car.nearest_point(foe.position) + Vector3.UP * 0.9, amount / 6.0)
 	effects.burst(car.nearest_point(foe.position) + Vector3.UP * 0.8, Shapes.STEEL, 3, 0.06)
 	var thorns := state.build.thorns()
@@ -445,7 +433,6 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
 func spit(foe: Zombie, target: Vector3, amount: float) -> void:
-	foe.mark("player" if player.is_outside() and not driving else "car")
 	Sounds.play("flame", -10.0)
 	target.y = 0.1
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
@@ -863,7 +850,6 @@ func _run_spikes(delta: float) -> void:
 
 ## 丧尸啃护栏。
 func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
-	foe.mark("fence")
 	Sounds.play_at("bang%d" % randi_range(1, 3), camp.panel_point(index, foe.position) + Vector3.UP * 0.7, -5.0, 0.2)
 	effects.burst(camp.panel_point(index, foe.position) + Vector3.UP * 0.7, Shapes.WOOD if state.build.levels["fence"] == 1 else Shapes.STEEL, 3, 0.06)
 	camp.hit_panel(index, amount)

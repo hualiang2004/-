@@ -724,6 +724,10 @@ func _spend_night() -> void:
 	var before := state.car_health
 	var lowest := state.health
 	var losses := _losses
+	var danger := state.danger()
+	var ammo: int = state.supplies["ammo"]
+	var guns := state.build.armed_slots().map(func(slot: String) -> String: return "%s%d" % [state.build.mounted[slot], state.build.gun_levels[slot]])
+	var where_at := WorldMap.title(WorldMap.index_at(main.car.position))
 	while state.clock.is_night() and clock - began < 400.0:
 		await _close_dialogs()
 		var tired := state.health < state.max_health() * 0.35 and state.supplies["medkit"] == 0
@@ -765,8 +769,8 @@ func _spend_night() -> void:
 	_hold_attack(false)
 	await _until_ready()
 	await _close_dialogs()
-	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d" % [nights + 1, "守住" if _losses == losses else "没守住",
-		clock - began, state.kills - kills, before, state.car_health, lowest])
+	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d；%s，车 %d 级，危险 %d，炮台 %s，护栏 %d 级，弹药 %d → %d" % [nights + 1, "守住" if _losses == losses else "没守住",
+		clock - began, state.kills - kills, before, state.car_health, lowest, where_at, state.build.car_level, danger, guns, state.build.levels["fence"], ammo, state.supplies["ammo"]])
 	_on_watch = false
 	await _repair(8)
 

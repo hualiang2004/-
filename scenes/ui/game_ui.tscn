@@ -10,7 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory_transfer_popup.tscn" id="8"]
 
 [sub_resource type="Gradient" id="g"]
-colors = PackedColorArray(0.055, 0.075, 0.094, 0.66, 0.055, 0.075, 0.094, 0)
+colors = PackedColorArray(0.0275, 0.0824, 0.1373, 0.62, 0.0275, 0.0824, 0.1373, 0)
 
 [sub_resource type="GradientTexture2D" id="shade"]
 gradient = SubResource("g")
@@ -64,6 +64,15 @@ visible = false
 [node name="BuildHUD" parent="SafeArea" instance=ExtResource("6")]
 layout_mode = 1
 visible = false
+
+[node name="Pages" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="Popups" type="Control" parent="."]
 layout_mode = 1
