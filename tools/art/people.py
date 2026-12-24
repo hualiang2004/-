@@ -19,6 +19,11 @@ def frame(wide=0.0, hips=0.0):
             BONES[b + s] = [up if up in ('chest', 'hips') else up + s, float(at[0] * m), float(at[1]), float(at[2])]
 frame()
 
+def loose_bones():
+    """主角身上会甩的东西：四片头发、背包、领巾的两个角。排在大家共用的 16 根后面，由弹簧带着走，动作里没有它们。"""
+    BONES.update({'hair_F': ['head', 0, 1.29, -.07], 'hair_B': ['head', 0, 1.24, .13], 'hair_L': ['head', -.13, 1.26, 0], 'hair_R': ['head', .13, 1.26, 0],
+        'pack': ['chest', 0, .925, .10], 'tail': ['chest', -.040, .905, -.105]})
+
 
 # ---- 骨骼权重 ----
 
@@ -50,6 +55,15 @@ def leg_skin(p):
     return w
 
 def boot_skin(p): f = smooth(.125, .075, p[:, 1]); return {'shin_L': 1 - f, 'foot_L': f}
+
+def hair_skin(p):
+    """贴着头皮的跟着头，翘在外面的发尖按朝哪边分给四片。"""
+    v = p - HC.astype(F); r = np.linalg.norm(v, axis=1); go = smooth(.160, .215, r) * smooth(1.36, 1.20, p[:, 1]) * .95; flat = np.maximum(np.hypot(v[:, 0], v[:, 2]), 1e-4); x, z = v[:, 0] / flat, v[:, 2] / flat
+    return {'head': 1 - go, 'hair_F': go * np.maximum(-z, 0) ** 2, 'hair_B': go * np.maximum(z, 0) ** 2, 'hair_L': go * np.maximum(-x, 0) ** 2, 'hair_R': go * np.maximum(x, 0) ** 2}
+
+def pack_skin(p): k = smooth(.085, .125, p[:, 2]); return {'chest': 1 - k, 'pack': k} # 背带贴着人，包自己颠
+
+def scarf_skin(p): k = smooth(.905, .865, p[:, 1]) * smooth(-.090, -.100, p[:, 2]); return {'chest': 1 - k, 'tail': k}
 
 
 # ---- 头 ----
@@ -153,7 +167,7 @@ def hair_part(locks, tone, cap, tris, line=0.0):
         c = mix(c, c * 1.45 + vec(.05, .055, .06), on * shine * .75)
         return np.concatenate([c, np.full((len(p), 1), .72, F)], 1)
     P = np.concatenate([np.array(l[0]) for l in locks]); m = .05; low = np.minimum(P.min(0) - m, (-.19, 1.0, -.19)); high = np.maximum(P.max(0) + m, (.19, 1.40, .21))
-    return Part('hair', shape, low, high, tris, paint, rigid('head'), .8, res=.0035, edge=.15)
+    return Part('hair', shape, low, high, tris, paint, hair_skin if 'hair_F' in BONES else rigid('head'), .8, res=.0035, edge=.15)
 
 def hair_mass(p):
     """头发的整体：头顶厚，两侧和后脑剃薄，发际线从额角斜到耳后。发绺都从它上面鼓出来。"""
@@ -320,20 +334,20 @@ def pack_paint(p, n, bend):
     m = (np.abs(q[:, 0] + .055) < .0135) & (np.abs(p[:, 1] - .800) < .0105) & (p[:, 2] > .2125); return np.where(m[:, None], rgb('c9a75c'), c)
 
 def hero():
-    skin = 'e9ae88'; hair = '38261f'
+    loose_bones(); skin = 'e9ae88'; hair = '38261f'
     return [
         Part('head', head_shape, (-.19, .90, -.21), (.19, 1.36, .20), 900, face_paint(skin, '7a5a34', '2a1e24'), rigid('head'), 1.2, res=.0035, rough=.62, focus=lambda c: 1 + 1.1 * smooth(-.02, -.10, c[:, 2])),
         hair_part(hero_locks(), hair, hair_mass, 900),
         Part('shirt', shirt_shape, (-.31, .58, -.15), (.31, .98, .15), 420, cloth('d9ccb0'), body_skin, .85),
         Part('vest', vest_shape, (-.17, .65, -.15), (.17, .97, .13), 420, vest_paint('5d6242'), body_skin, 1.0, res=.0035),
-        Part('scarf', scarf_shape, (-.13, .80, -.15), (.13, .99, .13), 200, cloth('b23f2c', '5a2a22'), rigid('chest'), 1.0),
+        Part('scarf', scarf_shape, (-.13, .80, -.15), (.13, .99, .13), 200, cloth('b23f2c', '5a2a22'), scarf_skin, 1.0),
         Part('belt', belt_shape, (-.16, .57, -.14), (.16, .67, .13), 170, belt_paint, rigid('hips'), 1.0),
         Part('pants', pants_shape, (-.20, .10, -.14), (.20, .66, .13), 470, pants_paint('4c5f4e', '7b5a3c'), leg_skin, .85),
         Part('fore', fore_shape, (-.40, .60, -.07), (-.17, .85, .07), 60, lambda p, n, b: np.tile(rgb(skin), (len(p), 1)), arm_skin, .9, twin=True),
         Part('hand', hand_shape, (-.46, .46, -.09), (-.30, .66, .06), 190, glove_paint('6b4a30', skin), arm_skin, 1.1, twin=True, res=.003),
         Part('boot', boot_shape, (-.18, -.01, -.17), (-.01, .18, .11), 175, boot_paint('6d4527'), boot_skin, 1.0, twin=True),
         Part('pad', pad_shape, (.04, .84, -.10), (.24, 1.00, .10), 90, pad_paint, lambda p: {'arm_R': np.full(len(p), .6, F), 'chest': np.full(len(p), .4, F)}, 1.0, res=.003, loose=True),
-        Part('pack', pack_shape, (-.15, .65, -.15), (.15, 1.00, .25), 440, pack_paint, rigid('chest'), .8, res=.0035),
+        Part('pack', pack_shape, (-.15, .65, -.15), (.15, 1.00, .25), 440, pack_paint, pack_skin, .8, res=.0035, loose=True),
     ]
 
 def main(people):
