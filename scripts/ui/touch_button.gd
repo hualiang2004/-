@@ -1,25 +1,41 @@
 @tool
 class_name TouchButton
 extends UiTouchable
-## 按钮。有图标的是一个白圈，只有字的是左边带白线的横条，另外还有格子和标签两种样子。按下就触发 pressed；要按住的（攻击、油门）用 held_changed 或 is_held()。
+## 按钮。样子由 shape 决定，不写时自己挑：有图标的是圆键，只有字的是切角横条。
+## 按下就触发 pressed；要按住的（攻击、油门）用 held_changed 或 is_held()。
 
 signal pressed
 signal held_changed(on: bool)
 
 enum Look { NORMAL, PRIMARY, GOOD, DANGER }
+enum Shape {
+	AUTO,
+	ROUND, ## 主画面右下的圆键
+	BAR, ## 切角横条，主按钮是路牌黄
+	SLOT, ## 装东西的格子
+	CHIP, ## 分类标签，选中时白底
+	SIDE, ## 整页左侧的大分类，选中时黄底
+	NAV, ## 整页顶上的分页，选中时下面一条黄线
+	BARE, ## 只有图标和字，主画面右上角的菜单
+	PROMPT, ## 走近东西时的提示，左边一条黄线
+}
 
+@export var shape := Shape.AUTO:
+	set(value):
+		shape = value
+		_refresh()
 @export var text := "":
 	set(value):
 		if text != value:
 			text = value
 			_refresh()
-## 自带的线条图标，见 UiGlyph。
+## 单色图标，见 UiGlyph。
 @export var glyph := "":
 	set(value):
 		if glyph != value:
 			glyph = value
 			_refresh()
-## 彩色图片图标，有它就不画线条图标。
+## 彩色图片图标，有它就不画单色图标。
 @export var icon: Texture2D:
 	set(value):
 		if icon != value:
@@ -32,90 +48,67 @@ enum Look { NORMAL, PRIMARY, GOOD, DANGER }
 			_refresh()
 @export var font_size := 30:
 	set(value):
-		font_size = value
-		_refresh()
+		if font_size != value:
+			font_size = value
+			_refresh()
 @export var icon_size := 48:
 	set(value):
-		icon_size = value
-		_refresh()
+		if icon_size != value:
+			icon_size = value
+			_refresh()
 ## 图标在上、文字在下；关掉就左右排。
 @export var stacked := true:
 	set(value):
 		stacked = value
-		_refresh()
-@export var round_shape := false:
-	set(value):
-		round_shape = value
-		_refresh()
-## 底部快捷栏的格子：方的，下边一条白线，active 时四角加直角。
-@export var slot := false:
-	set(value):
-		slot = value
-		_refresh()
-## 分类标签：只有字，active 时下面一条白线。
-@export var tab := false:
-	set(value):
-		tab = value
 		_refresh()
 @export var disabled := false:
 	set(value):
 		if disabled != value:
 			disabled = value
 			_refresh()
-## 右上角的小字，例如数量。
+## 右上角的小字，例如数量。写 ! 时是一个黄色菱形，提醒里面有新东西。
 @export var badge := "":
 	set(value):
 		if badge != value:
 			badge = value
 			_refresh()
-## 开关类按钮打开着，例如手电筒。
+## 选中、打开着，例如手电筒和当前分页。
 @export var active := false:
 	set(value):
 		if active != value:
 			active = value
 			_refresh()
-## 一亮一灭提醒玩家。
-@export var urgent := false:
+## 图标和字的颜色，透明表示按样子自己挑。
+@export var tint := Color.TRANSPARENT:
 	set(value):
-		if urgent != value:
-			urgent = value
-			set_process(value)
-			self_modulate = Color.WHITE
+		if tint != value:
+			tint = value
+			_refresh()
 
 var _box := BoxContainer.new()
 var _picture := TextureRect.new()
-var _line_icon := UiGlyph.new()
+var _mark := UiGlyph.new()
 var _label := Label.new()
-var _badge := Label.new()
 var _finger := -1
 
 
 func _init() -> void:
 	super()
 	_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_box.add_theme_constant_override("separation", 4)
 	add_child(_box, false, Node.INTERNAL_MODE_FRONT)
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	for part: Control in [_picture, _line_icon, _label]:
+	for part: Control in [_picture, _mark, _label]:
 		part.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_box.add_child(part)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_badge.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	add_child(_badge, false, Node.INTERNAL_MODE_FRONT)
-	for part: Control in [_box, _picture, _line_icon, _label, _badge]:
+	for part: Control in [_box, _picture, _mark, _label]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _ready() -> void:
-	set_process(urgent)
 	_refresh()
-
-
-func _process(_delta: float) -> void:
-	self_modulate = Color.WHITE.lerp(Color(2.4, 1.7, 0.6), UiTheme.pulse())
 
 
 func is_held() -> bool:
@@ -139,73 +132,137 @@ func touch_ended(finger: int, _cancelled: bool) -> void:
 	held_changed.emit(false)
 
 
-func _is_round() -> bool:
-	return round_shape or stacked and (icon != null or glyph != "")
-
-
-func _style(line: Color) -> StyleBoxFlat:
-	if slot:
-		return UiTheme.edge_box(UiTheme.GLASS, line, SIDE_BOTTOM, 3)
-	if tab:
-		return UiTheme.edge_box(Color.TRANSPARENT, line if active else Color.TRANSPARENT, SIDE_BOTTOM, 3)
-	if _is_round():
-		var ring := UiTheme.box(UiTheme.GLASS, line, roundi(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5), 4 if active else 2)
-		ring.corner_detail = 16
-		return ring
-	return UiTheme.edge_box(Color(UiTheme.GLASS, 0.58), line, SIDE_LEFT, 5)
+func _kind() -> Shape:
+	if shape != Shape.AUTO:
+		return shape
+	return Shape.ROUND if stacked and (icon != null or glyph != "") else Shape.BAR
 
 
 func _refresh() -> void:
 	if not is_node_ready():
 		return
+	var kind := _kind()
+	var primary := look == Look.PRIMARY
 	var ink := UiTheme.TEXT
-	var line := UiTheme.LINE
-	match look:
-		Look.GOOD:
-			line = UiTheme.GOOD
-			ink = UiTheme.GOOD
-		Look.DANGER:
-			line = UiTheme.DANGER
-			ink = UiTheme.DANGER.lightened(0.45)
-	if active:
-		line = Color.WHITE
-	if tab and not active:
-		ink = Color(UiTheme.DIM, 0.9)
-	var style := _style(line)
-	if look == Look.PRIMARY:
-		style.bg_color = Color(UiTheme.TEXT, 0.92)
-		ink = UiTheme.DARK
-	if active and not tab:
-		style.bg_color = style.bg_color.lerp(Color(1, 1, 1, 0.5), 0.4)
+	if look == Look.DANGER:
+		ink = UiTheme.BAD_TEXT
+	elif look == Look.GOOD:
+		ink = UiTheme.GOOD
+	var style: StyleBox
+	match kind:
+		Shape.ROUND:
+			style = _ring(primary)
+			if active:
+				ink = UiTheme.ACCENT
+		Shape.SLOT:
+			style = UiTheme.cell(UiTheme.LINE.darkened(0.3), active)
+		Shape.CHIP:
+			style = CutBox.make(Color("eaf6fc"), Color("eaf6fc")) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
+			ink = Color("0c2b42") if active else Color("cfe2ee")
+		Shape.SIDE:
+			style = CutBox.make(UiTheme.ACCENT, UiTheme.ACCENT_DEEP, 0.0, CutBox.Flow.RIGHT) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
+			ink = UiTheme.ON_ACCENT if active else Color("cfe2ee")
+		Shape.NAV:
+			style = CutBox.make(Color(UiTheme.ACCENT, 0.0), Color(UiTheme.ACCENT, 0.26 if active else 0.0))
+			if active:
+				style.with_edge(UiTheme.ACCENT, SIDE_BOTTOM, 8.0)
+			ink = UiTheme.TEXT if active else UiTheme.DIM
+		Shape.BARE:
+			style = StyleBoxEmpty.new()
+		Shape.PROMPT:
+			style = CutBox.make(Color(UiTheme.INK, 0.88), Color(UiTheme.INK, 0.62), 18.0, CutBox.Flow.RIGHT).with_edge(UiTheme.ACCENT, SIDE_LEFT, 8.0)
+		_:
+			style = _bar(primary)
+			if primary:
+				ink = UiTheme.ON_ACCENT
+	if tint.a > 0.0:
+		ink = tint
 	if _finger >= 0:
-		style.bg_color = style.bg_color.lerp(Color(1, 1, 1, 0.75), 0.35)
+		_press_down(style)
 	style.set_content_margin_all(6)
+	if kind == Shape.PROMPT:
+		style.content_margin_left = 24
+		# 右边留出“按住”那块小牌的位置。
+		style.content_margin_right = 20.0 if badge == "" else UiTheme.text_width(self, badge, 26) + 56.0
 	add_theme_stylebox_override("panel", style)
 	_box.vertical = stacked
-	_box.add_theme_constant_override("separation", 0 if stacked else 12)
+	_box.add_theme_constant_override("separation", -2 if stacked else 12)
 	_picture.texture = icon
 	_picture.visible = icon != null
 	_picture.custom_minimum_size = Vector2.ONE * icon_size
-	_line_icon.glyph = glyph
-	_line_icon.visible = icon == null and glyph != ""
-	_line_icon.custom_minimum_size = Vector2.ONE * icon_size
-	_line_icon.color = ink
+	_mark.glyph = glyph
+	_mark.visible = icon == null and glyph != ""
+	_mark.custom_minimum_size = Vector2.ONE * icon_size
+	_mark.color = UiTheme.ACCENT if kind == Shape.NAV and active else ink
+	_mark.shadow = kind == Shape.BARE
 	_label.text = text
 	_label.visible = text != ""
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_color_override("font_color", ink)
-	_label.add_theme_constant_override("outline_size", 0 if look == Look.PRIMARY else 5)
+	_label.add_theme_constant_override("outline_size", 7 if kind == Shape.BARE else 0)
 	_label.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
-	_badge.text = badge
-	_badge.size_flags_vertical = Control.SIZE_SHRINK_END if slot else Control.SIZE_SHRINK_BEGIN
-	_badge.add_theme_font_size_override("font_size", 26)
-	_badge.add_theme_color_override("font_color", UiTheme.WARN if badge == "!" else UiTheme.TEXT)
-	_badge.add_theme_constant_override("outline_size", 6)
-	_badge.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
 	modulate.a = 0.45 if disabled else 1.0
 	queue_redraw()
 
 
+func _ring(primary: bool) -> StyleBoxFlat:
+	var ring := StyleBoxFlat.new()
+	ring.bg_color = Color("2a2210", 0.84) if primary else Color(UiTheme.INK, 0.74)
+	ring.border_color = UiTheme.ACCENT if primary or active else Color(1, 1, 1, 0.55)
+	ring.set_border_width_all(5 if primary else (4 if active else 3))
+	ring.set_corner_radius_all(roundi(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5))
+	ring.corner_detail = 16
+	if primary:
+		ring.shadow_color = Color(UiTheme.ACCENT, 0.2)
+		ring.shadow_size = 10
+	return ring
+
+
+func _bar(primary: bool) -> CutBox:
+	if primary:
+		var plate := CutBox.make(Color("ffd75c"), UiTheme.ACCENT_DEEP).with_line(Color("fff3c4"), 4.0)
+		plate.striped = true
+		return plate
+	var rim := Color(UiTheme.LINE, 0.66)
+	if look == Look.DANGER:
+		rim = Color(UiTheme.DANGER, 0.7)
+	elif look == Look.GOOD or active:
+		rim = UiTheme.GOOD if look == Look.GOOD else UiTheme.ACCENT
+	return CutBox.make(Color("0d2c44", 0.9), Color("0d2c44", 0.9)).with_line(rim)
+
+
+func _press_down(style: StyleBox) -> void:
+	if style is CutBox:
+		style.from = style.from.lerp(Color(1, 1, 1, maxf(style.from.a, 0.3)), 0.35)
+		style.to = style.to.lerp(Color(1, 1, 1, maxf(style.to.a, 0.3)), 0.35)
+	elif style is StyleBoxFlat:
+		style.bg_color = style.bg_color.lerp(Color(1, 1, 1, 0.8), 0.35)
+
+
 func _draw() -> void:
-	if slot and active:
-		UiTheme.draw_corners(self, Rect2(Vector2.ZERO, size).grow(5.0))
+	if badge == "":
+		return
+	var kind := _kind()
+	if badge == "!":
+		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.NAV else size.y * 0.24)
+		draw_colored_polygon(_diamond(middle, 15.0), UiTheme.INK)
+		draw_colored_polygon(_diamond(middle, 10.0), UiTheme.ACCENT)
+		return
+	var font_size_small := 26
+	var wide := UiTheme.text_width(self, badge, font_size_small)
+	if kind in [Shape.SLOT, Shape.CHIP]:
+		UiTheme.draw_text(self, Vector2(size.x - wide - 8.0, size.y - 10.0), badge, 28, UiTheme.TEXT)
+		return
+	if kind == Shape.PROMPT:
+		var tag := Rect2(size.x - wide - 44.0, (size.y - 44.0) * 0.5, wide + 24.0, 44.0)
+		draw_rect(tag, UiTheme.ACCENT)
+		UiTheme.draw_text(self, tag.position + Vector2(12, 32), badge, 26, UiTheme.ON_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		return
+	var box := Rect2(size.x * 0.5 + icon_size * 0.24, -6.0, maxf(34.0, wide + 14.0), 32.0)
+	draw_rect(box, UiTheme.INK if kind == Shape.BARE else UiTheme.ACCENT)
+	draw_string(get_theme_default_font(), box.position + Vector2((box.size.x - wide) * 0.5, 25.0), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size_small,
+		UiTheme.TEXT if kind == Shape.BARE else UiTheme.ON_ACCENT)
+
+
+static func _diamond(middle: Vector2, radius: float) -> PackedVector2Array:
+	return PackedVector2Array([middle + Vector2(0, -radius), middle + Vector2(radius, 0), middle + Vector2(0, radius), middle + Vector2(-radius, 0)])

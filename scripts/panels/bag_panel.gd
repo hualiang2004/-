@@ -1,10 +1,9 @@
 class_name BagPanel
-extends Control
-## 背包界面，三页：身上背的、车上储物箱里的、人物属性和晶体。
-## 点一件看说明，右边的按钮能用掉、丢掉、放进箱子、升级。直接改 GameState，改完发出 changed。
+extends Page
+## 背包和属性两页。背包：左边是人和身上穿戴的，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明。
+## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
 signal changed
-signal closed
 ## 吃药、吃东西、打血清，交给外面处理。
 signal use_pressed(id: String)
 ## 打开背包和后备箱对倒的弹窗。
@@ -12,14 +11,10 @@ signal transfer_pressed
 
 enum Tab { BAG, STORAGE, HERO }
 
-const TITLES: Array[String] = ["背包", "储物箱", "人物"]
-
-const _BACK := Color(0.055, 0.075, 0.094, 0.88)
-const _CARD := Color(1, 1, 1, 0.08)
-const _DETAIL := 900.0
-const _GAP := 24.0
-const _GRID := TileGrid.WIDTH + 20.0
-const _DIM := Color(0.75, 0.82, 0.88)
+## 背包里的分类。car 是车上的储物箱。
+const _KINDS: Array[Array] = [["all", "全部"], ["weapon", "武器"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
+const _GRAY := Color("5f7d8e")
+const _BLUE := Color("3f9fe0")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"food": "吃掉恢复 30 点饱食和一点生命。",
 	"medkit": "包扎伤口，恢复生命。",
@@ -39,95 +34,100 @@ const _MATERIAL_NOTES: Dictionary[String, String] = {
 }
 
 var state: GameState
+var card := InfoCard.new()
 
-var _ui := TouchUi.new()
 var _tab := Tab.BAG
+var _kind := "all"
 var _chosen := ""
 ## 离车够近，或者人在车里，才能动储物箱。
 var _near_car := true
-var _grid: TileGrid
-var _tabs: Array[Label] = []
-var _count: Label
+var _grid := TileGrid.new()
+var _figure := HeroView.new()
+var _slots := Control.new()
+var _vitals := Control.new()
+var _chips: Dictionary[String, TouchButton] = {}
+var _chip_row := HBoxContainer.new()
+var _load := Control.new()
+var _transfer: TouchButton
 var _empty: Label
-var _icon: TextureRect
-var _name: Label
-var _note: Label
-var _detail: Label
-var _actions: Array[Label] = []
 var _calls: Array[Callable] = []
-var _hero: Label
-var _close: Label
-var _transfer: Label
+## 说明卡上要摆的按钮，格式见 InfoCard.set_actions。
+var _offers: Array = []
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	TouchUi.add_panel(self, Control.PRESET_FULL_RECT, Rect2(-300, 0, 600, 0), _BACK, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var body := Control.new()
-	add_child(body)
-	var width := _GRID + _GAP + _DETAIL
-	TouchUi.anchor(body, Control.PRESET_CENTER_TOP, Rect2(-width * 0.5, 0, width, 1080))
-	var corner := Control.PRESET_TOP_LEFT
-	for i in TITLES.size():
-		var tab := _ui.add_button(body, corner, Rect2(20 + i * 200, 30, 188, 92), _on_tab.bind(i), 40)
-		tab.text = TITLES[i]
-		_tabs.append(tab)
-	_count = TouchUi.add_text(body, corner, Rect2(24, 136, _GRID, 40), 28)
-	_count.modulate = _DIM
-	_grid = TileGrid.new(_ui, body, 190)
-	_empty = TouchUi.add_text(body, corner, Rect2(24, 240, _GRID - 40, 200), 34)
+	super()
+	closed.connect(func() -> void: _chosen = "")
+	var row := _columns()
+	var left := _column(row, 672, 16, true)
+	var stage := Control.new()
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(stage)
+	stage.add_child(_figure)
+	_figure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 往左伸到屏幕边上，拿着大锤子也不会被切掉。
+	_figure.offset_left = -38
+	_figure.offset_right = -252
+	stage.add_child(_slots)
+	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slots.draw.connect(_draw_slots)
+	_vitals.custom_minimum_size.y = 104
+	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vitals.draw.connect(_draw_vitals)
+	left.add_child(_vitals)
 
-	var card := TouchUi.add_panel(body, corner, Rect2(_GRID + _GAP, 146, _DETAIL, 800), _CARD, 20)
-	_icon = TouchUi.add_icon(card, Rect2(34, 34, 230, 230))
-	_name = TouchUi.add_text(card, corner, Rect2(290, 40, _DETAIL - 320, 70), 50)
-	_note = TouchUi.add_text(card, corner, Rect2(290, 118, _DETAIL - 320, 170), 30)
-	_note.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_note.modulate = _DIM
-	_detail = TouchUi.add_text(card, corner, Rect2(40, 296, _DETAIL - 80, 170), 32)
-	_detail.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	for i in 3:
-		_actions.append(_ui.add_button(card, corner, Rect2(40 + i * 278, 484, 262, 108), _press_action.bind(i), 36))
-	_hero = TouchUi.add_text(card, corner, Rect2(40, 622, _DETAIL - 80, 160), 29)
-	_hero.modulate = _DIM
-	_close = _ui.add_button(body, corner, Rect2(width - 220, 30, 220, 92), closed.emit, 40)
-	_close.text = "关闭"
-	_transfer = _ui.add_button(body, corner, Rect2(width - 500, 30, 264, 92), transfer_pressed.emit, 36)
-	_transfer.text = "和后备箱对倒"
+	var middle := _column(row, 871, 16)
+	_chip_row.add_theme_constant_override("separation", 8)
+	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(_chip_row)
+	for pair: Array in _KINDS:
+		var chip := _button(_chip_row, pair[1], Vector2(138, 76), 32, TouchButton.Shape.CHIP)
+		chip.pressed.connect(_on_kind.bind(pair[0]))
+		_chips[pair[0]] = chip
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.add_child(_grid)
+	_empty = _text(_grid, 34, UiTheme.DIM)
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var foot := HBoxContainer.new()
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_theme_constant_override("separation", 0)
+	middle.add_child(foot)
+	_load.custom_minimum_size.y = 104
+	_load.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_load.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_load.draw.connect(_draw_load)
+	foot.add_child(_load)
+	_transfer = _button(foot, "存进车里", Vector2(220, 104), 34)
+	_transfer.pressed.connect(transfer_pressed.emit)
 
-
-func press_at(at: Vector2) -> bool:
-	if not visible:
-		return false
-	_ui.press_at(at)
-	return true
+	row.add_child(card)
+	card.action_pressed.connect(_press_action)
 
 
 func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
 	state = new_state
 	_near_car = near_car
 	visible = true
-	_transfer.get_parent().visible = near_car
-	_on_tab(tab)
+	_transfer.visible = near_car
+	show_tab(tab)
 
 
-func close() -> void:
-	visible = false
+## 背包分类里的“全部”“车里”，或者顶上的“属性”。人在属性页时，前两个都是回背包的那个分页。
+func tab_button(index: int) -> TouchButton:
+	if index == Tab.HERO:
+		return nav_button("hero")
+	if _tab == Tab.HERO:
+		return nav_button("bag")
+	return _chips["car" if index == Tab.STORAGE else "all"]
 
 
-func tab_button(index: int) -> Label:
-	return _tabs[index]
+func action_button(index: int) -> TouchButton:
+	return card.action(index)
 
 
-func action_button(index: int) -> Label:
-	return _actions[index]
-
-
-func close_button() -> Label:
-	return _close
-
-
-func transfer_button() -> Label:
+func transfer_button() -> TouchButton:
 	return _transfer
 
 
@@ -137,44 +137,73 @@ func grid() -> TileGrid:
 
 # ---- 清单 ----
 
-func _on_tab(index: int) -> void:
-	_tab = index as Tab
+func show_tab(tab: Tab) -> void:
+	_tab = tab
+	_kind = "car" if tab == Tab.STORAGE else "all"
+	_reset()
+
+
+func _on_kind(kind: String) -> void:
+	_tab = Tab.STORAGE if kind == "car" else Tab.BAG
+	_kind = kind
+	Sounds.play("tap", -12.0)
+	_reset()
+
+
+func _reset() -> void:
 	_grid.first_page()
 	_chosen = ""
 	refresh()
 
 
 func refresh() -> void:
+	show_nav("hero" if _tab == Tab.HERO else "bag")
+	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
+	set_nav_mark("tree", Tech.ready_count(state) > 0)
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles()
-			_count.text = "垃圾 %d / %d    部件 %d 件    武器 %d / %d" % [
-				state.bag.size(), state.bag_size(), state.part_count(), state.weapons.size(), GameState.MAX_WEAPONS]
-			_empty.text = "包里空空的。\n出去砸点东西回来。"
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":"))
+			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else "这一类还没有。"
+			show_stock(stock_of(state))
 		Tab.STORAGE:
 			tiles = _storage_tiles()
-			_count.text = "后备箱垃圾 %d / %d    每种材料最多存 %d" % [state.factory.trunk_count(), state.build.trunk(), state.build.storage()]
+			show_stock([])
 		Tab.HERO:
 			tiles = _hero_tiles()
-			_count.text = "人物 %d 级    打丧尸掉晶体，越强的掉得越好" % state.hero.total_level()
+			show_stock(_crystals())
 	_empty.visible = tiles.is_empty()
 	# 选中的用光了，就选第一件。
 	if not tiles.any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen):
 		_chosen = tiles[0].key if not tiles.is_empty() else ""
-	for i in _tabs.size():
-		TouchUi.highlight(_tabs[i], i == _tab)
+	_chip_row.visible = _tab != Tab.HERO
+	_load.get_parent().visible = _tab != Tab.HERO
+	for kind in _chips:
+		_chips[kind].active = kind == _kind
+	_grid.titled = _tab != Tab.BAG
+	_grid.cell = Vector2(136, 170) if _tab != Tab.BAG else Vector2(136, 136)
 	_grid.show_tiles(tiles, _chosen)
+	_figure.show_state(state)
+	_slots.queue_redraw()
+	_vitals.queue_redraw()
+	_load.queue_redraw()
 	_show_detail()
-	_show_hero()
+
+
+func _crystals() -> Array[Array]:
+	var result: Array[Array] = []
+	for tier in Hero.TIERS:
+		result.append([Icons.icon("crystal:" + tier), state.hero.crystals[tier]])
+	return result
 
 
 func _bag_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
-		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "手上" if i == state.equipped else ("炮台" if i == state.turret_weapon else ""))
-		tile.icon = "part:" + weapon.main_part()
+		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
+		tile.tag = "手上" if i == state.equipped else ("炮台" if i == state.turret_weapon else "")
+		tile.picture = Portraits.of(weapon)
 		tile.color = weapon.color()
 		tiles.append(tile)
 	for id in _SUPPLY_NOTES:
@@ -184,10 +213,10 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for prop in state.bag:
 		counts[prop] = counts.get(prop, 0) + 1
 	for prop in counts:
-		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "×%d" % counts[prop]))
+		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "%d" % counts[prop]))
 	for id in Components.ALL:
 		if state.parts.get(id, 0) > 0:
-			tiles.append(_tile("part:" + id, Components.ALL[id]["name"], "×%d" % state.parts[id]))
+			tiles.append(_tile("part:" + id, Components.ALL[id]["name"], "%d" % state.parts[id]))
 	return tiles
 
 
@@ -198,10 +227,10 @@ func _storage_tiles() -> Array[TileGrid.Tile]:
 		tile.bright = state.build.materials[material] > 0
 		tiles.append(tile)
 	for prop in state.factory.trunk:
-		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "×%d" % state.factory.trunk[prop]))
+		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "%d" % state.factory.trunk[prop]))
 	for id in state.build.found:
 		if state.build.found[id] > 0:
-			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], "×%d" % state.build.found[id]))
+			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], "%d" % state.build.found[id]))
 	return tiles
 
 
@@ -235,22 +264,18 @@ func _tile(key: String, title: String, badge: String) -> TileGrid.Tile:
 
 func _show_detail() -> void:
 	_calls.clear()
-	for label in _actions:
-		TouchUi.set_button(label, "")
-	_name.modulate = Color.WHITE
-	_icon.texture = Icons.icon(_chosen) if _chosen != "" else null
-	_name.text = ""
-	_note.text = ""
-	_detail.text = ""
+	card.clear()
 	if _chosen == "":
+		card.show_head("", "", "")
 		return
 	var id := _chosen.get_slice(":", 1)
+	var picture := Icons.icon(_chosen)
 	match _chosen.get_slice(":", 0):
 		"weapon":
 			_show_weapon(int(id))
 		"supply":
-			_name.text = "%s  %d" % [Props.SUPPLIES[id], state.supplies[id]]
-			_note.text = _SUPPLY_NOTES[id]
+			card.show_head("用品", "%s" % Props.SUPPLIES[id], _SUPPLY_NOTES[id], _BLUE, picture)
+			card.show_rows([["手上有", "%d 份" % state.supplies[id] if id != "ammo" else "%d 发" % state.supplies[id]]])
 			if id != "ammo":
 				_add_action("用一份", TouchButton.Look.PRIMARY, func() -> void:
 					use_pressed.emit(id)
@@ -258,35 +283,41 @@ func _show_detail() -> void:
 		"junk":
 			_show_junk(id)
 		"part":
-			_name.text = Components.ALL[id]["name"]
-			_note.text = Components.describe(id)
-			_detail.text = "丢进合成炉能做武器，也能焊到车上。\n焊到车上：" + Components.describe_on_car(id)
+			card.show_head("部件", Components.ALL[id]["name"], Components.describe(id), _GRAY, picture)
+			card.show_text("丢进合成炉能做武器，也能焊到车上。\n焊到车上：" + Components.describe_on_car(id))
 			if _near_car:
 				_add_action("敲成材料", TouchButton.Look.NORMAL, func() -> void:
 					Sounds.play("break", -8.0)
 					state.crush_part(id)
 					_done())
 		"material":
-			_name.text = "%s  %d / %d" % [Catalog.MATERIALS[id], state.build.materials[id], state.build.storage()]
-			_note.text = _MATERIAL_NOTES[id]
-			_detail.text = "家具和仓库越好，每种能存得越多。"
+			card.show_head("材料", Catalog.MATERIALS[id], _MATERIAL_NOTES[id], _GRAY, picture)
+			card.show_rows([["现在有", "%d / %d" % [state.build.materials[id], state.build.storage()]]])
+			card.show_text("家具和仓库越好，每种能存得越多。")
 		"facility":
-			_name.text = Catalog.FACILITIES[id]["name"]
-			_note.text = Catalog.FACILITIES[id]["note"]
-			_detail.text = "捡来的摆设，在车里点“装修”就能摆出来。"
+			card.show_head("摆设", Catalog.FACILITIES[id]["name"], Catalog.FACILITIES[id]["note"], _GRAY, picture)
+			card.show_text("捡来的摆设，在车里点“装修”就能摆出来。")
 		"stat":
 			_show_stat(id)
 		"crystal":
 			_show_crystal(id)
+	card.set_actions(_offers)
+	_offers.clear()
 
 
 func _show_weapon(index: int) -> void:
 	var weapon := state.weapons[index]
-	_icon.texture = Icons.icon("part:" + weapon.main_part())
-	_name.text = weapon.full_title()
-	_name.modulate = weapon.color()
-	_note.text = weapon.perk_text() if not weapon.perks.is_empty() else str(weapon.info()["note"])
-	_detail.text = weapon.summary()
+	var held := state.weapon()
+	card.show_head(Weapon.QUALITIES[weapon.quality]["name"] + ("" if weapon.level == 0 else "  强化 +%d" % weapon.level), weapon.title(), str(weapon.info()["note"]), weapon.color(), Portraits.of(weapon, true))
+	var rows: Array = [
+		_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0),
+		_compare("每秒出手", 1.0 / weapon.swing_seconds(), 1.0 / held.swing_seconds(), 1),
+		_compare("够到", weapon.reach(), held.reach(), 1, " 米")]
+	if weapon.is_gun():
+		rows = [_compare("每秒伤害", weapon.gun_dps(), held.gun_dps(), 0), _compare("射程", weapon.fire_range(), held.fire_range() if held.is_gun() else 0.0, 0, " 米"),
+			_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0)]
+	card.show_rows(rows)
+	card.show_text(weapon.perk_text(), Color("ffe3a0"))
 	if index != state.equipped:
 		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
 			state.equipped = index
@@ -297,16 +328,22 @@ func _show_weapon(index: int) -> void:
 		_done())
 
 
+## 一行数值，和手上那把差多少写在最右边，差得很小就不写。
+static func _compare(title: String, now: float, held: float, digits: int, unit := "") -> Array:
+	var pattern := "%.*f"
+	var gap := snappedf(now - held, pow(0.1, digits))
+	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
+
+
 func _show_junk(prop: String) -> void:
-	_name.text = Props.ALL[prop]["name"]
-	_note.text = "分解机能拆出：" + Catalog.describe(Props.ALL[prop]["cost"])
+	card.show_head("大件", Props.ALL[prop]["name"], "分解机能拆出：" + Catalog.describe(Props.ALL[prop]["cost"]), _GRAY, Icons.icon("junk:" + prop))
 	if _tab == Tab.BAG:
-		_detail.text = "背着走到车边会自动倒进后备箱。" if not _near_car or state.bag.is_empty() else "后备箱满了，等分解机腾地方。"
+		card.show_text("背着走到车边会自动倒进后备箱。" if not _near_car or state.bag.is_empty() else "后备箱满了，等分解机腾地方。")
 		_add_action("丢掉一件", TouchButton.Look.DANGER, func() -> void:
 			state.drop_junk(prop)
 			_done())
 		return
-	_detail.text = ("下一件就分解它。" if state.factory.urgent == prop else "在后备箱里排队等分解。") if _near_car else "离车太远，动不了后备箱。"
+	card.show_text(("下一件就分解它。" if state.factory.urgent == prop else "在后备箱里排队等分解。") if _near_car else "离车太远，动不了后备箱。")
 	if not _near_car:
 		return
 	if state.factory.urgent != prop:
@@ -321,50 +358,37 @@ func _show_junk(prop: String) -> void:
 func _show_stat(stat: String) -> void:
 	var hero := state.hero
 	var level := hero.levels[stat]
-	_name.text = "%s  %d / %d 级" % [Hero.STATS[stat]["name"], level, Hero.MAX_LEVEL]
-	_note.text = "现在：" + (hero.describe(stat) if level > 0 else "还没升过")
+	card.show_head("%d / %d 级" % [level, Hero.MAX_LEVEL], Hero.STATS[stat]["name"], "现在：" + (hero.describe(stat) if level > 0 else "还没升过"), _BLUE, Icons.icon("stat:" + stat))
 	var price := hero.cost(stat)
 	if price.is_empty():
-		_detail.text = "已经练到顶了。"
+		card.show_text("已经练到顶了。")
 		return
-	_note.text += "\n下一级：" + hero.describe(stat, level + 1)
-	var problem := hero.upgrade_problem(stat)
-	_detail.text = "升级要%s %d 颗，手上有 %d 颗。" % [Hero.CRYSTALS[price[0]]["name"], price[1], hero.crystals[price[0]]]
+	card.show_text("下一级：" + hero.describe(stat, level + 1), UiTheme.GOOD)
+	card.show_needs("升级要用", [[Icons.icon("crystal:" + price[0]), Hero.CRYSTALS[price[0]]["name"], hero.crystals[price[0]], price[1]]])
 	_add_action("升级", TouchButton.Look.PRIMARY, func() -> void:
 		if hero.upgrade(stat):
 			Sounds.play("win", -8.0)
-			_done(), problem == "")
+			_done(), hero.upgrade_problem(stat) == "")
 
 
 func _show_crystal(tier: String) -> void:
 	var hero := state.hero
-	_name.text = "%s  %d" % [Hero.CRYSTALS[tier]["name"], hero.crystals[tier]]
-	_name.modulate = Hero.CRYSTALS[tier]["color"]
-	_note.text = "打死丧尸有机会掉。夜里、精英和大块头掉得更多更好。\n用来升人物属性，也能强化武器。"
-	_detail.text = hero.merge_problem(tier)
+	card.show_head("晶体", Hero.CRYSTALS[tier]["name"], "打死丧尸有机会掉，用来升属性、强化武器。\n夜里、精英和大块头掉得更多更好。", Hero.CRYSTALS[tier]["color"], Icons.icon("crystal:" + tier))
+	card.show_rows([["手上有", "%d 颗" % hero.crystals[tier]]])
+	var problem := hero.merge_problem(tier)
 	if tier != Hero.TIERS[-1]:
 		var next: String = Hero.CRYSTALS[Hero.TIERS[Hero.TIERS.find(tier) + 1]]["name"]
-		if _detail.text == "":
-			_detail.text = "%d 颗能合成一颗%s。" % [Hero.MERGE, next]
-		_add_action("合成" + next, TouchButton.Look.NORMAL, func() -> void:
+		if problem == "":
+			problem = "%d 颗能合成一颗%s。" % [Hero.MERGE, next]
+		_add_action("合成" + next, TouchButton.Look.PRIMARY, func() -> void:
 			if hero.merge(tier):
 				Sounds.play("weld", -8.0)
 				_done(), hero.merge_problem(tier) == "")
-
-
-func _show_hero() -> void:
-	var weapon := state.weapon()
-	_hero.text = "生命 %d / %d    饱食 %d    感染 %d\n手上：%s，近战 %d%s\n%s" % [
-		ceili(state.health), roundi(state.max_health()), ceili(state.food), ceili(state.infection),
-		weapon.full_title(), roundi(state.melee_damage()),
-		"，枪每秒 %d" % roundi(weapon.gun_dps() * state.gun_power()) if weapon.is_gun() else "",
-		"  ".join(Hero.TIERS.map(func(tier: String) -> String: return "%s %d" % [Hero.CRYSTALS[tier]["name"], state.hero.crystals[tier]]))]
+	card.show_text(problem)
 
 
 func _add_action(text: String, look: TouchButton.Look, act: Callable, enabled := true) -> void:
-	var label := _actions[_calls.size()]
-	TouchUi.set_button(label, text)
-	TouchUi.set_look(label, look, enabled)
+	_offers.append([text, look, enabled])
 	_calls.append(act)
 
 
@@ -376,3 +400,57 @@ func _press_action(index: int) -> void:
 func _done() -> void:
 	refresh()
 	changed.emit()
+
+
+# ---- 左边和底下 ----
+
+## 人右边的一列：手上拿的武器。
+func _draw_slots() -> void:
+	if state == null:
+		return
+	UiTheme.draw_text(_slots, Vector2(4, 44), "属性 %d 级" % state.hero.total_level() if _tab == Tab.HERO else ("丧尸" if state.is_zombie else "幸存者"), 40, UiTheme.TEXT)
+	var weapon := state.weapon()
+	var item := UiItem.make("hand", "")
+	item.icon = Portraits.of(weapon)
+	item.glyph = "hand"
+	item.rarity = weapon.color()
+	var x := _slots.size.x - 300.0
+	ItemView.draw_cell(_slots, Rect2(x, 84, 146, 146), item, false, false)
+	UiTheme.draw_text(_slots, Vector2(x + 162, 112), "手上", 26, UiTheme.TAG)
+	var title := weapon.title()
+	UiTheme.draw_text(_slots, Vector2(x + 162, 152), title.left(5), 32, UiTheme.TEXT)
+	if title.length() > 5:
+		UiTheme.draw_text(_slots, Vector2(x + 162, 188), title.substr(5, 5), 32, UiTheme.TEXT)
+	UiTheme.draw_text(_slots, Vector2(x + 162, 222), "近战 %d" % roundi(state.melee_damage()), 26, UiTheme.DIM)
+
+
+func _draw_vitals() -> void:
+	if state == null:
+		return
+	_vitals.draw_rect(Rect2(Vector2.ZERO, _vitals.size), Color(UiTheme.INK, 0.62))
+	_vitals.draw_rect(Rect2(0, 0, _vitals.size.x, 3), Color(UiTheme.LINE, 0.5))
+	var wide := _vitals.size.x / 3.0
+	var rows: Array[Array] = [
+		["hp", "生命", str(ceili(state.health)), "/%d" % roundi(state.max_health()), UiTheme.TEXT],
+		["hunger", "饱食", str(ceili(state.food)), "/100", UiTheme.level_color(state.food / 100.0)],
+		["infection", "感染", str(ceili(state.infection)), "/100", UiTheme.SICK.lightened(0.3) if state.infection > 0.0 else UiTheme.TEXT]]
+	for i in 3:
+		var x := wide * i + 22.0
+		UiGlyph.paint(_vitals, rows[i][0], Rect2(x, 28, 48, 48), UiTheme.TEXT)
+		UiTheme.draw_text(_vitals, Vector2(x + 64, 38), rows[i][1], 27, UiTheme.DIM)
+		UiTheme.draw_text(_vitals, Vector2(x + 64, 80), rows[i][2], 38, rows[i][4])
+		UiTheme.draw_text(_vitals, Vector2(x + 68 + UiTheme.text_width(_vitals, rows[i][2], 38), 80), rows[i][3], 26, UiTheme.DIM)
+
+
+func _draw_load() -> void:
+	if state == null:
+		return
+	var storage := _tab == Tab.STORAGE
+	var have := state.factory.trunk_count() if storage else state.bag.size()
+	var room := state.build.trunk() if storage else state.bag_size()
+	_load.draw_rect(Rect2(Vector2.ZERO, _load.size), Color(UiTheme.INK, 0.62))
+	_load.draw_rect(Rect2(0, 0, _load.size.x, 3), Color(UiTheme.LINE, 0.5))
+	UiGlyph.paint(_load, "car" if storage else "bag", Rect2(22, 26, 52, 52), UiTheme.TEXT)
+	UiTheme.draw_text(_load, Vector2(94, 48), "后备箱里的大件" if storage else "背着的大件", 31, UiTheme.TEXT)
+	UiTheme.draw_text(_load, Vector2(94, 48), "%d / %d" % [have, room], 33, UiTheme.BAD_TEXT if have >= room else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _load.size.x - 120)
+	UiTheme.draw_bar(_load, Rect2(94, 66, _load.size.x - 120, 15), float(have) / maxf(1.0, room), UiTheme.DANGER if have >= room else UiTheme.ACCENT)

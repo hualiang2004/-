@@ -6,14 +6,19 @@ var id := ""
 var title := ""
 ## 对应分类 Tab 的编号。
 var category := ""
-## 右上角的小字，例如数量、等级。
+## 右下角的数字，例如数量、等级。
 var badge := ""
 var icon: Texture2D
 ## 没有图片时画哪个线条图标。
 var glyph := "loot"
 ## 现在能不能用，不能用的变暗但仍可点开看原因。
 var enabled := true
+## 名字的颜色。
 var color := UiTheme.TEXT
+## 品质色，格子的底和下边那条线用它。
+var rarity := UiTheme.LINE.darkened(0.35)
+## 左上角的黄色小牌，例如“手上”“穿着”。
+var tag := ""
 
 
 static func make(item_id: String, item_title: String, item_category := "", item_badge := "") -> UiItem:

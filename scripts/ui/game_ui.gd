@@ -24,6 +24,8 @@ var _fingers: Dictionary[int, UiTouchable] = {}
 @onready var cruise: CruiseHUD = $SafeArea/CruiseHUD
 @onready var explore: ExploreHUD = $SafeArea/ExploreHUD
 @onready var build: BuildHUD = $SafeArea/BuildHUD
+## 整屏页面放在这里：盖住三个 HUD，在弹窗下面。手指照样由这个节点分发。
+@onready var pages: Control = $Pages
 @onready var event_popup: EventPopup = $Popups/EventPopup
 @onready var inventory_popup: InventoryTransferPopup = $Popups/InventoryTransferPopup
 
@@ -65,6 +67,11 @@ func press(finger: int, at: Vector2) -> bool:
 	_fingers[finger] = hit
 	hit.touch_began(finger, at)
 	return true
+
+
+## 这个位置最上面接手指的是谁，没有返回 null。
+func topmost_at(at: Vector2) -> UiTouchable:
+	return _topmost(self, at) if is_visible_in_tree() else null
 
 
 func drag(finger: int, at: Vector2, relative: Vector2) -> bool:

@@ -1,0 +1,36 @@
+这个目录里的 SVG 图标来自 https://game-icons.net ，作者 Lorc、Delapouite 和其他贡献者。
+许可：Creative Commons 署名 3.0（CC BY 3.0），https://creativecommons.org/licenses/by/3.0/
+改动：颜色统一成白色，尺寸改成 128。游戏标题页底部有署名，换掉图标以前不能删。
+
+文件名和原来的名字：
+attack.svg  battle-axe
+bag.svg  backpack
+box.svg  cardboard-box
+build.svg  spanner
+camp.svg  camping-tent
+car.svg  caravan
+craft.svg  anvil
+decorate.svg  sofa
+drive.svg  steering-wheel
+exit.svg  exit-door
+factory.svg  factory
+fuel.svg  jerrycan
+grow.svg  upgrade
+gun.svg  turret
+hand.svg  hand
+helmet.svg  brodie-helmet
+hero.svg  person
+home.svg  home-garage
+hp.svg  hearts
+hull.svg  checked-shield
+hunger.svg  hot-meal
+infection.svg  biohazard
+light.svg  flashlight
+lock.svg  padlock
+map.svg  treasure-map
+medkit.svg  first-aid-kit
+part.svg  auto-repair
+perk.svg  bleeding-heart
+swap.svg  cycle
+vest.svg  leather-vest
+weapon.svg  crossed-swords

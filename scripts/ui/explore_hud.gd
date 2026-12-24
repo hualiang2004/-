@@ -8,7 +8,7 @@ signal attack_changed(on: bool)
 ## 浮动按钮按下和松开。拾取这类按一下就行的，只管 on 为真的那次。
 signal interact_changed(on: bool)
 signal flashlight_toggled(on: bool)
-signal bag_pressed
+signal swap_pressed
 
 @onready var stick: StickArea = %Stick
 
@@ -18,7 +18,7 @@ func _ready() -> void:
 	stick.moved.connect(move_changed.emit)
 	%Attack.held_changed.connect(attack_changed.emit)
 	%Interact.held_changed.connect(interact_changed.emit)
-	%Bag.pressed.connect(bag_pressed.emit)
+	%Swap.pressed.connect(swap_pressed.emit)
 	%Light.pressed.connect(func() -> void:
 		set_flashlight(not %Light.active)
 		flashlight_toggled.emit(%Light.active))
@@ -26,9 +26,10 @@ func _ready() -> void:
 
 
 ## 靠近能拾取的东西时调用，例如“拾取 罐头”。空文字就隐藏。
-## progress 是按住拆到几成，0 时不显示进度。
-func set_interact(text: String, progress := 0.0) -> void:
+## progress 是按住拆到几成，0 时不显示进度。hold 是要按住才行的，右边写“按住”。
+func set_interact(text: String, progress := 0.0, hold := false) -> void:
 	%Interact.text = text
+	%Interact.badge = "按住" if hold else ""
 	%Interact.visible = text != ""
 	%InteractProgress.visible = text != "" and progress > 0.0
 	%InteractProgress.value = progress
@@ -41,12 +42,6 @@ func set_crosshair(on: bool, locked := false, at: Variant = null) -> void:
 	%Crosshair.global_position = (at if at != null else get_viewport_rect().size * 0.5) - %Crosshair.size * 0.5
 
 
-## 还没有车的时候，不显示油量和车体。
-func show_car_bars(on: bool) -> void:
-	%StatBars/Fuel.visible = on
-	%StatBars/Hull.visible = on
-
-
 func set_flashlight(on: bool) -> void:
 	%Light.active = on
 
@@ -55,22 +50,20 @@ func set_attack_icon(icon: Texture2D) -> void:
 	%Attack.icon = icon
 
 
-func set_bag(badge := "") -> void:
-	%Bag.badge = badge
+## 换武器键上画下一把，没有别的武器就不显示。
+func set_swap(icon: Texture2D, on := true) -> void:
+	%Swap.visible = on
+	%Swap.icon = icon
 
 
-## 屏幕底部中间那一排格子，例如急救包、换武器。
+## 屏幕底部中间那一排格子：急救包、食物、血清。
 func set_quick(actions: Array[UiAction]) -> void:
-	set_actions(%Quick, actions, Vector2(104, 104), 22, 70)
+	set_actions(vitals.quick, actions, Vector2(96, 96), 22, 74, TouchButton.Shape.SLOT)
 
 
-## 浮动按钮旁边的附加按钮，例如“开车”。
+## 攻击键上方的附加按钮，例如“开车”。
 func set_extra(actions: Array[UiAction]) -> void:
-	set_actions(%Extra, actions, Vector2(210, 84))
-
-
-func set_top(actions: Array[UiAction]) -> void:
-	set_actions(%TopActions, actions, Vector2(108, 108), 21, 46)
+	set_actions(%Extra, actions, Vector2(120, 120), 22, 54, TouchButton.Shape.ROUND)
 
 
 func attack_button() -> TouchButton:
@@ -81,8 +74,8 @@ func interact_button() -> TouchButton:
 	return %Interact
 
 
-func bag_button() -> TouchButton:
-	return %Bag
+func swap_button() -> TouchButton:
+	return %Swap
 
 
 func light_button() -> TouchButton:
@@ -93,13 +86,10 @@ func _on_changed(field: StringName) -> void:
 	super(field)
 	match field:
 		&"car_angle":
-			%ReturnArrow.turn = data.car_angle
 			%Compass.home = data.car_angle
 		&"bearings":
 			%Compass.bearings = data.bearings
 		&"heading":
 			%Compass.heading = data.heading
 		&"car_distance":
-			%ReturnPanel.visible = data.car_distance >= 0
-			%ReturnText.text = "载具 %d 米" % data.car_distance
 			%Compass.show_home = data.car_distance >= 0

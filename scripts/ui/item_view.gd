@@ -5,7 +5,7 @@ extends UiTouchable
 ## 格子全部自己画，几十件也只算一个控件。
 
 signal item_pressed(id: String)
-## 横排时把一格往上拖出栏外，用来直接拖进车里。之后手指归 3D 那边管。
+## 横排时把一格往上拖出栏外（竖排是往右，要打开 drags_out），用来直接拖进车里。之后手指归 3D 那边管。
 signal item_dragged_out(id: String)
 
 const _TAP := 16.0
@@ -13,9 +13,17 @@ const _TAP := 16.0
 @export var horizontal := true
 @export var cell := Vector2(128, 132)
 @export var gap := 8.0
+## 格子下面写不写名字。背包里名字写在右边的说明卡上，格子只放图。
+@export var titled := true
+
+## 竖排时能不能往右拖出去，焊接界面用。
+@export var drags_out := false
 
 var items: Array[UiItem] = []
 var chosen := ""
+
+## 品质色和选没选中 -> 底板，格子一多就省得每次重做。
+static var _plates: Dictionary[String, CutBox] = {}
 
 var _scroll := 0.0
 var _speed := 0.0
@@ -61,7 +69,7 @@ func reveal(id: String) -> Vector2:
 				_scroll_to(_scroll + low)
 			elif high > 0.0:
 				_scroll_to(_scroll + high)
-			return global_position + _cell_rect(i).get_center()
+			return get_global_transform() * _cell_rect(i).get_center()
 	return Vector2.INF
 
 
@@ -73,7 +81,8 @@ func touch_began(finger: int, at: Vector2) -> void:
 	_last = at
 	_travel = 0.0
 	_speed = 0.0
-	_picked = _item_at(at - global_position)
+	queue_redraw()
+	_picked = _item_at(get_global_transform().affine_inverse() * at)
 
 
 func touch_moved(finger: int, at: Vector2, _relative: Vector2) -> void:
@@ -82,13 +91,13 @@ func touch_moved(finger: int, at: Vector2, _relative: Vector2) -> void:
 	var step := at - _last
 	_last = at
 	_travel = maxf(_travel, at.distance_to(_pressed_at))
-	if horizontal and _picked != "" and at.y < global_position.y - 10.0:
+	if _picked != "" and (at.y < global_position.y - 10.0 if horizontal else drags_out and at.x > get_global_rect().end.x + 10.0):
 		var id := _picked
 		_picked = ""
 		item_dragged_out.emit(id)
 		return
 	if _travel > _TAP and (not horizontal or _picked != "" or at.y >= global_position.y):
-		var along := -step.x if horizontal else -step.y
+		var along := (-step.x if horizontal else -step.y) / get_global_transform().get_scale().x
 		_speed = along / maxf(get_process_delta_time(), 0.001)
 		_scroll_to(_scroll + along)
 
@@ -126,26 +135,47 @@ func _scroll_to(target: float) -> void:
 
 
 func _draw() -> void:
-	var font := get_theme_default_font()
-	var normal := UiTheme.edge_box(Color(UiTheme.GLASS, 0.5), UiTheme.LINE, SIDE_BOTTOM, 2)
-	var picked := UiTheme.edge_box(Color(1, 1, 1, 0.20), Color.WHITE, SIDE_BOTTOM, 2)
 	for i in items.size():
 		var area := _cell_rect(i)
-		if not Rect2(Vector2.ZERO, size).intersects(area):
-			continue
-		var item := items[i]
-		var fade := 1.0 if item.enabled else 0.45
-		draw_style_box(picked if item.id == chosen else normal, area)
-		if item.id == chosen:
-			UiTheme.draw_corners(self, area.grow(-2.0))
-		var side := area.size.y - 42.0
-		var picture := Rect2(area.position + Vector2((area.size.x - side) * 0.5, 6), Vector2.ONE * side)
-		if item.icon != null:
-			draw_texture_rect(item.icon, picture, false, Color(1, 1, 1, fade))
-		else:
-			UiGlyph.paint(self, item.glyph, picture.grow(-side * 0.18), Color(UiTheme.DIM, fade))
-		draw_string(font, area.position + Vector2(4, area.size.y - 10), item.title, HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 21, Color(item.color, maxf(fade, 0.65)))
-		if item.badge != "":
-			var at := area.position + Vector2(4, 24)
-			draw_string_outline(font, at, item.badge, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 21, 8, Color(0, 0, 0, 0.7))
-			draw_string(font, at, item.badge, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 21, UiTheme.TEXT)
+		if Rect2(Vector2.ZERO, size).intersects(area) and items[i].id != chosen:
+			draw_cell(self, area, items[i], false, titled)
+	# 选中的外面有一圈光，最后画才不会被旁边的格子盖住。
+	for i in items.size():
+		if items[i].id == chosen:
+			draw_cell(self, _cell_rect(i).grow(-4.0), items[i], true, titled)
+	_draw_thumb()
+
+
+## 右边或者下边一条细线，看得出后面还有多少。
+func _draw_thumb() -> void:
+	var step := (cell.x if horizontal else cell.y) + gap
+	var whole := (items.size() if horizontal else ceili(items.size() / float(_columns()))) * step - gap
+	var seen := size.x if horizontal else size.y
+	if whole <= seen + 1.0:
+		return
+	var long := seen * seen / whole
+	var from := _scroll / whole * seen
+	draw_rect(Rect2(from, size.y - 4.0, long, 4.0) if horizontal else Rect2(size.x - 5.0, from, 5.0, long), Color(UiTheme.LINE, 0.6))
+
+
+## 画一个格子。别的自绘控件也用它。
+static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, with_title := true) -> void:
+	var key := "%s%s" % [item.rarity.to_html(), picked]
+	if not _plates.has(key):
+		_plates[key] = UiTheme.cell(item.rarity, picked)
+	canvas.draw_style_box(_plates[key], area)
+	var fade := 1.0 if item.enabled else 0.45
+	var side := minf(area.size.x, area.size.y - (40.0 if with_title else 6.0)) - 12.0
+	var picture := Rect2(area.position + Vector2((area.size.x - side) * 0.5, 6), Vector2.ONE * side)
+	if item.icon != null:
+		canvas.draw_texture_rect(item.icon, picture.grow(-side * 0.02), false, Color(1, 1, 1, fade))
+	else:
+		UiGlyph.paint(canvas, item.glyph, picture.grow(-side * 0.12), Color(UiTheme.DIM, fade))
+	if with_title:
+		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 15), item.title, 23, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
+	if item.badge != "":
+		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - (44.0 if with_title else 13.0)), item.badge, 28, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 14)
+	if item.tag != "":
+		var wide := UiTheme.text_width(canvas, item.tag, 22)
+		canvas.draw_rect(Rect2(area.position, Vector2(wide + 16, 29)), UiTheme.ACCENT)
+		UiTheme.draw_text(canvas, area.position + Vector2(8, 22), item.tag, 22, UiTheme.ON_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)

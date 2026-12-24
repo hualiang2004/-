@@ -33,8 +33,9 @@ func open(categories: Array[Array]) -> void:
 	_tabs.clear()
 	for pair: Array in [[ALL, "全部"]] + categories:
 		var tab := TouchButton.new()
-		tab.custom_minimum_size = Vector2(116, 60)
-		tab.font_size = 26
+		tab.shape = TouchButton.Shape.CHIP
+		tab.custom_minimum_size = Vector2(140, 70)
+		tab.font_size = 31
 		tab.text = pair[1]
 		tab.pressed.connect(_on_tab.bind(pair[0]))
 		%Tabs.add_child(tab)
