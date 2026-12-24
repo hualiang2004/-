@@ -11,7 +11,6 @@ var badge := ""
 var active := false
 var look := TouchButton.Look.NORMAL
 var enabled := true
-var urgent := false
 
 
 static func make(action_id: String, title: String, new_look := TouchButton.Look.NORMAL, picture: Texture2D = null) -> UiAction:

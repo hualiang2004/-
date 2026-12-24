@@ -77,7 +77,6 @@ func set_actions(holder: Container, actions: Array[UiAction], button_size: Vecto
 		button.active = action.active
 		button.look = action.look
 		button.disabled = not action.enabled
-		button.urgent = action.urgent
 		if button.get_index() != i:
 			holder.move_child(button, i)
 

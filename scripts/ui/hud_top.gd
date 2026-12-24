@@ -1,7 +1,7 @@
 @tool
 class_name HudTop
 extends Control
-## 三个 HUD 共用的上半部分。左上：人物等级、主线任务、正在攒的东西；右上：菜单、车的等级和耐久、时间和警示灯。
+## 三个 HUD 共用的上半部分。左上：人物等级、主线任务、正在攒的东西；右上：菜单、车的等级和耐久、时间。
 ## 只读 UiData。铺满整个 HUD，自己不接手指，接手指的只有菜单按钮。
 
 const LEFT := 440.0
@@ -31,6 +31,9 @@ var _car_face := Control.new()
 var _clock := PanelContainer.new()
 var _clock_face := Control.new()
 var _track_left := 0.0
+## 车刚挨了打：耐久条抖一下、变红，从 1 降到 0。
+var _jolt := 0.0
+var _last_hull := -1.0
 
 
 func _init() -> void:
@@ -46,6 +49,9 @@ func _process(delta: float) -> void:
 	var clear := 1.0 if keep_track else clampf(_track_left, 0.0, 1.0)
 	_track.visible = data.track_title != "" and clear > 0.0
 	_track.modulate.a = clear
+	if _jolt > 0.0:
+		_jolt = maxf(0.0, _jolt - delta * 2.5)
+		_car_face.queue_redraw()
 
 
 ## 让“正在攒”再出来一会儿。
@@ -75,9 +81,13 @@ func show_field(field: StringName) -> void:
 			_supplies.text = data.supplies
 			_supplies.visible = data.supplies != ""
 		&"car_name", &"car_level", &"car_distance", &"hull", &"fuel":
+			if field == &"hull":
+				if data.hull < _last_hull:
+					_jolt = 1.0
+				_last_hull = data.hull
 			_car.visible = data.car_name != ""
 			_car_face.queue_redraw()
-		&"clock", &"clock_note", &"night", &"threat_level":
+		&"clock", &"night":
 			_clock.visible = data.clock != ""
 			_clock_face.queue_redraw()
 
@@ -126,19 +136,16 @@ func _draw_car() -> void:
 		UiTheme.draw_text(_car_face, Vector2(x, 27), "%d 米" % data.car_distance, 28, UiTheme.TAG, HORIZONTAL_ALIGNMENT_RIGHT, wide, 0)
 	var pairs: Array[Array] = [["hull", data.hull, Color("3fbf83")], ["fuel", data.fuel, UiTheme.XP]]
 	for i in 2:
-		var ink: Color = pairs[i][2] if pairs[i][1] >= 25.0 else UiTheme.DANGER
-		var at := Vector2(x + i * wide * 0.5, 42)
+		var hit := _jolt if i == 0 else 0.0
+		var ink: Color = (pairs[i][2] if pairs[i][1] >= 25.0 else UiTheme.DANGER).lerp(UiTheme.DANGER, hit)
+		var at := Vector2(x + i * wide * 0.5 + sin(hit * 26.0) * hit * 7.0, 42)
 		UiGlyph.paint(_car_face, pairs[i][0], Rect2(at, Vector2(28, 28)), UiTheme.TEXT if pairs[i][1] >= 25.0 else UiTheme.DANGER)
 		UiTheme.draw_bar(_car_face, Rect2(at + Vector2(36, 8), Vector2(wide * 0.5 - 50, 13)), pairs[i][1] / 100.0, ink)
 
 
 func _draw_clock() -> void:
-	var alarm := data.threat_level != UiData.ThreatLevel.NONE
-	var wide := _clock_face.size.x
 	UiGlyph.paint(_clock_face, "night" if data.night else "day", Rect2(0, 2, 30, 30), UiTheme.TAG if data.night else UiTheme.ACCENT)
-	UiTheme.draw_text(_clock_face, Vector2(40, 27), data.clock, 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
-	UiTheme.draw_text(_clock_face, Vector2(40, 27), UiData.THREAT_NAMES[data.threat_level] if alarm else data.clock_note, 26,
-		UiTheme.BAD_TEXT if alarm else Color("ffe3a0"), HORIZONTAL_ALIGNMENT_RIGHT, wide - 40, 5)
+	UiTheme.draw_text(_clock_face, Vector2(40, 27), data.clock, 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _clock_face.size.x - 40, 5)
 
 
 # ---- 搭界面 ----
@@ -196,14 +203,14 @@ func _build_right() -> void:
 	menu.add_theme_constant_override("separation", 8)
 	_right.add_child(menu)
 	var back := CutBox.make(Color(UiTheme.INK, 0.44), Color(UiTheme.INK, 0.78), 0.0, CutBox.Flow.RIGHT).pad(16, 6)
-	for pair: Array in [[_car, _car_face, 74.0, back, _draw_car],
-			[_clock, _clock_face, 34.0, CutBox.make(Color(UiTheme.INK, 0.0), Color(UiTheme.INK, 0.7), 0.0, CutBox.Flow.RIGHT).pad(16, 4), _draw_clock]]:
+	for pair: Array in [[_car, _car_face, RIGHT - 32.0, 74.0, back, _draw_car],
+			[_clock, _clock_face, 200.0, 34.0, CutBox.make(Color(UiTheme.INK, 0.0), Color(UiTheme.INK, 0.7), 0.0, CutBox.Flow.RIGHT).pad(16, 4), _draw_clock]]:
 		_right.add_child(pair[0])
 		pair[0].size_flags_horizontal = Control.SIZE_SHRINK_END
-		pair[0].add_theme_stylebox_override("panel", pair[3])
+		pair[0].add_theme_stylebox_override("panel", pair[4])
 		pair[0].add_child(pair[1])
-		pair[1].custom_minimum_size = Vector2(RIGHT - 32.0, pair[2])
-		pair[1].draw.connect(pair[4])
+		pair[1].custom_minimum_size = Vector2(pair[2], pair[3])
+		pair[1].draw.connect(pair[5])
 	for node: Control in find_children("*", "Control", true, false):
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 

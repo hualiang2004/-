@@ -13,15 +13,12 @@ func _init(main: Main) -> void:
 
 func refresh() -> void:
 	_main.hud.show_foes(_main.get_viewport().get_camera_3d(), _main.battle.foes if _main.battle.visible else ([] as Array[Zombie]))
-	_main.hud.show_threats(_main.get_viewport().get_camera_3d(), _main.battle.threats() if _main.battle.visible else ([] as Array[Dictionary]))
 	_status_left -= _main.get_process_delta_time()
 	if _status_left <= 0.0:
 		# 数字不用每帧都算。
 		_status_left = 0.15
 		_main.hud.show_status(_main.state, _main.stats.summary() if Playtest.is_on() else "")
-	_main.hud.set_threat(UiData.ThreatLevel.ZOMBIE if _main.battle.visible and _main.battle.hunting_count() > 0 else UiData.ThreatLevel.NONE)
-	_main.hud.set_camp("" if not _main.state.build.is_home() or not _main.state.build.has_camp() or not _main._can_camp() else ("收营地" if _main.car.camp.is_out() else "展开营地"),
-		_main.state.clock.is_night() and not _main.car.camp.is_out())
+	_main.hud.set_camp("" if not _main.state.build.is_home() or not _main.state.build.has_camp() or not _main._can_camp() else ("收营地" if _main.car.camp.is_out() else "展开营地"))
 	_main.hud.set_objective(Quests.step(_main.state)["text"], Quests.side_text(_main.state))
 	_main.hud.set_marker(null, null, 0.0)
 	var goal: Variant = _main._target_position()

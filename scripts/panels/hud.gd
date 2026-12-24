@@ -12,10 +12,6 @@ signal store_all_requested(category: String)
 const _TOAST_SECONDS := 3.6
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
 const _FAST := 1.6
-## 离屏幕边缘多近就算在画面外。
-const _EDGE := 24.0
-## 头顶的高度是胸口的几倍，见 Zombie.chest()。
-const _HEAD := 2.06
 const _SLOW := 0.4
 
 @export var controls: TouchControls
@@ -41,7 +37,6 @@ var _fade := ColorRect.new()
 var _bars_layer := Control.new()
 var _foe_bars: Array[Array] = []
 ## 指出谁在打车，和血条一起显示、一起隐藏。
-var threat_marks := ThreatMarks.new()
 var _toast: Label
 var _toast_left := 0.0
 var _alert: Label
@@ -70,7 +65,6 @@ var _tracked := ""
 ## 有没有别的武器能换，下一把长什么样。
 var _spare: Texture2D
 var _camp_text := ""
-var _camp_urgent := false
 
 
 func _ready() -> void:
@@ -82,8 +76,6 @@ func _ready() -> void:
 	_root.add_child(_bars_layer)
 	_bars_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bars_layer.draw.connect(_draw_foe_bars)
-	_bars_layer.add_child(threat_marks)
-	threat_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(Portraits.new())
 	_root.add_child(_walking)
 	_walking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -270,8 +262,6 @@ func show_status(state: GameState, stats: String) -> void:
 	data.car_name = "" if state.build.stage == CarBuild.Stage.PARTS else (Catalog.BODIES[state.build.body]["name"] if state.build.is_home() else "骨架车")
 	data.clock = state.clock.text().replace("  ", " ")
 	data.night = state.clock.is_night()
-	var until := fposmod((DayClock.DAWN if data.night else DayClock.DUSK) - state.clock.hour, 24.0)
-	data.clock_note = "离天%s %d 小时" % ["亮" if data.night else "黑", ceili(until)]
 	data.supplies = stats
 	# 走路时左边留空，只在车里显示分解机的进度。
 	var working := state.factory.jobs.has("grinder") and ui.state.base_mode != UIStateManager.Mode.EXPLORE
@@ -330,19 +320,14 @@ static func _short_of(state: GameState, id: String) -> Array:
 	return result
 
 
-func set_threat(level: UiData.ThreatLevel) -> void:
-	ui.data.threat_level = level
-
-
 func set_objective(text: String, side := "") -> void:
 	ui.data.objective = text
 	ui.data.side_note = side
 
 
 ## 展开营地的按钮，空文字表示没有营地或者离车太远。
-func set_camp(text: String, urgent: bool) -> void:
+func set_camp(text: String) -> void:
 	_camp_text = text
-	_camp_urgent = urgent
 
 
 ## 站在车里：建造模式的管理页。use 是手边的东西能做什么，up、down 是梯子。
@@ -432,7 +417,6 @@ func _corner_actions() -> Array[UiAction]:
 	if _camp_text != "":
 		var camp := UiAction.make("camp", _camp_text)
 		camp.glyph = "camp"
-		camp.urgent = _camp_urgent
 		actions.append(camp)
 	return actions
 
@@ -465,30 +449,6 @@ func _draw_foe_bars() -> void:
 		UiTheme.draw_bar(_bars_layer, Rect2(at, Vector2(wide, 9)), bar[1], UiTheme.DANGER)
 
 
-## 最近两秒真的打中了车、人或护栏的丧尸，格式见 Battle.threats()。
-func show_threats(camera: Camera3D, threats: Array[Dictionary]) -> void:
-	var hits: Array[ThreatMarks.Hit] = []
-	var frame := Rect2(Vector2.ZERO, _root.size).grow(-_EDGE)
-	for threat in threats:
-		var chest: Vector3 = threat["at"]
-		var hit := ThreatMarks.Hit.new()
-		hit.fence = threat["on"] == "fence"
-		hit.fresh = threat["fresh"]
-		if camera.is_position_behind(chest):
-			# 身后的只看水平方向：正左正右贴着两边，越靠正后方越朝下。
-			var flat := (chest - camera.global_position).rotated(Vector3.UP, -camera.global_rotation.y)
-			hit.way = Vector2(flat.x * _root.size.aspect(), maxf(flat.z, 0.01))
-		else:
-			var at := camera.unproject_position(chest)
-			hit.way = at - _root.size * 0.5
-			hit.seen = frame.has_point(at)
-			hit.at = camera.unproject_position(Vector3(chest.x, chest.y * _HEAD, chest.z))
-			# 贴着镜头时头顶在画面外，标记留在画面上沿。
-			hit.at.y = maxf(hit.at.y, _EDGE * 2.0)
-		hits.append(hit)
-	threat_marks.show_hits(hits)
-
-
 ## 目标的方位标。at 是屏幕位置，behind 表示在身后。
 func set_marker(camera: Camera3D, target: Variant, distance: float) -> void:
 	_marker.visible = target != null and distance > 3.0
@@ -514,7 +474,7 @@ func show_toast(text: String) -> void:
 	_toast_left = _TOAST_SECONDS
 
 
-## 屏幕中间的大字，例如第几波。
+## 屏幕中间的大字，例如点亮了什么。
 func show_alert(text: String, danger := false) -> void:
 	_alert.add_theme_stylebox_override("normal", UiTheme.band_box(Color(0.62, 0.10, 0.07) if danger else UiTheme.INK))
 	_alert.text = text

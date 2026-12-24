@@ -5,11 +5,8 @@ extends RefCounted
 
 signal changed(field: StringName)
 
-enum ThreatLevel { NONE, ZOMBIE, STORM, RAIDER }
 ## 路线前方是什么，决定预警图标。
 enum Poi { NONE, LOOT, WRECK, ZOMBIE, PLACE }
-
-const THREAT_NAMES: Dictionary[int, String] = {0: "安全", 1: "丧尸逼近", 2: "酸雨将至", 3: "掠夺者"}
 
 # ---- 核心数值 ----
 
@@ -32,8 +29,6 @@ var power_used := 0:
 	set(value): power_used = _keep(&"power_used", power_used, value)
 var power_max := 0:
 	set(value): power_max = _keep(&"power_max", power_max, value)
-var threat_level := ThreatLevel.NONE:
-	set(value): threat_level = _keep(&"threat_level", threat_level, value)
 
 # ---- 等级和手上的东西 ----
 
@@ -110,9 +105,6 @@ var track_needs: Array = []:
 	set(value): track_needs = _keep(&"track_needs", track_needs, value)
 var clock := "":
 	set(value): clock = _keep(&"clock", clock, value)
-## 离天黑、天亮还有多久。
-var clock_note := "":
-	set(value): clock_note = _keep(&"clock_note", clock_note, value)
 var night := false:
 	set(value): night = _keep(&"night", night, value)
 

@@ -51,7 +51,6 @@ func _ready() -> void:
 	data.poi_distance = 480
 	data.car_distance = 36
 	data.clock = "第 3 天  17:20"
-	data.clock_note = "离天黑 9 小时"
 	data.objective = "去镇上的诊所，从冷柜里取出病毒样本"
 	data.objective_distance = 128
 	data.level = 7
@@ -145,7 +144,6 @@ func _on_key(key: Key) -> void:
 		KEY_F4: run("fuel")
 		KEY_F5: run("hull")
 		KEY_F6: run("hp")
-		KEY_F7: run("threat")
 		KEY_F8: run("roadblock")
 		KEY_F9: run("storm")
 		KEY_F10: run("bag")
@@ -165,7 +163,6 @@ func run(command: String) -> void:
 		"fuel": data.fuel = data.fuel - 15 if data.fuel > 0 else 100.0
 		"hull": data.hull = data.hull - 15 if data.hull > 0 else 100.0
 		"hp": data.hp = data.hp - 15 if data.hp > 0 else 100.0
-		"threat": data.threat_level = ((data.threat_level + 1) % 4) as UiData.ThreatLevel
 		"power": data.power_used = (data.power_used + 2) % 9
 		"stage": data.car_level = data.car_level % 7 + 1
 		"roadblock": open_roadblock()
@@ -181,7 +178,6 @@ func open_roadblock() -> void:
 
 
 func open_storm() -> void:
-	ui.data.threat_level = UiData.ThreatLevel.STORM
 	ui.event_popup.open("acid_rain", "酸雨要来了", "云层发黄，十分钟内会下酸雨，车体会被腐蚀。", [
 		["加速冲出去", func() -> void: ui.data.fuel -= 12],
 		["停车等雨过去", func() -> void: ui.data.hunger -= 10]], "storm")
@@ -274,7 +270,7 @@ func _build_test_bar() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	bar.position += Vector2(28, -120)
 	for pair: Array in [["cruise", "巡航"], ["explore", "搜刮"], ["build", "建造"], ["fuel", "扣油"], ["hull", "扣耐久"], ["hp", "扣血"],
-			["threat", "换威胁"], ["roadblock", "路障"], ["storm", "酸雨"], ["bag", "背包"], ["power", "用电"], ["stage", "车等级"]]:
+			["roadblock", "路障"], ["storm", "酸雨"], ["bag", "背包"], ["power", "用电"], ["stage", "车等级"]]:
 		var button := TouchButton.new()
 		button.text = pair[1]
 		button.font_size = 22

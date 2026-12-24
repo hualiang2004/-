@@ -115,7 +115,6 @@ func _ready() -> void:
 	forge.closed.connect(_close_garage)
 	driver.picked.connect(_on_driver_picked)
 	driver.route_ended.connect(_on_route_ended)
-	shop.door_broken.connect(func() -> void: hud.show_alert("门被砸开了", true))
 	hud.map_panel.closed.connect(hud.map_panel.close)
 	hud.map_panel.pin_pressed.connect(func(at: Vector3) -> void:
 		state.pin = at
@@ -157,12 +156,9 @@ func _ready() -> void:
 		hud.ui.inventory_popup.open(_JUNK_KINDS)
 		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
-	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子", true))
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
-	battle.wave_started.connect(func(index: int, total: int) -> void:
-		hud.show_alert("第 %d 波尸潮" % (index + 1) if index < total - 1 else "最后一波尸潮", true))
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
@@ -1155,17 +1151,9 @@ func _skip_hours(hours: float) -> void:
 			_on_dawn()
 
 
+## 天黑、尸潮、门破了都不出字，花凉要玩家自己看、自己听。
 func _on_dusk() -> void:
 	Sounds.play("horde", -10.0)
-	hud.show_alert("合成机响了，守到天亮" if state.siege else "天黑了", true)
-	var waves := state.night_waves().size()
-	if not state.build.is_home():
-		var plan := "尸潮会冲着你来，躲进铺子守住门" if waves > 0 else "今晚没有尸潮，只有零星几只在转悠"
-		hud.show_toast(plan + ("。去草床上睡到天亮" if state.lit.has("straw") and waves == 0 else ("。先封上门" if not state.lit.has("board") else "")))
-	elif state.build.has_camp() and not car.camp.is_out() and not flow.is_moving():
-		hud.show_toast("今晚会有 %d 波尸潮冲着车来\n点右上角“展开营地”，把护栏竖起来" % waves)
-	else:
-		hud.show_toast("丧尸变多了，也更凶了。今晚会有 %d 波尸潮冲着车来" % waves)
 	_play_ambience()
 	battle.start_night()
 	battle.visible = true

@@ -78,13 +78,6 @@ enum Shape {
 		if active != value:
 			active = value
 			_refresh()
-## 一亮一灭提醒玩家。
-@export var urgent := false:
-	set(value):
-		if urgent != value:
-			urgent = value
-			set_process(value)
-			self_modulate = Color.WHITE
 ## 图标和字的颜色，透明表示按样子自己挑。
 @export var tint := Color.TRANSPARENT:
 	set(value):
@@ -115,12 +108,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	set_process(urgent)
 	_refresh()
-
-
-func _process(_delta: float) -> void:
-	self_modulate = Color.WHITE.lerp(Color(2.4, 1.7, 0.6), UiTheme.pulse())
 
 
 func is_held() -> bool:
