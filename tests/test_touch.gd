@@ -1037,11 +1037,29 @@ func _test_quick_bar() -> void:
 	var last := state.weapons.size() - 1
 	await _menu("bag")
 	await _tap(panel.grid().button("weapon:%d" % last))
+	var owned := state.weapons.size()
 	await _tap(panel.action_button(0))
+	await _tap(panel.action_button(0))
+	_check(state.weapons.size() == owned, "连点两下不会把刚拿起来的武器拆了")
 	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) in range(4), "拿在手上就进左边四格")
 	await _tap(panel.close_button())
 	await _seconds(0.3)
 	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
+	# 八格全是亲手放的：一格不动，请玩家自己点一格换。
+	for i in 4:
+		state.quick.put(state, i, "weapon:%d" % i)
+	for i in range(4, 8):
+		state.quick._slots[i] = "supply:serum"
+	state.equipped = 0
+	await _menu("bag")
+	await _tap(panel.grid().button("weapon:%d" % last))
+	await _tap(panel.action_button(0))
+	_check(state.equipped == last and state.quick.key(state, 1) == "weapon:1" and panel._picking != "", "满了就等玩家挑一格")
+	await _tap(panel.bar_slot(1))
+	_check(state.quick.key(state, 1) == "weapon:%d" % last, "点哪格换哪格")
+	state.quick = QuickBar.new()
+	await _tap(panel.close_button())
+	await _seconds(0.3)
 	await _menu("bag")
 	var slots: Array = range(8).map(func(i: int) -> Vector2: return panel.bar_slot(i).get_global_rect().get_center())
 	# 按住一会儿拎起来，拖到第八格。
@@ -1229,11 +1247,11 @@ func _test_treasure() -> void:
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "quick" and state.gems["quick"] == 0, "点晶体能直接镶到手上那把")
 	await _tap(panel.grid().button("weapon:0"))
-	await _tap(panel.action_button(1))
+	await _tap(panel.action_button(2))
 	await _tap(panel.card.choice(panel._gems_for(state.weapons[0]).find("pierce")))
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "pierce" and state.gems["quick"] == 1, "能换一颗，原来那颗退回背包")
-	await _tap(panel.action_button(1))
+	await _tap(panel.action_button(2))
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "" and state.gems["pierce"] == 1, "能取下来")
 	await _tap(panel.nav_button("tree"))

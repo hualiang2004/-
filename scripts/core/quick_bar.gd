@@ -147,7 +147,7 @@ func _welcome(state: GameState, wanted: String, home: String) -> void:
 	if home == "supply":
 		for index: int in _HOMES[home]:
 			var other: Variant = _slots[index]
-			if other is String and other.begins_with("kit:"):
+			if other is String and other.begins_with("kit:") and not _mine.has(other):
 				_noted[other] = false
 				_slots[index] = thing
 				return

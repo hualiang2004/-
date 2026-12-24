@@ -403,6 +403,9 @@ func _show_weapon(index: int) -> void:
 				# 八格都是自己排的，让玩家挑一格换。
 				_picking = _chosen
 			_done())
+	else:
+		# 占住第一个键的位置，免得连点两下“拿在手上”就把它拆了。
+		_add_action("正拿在手上", TouchButton.Look.NORMAL, Callable(), false)
 	_add_action("拆成部件", TouchButton.Look.DANGER, func() -> void:
 		Sounds.play("break", -6.0)
 		state.scrap_weapon(index)

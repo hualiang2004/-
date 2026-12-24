@@ -283,9 +283,11 @@ func _on_weapon(index: int) -> void:
 func _on_equip() -> void:
 	if weapon() == null or is_rolling():
 		return
-	state.take_up(_index)
+	var fits := state.take_up(_index)
 	Sounds.play("pickup", -6.0)
 	_changed()
+	if not fits:
+		_panel.show_hint("快捷栏满了，去背包里挑一格换")
 
 
 func _on_turret() -> void:
