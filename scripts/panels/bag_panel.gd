@@ -8,11 +8,15 @@ signal changed
 signal use_pressed(id: String)
 ## 打开背包和后备箱对倒的弹窗。
 signal transfer_pressed
+## 把背包里的一件拿出来摆，key 见 CarBuild.packed()。
+signal place_pressed(key: String)
+## 把家里摆着的一样设施收回背包。
+signal pack_pressed(id: String)
 
 enum Tab { BAG, STORAGE, HERO }
 
 ## 背包里的分类。car 是车上的储物箱。
-const _KINDS: Array[Array] = [["all", "全部"], ["weapon", "武器"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
+const _KINDS: Array[Array] = [["all", "全部"], ["kit", "摆设"], ["weapon", "武器"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
 const _GRAY := Color("5f7d8e")
 const _BLUE := Color("3f9fe0")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
@@ -87,7 +91,7 @@ func _ready() -> void:
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_chip_row)
 	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(117, 76), 32, TouchButton.Shape.CHIP)
+		var chip := _button(_chip_row, pair[1], Vector2(101, 76), 30, TouchButton.Shape.CHIP)
 		chip.pressed.connect(_on_kind.bind(pair[0]))
 		_chips[pair[0]] = chip
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -131,6 +135,11 @@ func tab_button(index: int) -> TouchButton:
 	return _chips["car" if index == Tab.STORAGE else "all"]
 
 
+## 背包里按种类挑的那一排：all、kit、weapon、armor……
+func kind_button(kind: String) -> TouchButton:
+	return _chips[kind]
+
+
 func action_button(index: int) -> TouchButton:
 	return card.action(index)
 
@@ -172,8 +181,8 @@ func refresh() -> void:
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:"))
-			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "这一类还没有。")
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" and not tile.key.begins_with("station:") or _kind == "kit" and tile.key.begins_with("station:") or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:"))
+			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "没有等着摆的东西。\n在“成长”和“改造”里做。" if _kind == "kit" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
 			tiles = _storage_tiles()
@@ -206,8 +215,20 @@ func _crystals() -> Array[Array]:
 	return result
 
 
+## 等着摆的排在最前面，刚做好的一打开就看得见；“摆设”那一类里还列出家里已经摆着的。
 func _bag_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
+	var packed := state.build.packed()
+	for key in packed:
+		var tile := _tile("kit:" + key, Kits.title(key), str(packed[key]) if packed[key] > 1 else "")
+		tile.icon = Kits.icon(key)
+		tile.tag = "可摆"
+		tiles.append(tile)
+	for id in state.build.homestead.placed:
+		var tile := _tile("station:" + id, Homestead.title(id), "")
+		tile.icon = Homestead.icon(id)
+		tile.tag = "已摆"
+		tiles.append(tile)
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
 		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
@@ -250,9 +271,6 @@ func _storage_tiles() -> Array[TileGrid.Tile]:
 		tiles.append(tile)
 	for prop in state.factory.trunk:
 		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "%d" % state.factory.trunk[prop]))
-	for id in state.build.found:
-		if state.build.found[id] > 0:
-			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], "%d" % state.build.found[id]))
 	return tiles
 
 
@@ -332,9 +350,14 @@ func _show_detail() -> void:
 				_add_action("全部丢掉", TouchButton.Look.DANGER, func() -> void:
 					state.drop_chips(id)
 					_done())
-		"facility":
-			card.show_head("摆设", Catalog.FACILITIES[id]["name"], Catalog.FACILITIES[id]["note"], _GRAY, picture)
-			card.show_text("捡来的摆设，在车里点“装修”就能摆出来。")
+		"kit":
+			_show_kit(_chosen.trim_prefix("kit:"))
+		"station":
+			card.show_head("家里摆着", Homestead.title(id), Kits.note("home:" + id), _BLUE, Icons.icon(Homestead.icon(id)))
+			_add_action("挪个地方", TouchButton.Look.PRIMARY, func() -> void: _place("home:" + id))
+			_add_action("收回背包", TouchButton.Look.NORMAL, func() -> void:
+				pack_pressed.emit(id)
+				_done())
 		"stat":
 			_show_stat(id)
 		"crystal":
@@ -432,6 +455,24 @@ static func _compare(title: String, now: float, held: float, digits: int, unit :
 	var pattern := "%.*f"
 	var gap := snappedf(now - held, pow(0.1, digits))
 	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
+
+
+## 等着摆的一件：拿去摆，或者拆成材料。
+func _show_kit(key: String) -> void:
+	var level := int(key.get_slice("/", 1)) if key.contains("/") else 1
+	card.show_head("等着摆", Kits.title(key) + ("  %d 级" % level if level > 1 else ""), Kits.note(key), _BLUE, Icons.icon(Kits.icon(key)))
+	card.show_text(Kits.where(key))
+	_add_action("摆放", TouchButton.Look.PRIMARY, _place.bind(key))
+	if state.build.recycle_problem(key) == "":
+		_add_action("拆成材料", TouchButton.Look.DANGER, func() -> void:
+			Sounds.play("break", -8.0)
+			state.build.recycle(key)
+			_done())
+
+
+func _place(key: String) -> void:
+	closed.emit()
+	place_pressed.emit(key)
 
 
 ## 壳里还剩多少材料，拆的时候已经掰走一半。

@@ -6,8 +6,8 @@ func run() -> void:
 	SaveFile.new(TEST_SAVE).erase()
 	await _start_game()
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
-	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
-			_settle, _test_first_steps, _test_two_fingers, _test_jump, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
+	for test: Callable in [_test_bare_hands, _test_tree, _test_place_home, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
+			_settle, _test_first_steps, _test_two_fingers, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
@@ -97,6 +97,90 @@ func _test_tree() -> void:
 	await _take(tree)
 	_check(state.chips["wood"] == state._raw_yield("tree")["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
 	state.unload()
+
+
+## 做好的设施先在背包里，自己走着挑地方摆：能转、能取消、能挪、能收回来。
+func _test_place_home() -> void:
+	var state := main.state
+	var home := state.build.homestead
+	var placer := main.placer
+	var panel := main.hud.build_panel
+	_check(home.packed(state.lit) == (["bench", "fire"] as Array[String]) and home.placed.has("straw"), "做好的不会自己放好，修好的床还在原处：%s" % [home.packed(state.lit)])
+	_check(state.build.packed().get("home:bench", 0) == 1, "工作台在背包里")
+	# 从背包里拿出来。
+	main.battle.clear()
+	main.player.teleport(Shop.at("piles") + Vector3(3, 0.05, 0), 0.0, 0.0)
+	await _seconds(0.2)
+	await _menu("bag")
+	await _tap(main.hud.bag_panel.grid().button("kit:home:bench"))
+	await _tap(main.hud.bag_panel.action_button(0))
+	_check(not main.hud.bag_panel.visible and placer.is_active() and panel.visible, "点了摆放，影子跟在手上")
+	_check(not main.hud.button("attack").is_visible_in_tree(), "手上拿着东西就没有攻击键")
+	# 影子跟着人走、跟着视线转。
+	var at := placer._ghost.position
+	main.player._yaw += 90.0
+	await _frame()
+	_check(placer._ghost.position.distance_to(at) > 1.0, "转头，影子跟着换地方")
+	var turn := placer._turn
+	await _tap(panel.button("rotate"))
+	_check(is_equal_approx(placer._turn, fposmod(turn + 90.0, 360.0)), "能转方向")
+	await _tap(panel.button("cancel"))
+	_check(not placer.is_active() and not home.placed.has("bench") and state.build.packed().has("home:bench"), "取消了还在背包里")
+	# 放不下的地方说得出为什么。
+	var road := main.player.position
+	_check(placer.problem("bench", Vector3(0, 0, road.z), 0.0).contains("马路"), "马路上不能摆")
+	_check(placer.problem("bench", Shop.at("door"), 0.0).contains("门"), "不能堵门")
+	_check(placer.problem("bench", Shop.at("bay"), 0.0).contains("停车"), "车棚里要停车")
+	_check(placer.problem("straw", Shop.at("piles") + Vector3(3, 0, 0), 0.0).contains("屋里"), "床要在屋里")
+	_check(placer.problem("fire", Shop.at("straw") + Vector3(-1.4, 0, 0), 0.0).contains("屋外"), "火要在屋外")
+	for id: String in Homestead.ITEMS:
+		home.take(id)
+	main.shop.refresh()
+	await _seconds(0.1)
+	for id: String in Homestead.ITEMS:
+		_check(placer.problem(id, Shop.at(id), Homestead.ITEMS[id]["turn"]) == "", "原来的位置放得下%s：%s" % [Homestead.title(id), placer.problem(id, Shop.at(id), Homestead.ITEMS[id]["turn"])])
+	home.put_back("straw")
+	main.shop.refresh()
+	# 对着树摆，绿不了就按不动。
+	var trunk := _nearest("tree")
+	await _stand_by(trunk)
+	_check(await _put_out("bench"), "在屋外也能摆工作台")
+	var first := home.placed["bench"].origin
+	_check(main.shop._stations.has("bench") and main.shop.nearest(first) == "bench", "摆下就能用")
+	await _seconds(0.2)
+	_check(not placer.problem("fire", first, 0.0) == "", "占着的地方不能再摆")
+	# 搬到屋里去。
+	main.player.teleport(Shop.at("straw") + Vector3(-2.2, 0.05, 0), 0.0, 0.0)
+	await _seconds(0.3)
+	_check(await _put_out("bench") and home.placed["bench"].origin.distance_to(first) > 2.0, "摆好了还能挪")
+	var second := home.placed["bench"]
+	await _menu("tree")
+	await _tap(main.hud.tech_panel.tile("bench"))
+	await _tap(main.hud.tech_panel.action_button())
+	_check(placer.is_active() and not main.shop._stations.has("bench"), "搬的时候原地空出来")
+	await _tap(panel.button("cancel"))
+	_check(home.placed.get("bench") == second, "取消就放回原处")
+	await _menu("bag")
+	await _tap(main.hud.bag_panel.kind_button("kit"))
+	await _tap(main.hud.bag_panel.grid().button("station:bench"))
+	await _tap(main.hud.bag_panel.action_button(1))
+	_check(not home.placed.has("bench") and state.build.packed().has("home:bench"), "能收回背包")
+	await _tap(main.hud.bag_panel.close_button())
+	_check(await _put_out("bench"), "收回来还能再摆")
+	# 丧尸追来就先放下。
+	main.player.teleport(Shop.at("piles") + Vector3(3, 0.05, 0), 0.0, 0.0)
+	await _seconds(0.2)
+	main.place_kit("home:fire")
+	var foe := main.battle._spawn("walker", main.player.position + Vector3(5, 0, 0))
+	foe.alert()
+	await _frame()
+	await _frame()
+	_check(not placer.is_active() and not home.placed.has("fire"), "丧尸追来就先不摆")
+	main.battle.clear()
+	state.health = state.max_health()
+	_check(await _put_out("fire"), "篝火摆在屋外")
+	var again := GameState.from_dict(SaveFile.new(TEST_SAVE).read())
+	_check(again.build.homestead.placed.size() == home.placed.size() and again.build.homestead.placed["bench"].origin.distance_to(home.placed["bench"].origin) < 0.01, "摆在哪儿存得住")
 
 
 ## 封上门睡到天亮；门被砸会惊醒，砸开了丧尸能进来。
@@ -359,6 +443,116 @@ func _test_change_body() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR, "改造完回到车里")
 
 
+## 炮台做好先进背包，自己点车上的位置装；拆下来升过的级还在。
+func _test_pick_slot() -> void:
+	var build := main.state.build
+	var mode := main.build_mode
+	await _menu("build")
+	var panel := main.hud.build_panel
+	if build.mounted.has("gun2"):
+		build.unmount("gun2")
+	build.kits.clear()
+	for i in 2:
+		main.state.gift()
+	await _pick("mount:turret")
+	await _tap(panel.button("action"))
+	_check(build.kits == ({"turret/1": 1} as Dictionary[String, int]) and build.armed_slots().size() == 1, "做好的炮台在背包里：%s" % [build.kits])
+	_check(panel._offer.action == "摆放", "按钮变成摆放")
+	await _tap(panel.button("action"))
+	var free := build.open_slots("turret")
+	_check(mode._siting == "mount:turret/1" and free.size() >= 2, "能装的位置都亮出来：%s" % [free])
+	for slot: String in [free[-1], free[0], free[-1]]:
+		var at := mode._camera.unproject_position(mode.transform * (main.car.slot_transform(slot, "turret").origin + Vector3.UP * 0.3))
+		await _tap_at(at, 3)
+		_check(mode._slot == slot, "点哪个位置就选哪个：%s 在 %s，选了 %s" % [slot, at, mode._slot])
+	await _tap(panel.button("cancel"))
+	_check(mode._siting == "" and build.kits.has("turret/1"), "取消了还在背包里")
+	_check(await _build_item("mount:turret") and build.kits.is_empty(), "装上去背包里就没了")
+	var slot := build.slots_with("turret")[-1]
+	build.gun_levels[slot] = 2
+	await _pick("slot:" + slot)
+	await _tap(panel.button("undo"))
+	_check(not build.mounted.has(slot) and build.kits.has("turret/2"), "拆下来收进背包，级别还在")
+	build.kits.clear()
+	main.state.gift()
+	_check(await _build_item("mount:scatter"), "装回霰弹炮")
+	await _tap(panel.button("done"))
+
+
+## 营地的每样东西自己定地方：拖着走、转方向、拉大护栏、取消、收回背包。
+func _test_arrange_camp() -> void:
+	var state := main.state
+	var build := state.build
+	var camp := main.car.camp
+	var mode := main.build_mode
+	var panel := main.hud.build_panel
+	for i in 3:
+		state.gift()
+	await _menu("build")
+	await _pick("track:campfire")
+	await _tap(panel.button("action"))
+	_check(build.levels["campfire"] == 1 and build.camp.is_empty() and build.packed().has("camp:campfire"), "篝火做好先在背包里")
+	await _tap(panel.button("action"))
+	_check(mode._siting == "camp:campfire" and build.camp.has("campfire"), "拿出来先停在车旁边")
+	var before := camp.spot_pose("campfire").origin
+	var goal := before + Vector3(0.6, 0, 1.6)
+	await _swipe(_site_on_screen(before), _site_on_screen(goal))
+	_check(camp.spot_pose("campfire").origin.distance_to(goal) < 0.3, "按住就能拖：%s 想去 %s" % [camp.spot_pose("campfire").origin, goal])
+	await _tap_at(_site_on_screen(before), 3)
+	_check(camp.spot_pose("campfire").origin.distance_to(before) < 0.3, "点地面直接过去")
+	await _swipe(_site_on_screen(before), _site_on_screen(Vector3.ZERO))
+	_check(mode._site_problem().contains("车"), "压着车放不下：" + mode._site_problem())
+	await _tap(panel.button("confirm"))
+	_check(mode._siting != "", "放不下就按不动")
+	await _tap(panel.button("cancel"))
+	_check(mode._siting == "" and build.camp.is_empty(), "取消了还在背包里")
+	_check(await _build_item("track:campfire") and build.camp.has("campfire"), "放下")
+	# 护栏能拉大，门能换边。
+	await _pick("track:fence")
+	await _tap(panel.button("action"))
+	await _tap(panel.button("action"))
+	var space := camp.area()
+	var edge := Vector3(space.end.x, 0, space.get_center().y + 1.0)
+	await _swipe(_site_on_screen(edge), _site_on_screen(edge + Vector3(1.2, 0, 0)))
+	_check(camp.area().end.x > space.end.x + 0.8 and is_equal_approx(camp.area().position.x, space.position.x), "右边拉出去：%s 变成 %s" % [space, camp.area()])
+	await _tap(panel.button("rotate"))
+	_check(build.camp.turned, "门换到前后")
+	await _tap(panel.button("rotate"))
+	await _tap(panel.button("confirm"))
+	_check(build.camp.has("fence") and mode._siting == "", "围好了")
+	# 每一样都照推荐的位置放一遍，互相不打架。
+	for track: String in ["posts", "lift", "beacon", "spikes"]:
+		for i in 3:
+			state.gift()
+		_check(await _build_item("track:" + track) and build.camp.has(CampPlan.pieces(track, 1)[0]), "推荐的位置放得下" + Catalog.TRACKS[track]["name"])
+	main._save()
+	var again := GameState.from_dict(SaveFile.new(TEST_SAVE).read())
+	_check(again.build.camp.to_dict()["spots"] == build.camp.to_dict()["spots"] and again.build.camp.area(main.car.camp_box()) == camp.area() and again.build.camp.ring.has_all(build.camp.ring.keys()), "营地怎么摆存得住")
+	# 收回一样，别的不动。
+	await _pick("track:campfire")
+	await _tap(panel.button("undo"))
+	await _tap(panel.button("remove"))
+	_check(not build.camp.has("campfire") and build.camp.has("fence") and build.levels["campfire"] == 1, "能收回背包")
+	await _tap(panel.button("done"))
+	await _clear_camp()
+
+
+## 车旁边地上的一点在屏幕上哪儿。
+func _site_on_screen(at: Vector3) -> Vector2:
+	return main.build_mode._camera.unproject_position(main.build_mode.transform * at)
+
+
+func _clear_camp() -> void:
+	var build := main.state.build
+	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
+		for id in CampPlan.pieces(track, build.levels[track]):
+			build.take_camp(id)
+		build.levels[track] = 0
+	main.state.fence.clear()
+	main.car.rebuild(build)
+	await _frame()
+
+
 ## 拖着家具走，放不下的地方不让放。
 func _test_place_furniture() -> void:
 	main.state.gift()
@@ -367,7 +561,11 @@ func _test_place_furniture() -> void:
 	var mode := main.build_mode
 	var build := main.state.build
 	await _tap(panel.tab_button(BuildMode.Tab.SURVIVE))
-	# 从左边的格子直接拖进车里。
+	# 先做好，再从左边的格子直接拖进车里。
+	for id: String in ["bed", "sofa", "clock", "pendant"]:
+		_fill_stock(main.state)
+		_check(build.craft(id), "做得出 " + id)
+	mode._refresh()
 	await _swipe(panel.item_at("facility:bed"), _screen_of(Vector3(0.4, 0, 2.8)))
 	_check(build.placed.size() == 2 and not mode._placing, "从格子直接拖进车里就放好")
 	var bed := build.placed[1]
@@ -491,6 +689,12 @@ func _test_factory() -> void:
 	factory.gain_experience(30)
 	await _frame()
 	await _tap(panel.machine_button("lathe"))
+	_check(not state.build.has("lathe") and state.build.found.get("lathe", 0) == 1, "车床造好先在背包里")
+	await _tap(panel.machine_button("lathe"))
+	await _until_ready()
+	await _tap(main.hud.build_panel.button("confirm"))
+	await _tap(main.hud.build_panel.button("done"))
+	await _menu("factory")
 	_check(state.build.has("lathe") and main.car._moving.has("lathe"), "能造车床，车里看得见")
 	_fill_stock(state)
 	await _tap(panel.machine_button("grinder"))
@@ -678,7 +882,7 @@ func _test_camp() -> void:
 	main.player.teleport(main.car.exit_spots()[0], 0.0, -10.0)
 	var guns := state.build.mounted.duplicate()
 	state.build.mounted.clear()
-	state.build.levels["spikes"] = 0
+	state.build.take_camp("spikes")
 	var foe := main.battle._spawn("walker", main.car.to_global(Vector3(3.0, 0, -9)))
 	foe.alert()
 	var bitten := false
@@ -708,11 +912,11 @@ func _test_camp() -> void:
 	_check(not main.player.is_high(), "能下来")
 	main.battle.clear()
 	state.health = 50.0
-	main.player.teleport(main.car.transform * (Camp.fire_spot(main.car.camp_box()) + Vector3(0, 0.05, 1.2)), 0.0, 0.0)
+	main.player.teleport(main.car.transform * (camp.spot_pose("campfire").origin + Vector3(0, 0.05, 1.2)), 0.0, 0.0)
 	await _seconds(2.0)
 	_check(state.health > 52.0, "火堆边慢慢回血")
 	# 踩上地刺掉血。
-	state.build.levels["spikes"] = 1
+	state.build.camp.put_usual("spikes")
 	foe = main.battle._spawn("fat", main.car.to_global(Vector3(0, 0, camp.area().position.y - 0.7)))
 	foe.stunned = 9.0
 	await _seconds(1.2)
@@ -728,11 +932,8 @@ func _test_camp() -> void:
 	await _tap(main.hud.button("drive"))
 	_check(main.flow.state == GameFlow.State.DRIVING and not camp.is_out(), "开车时自动收起来")
 	await _tap(main.hud.button("park"))
-	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
-		state.build.levels[track] = 0
-	state.fence.clear()
+	await _clear_camp()
 	state.health = state.max_health()
-	main.car.rebuild(state.build)
 
 
 ## 合成武器：丢部件进炉子，出什么全看运气；出来以后能强化、装炮台、拆掉。
@@ -849,6 +1050,7 @@ func _reach_storage() -> void:
 	var build := main.state.build
 	if not build.has("locker"):
 		_fill_stock(main.state)
+		build.craft("locker")
 		var spot := build.suggest_anywhere("locker")
 		_check(build.place("locker", spot.at, spot.turn, spot.storey), "放得下储物柜")
 		main.car.rebuild(build, main.state.turret_gun())
@@ -1399,11 +1601,17 @@ func _test_faint_at_last_dawn() -> void:
 	main.battle.clear()
 	await _enter_car()
 	state.siege = true
+	state.felled.erase("zero")
+	state.gems.erase("zap")
+	await _frame()
+	var zero := main.battle._spawn("zero", main.car.position + Vector3(20, 0, 0))
 	state.clock.hour = DayClock.DAWN - 0.02
 	var end := clock + 8.0
 	while clock < end and not state.flags.has("vaccine"):
 		await _frame()
 	_check(state.flags.has("vaccine"), "守到天亮才有疫苗")
+	_check(state.felled.has("zero") and state.plans.has("zero_arc") and state.gems.get("zap", 0) == 1 and not main.battle.foes.has(zero) and not zero.alive, "零号没打倒，守赢了也倒下，东西照给")
+	await _seconds(main._FALL_SECONDS)
 	await _until_ready()
 	await _frame()
 	_check(main.hud.is_dialog_open(), "接着是结局")

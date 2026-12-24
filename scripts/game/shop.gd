@@ -1,19 +1,16 @@
 class_name Shop
 extends Node3D
-## 修车铺：开局的家。点亮了什么，铺子里就多出什么；封上门板，夜里丧尸得先砸门。
+## 修车铺：开局的家。做好的设施由玩家自己选地方摆，见 Homestead 和 Placer；封上门板，夜里丧尸得先砸门。
 ## 房子本身由 World 摆，这里只管后来添的工作台、床、炉子、门板和料堆。
 
 signal door_broken
 
-## 站在旁边能用的东西：点亮的节点 -> 模型、按钮上的字、要不要挡路。
-const STATIONS: Dictionary[String, Dictionary] = {
-	"bench": {"action": "看成长", "size": Vector3(0.7, 1.0, 1.5)},
-	"straw": {"action": "躺下睡觉", "size": Vector3.ZERO},
-	"fire": {"action": "", "size": Vector3(0.8, 0.6, 0.8)},
-	"furnace": {"action": "看工坊", "size": Vector3(0.9, 1.6, 0.9)},
-	"grinder": {"action": "看工坊", "size": Vector3(0.8, 1.2, 0.8)},
-	"forge": {"action": "合成武器", "size": Vector3(1.0, 1.4, 1.0)},
+## 站在旁边时按钮上的字。fire 不用按，站着就暖和。
+const ACTIONS: Dictionary[String, String] = {
+	"bench": "看成长", "straw": "躺下睡觉", "furnace": "看工坊", "grinder": "看工坊", "forge": "合成武器",
 }
+## 模型放大几倍，车里用的搬到屋外显得太小。
+const _SCALES: Dictionary[String, float] = {"bench": 1.35, "grinder": 1.6, "furnace": 1.7}
 ## 站在篝火边每秒回多少生命。
 const WARMTH := 1.6
 const _REACH := 2.0
@@ -35,6 +32,8 @@ var state: GameState
 var pile := Node3D.new()
 
 var _stations: Dictionary[String, Node3D] = {}
+## 每样设施自己的碰撞体。
+var _solids: Dictionary[String, CollisionShape3D] = {}
 var _body: StaticBody3D
 var _door: Node3D
 ## 开局那张塌了的床，修好以后换掉。
@@ -58,9 +57,8 @@ func _ready() -> void:
 
 ## 换了一份进度，全部重摆。
 func reset() -> void:
-	for id in _stations:
-		_stations[id].queue_free()
-	_stations.clear()
+	for id: String in _stations.keys():
+		_remove_station(id)
 	for child in _body.get_children():
 		child.free()
 	if _broken_bed != null:
@@ -77,11 +75,14 @@ func reset() -> void:
 	refresh()
 
 
-## 点亮了新东西以后补上。
+## 点亮了、摆下了、收走了东西以后，照现在的样子补上。
 func refresh() -> void:
-	for id: String in STATIONS:
-		var node := "fire_pit" if id == "fire" else id
-		if state.lit.has(node) and not _stations.has(id):
+	var placed := state.build.homestead.placed
+	for id: String in _stations.keys():
+		if not placed.has(id) or not _stations[id].transform.is_equal_approx(placed[id]):
+			_remove_station(id)
+	for id in placed:
+		if not _stations.has(id):
 			_add_station(id)
 	if state.lit.has("straw") == (_broken_bed != null):
 		if _broken_bed != null:
@@ -108,22 +109,11 @@ static func at(id: String) -> Vector3:
 # ---- 摆设 ----
 
 func _add_station(id: String) -> void:
-	var place := Node3D.new()
+	var place := station_model(id)
 	add_child(place)
-	place.position = at(id)
-	place.add_child(Shapes.model(station_parts(id)))
+	place.transform = state.build.homestead.placed[id]
 	_stations[id] = place
 	match id:
-		# 模型的正面朝 +X，转过来背靠着墙。
-		"bench":
-			place.rotation.y = PI
-			place.scale = Vector3.ONE * 1.35
-		"grinder":
-			place.rotation.y = -PI * 0.5
-			place.scale = Vector3.ONE * 1.6
-		"furnace", "forge":
-			place.rotation.y = PI
-			place.scale = Vector3.ONE * (1.7 if id == "furnace" else 1.0)
 		"fire":
 			_flames = Shapes.model([
 				[Vector3(0, 0.34, 0), Vector3(0.40, 0.62, 0.40), Shapes.FIRE_GLOW, Shapes.CONE],
@@ -135,10 +125,38 @@ func _add_station(id: String) -> void:
 			light.omni_range = 9.0
 			light.position.y = 1.0
 			place.add_child(light)
-	var size: Vector3 = STATIONS[id]["size"]
-	if size != Vector3.ZERO:
-		Shapes.add_blocker(_body, place.position + Vector3.UP * size.y * 0.5, size)
-		_grid.block(Rect2(place.position.x - size.x * 0.5, place.position.z - size.z * 0.5, size.x, size.z), 1)
+	# 床不挡路，人要躺上去。
+	if id == "straw":
+		return
+	var size: Vector3 = Homestead.ITEMS[id]["size"]
+	_solids[id] = Shapes.add_blocker(_body, place.position + Vector3.UP * size.y * 0.5, size)
+	_solids[id].basis = place.basis
+	_grid.block_box(place.transform, _solid_box(id), 1)
+
+
+func _remove_station(id: String) -> void:
+	if _solids.has(id):
+		_grid.block_box(_stations[id].transform, _solid_box(id), -1)
+		_solids[id].free()
+		_solids.erase(id)
+	if id == "fire":
+		_flames = null
+	_stations[id].queue_free()
+	_stations.erase(id)
+
+
+static func _solid_box(id: String) -> AABB:
+	var size: Vector3 = Homestead.ITEMS[id]["size"]
+	return AABB(Vector3(-size.x * 0.5, 0, -size.z * 0.5), size)
+
+
+## 一样设施的样子，正面朝 +X。
+static func station_model(id: String) -> Node3D:
+	var result := Node3D.new()
+	var model := Shapes.model(station_parts(id))
+	model.scale = Vector3.ONE * _SCALES.get(id, 1.0)
+	result.add_child(model)
+	return result
 
 
 ## 床腿断了一边，床垫滑到地上。
@@ -277,7 +295,7 @@ func hit_door(amount: float) -> void:
 
 ## 站在篝火边每秒回多少血。
 func warmth(point: Vector3) -> float:
-	return WARMTH if _stations.has("fire") and _flat(point, at("fire")) < _FIRE_REACH else 0.0
+	return WARMTH if _stations.has("fire") and _flat(point, _stations["fire"].position) < _FIRE_REACH else 0.0
 
 
 ## 身边能用的东西，没有返回空。
@@ -285,9 +303,9 @@ func nearest(point: Vector3) -> String:
 	var best := ""
 	var closest := _REACH
 	for id in _stations:
-		if STATIONS[id]["action"] == "":
+		if not ACTIONS.has(id):
 			continue
-		var away := _flat(point, at(id))
+		var away := _flat(point, _stations[id].position)
 		if away < closest:
 			closest = away
 			best = id
@@ -301,12 +319,12 @@ static func is_home(point: Vector3) -> bool:
 
 func tick(delta: float, player: Vector3) -> void:
 	_time += delta
-	if absf(player.x - at("bay").x) > 140.0 or absf(player.z - at("bay").z) > 140.0:
-		return
-	_show_piles()
 	if _flames != null:
 		_flames.scale = Vector3(1.0, 1.0 + sin(_time * 9.0) * 0.12, 1.0)
 		_flames.rotation.y += delta * 1.5
+	if absf(player.x - at("bay").x) > 140.0 or absf(player.z - at("bay").z) > 140.0:
+		return
+	_show_piles()
 	if _door != null and _door_solid:
 		# 自己人走近时门往旁边滑开，丧尸推不动。
 		var near := _flat(player, at("door")) < 1.6

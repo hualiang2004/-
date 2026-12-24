@@ -509,7 +509,13 @@ func _show_node() -> void:
 	var lit := _state.lit.has(id)
 	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("5f7d8e"), Icons.icon(info["icon"]))
 	if lit:
-		card.show_text("已经点亮", UiTheme.GOOD)
+		var item := Homestead.of_node(id)
+		if item == "":
+			card.show_text("已经点亮", UiTheme.GOOD)
+			return
+		var packed := not _state.build.homestead.placed.has(item)
+		card.show_text("做好了，在背包里，还没摆出来" if packed else "摆出来了，随时能换个地方", _AMBER if packed else UiTheme.GOOD)
+		card.set_actions([["摆放" if packed else "挪个地方", TouchButton.Look.PRIMARY if packed else TouchButton.Look.NORMAL, true]])
 		return
 	var cost: Dictionary = info.get("cost", {}).merged(info.get("comps", {}))
 	_show_invest(cost, _state.build.project_left("tech:" + id, info), "要用的东西", "点亮")

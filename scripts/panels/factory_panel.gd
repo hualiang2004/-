@@ -55,11 +55,11 @@ func refresh(state: GameState) -> void:
 	for id in _machines:
 		var row := _machines[id]
 		var built := state.factory.owns(id)
-		var problem := state.factory.upgrade_problem(id) if built else state.build.craft_problem(id)
+		var problem := state.factory.upgrade_problem(id) if built else ("" if state.build.found.has(id) else state.build.craft_problem(id))
 		row["row"].queue_redraw()
 		row["pause"].visible = built
 		row["pause"].text = "开机" if state.factory.paused.has(id) else "停机"
-		row["action"].text = "升级" if built else "造一台"
+		row["action"].text = "升级" if built else ("摆放" if state.build.found.has(id) else "造一台")
 		row["action"].look = TouchButton.Look.PRIMARY if problem == "" else TouchButton.Look.NORMAL
 		row["action"].tint = Color.TRANSPARENT if problem == "" else Color(UiTheme.DIM, 0.6)
 	for i in _orders.size():
@@ -240,6 +240,8 @@ func _draw_machine(row: Control, id: String) -> void:
 			row.draw_rect(Rect2(0, tall - 6, row.size.x * factory.progress(id), 6), Color("3fbf83"))
 	else:
 		var problem := _state.build.craft_problem(id)
+		if _state.build.found.has(id):
+			problem = "在背包里，还没摆出来"
 		price = "造价 " + Catalog.describe(Catalog.FACILITIES[id]["cost"]) if problem == "" else problem
 	UiTheme.draw_text(row, Vector2(x, middle + 14), doing, 24, Color("ffe3a0") if bad else UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
 	UiTheme.draw_text(row, Vector2(x, middle + 43), price, 23, Color(UiTheme.DIM, 0.8), HORIZONTAL_ALIGNMENT_LEFT, wide, 0)

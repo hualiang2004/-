@@ -2,18 +2,13 @@ class_name Camp
 extends Node3D
 ## 车外营地：护栏、地刺、升降架、落地炮架、灯和篝火，平时折叠着焊在车身上，停车以后一键展开。
 ## 挂在 Car 下面，全部用车自己的坐标：车头朝 -Z，车门在 +X。
-## 有几级、开没开、每片护栏还剩多少都记在 CarBuild 和 GameState 里，这里负责摆出来、挡路和挨打。
+## 有几级、开没开、每片护栏还剩多少都记在 CarBuild 和 GameState 里，每样立在哪儿、护栏围多大见 CampPlan；
+## 这里负责摆出来、挡路和挨打。
 
 signal breached
 
 ## 只挡人，不挡视线和子弹，隔着护栏能打到外面。
 const LAYER := 4
-## 护栏离车身多远：左、右、前、后。右边是车门，留出生火的地方。
-const _LEFT := 1.9
-const _RIGHT := 3.4
-const _FRONT := 1.9
-const _BACK := 1.9
-const _BACK_LIFT := 3.5
 const _PANEL := 1.6
 const THICK := 0.16
 const _HEIGHTS: Array[float] = [1.10, 1.20, 1.65]
@@ -59,6 +54,19 @@ var _flames: Node3D
 
 func build() -> CarBuild:
 	return state.build
+
+
+func plan() -> CampPlan:
+	return state.build.camp
+
+
+## 立着的一样东西在哪儿、朝哪边，车自己的坐标。
+func spot_pose(id: String) -> Transform3D:
+	return pose_of(plan().spots[id], car.camp_box())
+
+
+static func pose_of(spot: CampPlan.Spot, box: AABB) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.turn)), spot.at(box))
 
 
 func is_out() -> bool:
@@ -197,12 +205,7 @@ func _block(panel: Section, solid: bool) -> void:
 
 ## 护栏围出的地方，车自己坐标里的 x 和 z。
 func area() -> Rect2:
-	return area_for(car.camp_box(), build().levels["lift"] > 0)
-
-
-static func area_for(box: AABB, has_lift: bool) -> Rect2:
-	var from := Vector2(box.position.x - _LEFT, box.position.z - _FRONT)
-	return Rect2(from, Vector2(box.end.x + _RIGHT, box.end.z + (_BACK_LIFT if has_lift else _BACK)) - from)
+	return plan().area(car.camp_box())
 
 
 func covers(point: Vector3, margin := 0.0) -> bool:
@@ -306,9 +309,9 @@ func _fence_height() -> float:
 
 func _make_fence() -> void:
 	var level := build().levels["fence"]
-	if level == 0:
+	if level == 0 or not plan().has("fence"):
 		return
-	_panels = lay_out(area())
+	_panels = lay_out(area(), plan().turned)
 	for i in _panels.size():
 		var panel := _panels[i]
 		var turn := Basis(panel.along, Vector3.UP, panel.along.cross(Vector3.UP))
@@ -329,8 +332,8 @@ func _make_fence() -> void:
 			panel.collider.disabled = true
 
 
-## 沿着四条边一片片排开，左右两边正中各有一扇门。
-static func lay_out(space: Rect2) -> Array[Section]:
+## 沿着四条边一片片排开，左右两边正中各有一扇门；turned 时门开在前后。
+static func lay_out(space: Rect2, turned := false) -> Array[Section]:
 	var result: Array[Section] = []
 	var corners: Array[Vector3] = [Vector3(space.position.x, 0, space.position.y), Vector3(space.end.x, 0, space.position.y),
 		Vector3(space.end.x, 0, space.end.y), Vector3(space.position.x, 0, space.end.y)]
@@ -339,7 +342,8 @@ static func lay_out(space: Rect2) -> Array[Section]:
 		var to := corners[(side + 1) % 4]
 		var along := (to - from).normalized()
 		var count := maxi(1, roundi(from.distance_to(to) / _PANEL))
-		if side % 2 == 1 and count % 2 == 0:
+		var has_gate := (side % 2 == 1) != turned
+		if has_gate and count % 2 == 0:
 			count += 1
 		for i in count:
 			var panel := Section.new()
@@ -347,7 +351,7 @@ static func lay_out(space: Rect2) -> Array[Section]:
 			panel.at = from + along * panel.length * (i + 0.5)
 			panel.along = along
 			panel.outward = along.rotated(Vector3.UP, PI * 0.5)
-			panel.gate = side % 2 == 1 and i == count / 2
+			panel.gate = has_gate and i == count / 2
 			result.append(panel)
 	return result
 
@@ -392,11 +396,11 @@ static func _panel_parts(level: int, length: float, gate: bool) -> Array:
 func _make_things() -> void:
 	var levels := build().levels
 	for track: String in ["spikes", "beacon", "campfire"]:
-		if levels[track] > 0:
+		if levels[track] > 0 and plan().has(track):
 			# 合成一个网格，少画几次。
-			_body.add_child(Shapes.model(track_parts(track, levels[track], car.camp_box(), levels["lift"] > 0)))
-	if levels["campfire"] > 0:
-		var at := fire_spot(car.camp_box())
+			_body.add_child(Shapes.model(track_parts(track, levels[track], car.camp_box(), plan())))
+	if plan().has("campfire"):
+		var at := spot_pose("campfire").origin
 		_flames = Node3D.new()
 		_flames.add_child(Shapes.model([
 			[Vector3(0, 0.34, 0), Vector3(0.40, 0.62, 0.40), Shapes.FIRE_GLOW, Shapes.CONE],
@@ -405,16 +409,16 @@ func _make_things() -> void:
 		_body.add_child(_flames)
 		_add_light(at + Vector3.UP * 0.9, Shapes.FIRE_GLOW, 1.6, 7.0)
 		Shapes.add_blocker(_body, at + Vector3.UP * 0.25, Vector3(0.7, 0.5, 0.7))
-	if levels["beacon"] > 0:
+	if plan().has("beacon"):
 		var space := area()
 		for corner: Vector2 in [space.position, space.end]:
 			_add_light(Vector3(corner.x, 2.7, corner.y), Shapes.WARM_GLOW, 2.2, 13.0)
-	if levels["posts"] > 0:
-		for i in levels["posts"]:
+	for id: String in ["post1", "post2"]:
+		if plan().has(id):
 			var stand := Shapes.model(_post_parts())
-			stand.position = post_spot(car.camp_box(), levels["lift"] > 0, i)
+			stand.transform = spot_pose(id)
 			_body.add_child(stand)
-	if levels["lift"] > 0:
+	if plan().has("lift"):
 		_make_lift(levels["lift"])
 
 
@@ -427,10 +431,14 @@ func _add_light(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	_body.add_child(light)
 
 
-## 某一样在某一级的全部零件，车自己的坐标。改造界面拿来画蓝光预览。
-static func track_parts(track: String, level: int, box: AABB, has_lift: bool) -> Array:
+## 某一样在某一级的全部零件，车自己的坐标。改造界面拿来画蓝光预览，还没摆的画在原来自动摆的地方。
+static func track_parts(track: String, level: int, box: AABB, plan: CampPlan) -> Array:
 	var parts: Array = []
-	for group: Array in _track_groups(track, level, box, has_lift):
+	var id: String = CampPlan.pieces(track, level)[-1]
+	if id in CampPlan.FEET:
+		var spot: CampPlan.Spot = plan.spots[id] if plan.has(id) else CampPlan.usual(id)
+		return Shapes.posed(spot_parts(id, level, box), pose_of(spot, box))
+	for group: Array in _track_groups(track, level, plan.area(box), plan.turned):
 		for part: Array in group[1]:
 			var moved := part.duplicate()
 			moved[0] = group[0] + part[0]
@@ -439,12 +447,11 @@ static func track_parts(track: String, level: int, box: AABB, has_lift: bool) ->
 
 
 ## 分成几组 [位置, 零件]。
-static func _track_groups(track: String, level: int, box: AABB, has_lift: bool) -> Array:
-	var space := area_for(box, has_lift or track == "lift")
+static func _track_groups(track: String, level: int, space: Rect2, gates_ahead: bool) -> Array:
 	var result: Array = []
 	match track:
 		"fence":
-			for panel in lay_out(space):
+			for panel in lay_out(space, gates_ahead):
 				var turn := Basis(panel.along, Vector3.UP, panel.along.cross(Vector3.UP))
 				result.append([panel.at, _panel_parts(level, panel.length, panel.gate).map(func(part: Array) -> Array:
 					var turned := part.duplicate()
@@ -454,7 +461,7 @@ static func _track_groups(track: String, level: int, box: AABB, has_lift: bool) 
 					turned[4] = turn * Basis.from_euler(turned[4] * (PI / 180.0))
 					return turned)])
 		"spikes":
-			for panel in lay_out(space):
+			for panel in lay_out(space, gates_ahead):
 				if panel.gate:
 					continue
 				var parts: Array = []
@@ -478,17 +485,21 @@ static func _track_groups(track: String, level: int, box: AABB, has_lift: bool) 
 					[Vector3(0, 0.06, 0), Vector3(0.44, 0.12, 0.44), Shapes.DARK_STEEL, Shapes.ROD],
 					[Vector3(0, 2.90, 0), Vector3(0.56, 0.30, 0.18), Shapes.YELLOW, Shapes.BOX, Vector3(12, turn, 0)],
 					[Vector3(out.x * 0.09, 2.89, out.y * 0.09), Vector3(0.46, 0.20, 0.10), Shapes.WARM_GLOW, Shapes.BOX, Vector3(12, turn, 0)]]])
+	return result
+
+
+## 单独立着的一样，自己的坐标，中心在地上。
+static func spot_parts(id: String, level: int, box: AABB) -> Array:
+	match id:
 		"campfire":
-			result.append([fire_spot(box), campfire_parts(level)])
-		"posts":
-			result.append([post_spot(box, has_lift, level - 1), _post_parts()])
+			return campfire_parts(level)
 		"lift":
 			var high := lift_height(level, box)
-			result.append([lift_spot(box), _tower_parts(high) + _platform_parts(level).map(func(part: Array) -> Array:
+			return _tower_parts(high) + _platform_parts(level).map(func(part: Array) -> Array:
 				var raised := part.duplicate()
 				raised[0] = part[0] + Vector3.UP * high
-				return raised)])
-	return result
+				return raised)
+	return _post_parts()
 
 
 # ---- 篝火 ----
@@ -516,13 +527,9 @@ static func campfire_parts(level: int) -> Array:
 	return parts
 
 
-static func fire_spot(box: AABB) -> Vector3:
-	return Vector3(box.end.x + _RIGHT * 0.56, 0, 1.2)
-
-
 ## 站在火边每秒回多少血，不在火边是 0。
 func warmth(point: Vector3) -> float:
-	if not is_out() or build().levels["campfire"] == 0 or _flat(car.transform * fire_spot(car.camp_box()), point) > _FIRE_REACH:
+	if not is_out() or not plan().has("campfire") or _flat(car.transform * spot_pose("campfire").origin, point) > _FIRE_REACH:
 		return 0.0
 	return build().camp_value("campfire", "heal")
 
@@ -530,12 +537,6 @@ func warmth(point: Vector3) -> float:
 # ---- 落地炮架 ----
 
 const POST_HEIGHT := 1.35
-
-
-## 第几座炮架立在哪儿：先是车头右前角，再是车尾左后角。
-static func post_spot(box: AABB, has_lift: bool, index: int) -> Vector3:
-	var space := area_for(box, has_lift).grow(-0.75)
-	return Vector3(space.end.x, 0, space.position.y) if index == 0 else Vector3(space.position.x, 0, space.end.y)
 
 
 static func _post_parts() -> Array:
@@ -550,10 +551,6 @@ static func _post_parts() -> Array:
 
 # ---- 升降架 ----
 
-static func lift_spot(box: AABB) -> Vector3:
-	return Vector3(0, 0, box.end.z + 0.35 + _PLATFORM.y * 0.5)
-
-
 ## 台面离地多高。二级和车顶差不多平。
 static func lift_height(level: int, box: AABB) -> float:
 	var height: float = Catalog.TRACKS["lift"]["levels"][level - 1]["height"]
@@ -562,39 +559,41 @@ static func lift_height(level: int, box: AABB) -> float:
 
 func _make_lift(level: int) -> void:
 	var box := car.camp_box()
-	var at := lift_spot(box)
+	var pose := spot_pose("lift")
 	var high := lift_height(level, box)
 	var tower := Shapes.model(_tower_parts(high))
-	tower.position = at
+	tower.transform = pose
 	_body.add_child(tower)
 	_platform = Shapes.model(_platform_parts(level))
-	_platform.position = at + Vector3.UP * high
+	_platform.transform = pose.translated_local(Vector3.UP * high)
 	_body.add_child(_platform)
 	# 台子下面是架子，走不进去；台面四周有栏杆，掉不下来。
-	Shapes.add_blocker(_body, at + Vector3.UP * high * 0.5, Vector3(_PLATFORM.x, high, _PLATFORM.y))
+	var walls: Array[Array] = [[Vector3.UP * high * 0.5, Vector3(_PLATFORM.x, high, _PLATFORM.y)]]
 	for side: float in [-1.0, 1.0]:
-		Shapes.add_blocker(_body, at + Vector3(side * _PLATFORM.x * 0.5, high + 0.9, 0), Vector3(0.1, 1.8, _PLATFORM.y))
-		Shapes.add_blocker(_body, at + Vector3(0, high + 0.9, side * _PLATFORM.y * 0.5), Vector3(_PLATFORM.x, 1.8, 0.1))
-	_solid_boxes.append(AABB(at - Vector3(_PLATFORM.x * 0.5, 0, _PLATFORM.y * 0.5), Vector3(_PLATFORM.x, 1, _PLATFORM.y)))
+		walls.append([Vector3(side * _PLATFORM.x * 0.5, high + 0.9, 0), Vector3(0.1, 1.8, _PLATFORM.y)])
+		walls.append([Vector3(0, high + 0.9, side * _PLATFORM.y * 0.5), Vector3(_PLATFORM.x, 1.8, 0.1)])
+	for wall in walls:
+		Shapes.add_blocker(_body, pose * (wall[0] as Vector3), wall[1]).basis = pose.basis
+	_solid_boxes.append(pose * AABB(Vector3(-_PLATFORM.x * 0.5, 0, -_PLATFORM.y * 0.5), Vector3(_PLATFORM.x, 1, _PLATFORM.y)))
 
 
 ## 站在台子旁边，能上去。
 func near_lift(point: Vector3) -> bool:
-	if not is_out() or build().levels["lift"] == 0:
+	if not is_out() or not plan().has("lift"):
 		return false
-	var local := car.transform.affine_inverse() * point - lift_spot(car.camp_box())
+	var local := (car.transform * spot_pose("lift")).affine_inverse() * point
 	return local.y < 1.0 and absf(local.x) < _PLATFORM.x * 0.5 + 1.3 and local.z > -_PLATFORM.y * 0.5 - 0.2 and local.z < _PLATFORM.y * 0.5 + 1.3
 
 
 ## 台面中间，世界坐标。
 func lift_top() -> Vector3:
 	var box := car.camp_box()
-	return car.transform * (lift_spot(box) + Vector3.UP * (lift_height(build().levels["lift"], box) + 0.05))
+	return car.transform * spot_pose("lift") * (Vector3.UP * (lift_height(build().levels["lift"], box) + 0.05))
 
 
 ## 从台子上下来站的地方。
 func lift_foot() -> Vector3:
-	return car.transform * (lift_spot(car.camp_box()) + Vector3(_PLATFORM.x * 0.5 + 0.6, 0.05, 0))
+	return car.transform * spot_pose("lift") * Vector3(_PLATFORM.x * 0.5 + 0.6, 0.05, 0)
 
 
 ## 剪刀叉架子。
@@ -642,7 +641,7 @@ static func _platform_parts(level: int) -> Array:
 # ---- 地刺 ----
 
 func on_spikes(point: Vector3) -> bool:
-	return is_out() and build().levels["spikes"] > 0 and covers(point, _SPIKES) and not covers(point)
+	return is_out() and plan().has("spikes") and covers(point, _SPIKES) and not covers(point)
 
 
 # ---- 收起来的样子 ----
@@ -654,22 +653,22 @@ func _make_folded() -> Node3D:
 	var parts: Array = []
 	var middle := box.get_center().z + 0.3
 	var length := box.size.z * 0.42
-	if levels["fence"] > 0:
+	if plan().has("fence"):
 		var color: Color = [Shapes.WOOD, Shapes.STEEL, Shapes.DARK_STEEL][levels["fence"] - 1]
 		for side: float in [-1.0, 1.0]:
 			for i in 3:
 				parts.append([Vector3(side * (box.end.x + 0.06 + i * 0.06), 0.78, middle), Vector3(0.045, 0.62, length - i * 0.10), color.darkened(0.10 * i)])
 			for z: float in [-0.32, 0.32]:
 				parts.append([Vector3(side * (box.end.x + 0.13), 0.78, middle + length * z), Vector3(0.24, 0.70, 0.07), Shapes.YELLOW])
-	if levels["spikes"] > 0:
+	if plan().has("spikes"):
 		for side: float in [-1.0, 1.0]:
 			for i in 5:
 				parts.append([Vector3(side * (box.end.x + 0.16), 0.40, middle - length * 0.4 + i * length * 0.2), Vector3(0.08, 0.40, 0.08), Shapes.STEEL, Shapes.CONE, Vector3(0, 0, side * -70.0)])
-	if levels["lift"] > 0:
+	if plan().has("lift"):
 		parts.append([Vector3(0, 0.95, box.end.z + 0.20), Vector3(1.70, 1.10, 0.10), Shapes.STEEL])
 		for lean: float in [-1.0, 1.0]:
 			parts.append([Vector3(0, 0.95, box.end.z + 0.29), Vector3(1.75, 0.10, 0.07), Shapes.YELLOW, Shapes.BOX, Vector3(0, 0, lean * 30.0)])
-	for i in levels["posts"]:
+	for i in ["post1", "post2"].filter(plan().has).size():
 		parts.append([Vector3(box.end.x * (0.55 if i == 0 else -0.55), 0.36, box.end.z + 0.18), Vector3(0.16, 0.90, 0.16), Shapes.STEEL, Shapes.ROD, Vector3(0, 0, 90)])
 	var result := Node3D.new()
 	if not parts.is_empty():

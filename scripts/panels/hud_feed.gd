@@ -39,6 +39,8 @@ func refresh() -> void:
 				_show_goal()
 				_main.hud.show_ride(true, ["exit", "停车下来"], ["park", "车内管理"] if _main.state.build.is_home() else ["", ""],
 					{"auto": "自动巡航" if _main.state.pin != Vector3.INF else ""})
+		GameFlow.State.EXPLORING when _main.placer.is_active():
+			_main.hud.show_siting()
 		GameFlow.State.EXPLORING:
 			_show_walk()
 		GameFlow.State.GUNNING:

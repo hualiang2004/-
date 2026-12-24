@@ -62,7 +62,11 @@ func _settle() -> void:
 		state.build.lit[id] = true
 	state.build.stage = CarBuild.Stage.HOME
 	state.build.on_tech()
-	state.build._fit("gun1", "turret")
+	for id: String in state.build.found.keys():
+		var spot := state.build.suggest(id)
+		state.build.place(id, spot.at, spot.turn, spot.storey)
+	state.build.mounted["gun1"] = "turret"
+	state.build.gun_levels["gun1"] = 1
 	state.gain_weapon(Weapon.of(["sign_pole", "knife"]))
 	state.car_health = state.build.durability()
 	state.step = Quests.index_of("sample")
@@ -187,26 +191,64 @@ func _pick(key: String) -> void:
 		await _tap_at(at)
 
 
-## 在改造界面里选一项并执行，返回有没有成功按下。
+## 在改造界面里选一项并执行，返回有没有成功按下。造出来的是要自己摆的，就摆在推荐的位置。
 func _build_item(key: String) -> bool:
 	var panel := main.hud.build_panel
 	await _pick(key)
-	var able := panel._offer != null and panel._offer.can_act
-	if able:
-		await _tap(panel.button("action"))
-	return able
-
-
-## 摆放界面里用自动推荐的位置放下。
-func _build_facility(id: String) -> bool:
-	if not await _build_item("facility:" + id):
+	if panel._offer == null or not panel._offer.can_act:
 		return false
-	var before := main.state.build.placed.size()
-	await _tap(main.hud.build_panel.button("confirm"))
-	if main.state.build.placed.size() > before:
-		return true
-	await _tap(main.hud.build_panel.button("cancel"))
-	return false
+	if panel._offer.action != "摆放":
+		await _tap(panel.button("action"))
+	var kind := key.get_slice(":", 0)
+	if kind in ["mount", "track", "facility"] and panel._offer != null and panel._offer.action == "摆放":
+		return await _lay_down()
+	return true
+
+
+## 做一件设施，再从背包里拿出来，放在自动推荐的位置。
+func _build_facility(id: String) -> bool:
+	return await _build_item("facility:" + id)
+
+
+## 点“摆放”，不挪位置就放下。放不下就取消，东西还在背包里。
+func _lay_down() -> bool:
+	var panel := main.hud.build_panel
+	if not panel._offer.can_act:
+		return false
+	await _tap(panel.button("action"))
+	var mode := main.build_mode
+	var good := mode._site_problem() == "" if mode._siting != "" else mode._held_problem() == ""
+	await _tap(panel.button("confirm" if good else "cancel"))
+	return good and mode._siting == "" and not mode._placing
+
+
+## 家里做好的设施：在成长页点“摆放”，转着看一圈，哪儿是绿框就放哪儿。
+func _put_out(id: String) -> bool:
+	var panel := main.hud.tech_panel
+	await _menu("tree")
+	await _tap(panel.tile(Homestead.ITEMS[id]["node"]))
+	await _tap(panel.action_button())
+	if panel.visible:
+		await _tap(panel.close_button())
+	if not main.placer.is_active():
+		return false
+	var first := main.player._yaw
+	for i in 24:
+		main.player._yaw = first + 15.0 * i
+		main.player._pitch = -20.0 if i % 2 == 0 else -40.0
+		await _frame()
+		if not main.placer.is_active():
+			return false
+		if main.placer.why_not() == "":
+			break
+	await _tap(main.hud.build_panel.button("confirm" if main.placer.why_not() == "" else "cancel"))
+	return main.state.build.homestead.placed.has(id)
+
+
+## 这样设施摆在哪儿，还没摆就是推荐的地方。
+func _station_at(id: String) -> Vector3:
+	var placed := main.state.build.homestead.placed
+	return placed[id].origin if placed.has(id) else Shop.at(id)
 
 
 ## 合成武器时点一件丢进炉子。

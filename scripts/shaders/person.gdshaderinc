@@ -1,0 +1,51 @@
+// 人物材质的正文，person 和 boss 两个着色器共用。
+// 颜色贴图的透明度存粗糙度，画成 0 的地方自己发光。
+
+uniform sampler2D look : source_color, filter_linear_mipmap;
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap;
+// 首领才改这两个：发光的地方有多亮；身上破了多少，0 是完好，1 是到处是伤。
+uniform float glow = 1.0;
+uniform float hurt = 0.0;
+
+varying vec3 at;
+
+void vertex() {
+	at = VERTEX;
+}
+
+float blot(vec3 p) {
+	return sin(p.x * 23.0 + sin(p.y * 17.0) * 1.7) * sin(p.y * 19.0 + sin(p.z * 21.0) * 1.9) * sin(p.z * 22.0 + sin(p.x * 15.0) * 1.6);
+}
+
+#ifdef SEE_THROUGH
+// 首领挡在镜头和人中间时，按网点抽掉一部分像素，看得见后面。1 是完整的。
+uniform float solid = 1.0;
+
+float grid(vec2 p) {
+	return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715))));
+}
+#endif
+
+void fragment() {
+#ifdef SEE_THROUGH
+	if (solid < 1.0 && grid(FRAGCOORD.xy) > solid) {
+		discard;
+	}
+#endif
+	vec4 c = texture(look, UV);
+	float lit = smoothstep(0.10, 0.02, c.a);
+	vec3 tone = c.rgb;
+	if (hurt > 0.0) {
+		float wound = 0.7 * blot(at * 1.3) + 0.5 * blot(at * 3.7 + 2.0) - mix(0.80, 0.36, hurt);
+		float rim = smoothstep(0.0, 0.05, wound) * (1.0 - lit);
+		tone = mix(tone, tone * 0.35, rim);
+		tone = mix(tone, vec3(0.13, 0.010, 0.009) * (0.5 + c.g), smoothstep(0.07, 0.14, wound) * (1.0 - lit));
+	}
+	ALBEDO = mix(tone, tone * (0.30 + 0.70 * min(glow, 1.0)), lit);
+	ROUGHNESS = max(c.a, 0.15);
+	EMISSION = c.rgb * lit * 1.3 * glow;
+	SPECULAR = 0.3;
+	NORMAL_MAP = texture(bumps, UV).rgb;
+	RIM = 0.10;
+	RIM_TINT = 0.6;
+}

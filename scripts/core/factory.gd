@@ -21,7 +21,7 @@ const SUPPLY_LIMITS: Dictionary[String, int] = {"ammo": 120, "medkit": 5}
 
 ## 加工用的原材料至少留下这么多，不会把你要用的也吃光。
 const RESERVE := 8
-## 点亮以后就立在修车铺里的机器，不用摆进车里也在干活。
+## 家里那台摆出来就在干活的机器，不用再摆进车里。
 const AT_SHOP: Array[String] = ["grinder", "furnace"]
 
 const MAX_LEVEL := 8
@@ -128,7 +128,7 @@ static func unlocks(_workshop: int) -> String:
 
 ## 有没有这台机器。
 func owns(id: String) -> bool:
-	return build.has(id) or id in AT_SHOP and build.lit.has(id)
+	return build.has(id) or id in AT_SHOP and build.homestead.placed.has(id)
 
 
 func speed(id: String) -> float:

@@ -37,7 +37,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 │     ├─ ManageBox            右下：站在车里时的入口按钮
 │     ├─ Catalog              底部：分类标签和横向滚动的格子
 │     ├─ Detail               右下：选中一件的说明和造价
-│     └─ PlaceButtons         右侧：旋转 90°、确认放置、拆除或取消
+│     └─ PlaceButtons         右侧：旋转 90°、确认放置、收回背包或取消
 ├─ Pages                      整屏的几页和标题画面，由 Hud 放进来
 └─ Popups
    ├─ EventPopup              event_popup.tscn，标题、描述、1 到 3 个选择
@@ -60,7 +60,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 | 跳 | `ui.explore.jump_pressed` | `hud.action_pressed` 发一次 `jump`，操作炮台时收起来 |
 | 手电 | `ui.explore.flashlight_toggled(on)` | 开关灯 |
 | `OnFurnitureSelected` | `ui.build.furniture_selected(id)` | 生成半透明预览，然后调 `ui.build.show_placing(能不能放)` |
-| 旋转、确认、拆除、取消 | `rotate_pressed(degrees)`、`confirm_pressed`、`remove_pressed`、`cancel_pressed` | 转动、落地、拆掉、放弃预览 |
+| 旋转、确认、收回、取消 | `rotate_pressed(degrees)`、`confirm_pressed`、`remove_pressed`、`cancel_pressed` | 转动、落地、收回背包、放弃预览 |
 | 事件卡片 | `ui.event_popup.open(id, 标题, 描述, [[文字, 回调], …])` | 回调里写后果，也可以统一接 `choice_made(id, index)` |
 | 背包对倒 | `transfer_requested(id, to_vehicle)`、`store_all_requested(category)` | 改库存，再调 `show_stock(...)` 刷新 |
 

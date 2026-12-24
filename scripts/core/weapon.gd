@@ -196,7 +196,7 @@ func has_perk(id: String) -> bool:
 
 ## 品质和强化一共乘多少，近战和枪都算。
 func power() -> float:
-	return QUALITIES[quality]["power"] * (1.0 + level * LEVEL_POWER)
+	return QUALITIES[quality]["power"] * (1.0 + level * LEVEL_POWER) * (Gear.PLANS[plan].get("force", 1.0) if plan != "" else 1.0)
 
 
 func color() -> Color:

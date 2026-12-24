@@ -293,11 +293,13 @@ func _test_night() -> void:
 	var state := main.state
 	await _park_in_town()
 	state.build.levels["fence"] = 1
+	state.build.camp.put_usual("fence")
 	main.car.camp.deploy()
 	for block: Array in main.car.tow.blocks():
 		_check(main.car.camp.covers((block[0] as Transform3D).origin), "护栏把车厢围在里面")
 	main.car.camp.stow()
 	state.build.levels["fence"] = 0
+	state.build.take_camp("fence")
 	state.car_health = 5000.0
 	state.clock.hour = DayClock.DUSK + 0.1
 	state.threat = 2

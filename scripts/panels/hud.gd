@@ -392,6 +392,12 @@ func show_cabin(use: String, up: String, down: String) -> void:
 	ui.data.car_distance = -1
 
 
+## 在屋里屋外摆东西：只留摆放的几个按钮，摇杆照常能走。
+func show_siting() -> void:
+	ui.state.switch_mode(UIStateManager.Mode.BUILD)
+	ui.data.car_distance = -1
+
+
 ## 在路上或者自己开车。parking、cabin 是两个大按钮的 [操作编号, 文字]，文字为空就隐藏。
 func show_ride(manual: bool, parking: Array, cabin: Array, extra: Dictionary, can_park := true) -> void:
 	ui.state.switch_mode(UIStateManager.Mode.CRUISE)

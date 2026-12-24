@@ -315,8 +315,9 @@ func grow_car(level: int) -> void:
 		gain_part(part)
 	car_health = maxf(1.0, build.durability() * ratio)
 	fuel = minf(fuel, build.tank())
-	if moving_in and build.is_home() and lit.has("forge"):
-		build.move_in("workbench")
+	# 家里的合成炉搬上车，变成一张工作台，收在背包里等着摆。
+	if moving_in and build.is_home() and lit.has("forge") and not build.owns("workbench"):
+		build.gain_found("workbench")
 
 
 ## 测试包里的“测试加料”：工坊全点亮，材料装满，人满级，车能一级级往上升。
@@ -506,7 +507,7 @@ func salvage(prop: String, loot_seed: int, hidden := "", in_car := false, done :
 ## 别的有分解机就排队等它拆，没有就自己动手拆开。放不下返回 false。
 ## whole 是没有一下一下砸过的整件，比如开车撞下来的。
 func stow(prop: String, whole := false) -> bool:
-	if prop in Props.RAW or not lit.has("grinder"):
+	if prop in Props.RAW or not factory.owns("grinder"):
 		var made := _raw_yield(prop)
 		if not prop in Props.RAW:
 			made = Props.ALL[prop]["cost"].duplicate()
@@ -887,7 +888,7 @@ func siege_checklist() -> Array[Dictionary]:
 	return [
 		{"text": "弹药 %d / %d，够炮台打到天亮" % [supplies["ammo"], ammo], "ready": supplies["ammo"] >= ammo},
 		{"text": "车体 %d / %d" % [int(car_health), int(build.durability())], "ready": car_health >= build.durability() * 0.8},
-		{"text": "护栏 %s" % ("%d 级" % build.levels["fence"] if build.levels["fence"] > 0 else "还没造"), "ready": build.levels["fence"] > 0},
+		{"text": "护栏 %s" % ("还没造" if build.levels["fence"] == 0 else ("%d 级" % build.levels["fence"] if build.camp.has("fence") else "还在背包里")), "ready": build.camp.has("fence")},
 		{"text": "炮台 %d 座，最高 %d 级" % [guns.size(), best], "ready": guns.size() >= 2 or best >= 3},
 	]
 
@@ -1050,6 +1051,9 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.extra_xp = maxi(0, int(data.get("extra_xp", 0)))
 	Gear.load_armor(state, data)
 	Bosses.load_dict(state, data.get("bosses"))
+	# 以前的版本守赢最后一夜却没拿到零号的东西，最后一夜不会再来，补上。
+	if state.flags.has("vaccine"):
+		Bosses.fell(state, "zero")
 	var gone: Variant = data.get("taken")
 	if gone is Dictionary:
 		for id: Variant in gone:

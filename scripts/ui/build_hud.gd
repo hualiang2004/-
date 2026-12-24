@@ -3,7 +3,7 @@ extends HudBase
 ## 车内建造和管理的界面，分三页：
 ##   MANAGE   站在车里，右下角是管理入口
 ##   CATALOG  底部是分类和家具选择栏
-##   PLACING  手上拿着东西，右侧是旋转、确认、拆除三个按钮
+##   PLACING  手上拿着东西，右侧是旋转、确认、收回三个按钮
 ## 能不能放、造价多少都由 3D 那边算，这里只显示。
 
 signal category_selected(id: String)
@@ -11,7 +11,7 @@ signal category_selected(id: String)
 signal furniture_selected(id: String)
 signal rotate_pressed(degrees: float)
 signal confirm_pressed
-## 手上是新拿的就是取消，是已经摆好的就是拆除，见 show_placing 的 can_remove。
+## 手上是新拿的就是取消，是已经摆好的就是收回背包，见 show_placing 的 can_remove。
 signal remove_pressed
 signal cancel_pressed
 ## 说明卡片上的两个按钮，例如“升级”“拆下”。
@@ -126,13 +126,13 @@ func show_detail(detail: Detail) -> void:
 	%DetailUndo.disabled = not detail.can_undo
 
 
-## 手上拿着东西。removable 表示它原来就摆在车里，第三个按钮变成“拆除”。
+## 手上拿着东西。removable 表示它原来就摆在车里，第三个按钮变成“收回背包”。
 func show_placing(can_confirm: bool, can_rotate := true, removable := false, can_remove := true) -> void:
 	page = Page.PLACING
 	_removable = removable
 	%Confirm.disabled = not can_confirm
 	%Rotate.visible = can_rotate
-	%Remove.text = "拆除" if removable else "取消"
+	%Remove.text = "收回背包" if removable else "取消"
 	%Remove.glyph = "remove" if removable else "cancel"
 	%Remove.disabled = removable and not can_remove
 

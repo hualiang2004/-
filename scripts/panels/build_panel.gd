@@ -94,7 +94,7 @@ func show_view(text: String, storey := "") -> void:
 	_storey = storey
 
 
-## 摆放时的界面。placed 表示拿的是已经摆好的那件，这时能拆除，也能取消放回原处。
+## 摆放时的界面。placed 表示拿的是已经摆好的那件，这时能收回背包，也能取消放回原处。
 func show_placing(text: String, can_confirm: bool, placed: bool, can_remove: bool, can_turn: bool) -> void:
 	_placing = true
 	_hud.show_placing(can_confirm, can_turn, placed, can_remove)
@@ -113,7 +113,7 @@ func button(id: String) -> TouchButton:
 	var found := _hud.named_button(id)
 	if found == null:
 		found = _hud.find_button(id)
-	# 新拿的东西没有“拆除”，那个按钮就是取消。
+	# 新拿的东西没有“收回背包”，那个按钮就是取消。
 	return _hud.named_button("remove") if id == "cancel" and found == null else found
 
 
