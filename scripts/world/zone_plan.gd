@@ -101,7 +101,6 @@ const _ROADSIDE: Array[String] = ["tires", "sedan", "trash", "stop_sign", "barre
 const SITES: Dictionary[Vector2i, Array] = {
 	Vector2i(2, 2): [["cabin", -7.0, 24.0, 90.0]],
 	Vector2i(2, 1): [["campsite", -7.0, -30.0, 90.0]],
-	Vector2i(3, 1): [["campsite", 20.0, 7.0, 180.0]],
 	Vector2i(4, 1): [["tower", -12.0, -7.0, 0.0]],
 	Vector2i(4, 7): [["wreck", -20.0, -7.0, 0.0]],
 	Vector2i(5, 5): [["campsite", -7.0, -30.0, 90.0], ["rocks", 7.0, 20.0, -90.0]],
@@ -291,6 +290,7 @@ func _finish_zone(info: Dictionary) -> void:
 			WildPlan.new(self).site_yard()
 		3:
 			WildPlan.new(self).lab_yard()
+	Lairs.new(self).settle()
 	if zone != 0:
 		_raise_hills(Lands.of(index))
 	_fill_street(info["street"], 34)
@@ -318,6 +318,7 @@ func _fill_wild() -> void:
 			WildPlan.new(self).meadow()
 		Vector2i(5, 3):
 			WildPlan.new(self).lakeside()
+	Lairs.new(self).settle()
 	_raise_hills(info)
 	WildPlan.new(self).reeds()
 	if _arms != 0:
