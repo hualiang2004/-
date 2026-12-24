@@ -10,21 +10,26 @@ const ARENA := 6.5
 const _KEEP := 9.5
 
 const _BONE := Color(0.86, 0.82, 0.70)
-const _STAIN := Color(0.21, 0.16, 0.12)
-const _GOUGE := Color(0.13, 0.09, 0.07)
-const _SOOT := Color(0.09, 0.08, 0.08)
-const _ACID := Color(0.50, 0.60, 0.20)
+const _SOOT := Color(0.12, 0.10, 0.09)
+const _ACID := Color(0.46, 0.62, 0.10)
 const _BLEACHED := Color(0.88, 0.86, 0.74)
+## 印子离地多高，刚好盖过人行道和水泥地面。
+const _MARK := 0.05
 
 var _plan: ZonePlan
 var _random: RandomNumberGenerator
 ## 空地中心，从格子中心算起。
 var _middle := Vector2.ZERO
+## 这里地面的颜色，印子照着它压深。
+var _soil: Color
 
 
 func _init(plan: ZonePlan) -> void:
 	_plan = plan
-	_random = plan._random
+	_soil = Color(Lands.of(plan.index)["dirt"])
+	# 自己掷骰子：痕迹多一道少一道，不影响这一格后面撒的树和东西的编号。
+	_random = RandomNumberGenerator.new()
+	_random.seed = 500 + plan.index
 
 
 ## 这一格里有首领的地盘就摆好。要在撒树和堆土坡之前叫。
@@ -58,7 +63,7 @@ func _alpha() -> void:
 	for i in 8:
 		var way := Vector2.from_angle(TAU * i / 8.0)
 		_part(Vector3(1.6 + way.x * 0.62, 0.10, -2.0 + way.y * 0.62), Vector3(0.34, 0.24, 0.30), _S.ROCK, _S.BALL)
-	_disc(Vector2(1.6, -2.0), 1.1, _SOOT, 0.034)
+	_disc(Vector2(1.6, -2.0), 1.3, Color(_SOOT, 0.85))
 	# 它睡觉的地方：一圈骨头。
 	_ribs(Vector2(-2.6, 3.0), 35.0, 1.5)
 	_ribs(Vector2(3.4, 4.2), -70.0, 1.1)
@@ -94,6 +99,7 @@ func _alpha() -> void:
 
 ## 最后一道防线：警车翻在地上，路障歪成一圈，地上全是盾牌砸出来的裂纹。
 func _captain() -> void:
+	_soil = _S.ASPHALT
 	_plan._floor(Rect2(_middle - Vector2(9.4, 9.4), Vector2(18.8, 18.8)), _S.ASPHALT.lightened(0.05))
 	for i in 5:
 		_part(Vector3(9.0, 0.04, -7.0 + i * 3.4), Vector3(5.0, 0.02, 0.14), _S.WHITE.darkened(0.15), _S.SLAB)
@@ -140,8 +146,8 @@ func _croaker() -> void:
 ## 车都烧成了壳，地上是一滩滩黑油和一串烧焦的脚印，还有几处没灭的火。
 func _oiler() -> void:
 	for at: Array in [[Vector2(-3.8, 2.6), 2.0], [Vector2(3.2, -3.4), 1.6], [Vector2(4.6, 4.8), 1.3], [Vector2(-5.0, -4.8), 1.1]]:
-		_disc(at[0], at[1], _S.BLACK, 0.036)
-		_disc(at[0] + Vector2(at[1] * 0.7, at[1] * 0.5), at[1] * 0.55, _S.BLACK, 0.037)
+		_disc(at[0], at[1] * 1.3, Color(_SOOT, 0.92))
+		_disc(at[0] + Vector2(at[1] * 0.7, at[1] * 0.5), at[1] * 0.85, Color(_SOOT, 0.9))
 	_burnt_car("sedan", Vector2(-9.2, 5.0), 18.0)
 	_burnt_car("pickup", Vector2(9.6, 6.2), -36.0)
 	_burnt_car("sedan", Vector2(9.4, -5.4), 96.0)
@@ -192,34 +198,67 @@ func _foreman() -> void:
 
 # ---- 痕迹 ----
 
-func _disc(at: Vector2, radius: float, tone: Color, up: float) -> void:
-	_part(Vector3(at.x, up * 0.5, at.y), Vector3(radius * 2.0, up, radius * _random.randf_range(1.5, 1.9)), tone, _S.ROD, Vector3(0, _random.randf_range(0, 180), 0))
+## 地面压深一些的颜色，deep 越大越深。strong 是最浓的地方盖住多少地面。
+func _deep(deep: float, strong: float) -> Color:
+	return Color(_soil.darkened(deep), strong)
 
 
-## 拖出来的一道印子，沿着几个点走。一块压一块，宽窄不齐，边上带几道细的。
+## 一块圆的，有点扁。
+func _disc(at: Vector2, radius: float, tone: Color) -> void:
+	var way := Vector2.from_angle(_random.randf() * TAU) * radius * _random.randf_range(0.85, 1.1)
+	_stroke(at - way, at + way, radius * 2.0, tone)
+
+
+func _stroke(from: Vector2, to: Vector2, wide: float, tone: Color) -> void:
+	_ribbon([from, to], wide, tone)
+
+
+func _ribbon(points: Array, wide: float, tone: Color) -> void:
+	var line := PackedVector3Array()
+	var up := PackedVector3Array()
+	for point: Vector2 in points:
+		line.append(Vector3(point.x + _middle.x, _MARK, point.y + _middle.y))
+		up.append(Vector3.UP)
+	_plan.marks.append(Marks.Mark.new(line, up, wide, tone))
+
+
+## 几个点连成顺滑的弯，大约一米一个点。
+static func _curve(points: Array) -> Array:
+	var result: Array = []
+	for i in points.size() - 1:
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		var steps := ceili(a.distance_to(b))
+		for j in steps:
+			result.append(a.cubic_interpolate(b, points[maxi(i - 1, 0)], points[mini(i + 2, points.size() - 1)], float(j) / steps))
+	result.append(points[-1])
+	return result
+
+
+## 拖出来的一道印子，沿着几个点走，边上带几道细的。
 func _drag(points: Array, wide: float) -> void:
 	_keep_open(points)
-	for i in points.size() - 1:
-		var way: Vector2 = (points[i + 1] - points[i]).normalized()
-		var long: float = points[i].distance_to(points[i + 1])
-		for j in ceili(long / wide):
-			var at: Vector2 = points[i] + way * j * wide + way.orthogonal() * _random.randf_range(-0.1, 0.1) * wide
-			_smear(at, way, Vector2(wide * _random.randf_range(0.7, 1.05), wide * _random.randf_range(1.5, 2.3)), _STAIN, 0.036)
-			if _random.randf() < 0.55:
-				var side := 1.0 if _random.randf() < 0.5 else -1.0
-				_smear(at + way.orthogonal() * side * wide * _random.randf_range(0.65, 0.85), way, Vector2(0.09, wide * _random.randf_range(1.0, 2.4)), _STAIN, 0.035)
+	var line := _curve(points)
+	_ribbon(line, wide * 1.5, _deep(0.66, 0.85))
+	for hand: float in [-1.0, 1.0]:
+		for i in range(1, line.size() - 4, 5):
+			var piece: Array = []
+			for j in 4:
+				piece.append(line[i + j] + (line[i + j + 1] - line[i + j - 1]).orthogonal().normalized() * hand * wide * _random.randf_range(0.78, 0.90))
+			_ribbon(piece, 0.16, _deep(0.62, 0.65))
 
 
 ## 工字钢犁出来的深沟，两边翻着一块块的土。
 func _groove(points: Array) -> void:
 	_keep_open(points)
-	for i in points.size() - 1:
-		var way: Vector2 = (points[i + 1] - points[i]).normalized()
-		_stroke(points[i], points[i + 1], 0.55, _GOUGE, 0.036)
-		for j in ceili(points[i].distance_to(points[i + 1]) / 0.8):
-			for hand: float in [-1.0, 1.0]:
-				var at: Vector2 = points[i] + way * (j * 0.8 + _random.randf() * 0.4) + way.orthogonal() * hand * _random.randf_range(0.38, 0.52)
-				_part(Vector3(at.x, 0.03, at.y), Vector3(_random.randf_range(0.22, 0.4), _random.randf_range(0.14, 0.26), _random.randf_range(0.5, 0.95)), Color(Lands.of(_plan.index)["dirt"]).darkened(0.1 + _random.randf() * 0.2), "rock_c", Vector3(0, rad_to_deg(atan2(way.x, way.y)) + _random.randf_range(-14, 14), 0))
+	var line := _curve(points)
+	_ribbon(line, 1.5, _deep(0.42, 0.6))
+	_ribbon(line, 0.85, _deep(0.72, 0.85))
+	for i in line.size() - 1:
+		var way: Vector2 = (line[i + 1] - line[i]).normalized()
+		for hand: float in [-1.0, 1.0]:
+			var at: Vector2 = line[i] + way * _random.randf() * 0.6 + way.orthogonal() * hand * _random.randf_range(0.42, 0.58)
+			_part(Vector3(at.x, 0.03, at.y), Vector3(_random.randf_range(0.22, 0.4), _random.randf_range(0.14, 0.26), _random.randf_range(0.5, 0.95)), _soil.darkened(0.1 + _random.randf() * 0.2), "rock_c", Vector3(0, rad_to_deg(atan2(way.x, way.y)) + _random.randf_range(-14, 14), 0))
 
 
 ## 印子上不长树、不放东西。
@@ -229,32 +268,21 @@ func _keep_open(points: Array) -> void:
 			_plan._clear.append(Rect2(_middle + points[i].move_toward(points[i + 1], j * 2.0) - Vector2.ONE * 1.1, Vector2.ONE * 2.2))
 
 
-## 顺着 way 拉长的一片印子。
-func _smear(at: Vector2, way: Vector2, size: Vector2, tone: Color, up: float) -> void:
-	_part(Vector3(at.x, up * 0.5, at.y), Vector3(size.x, up, size.y), tone, _S.ROD, Vector3(0, rad_to_deg(atan2(way.x, way.y)), 0))
-
-
-func _stroke(from: Vector2, to: Vector2, wide: float, tone: Color, up: float) -> void:
-	var way := to - from
-	var at := (from + to) * 0.5
-	_part(Vector3(at.x, up * 0.5, at.y), Vector3(wide, up, way.length() + wide * 0.5), tone, _S.SLAB, Vector3(0, rad_to_deg(atan2(way.x, way.y)), 0))
-
-
 ## 一串大爪印，左右交替。
 func _paws(points: Array, size: float) -> void:
+	var tone := _deep(0.74, 0.9)
 	_steps(points, 1.15 * size, 0.24 * size, func(at: Vector2, way: Vector2) -> void:
-		_disc_flat(at, 0.13 * size, _GOUGE)
-		# 脚趾小，用细长的薄片，省面数。
+		_stroke(at - way * 0.13 * size, at + way * 0.15 * size, 0.42 * size, tone)
 		for i in 4:
-			var toe := way.rotated((i - 1.5) * 0.52)
-			_stroke(at + toe * 0.17 * size, at + toe * 0.25 * size, 0.075 * size, _GOUGE, 0.038))
+			var toe := way.rotated((i - 1.5) * 0.50)
+			_stroke(at + toe * 0.20 * size, at + toe * 0.44 * size, 0.16 * size, tone))
 
 
 ## 烧焦的脚印。
 func _footprints(points: Array) -> void:
 	_steps(points, 1.1, 0.26, func(at: Vector2, way: Vector2) -> void:
-		_stroke(at - way * 0.18, at + way * 0.16, 0.24, _S.BLACK, 0.040)
-		_disc_flat(at + way * 0.1, 0.24, _SOOT))
+		_disc(at, 0.42, Color(_SOOT, 0.45))
+		_stroke(at - way * 0.26, at + way * 0.28, 0.30, Color(_SOOT, 0.8)))
 
 
 func _steps(points: Array, stride: float, apart: float, stamp: Callable) -> void:
@@ -266,21 +294,19 @@ func _steps(points: Array, stride: float, apart: float, stamp: Callable) -> void
 			hand = -hand
 
 
-func _disc_flat(at: Vector2, radius: float, tone: Color) -> void:
-	_part(Vector3(at.x, 0.019, at.y), Vector3(radius * 2.0, 0.038, radius * 2.0), tone, _S.ROD)
-
-
 ## 三道一组的抓痕，划在一个雕好的模型上。look 是模型的姿势，pose 的原点在模型外面、Z 朝外，沿着 -Z 找到表面再贴上去。
-func _claw(title: String, look: Transform3D, pose: Transform3D, size: float) -> void:
+func _claw(title: String, look: Transform3D, pose: Transform3D, size: float, tone: Color) -> void:
 	for i in 3:
-		for j in 5:
-			# 中间宽，两头尖。
-			var along := j - 2.0
-			var hit := _touch(title, look, pose * (Vector3((i - 1) * 0.19 - along * 0.07, along * 0.19, 0) * size), -pose.basis.z)
-			if hit.is_empty():
-				continue
-			var turn := Basis.looking_at(-hit[1], pose.basis.y) * Basis(Vector3.BACK, 0.35)
-			_piece(Transform3D(turn, hit[0]), Vector3.ZERO, Vector3(0.085 - absf(along) * 0.022, 0.23, 0.03) * size, _GOUGE)
+		var line := PackedVector3Array()
+		var out := PackedVector3Array()
+		for j in 9:
+			var along := (j - 4.0) * 0.5
+			var hit := _touch(title, look, pose * (Vector3((i - 1) * 0.21 - along * 0.07, along * 0.21, 0) * size), -pose.basis.z)
+			if not hit.is_empty():
+				line.append(hit[0] + hit[1] * 0.035 + Vector3(_middle.x, 0, _middle.y))
+				out.append(hit[1])
+		if line.size() > 1:
+			_plan.marks.append(Marks.Mark.new(line, out, 0.15 * size, tone))
 
 
 ## 一条线碰到模型的哪一点：[位置, 朝外的方向]，没碰到是空的。
@@ -319,7 +345,7 @@ func _snag(at: Vector2, yaw: float) -> void:
 	_model("burnt_a", look)
 	_wall(Vector3(at.x, 1.5, at.y), Vector3(0.5, 3.0, 0.5), _S.WOOD, false)
 	var turn := Basis(Vector3.UP, atan2(-at.x, -at.y))
-	_claw("burnt_a", look, Transform3D(turn, Vector3(at.x, 1.5, at.y) + turn.z * 2.0), 0.9)
+	_claw("burnt_a", look, Transform3D(turn, Vector3(at.x, 1.5, at.y) + turn.z * 2.0), 0.9, Color(_S.WOOD.lightened(0.1), 0.8))
 
 
 func _clawed_rock(at: Vector2, yaw: float, size: float) -> void:
@@ -328,7 +354,7 @@ func _clawed_rock(at: Vector2, yaw: float, size: float) -> void:
 	_model("rock_a", look, _S.ROCK.lightened(0.12))
 	_wall(Vector3(at.x, size * 0.35, at.y), Vector3(size * 0.95, size * 0.7, size * 0.75), _S.ROCK, false)
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
-	_claw("rock_a", look, Transform3D(turn, Vector3(at.x, size * 0.42, at.y) + turn.z * 3.0), size * 0.55)
+	_claw("rock_a", look, Transform3D(turn, Vector3(at.x, size * 0.42, at.y) + turn.z * 3.0), size * 0.55, Color(_S.ROCK.darkened(0.62), 0.85))
 
 
 ## 撕成条的帐篷：一面塌了，另一面剩几条布挂在架子上。
@@ -453,22 +479,23 @@ func _shield(at: Vector2, yaw: float) -> void:
 
 ## 砸出来的坑：放射的裂纹，边上翘起几块。
 func _crater(at: Vector2, size: float) -> void:
-	_disc(at, size * 0.55, _GOUGE, 0.044)
+	_disc(at, size * 0.95, _deep(0.5, 0.6))
+	_disc(at, size * 0.55, _deep(0.72, 0.8))
 	for i in 7:
 		var way := Vector2.from_angle(TAU * i / 7.0 + _random.randf() * 0.5)
-		_stroke(at + way * size * 0.4, at + way * size * _random.randf_range(1.0, 1.5), 0.09, _GOUGE, 0.043)
+		_stroke(at + way * size * 0.4, at + way * size * _random.randf_range(1.0, 1.5), 0.17, _deep(0.72, 0.85))
 		var chunk := at + way.rotated(0.4) * size * 0.68
 		_part(Vector3(chunk.x, 0.08, chunk.y), Vector3(0.46, 0.14, 0.34) * size * 0.8, _S.CONCRETE.darkened(0.25), _S.BOX, Vector3(_random.randf_range(-22, 22), _random.randf_range(0, 180), 12))
 
 
 ## 酸水：周围一圈草烧黄了，边上溅出去几滴。
 func _puddle(at: Vector2, radius: float) -> void:
-	_disc(at, radius * 1.25, _BLEACHED.darkened(0.36), 0.036)
+	_disc(at, radius * 1.6, Color(_BLEACHED.darkened(0.42), 0.8))
 	for i in 3:
 		var off := Vector2.from_angle(TAU * i / 3.0 + _random.randf()) * radius
-		_disc(at + off * 0.35, radius * _random.randf_range(0.5, 0.72), _ACID, 0.042)
-		_disc(at + off * _random.randf_range(1.3, 1.7), radius * _random.randf_range(0.08, 0.2), _ACID, 0.040)
-	_disc(at, radius * 0.3, _ACID.lightened(0.18), 0.047)
+		_disc(at + off * 0.35, radius * _random.randf_range(0.65, 0.9), Color(_ACID, 0.95))
+		_disc(at + off * _random.randf_range(1.3, 1.7), radius * _random.randf_range(0.14, 0.28), Color(_ACID, 0.9))
+	_disc(at, radius * 0.5, Color(_ACID.lightened(0.25), 0.85))
 
 
 ## 烧白、折断的芦苇。
@@ -482,7 +509,7 @@ func _dead_reeds(at: Vector2, count: int) -> void:
 
 ## 还没灭的小火，老远看得见亮光。
 func _flame(at: Vector2) -> void:
-	_disc(at, 0.8, _SOOT, 0.042)
+	_disc(at, 1.1, Color(_SOOT, 0.85))
 	for i in 5:
 		var off := Vector2.from_angle(TAU * i / 5.0) * 0.24
 		var tall := _random.randf_range(0.5, 1.2)

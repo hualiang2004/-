@@ -107,6 +107,7 @@ class Draft:
 	var cap: ArrayMesh
 	var reeds: Array = []
 	var crops: ArrayMesh
+	var marks: ArrayMesh
 	var banks: Array[AABB] = []
 	var roofs: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
@@ -310,6 +311,7 @@ static func _prepare(draft: Draft) -> void:
 		draft.flat = Shapes.merge(flat, false)
 	draft.facades = Facades.build(plan.facades)
 	draft.crops = Landscape.sow(plan.crops)
+	draft.marks = Marks.build(plan.marks)
 	if not plan.hills.is_empty():
 		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), 2.0, plan.lift)
 		draft.banks = plan.banks()
@@ -478,7 +480,7 @@ func _assemble(draft: Draft, budget: float) -> void:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
 		for bank in draft.banks:
 			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
-		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.facades, Facades.paint()]]:
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)

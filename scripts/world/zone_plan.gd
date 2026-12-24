@@ -226,6 +226,8 @@ var hills: Array[Hill] = []
 var scenery: Array[Array] = []
 ## 麦田，走得进去。
 var crops: Array[Rect2] = []
+## 地上的爪印、焦斑、拖痕，画法见 marks.gd。
+var marks: Array[Marks.Mark] = []
 ## 岸边的芦苇丛，走得过去。
 var reeds: Array[Transform3D] = []
 ## 隧道顶上那块山，世界坐标的范围。
@@ -345,6 +347,8 @@ func _shift() -> void:
 		thing[1].origin += origin
 	for i in reeds.size():
 		reeds[i].origin += origin
+	for mark in marks:
+		mark.points = move * mark.points
 	for i in crops.size():
 		crops[i].position += Vector2(origin.x, origin.z)
 	for roof in roofs:
