@@ -94,7 +94,8 @@ func _test_boss(id: String) -> void:
 	print("%s 会躲：%s，%.0f 秒，挨 %d 下，晕 %d 次，首领剩 %d" % ([where] + smart))
 	_check(smart[0] == "赢", "会躲的打得赢")
 	_check(smart[0] != "赢" or smart[1] > TIMES.x and smart[1] < TIMES.y, "一场 %d 秒" % smart[1])
-	_check(smart[2] < dumb[2] or dumb[0] != "赢", "躲开比硬拼少挨打")
+	# 躲的人打得久，按每分钟挨几下比才公平。
+	_check(smart[2] / smart[1] < dumb[2] / dumb[1], "躲开比硬拼少挨打")
 	if smart[0] != "赢":
 		return
 	var state := main.state
