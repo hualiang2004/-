@@ -77,7 +77,8 @@ func is_auto() -> bool:
 
 ## 车挨了一下，炮台上的镜头跟着抖。
 func shake(amount: float) -> void:
-	_shake = minf(1.6, maxf(_shake, amount))
+	if Comfort.shaking:
+		_shake = minf(1.6, maxf(_shake, amount))
 
 
 func tick(firing: bool, delta: float) -> void:

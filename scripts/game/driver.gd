@@ -424,5 +424,6 @@ func _aim_camera(delta: float) -> void:
 	if not hit.is_empty():
 		from = center + turn.z * maxf(2.0, center.distance_to(hit["position"]) - 0.3)
 	_camera.transform = Transform3D(turn, from + turn.y * 0.6)
-	_camera.h_offset = randf_range(-0.12, 0.12) * _shake
-	_camera.v_offset = randf_range(-0.12, 0.12) * _shake
+	var jitter := 0.12 * _shake if Comfort.shaking else 0.0
+	_camera.h_offset = randf_range(-jitter, jitter)
+	_camera.v_offset = randf_range(-jitter, jitter)

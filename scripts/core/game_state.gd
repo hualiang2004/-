@@ -135,6 +135,12 @@ var worn: Dictionary[String, String] = {}
 var armor: Dictionary[String, int] = {}
 ## 人物等级之外额外给的经验，现在只有测试包的“测试加料”会给。
 var extra_xp := 0
+## 首领：打赢过的、亲眼见过的；没镶上去的特殊晶体、拿到的特殊图纸、几份抗体。见 Bosses。
+var felled: Dictionary[String, bool] = {}
+var met: Dictionary[String, bool] = {}
+var gems: Dictionary[String, int] = {}
+var plans: Dictionary[String, bool] = {}
+var antibody := 0
 ## 拆掉的物件编号 -> 第几夜过后长回来，-1 是不会再来。
 var taken: Dictionary[int, int] = {}
 ## 砍到一半的物件编号 -> 已经给到几成，走开或者读档都接着砍，不会重复给。
@@ -171,6 +177,7 @@ func next_weapon() -> void:
 
 ## 把一把武器拆掉，随机收回一半部件。返回收回了什么。
 func scrap_weapon(index: int) -> Array[String]:
+	Bosses.take_out(self, index)
 	var pool := weapons[index].ids.duplicate()
 	var got: Array[String] = []
 	while got.size() < ceili(weapons[index].ids.size() * 0.5):
@@ -893,6 +900,9 @@ func night_waves() -> Array[int]:
 		var waves: Array[int] = []
 		for count in SIEGE_WAVES:
 			waves.append(maxi(2, count + bigger - leniency()))
+		# 每放进去一份抗体少守一波，零号跟着的最后一波不会少。
+		for i in antibody:
+			waves.remove_at(1)
 		return waves
 	var strength := maxi(2, 2 + floori(mini(danger(), 12) * 1.4) + bigger - leniency() * 2)
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
@@ -930,7 +940,7 @@ func to_dict() -> Dictionary:
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege,
 		"camp": camp_out, "fence": fence,
-		"worn": worn, "armor": armor, "extra_xp": extra_xp,
+		"worn": worn, "armor": armor, "extra_xp": extra_xp, "bosses": Bosses.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
@@ -990,7 +1000,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
 	state.waves_done = maxi(0, int(data.get("waves", 0)))
 	for kind: Variant in _list(data, "wave_left"):
-		if Foes.ALL.has(str(kind)) and state.wave_left.size() < 40:
+		if (Foes.ALL.has(str(kind)) or str(kind) == "zero") and state.wave_left.size() < 40:
 			state.wave_left.append(str(kind))
 	state.siege = data.get("siege", false) == true
 	state.camp_out = data.get("camp", false) == true
@@ -1035,6 +1045,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.salvaged = maxi(0, int(data.get("salvaged", 0)))
 	state.extra_xp = maxi(0, int(data.get("extra_xp", 0)))
 	Gear.load_armor(state, data)
+	Bosses.load_dict(state, data.get("bosses"))
 	var gone: Variant = data.get("taken")
 	if gone is Dictionary:
 		for id: Variant in gone:

@@ -107,6 +107,7 @@ class Draft:
 	var cap: ArrayMesh
 	var reeds: Array = []
 	var crops: ArrayMesh
+	var marks: ArrayMesh
 	var banks: Array[AABB] = []
 	var roofs: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
@@ -310,6 +311,7 @@ static func _prepare(draft: Draft) -> void:
 		draft.flat = Shapes.merge(flat, false)
 	draft.facades = Facades.build(plan.facades)
 	draft.crops = Landscape.sow(plan.crops)
+	draft.marks = Marks.build(plan.marks)
 	if not plan.hills.is_empty():
 		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), 2.0, plan.lift)
 		draft.banks = plan.banks()
@@ -403,6 +405,14 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 		for x in range(maxi(0, floori(block.box.position.x - corner.x)), mini(wide, ceili(block.box.end.x - corner.x))):
 			for y in range(maxi(0, floori(block.box.position.z - corner.y)), mini(tall, ceili(block.box.end.z - corner.y))):
 				mask[y * wide + x] = 1
+	# 首领的地盘踩秃了，边上还剩几丛。
+	for at: Vector3 in WorldMap.LAIRS.values():
+		if WorldMap.index_at(at) == plan.index:
+			for y in tall:
+				for x in wide:
+					var here := corner + Vector2(x + 0.5, y + 0.5)
+					if here.distance_to(Vector2(at.x, at.z)) + Hill.rough(here * 3.0) * 4.0 < 8.2:
+						mask[y * wide + x] = 1
 	if Water.touches(plan.index):
 		for y in tall:
 			for x in wide:
@@ -470,7 +480,7 @@ func _assemble(draft: Draft, budget: float) -> void:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
 		for bank in draft.banks:
 			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
-		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.facades, Facades.paint()]]:
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)

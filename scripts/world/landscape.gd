@@ -57,8 +57,14 @@ static func ground_paint() -> ShaderMaterial:
 		var soil := Color(look["dirt"])
 		soil.a = look["lush"]
 		pictures[0].set_pixelv(at, soil)
-		pictures[1].set_pixelv(at, Color(look["turf"]))
-		pictures[2].set_pixelv(at, Color8(WorldMap.arms(i), 255 if WorldMap.is_paved(i) else 0, 0))
+		var den := Vector2.ZERO
+		var burnt := 1.0
+		for id in WorldMap.LAIRS:
+			if id != "zero" and WorldMap.index_at(WorldMap.LAIRS[id]) == i:
+				den = (Vector2(WorldMap.LAIRS[id].x, WorldMap.LAIRS[id].z) - WorldMap.area(i).position) / WorldMap.CELL
+				burnt = 0.34 if id == "oiler" else 1.0
+		pictures[1].set_pixelv(at, Color(Color(look["turf"]), burnt))
+		pictures[2].set_pixelv(at, Color8(WorldMap.arms(i), 255 if WorldMap.is_paved(i) else 0, roundi(den.x * 255.0), roundi(den.y * 255.0)))
 		pictures[3].set_pixelv(at, Color(look["cliff"]))
 	_ground_paint = ShaderMaterial.new()
 	_ground_paint.shader = preload("res://scripts/shaders/ground.gdshader")

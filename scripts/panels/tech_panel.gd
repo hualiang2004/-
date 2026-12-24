@@ -12,7 +12,7 @@ enum View { HERO, CAR, SHOP }
 const _ALL := "all"
 const _VIEWS: Array[Array] = [["人物", "hero"], ["车辆", "car"], ["工坊", "factory"]]
 ## 每页“只看”下面的分类：[编号, 名字]。
-const _HERO_KINDS: Array[Array] = [[_ALL, "全部"], ["melee", "近战"], ["gun", "枪"], ["armor", "防具"]]
+const _HERO_KINDS: Array[Array] = [[_ALL, "全部"], ["melee", "近战"], ["gun", "枪"], ["armor", "防具"], ["plan", "图纸"]]
 ## 人物那页的编号前面加这个，工坊里也有一根叫 spear 的矛。
 const GEAR := "gear:"
 const _AMBER := Color("ffe3a0")
@@ -196,7 +196,7 @@ func _set_filter(kind: String) -> void:
 func _all_ids() -> Array:
 	if _view == View.SHOP:
 		return Tech.NODES.keys()
-	return (Gear.WEAPONS.keys() + Gear.ARMOR.keys()).map(func(id: String) -> String: return GEAR + id)
+	return (Gear.WEAPONS.keys() + Gear.ARMOR.keys() + Gear.PLANS.keys()).map(func(id: String) -> String: return GEAR + id)
 
 
 static func _fits(id: String, kind: String) -> bool:
@@ -207,6 +207,8 @@ static func _fits(id: String, kind: String) -> bool:
 	id = id.trim_prefix(GEAR)
 	if Gear.ARMOR.has(id):
 		return kind == "armor"
+	if Gear.PLANS.has(id):
+		return kind == "plan"
 	return kind == ("gun" if Gear.sample(id).is_gun() else "melee")
 
 
@@ -268,7 +270,8 @@ func _show_invest(cost: Dictionary, left: Dictionary, title: String, finish: Str
 # ---- 人物 ----
 
 static func _hero_news(state: GameState) -> bool:
-	return Gear.ARMOR.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "")
+	return Gear.ARMOR.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "") \
+			or Gear.PLANS.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "" and not Gear.card(state, id)["owned"])
 
 
 func _show_hero() -> void:
@@ -287,10 +290,23 @@ func _show_hero() -> void:
 				rung.cards.append(_gear_card(id))
 		if not rung.cards.is_empty():
 			rungs.append(rung)
+	if _filter[View.HERO] in [_ALL, "plan"]:
+		rungs.append(_plan_rung())
 	_ladder.show_rungs(rungs, _chosen[View.HERO])
 	_calls = GearCard.fill(card, _state, _chosen[View.HERO].trim_prefix(GEAR), func() -> void:
 		refresh()
 		changed.emit())
+
+
+## 轴的最底下一格是特殊图纸，不看等级。
+func _plan_rung() -> LadderView.Rung:
+	var rung := LadderView.Rung.new()
+	rung.label = str(_state.plans.size())
+	rung.lit = not _state.plans.is_empty()
+	rung.note = "特殊\n图纸"
+	for id in Gear.PLANS:
+		rung.cards.append(_gear_card(id))
+	return rung
 
 
 func _gear_card(id: String) -> LadderView.Card:
@@ -300,7 +316,16 @@ func _gear_card(id: String) -> LadderView.Card:
 	made.kind = "武器" if info["group"] == "weapon" else "防具"
 	made.title = info["name"]
 	made.icon = Portraits.of(Gear.sample(id)) if info["group"] == "weapon" else Portraits.thing("armor:" + id)
-	if not info["known"]:
+	if Gear.PLANS.has(id):
+		made.kind = "特殊图纸"
+		if info["known"]:
+			made.icon = Icons.icon("plan:" + id)
+	if Gear.PLANS.has(id) and not info["known"]:
+		made.mark = LadderView.Mark.LOCKED
+		made.title = "还没找到"
+		made.foot = "没有图纸"
+		made.shaded = true
+	elif not info["known"]:
 		made.mark = LadderView.Mark.LOCKED
 		made.foot = "%d 级学会" % info["level"]
 	elif info["owned"]:

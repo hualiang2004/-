@@ -10,6 +10,8 @@ signal transfer_requested(prop: String, to_vehicle: bool)
 signal store_all_requested(category: String)
 
 const _TOAST_SECONDS := 3.6
+const _TOAST_Y := 268.0
+const _ALERT_Y := 158.0
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
 const _FAST := 1.6
 const _SLOW := 0.4
@@ -37,6 +39,9 @@ var _fade := ColorRect.new()
 var _bars_layer := Control.new()
 var _foe_bars: Array[Array] = []
 ## 指出谁在打车，和血条一起显示、一起隐藏。
+## 打首领时的血条、飘字和碎片。
+var boss_feel := BossFeel.new()
+
 var _toast: Label
 var _toast_left := 0.0
 var _alert: Label
@@ -93,6 +98,9 @@ func _ready() -> void:
 	# 手指统一由 TouchControls 分发。
 	ui.handle_input = false
 	_root.add_child(ui)
+	# 盖在界面上面，不然会被顶上那片渐变压暗。
+	_root.add_child(boss_feel)
+	boss_feel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	build_panel = BuildPanel.new(ui.build)
 	# 合成和焊接中间要透出 3D，两边的侧栏避开刘海。整屏页自己会避。
 	var sides := SafeArea.new()
@@ -135,6 +143,7 @@ func _connect_ui() -> void:
 	ui.cruise.parking_pressed.connect(func() -> void: action_pressed.emit(_parking_id))
 	ui.cruise.cabin_pressed.connect(func() -> void: action_pressed.emit(_cabin_id))
 	ui.explore.swap_pressed.connect(action_pressed.emit.bind("swap"))
+	ui.explore.jump_pressed.connect(action_pressed.emit.bind("jump"))
 	tech_panel.invest_pressed.connect(func(id: String) -> void: _tracked = id)
 	ui.explore.flashlight_toggled.connect(flashlight_toggled.emit)
 	ui.explore.interact_changed.connect(func(on: bool) -> void:
@@ -158,6 +167,11 @@ func _process(delta: float) -> void:
 			page.can_forge = ui.state.base_mode == UIStateManager.Mode.BUILD
 	_walking.visible = not (page_open or build_panel.visible or ui.state.mode == UIStateManager.Mode.MODAL_POPUP)
 	_bars_layer.visible = _walking.visible
+	boss_feel.visible = _walking.visible
+	# 首领的血条占着顶上，提示往下让。
+	var low := 112.0 if boss_feel.bar.visible else 0.0
+	_alert.position.y = _ALERT_Y + low
+	_toast.position.y = _TOAST_Y + low
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
@@ -233,6 +247,8 @@ func button(id: String) -> TouchButton:
 			return ui.explore.interact_button()
 		"swap":
 			return ui.explore.swap_button()
+		"jump":
+			return ui.explore.jump_button()
 	return ui.find_button(id)
 
 
@@ -394,6 +410,7 @@ func show_walk(context: String, target: String, ratio: float, can_drive: bool, g
 	salvage_ratio = ratio
 	ui.explore.set_interact(context if context != "" else target, ratio, context == "")
 	ui.explore.set_swap(null if gun_slot != "" else _spare, gun_slot != "" or _spare != null)
+	ui.explore.set_jump(gun_slot == "")
 	var actions: Array[UiAction] = []
 	if can_drive:
 		actions.append(UiAction.make("drive", "开车"))
@@ -448,7 +465,7 @@ func feed(id: String, amount: int) -> void:
 func show_foes(camera: Camera3D, foes: Array[Zombie]) -> void:
 	_foe_bars.clear()
 	for foe in foes:
-		if foe.alive and (foe.hurt_left > 0.0 or foe.elite and foe.hunting or foe.kind == "brute"):
+		if foe.alive and foe != boss_feel.boss() and (foe.hurt_left > 0.0 or foe.elite and foe.hunting or foe.kind == "brute"):
 			var head := foe.position + Vector3.UP * (1.75 * foe.scale.y)
 			if not camera.is_position_behind(head) and camera.global_position.distance_to(head) < 26.0:
 				_foe_bars.append([camera.unproject_position(head), clampf(foe.health / foe.max_health, 0.0, 1.0), foe.elite or foe.kind == "brute"])
@@ -527,8 +544,8 @@ func _build_notes() -> void:
 	_safe.add_child(_feed)
 	_feed.position = Vector2(0, 420)
 	_feed.size = Vector2(340, 360)
-	_toast = _add_center_text(268, 34)
-	_alert = _add_center_text(158, 58)
+	_toast = _add_center_text(_TOAST_Y, 34)
+	_alert = _add_center_text(_ALERT_Y, 58)
 
 
 func _add_center_text(y: float, font_size: int) -> Label:

@@ -5,14 +5,29 @@ extends RefCounted
 const _GRAY := Color("5f7d8e")
 
 
+## 特殊图纸和普通武器用同一张卡：没找到的只给看剪影，不说从哪里来。
+static func _head(card: InfoCard, state: GameState, id: String, info: Dictionary) -> void:
+	if not Gear.PLANS.has(id):
+		var armor: bool = info["group"] != "weapon"
+		var tag := "防具 · " + Gear.SLOTS[info["group"]] if armor else "武器"
+		card.show_head("%s · %d 级学会" % [tag, info["level"]], info["name"], info["note"], _GRAY, Portraits.thing("armor:" + id) if armor else Portraits.of(Gear.sample(id), true))
+		return
+	var made := Gear.sample(id)
+	if state.plans.has(id):
+		card.show_head("特殊图纸", info["name"], info["note"], made.color(), Portraits.of(made, true))
+	else:
+		card.show_head("特殊图纸", "还没找到", "", _GRAY, Portraits.of(made, true), true)
+
+
 ## 填好说明卡，返回每个按钮按下去做什么。done 在改动以后叫一次。
 static func fill(card: InfoCard, state: GameState, id: String, done: Callable) -> Array[Callable]:
 	var info := Gear.card(state, id)
 	var armor: bool = info["group"] != "weapon"
-	var picture := Portraits.thing("armor:" + id) if armor else Portraits.of(Gear.sample(id), true)
-	var tag := "防具 · " + Gear.SLOTS[info["group"]] if armor else "武器"
+	var special := Gear.PLANS.has(id)
 	card.clear()
-	card.show_head("%s · %d 级学会" % [tag, info["level"]], info["name"], info["note"], _GRAY, picture)
+	_head(card, state, id, info)
+	if special and not info["known"]:
+		return []
 	card.show_rows(info["stats"].map(func(row: Array) -> Array: return [row[0], row[1], _signed(row[2])]))
 	if armor and info["owned"]:
 		return _show_owned(card, state, id, done)
@@ -24,8 +39,10 @@ static func fill(card: InfoCard, state: GameState, id: String, done: Callable) -
 	# 缺料在格子里已经标红，不用再说一遍。
 	if not info["problem"].begins_with("还缺"):
 		card.show_text(info["problem"], Color("ffe3a0"))
+	elif special:
+		card.show_text(Gear.sample(id).perk_text(), Color("ffe3a0"))
 	card.set_actions([["再做一件" if info["owned"] else "做一件", TouchButton.Look.PRIMARY, info["problem"] == ""]])
-	card.show_foot("" if armor else "想要更好的品质，去合成炉碰运气")
+	card.show_foot("" if armor or special else "想要更好的品质，去合成炉碰运气")
 	return [func() -> void:
 		if Gear.make(state, id):
 			Sounds.play("weld", -4.0)

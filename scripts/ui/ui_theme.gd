@@ -28,6 +28,8 @@ const XP := Color("6fd3f5")
 const SICK := Color("b67bff")
 const SHADOW := Color(0.016, 0.063, 0.106, 0.8)
 ## 格子和卡片的蓝，从暗到亮。
+## 剪影：图片乘上它只剩一团深色。
+const SHADE := Color(0.03, 0.10, 0.16, 0.92)
 const CELL_DARK := Color("0b2337")
 const CELL := Color("17506f")
 const CELL_LIT := Color("2b82aa")
@@ -73,15 +75,15 @@ static func text_width(canvas: Control, text: String, font_size: int) -> float:
 ## 斜着的数值条。
 static func draw_bar(canvas: CanvasItem, area: Rect2, ratio: float, ink: Color, back := Color(INK, 0.75)) -> void:
 	var lean := minf(area.size.y * 0.36, 14.0)
-	canvas.draw_colored_polygon(_slab(area.grow(2.0), lean), back)
+	canvas.draw_colored_polygon(slab(area.grow(2.0), lean), back)
 	var full := clampf(ratio, 0.0, 1.0)
 	if full > 0.0:
 		var fill := area
 		fill.size.x = maxf(lean + 2.0, area.size.x * full)
-		canvas.draw_polygon(_slab(fill, lean), PackedColorArray([ink.lightened(0.18), ink.lightened(0.18), ink, ink]))
+		canvas.draw_polygon(slab(fill, lean), PackedColorArray([ink.lightened(0.18), ink.lightened(0.18), ink, ink]))
 
 
-static func _slab(area: Rect2, lean: float) -> PackedVector2Array:
+static func slab(area: Rect2, lean: float) -> PackedVector2Array:
 	return PackedVector2Array([area.position + Vector2(lean, 0), Vector2(area.end.x, area.position.y), area.end - Vector2(lean, 0), Vector2(area.position.x, area.end.y)])
 
 

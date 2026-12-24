@@ -15,7 +15,7 @@ case "$role" in
 	;;
 玩法)
 	mine='^(scenes/main\.tscn|scripts/(core|game)/|tests/)'
-	groups+=(tow story late end)
+	groups+=(tow story late end boss)
 	;;
 策划) mine='^docs/design/' ;;
 "") mine='' ;;

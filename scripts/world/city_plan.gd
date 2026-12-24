@@ -313,6 +313,7 @@ func _swings(at: Vector2) -> void:
 # ---- 主街 ----
 
 ## 主街那一格：南北一条大街，正中横着一条街。超市、诊所、健身房和派出所能进，其余是残楼。
+## 派出所南边的停车场是防暴队长的地盘，见 Lairs。
 func main_street() -> void:
 	const PLOTS: Array[Array] = [
 		[1.0, -40.0, "shop"], [1.0, -20.0, "clinic"], [1.0, 42.0, "police"], [-1.0, -40.0, "gym"], [-1.0, -61.0, "cars"], [-1.0, 20.0, "cars"]]
@@ -323,7 +324,6 @@ func main_street() -> void:
 	_plan._place_first_wrecks()
 	_tower(Rect2(7.6, -70, 14, 18), 3, true, Vector2.LEFT)
 	_tower(Rect2(7.6, 9, 16, 20), 5, true, Vector2.LEFT)
-	_tower(Rect2(7.6, 56, 15, 16), 4, true, Vector2.LEFT)
 	_tower(Rect2(-23, -27, 15, 18), 4, true, Vector2.RIGHT)
 	_tower(Rect2(-22, 33, 14, 17), 3, true, Vector2.RIGHT)
 	_tower(Rect2(-23, 54, 15, 17), 5, true, Vector2.RIGHT)

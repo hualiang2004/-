@@ -28,7 +28,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 │  │  ├─ Top、Vitals          同上
 │  │  ├─ Compass、Crosshair   顶部中央的方位条，准星
 │  │  ├─ Prompt/Interact      人物右边的提示“拾取 [物品名]”，靠近才出现
-│  │  └─ Keys                 右下角：攻击、换武器、手电
+│  │  └─ Keys                 右下角：攻击、换武器、手电、跳
 │  └─ BuildHUD                build_hud.tscn
 │     ├─ Top、Vitals          同上，进改造页时收起
 │     ├─ StockPanel           左上：材料
@@ -57,6 +57,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 | 攻击 | `ui.explore.attack_changed(on)` | 出手 |
 | 拾取、交互 | `ui.explore.interact_changed(on)` | 捡起准星对着的东西 |
 | 换武器 | `ui.explore.swap_pressed` | 换下一把 |
+| 跳 | `ui.explore.jump_pressed` | `hud.action_pressed` 发一次 `jump`，操作炮台时收起来 |
 | 手电 | `ui.explore.flashlight_toggled(on)` | 开关灯 |
 | `OnFurnitureSelected` | `ui.build.furniture_selected(id)` | 生成半透明预览，然后调 `ui.build.show_placing(能不能放)` |
 | 旋转、确认、拆除、取消 | `rotate_pressed(degrees)`、`confirm_pressed`、`remove_pressed`、`cancel_pressed` | 转动、落地、拆掉、放弃预览 |
@@ -82,6 +83,19 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 - 武器和防具的说明卡在 `gear_card.gd`，成长页和背包的“防具”共用。`TechPanel.has_news()` 管菜单上的小菱形。
 - 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
 - 武器、防具和车的大图由 `Portraits` 现拍现存：先给一张空白的，一帧拍一张，拍好自己显出来。背包里站着的主角是 `HeroView`。没有显示器时（自动测试）退回图标。
+
+- 没拿到的特殊图纸只画剪影，不写名字和来处；地图只标自己碰见过的首领。
+
+## 打首领
+
+只有六个首领有这一套，普通丧尸还是头顶的小血条。
+
+- `scripts/ui/boss_bar.gd` 是大血条，只管画：头像、金边、十格刻度、当前和总血量，掉血以后浅色的一层等 0.45 秒再追上来。
+- `scripts/panels/boss_feel.gd` 决定什么时候亮血条，还管飘字和碎片。首领发现人或者先挨了打才亮，它回地盘、倒下或者离远了就收，不提前预告。
+- 战斗那边只报两件事：`battle.boss_hit` 和 `battle.boss_struck`。打在盾上数字又小又灰，打中破绽是黄的、更大。
+- 碎片用四个 `CPUParticles3D` 轮着发，一把算一次绘制；50 帧以上飞 22 片，30 帧以上 13 片，再低 6 片。
+- 震屏在标题页能关，存在 `Comfort.shaking`，新加的震动都要先看它。
+- 头像照着模型现拍（`Portraits.face()`）。美术把首领的模型加进 `ActorModel.LOOKS`、编号和 `Bosses.ALL` 一样，头像就自动换。
 
 ## 触摸
 

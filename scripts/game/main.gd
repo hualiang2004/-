@@ -178,8 +178,10 @@ func _ready() -> void:
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
+	battle.boss_fell.connect(_on_boss_fell)
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
+	Comfort.shaking = _settings().get("shake", true) != false
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
 	if show_title:
 		_open_title()
@@ -399,6 +401,8 @@ func _on_action(id: String) -> void:
 			_open_bag(BagPanel.Tab.BAG)
 		"hero":
 			_open_bag(BagPanel.Tab.HERO)
+		"jump":
+			player.jump()
 		"up":
 			_climb(1)
 		"down":
@@ -1204,6 +1208,13 @@ func _check_infection() -> void:
 	hud.show_dialog("感染到了 100", "身体开始不听使唤。\n\n打一支血清，感染清零，继续做人。\n\n或者变成丧尸：别的丧尸不再理你，力气更大，拆东西更快；但不能用武器，也没人敢和你说话。以后做出血清还能变回来。", options)
 
 
+## 首领倒下：只说拿到了什么，马上存一次。
+func _on_boss_fell(_id: String, things: Array[String]) -> void:
+	Sounds.play("win", -4.0)
+	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)))
+	_save()
+
+
 func _on_player_down() -> void:
 	if switching:
 		return
@@ -1487,6 +1498,8 @@ func _show_checklist(opening: String) -> void:
 	var lines: Array[String] = []
 	for item in state.siege_checklist():
 		lines.append("%s　%s" % ["备好了" if item["ready"] else "还不够", item["text"]])
+	if state.antibody > 0:
+		opening += "\n你把 %d 份抗体倒了进去，机器转得快了不少，今晚能少守 %d 波。" % [state.antibody, state.antibody]
 	hud.show_dialog("守一夜", "%s\n车要停在研究所，人倒下、车烂了或者走开，都得重来。\n\n%s" % [opening, "\n".join(lines)],
 		[["知道了", func() -> void: pass]])
 
@@ -1729,6 +1742,10 @@ func _open_title() -> void:
 	if state.salvaged > 0:
 		options.append(["重新开始", _ask_new_game])
 	options.append(["画质：" + ("高" if sky.high_quality else "流畅"), _toggle_quality])
+	options.append(["震屏：" + ("开" if Comfort.shaking else "关"), func() -> void:
+		Comfort.shaking = not Comfort.shaking
+		_save_settings()
+		_open_title()])
 	hud.show_title("公路求生", "丧尸爆发第二天，你在家里醒来。砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
 
 
@@ -1762,7 +1779,11 @@ func _toggle_quality() -> void:
 
 func _set_quality(high: bool) -> void:
 	sky.high_quality = high
-	SaveFile.new(_settings_path()).write({"quality": "high" if high else "low"})
+	_save_settings()
+
+
+func _save_settings() -> void:
+	SaveFile.new(_settings_path()).write({"quality": "high" if sky.high_quality else "low", "shake": Comfort.shaking})
 
 
 func _settings() -> Dictionary:

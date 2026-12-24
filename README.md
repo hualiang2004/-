@@ -25,6 +25,8 @@
 - **车载炮台和营地**：机枪塔、霰弹炮、喷火塔、榴弹炮、电弧塔，自动开火，也能自己上去瞄准；护栏、地刺、高台、炮架和篝火一键展开。
 - **车就是家**：六十多种家具、机器和摆设随意摆放，最高盖到三层。家布置得越温馨，在床上睡醒第二天手越快、血越厚。
 - **工坊**：分解机、熔炉、车床、电子台、弹药机、炼油炉、制药台，关掉游戏时也在生产（离线最多算 4 小时）。
+- **六个首领**：五个守在各自的地盘上，可打可不打，各有破绽，打倒了掉特殊晶体、武器图纸或抗体；零号在最后一夜压轴。
+- **跳跃**：能跳过地上的酸水和火，翻不过护栏和山。
 - **十种丧尸、人物六项属性、感染和变成丧尸、能上车的机械师阿灿**，以及收集样本和草药、切开隧道、把冷却机和大发电机拉回研究所、守一整夜的主线。
 - **自动存档**：1.0.0 换了整套玩法，以前版本的存档不能接着玩。
 
@@ -69,6 +71,7 @@
 | `scripts/world/world_map.gd` | 整张地图：哪一格是什么地方，马路怎么走，任务地点在哪 |
 | `scripts/world/zone_plan.gd` | 每一格里摆些什么 |
 | `scripts/world/city_plan.gd`、`wild_plan.gd` | 城区，还有湖边、隧道、放升级大件的院子这些要一处处摆的地方 |
+| `scripts/world/lairs.gd` | 首领的地盘和痕迹：空地、骨头、爪印、烧过的车 |
 | `scripts/world/lands.gd` | 十一种地形各自的颜色、树、土坡和丧尸 |
 | `scripts/world/water.gd`、`backdrop.gd` | 湖和江；天边的群山、城市天际线和烟 |
 | `scripts/core/` 其余 | 纯规则：流程、拼装、存档，不碰画面 |
@@ -77,6 +80,7 @@
 | `scripts/core/garage.gd`、`gear.gd` | 车辆升级和车厢；人物等级、武器配方和防具，**调等级和花费改这里和 `catalog.gd`** |
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星 |
+| `scripts/core/bosses.gd`、`scripts/game/boss.gd` | 首领的数值和掉落；首领的招式和破绽，**调首领难度改前一个** |
 | `scripts/panels/` | 背包、改造、工坊、地图、成长这些整屏页面，还有触摸 |
 | `scripts/game/driver.gd` | 开车的手感、碰撞和沿路自动巡航 |
 | `scripts/art/part_models.gd` | 家具、摆设和车外挂件的外形 |
@@ -103,7 +107,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- tow`、`-- story`、`-- late` 或 `-- end` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- tow`、`-- story`、`-- late`、`-- end` 或 `-- boss` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
@@ -111,6 +115,7 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 - `touch` 用模拟手指把每个界面点一遍。
 - `tow` 测车厢：拐弯、倒车、自动行驶、卸下再挂、住进去、过夜。
 - `story` 让机器人从家里醒来玩到开着小屋守住第一波尸潮，`late` 从住进小屋玩到换面包车，`end` 从隧道玩到结局（环境变量 `STORY_SEED` 换一局），并打印每一步花的时间和受的伤，调难度时看它。
+- `boss` 让一个会躲的和一个硬拼的机器人各打一遍五个首领，打印打了多久、挨了几下（环境变量 `BOSS` 只打一个）。
 
 ## 素材许可
 

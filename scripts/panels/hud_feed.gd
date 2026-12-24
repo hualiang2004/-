@@ -12,6 +12,7 @@ func _init(main: Main) -> void:
 
 
 func refresh() -> void:
+	_main.hud.boss_feel.follow(_main.battle, _main.get_viewport().get_camera_3d())
 	_main.hud.show_foes(_main.get_viewport().get_camera_3d(), _main.battle.foes if _main.battle.visible else ([] as Array[Zombie]))
 	_status_left -= _main.get_process_delta_time()
 	if _status_left <= 0.0:
