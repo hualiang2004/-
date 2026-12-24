@@ -2,8 +2,7 @@
 用法：python vehicles.py <输出目录>"""
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from sculpt import *
-bpy.ops.wm.read_factory_settings(use_empty=True)
-OUT=sys.argv[1]+'/'; PI=math.pi
+OUT=(sys.argv[1] if len(sys.argv)>1 else '.')+'/'; PI=math.pi
 DARK='rubber:26272b'; MET='metal:a9a59c'; GLASS='glass:1d2a33'; LAMP='glow:fff0c8'; RUB='rubber:232224'; CREAM='paint:e8dcc2'
 def prof(m,pts,w,mt,bev=.05,top=None,z0=None,z1=None,x=0,sub=.7,seg=2):
     """侧面轮廓(y,z)沿 x 拉伸；top<1 时往上收窄（车窗部分）。"""
@@ -15,9 +14,9 @@ def prof(m,pts,w,mt,bev=.05,top=None,z0=None,z1=None,x=0,sub=.7,seg=2):
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
     bmesh.ops.bevel(bm,geom=bm.edges[:],offset=bev,segments=seg,profile=.6,affect='EDGES'); bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4]); cut(bm,sub)
     return m.add(bm,mt,True,Matrix.Translation(V((x,0,0))))
-def wheel(m,x,y,r=.34,w=.24,rim=MET,z=None,lugs=0):
+def wheel(m,x,y,r=.34,w=.24,rim=MET,z=None,lugs=0,n=16):
     R=(0,PI/2,0); s=1 if x>0 else -1; z=r if z is None else z
-    m.cyl(r,w,(x,y,z),RUB,rot=R,n=16,bev=.045); m.cyl(r*.62,w+.012,(x,y,z),rim,rot=R,n=14,bev=.02); m.cyl(r*.46,.03,(x+s*w*.5,y,z),DARK,rot=R,n=12,bev=.0)
+    m.cyl(r,w,(x,y,z),RUB,rot=R,n=n,bev=.045); m.cyl(r*.62,w+.012,(x,y,z),rim,rot=R,n=n-2,bev=.02); m.cyl(r*.46,.03,(x+s*w*.5,y,z),DARK,rot=R,n=n-4,bev=.0)
     m.cyl(r*.2,.05,(x+s*w*.52,y,z),rim,rot=R,n=8,bev=.012)
     for i in range(5): a=i*2*PI/5; m.box((.042,r*.5,.06),(x+s*w*.5,y+math.cos(a)*r*.3,z+math.sin(a)*r*.3),rim,rot=(a,0,0),bev=0)
     for i in range(lugs): a=i*2*PI/lugs; m.box((w*.86,.06,.03),(x,y+math.cos(a)*r*.995,z+math.sin(a)*r*.995),RUB,rot=(a+PI/2,0,0),bev=0)
@@ -57,9 +56,9 @@ def tag(m,body,z):
     """车牌，贴着车头这个高度的斜面。"""
     (y0,z0),(y1,z1)=next((a,b) for a,b in zip(body,body[1:]) if a[1]<=z<=b[1])
     m.box((.62,.03,.12),(0,y0+(y1-y0)*(z-z0)/(z1-z0)-.008,z),CREAM,rot=(-math.atan2(y1-y0,z1-z0),0,0),bev=.012)
-def cab(name,W,body,screen,side,seam,wheel_y,r,lamp,grille,bumper,roof,stripe=None):
-    m=Model(name); P='paint:tint'; zt=max(z for _,z in body); fr=min(y for y,_ in body)
-    prof(m,body,W,P,bev=.11,top=.94,z0=1.2,z1=zt,seg=3,sub=.6)
+def cab(name,W,body,screen,side,seam,wheel_y,r,lamp,grille,bumper,roof,stripe=None,m=None,P='paint:tint',LAMP=LAMP,fine=True):
+    whole=m is None; m=m or Model(name); zt=max(z for _,z in body); fr=min(y for y,_ in body)
+    prof(m,body,W,P,bev=.11,top=.94,z0=1.2,z1=zt,seg=3 if fine else 2,sub=.6 if fine else 1.4)
     (y0,z0),(y1,z1)=screen; d=.07
     prof(m,[(y0-d,z0),(y1-d,z1),(y1+.05,z1),(y0+.05,z0)],W*.84,GLASS,bev=.02,top=.95,z0=z0,z1=z1,seg=1)
     # 挡风玻璃四周的胶条和雨刮
@@ -82,9 +81,13 @@ def cab(name,W,body,screen,side,seam,wheel_y,r,lamp,grille,bumper,roof,stripe=No
     if stripe: 
         for s in(-1,1): m.box((.02,seam-fr-.12,stripe[1]),(s*(W/2+.002),(seam+fr)/2+.06,stripe[0]),CREAM,bev=0)
     m.box((W-.1,seam-fr-.3,.2),(0,(seam+fr)/2+.1,body[0][1]+.02),DARK,bev=0)
-    m.export(OUT+name+'.glb',rays=36)
-cab('cab_taxi',1.96,[(-2.95,.40),(-2.98,.86),(-2.86,1.05),(-2.40,1.20),(-2.12,2.32),(-1.94,2.46),(-.74,2.50),(-.74,.40)],((-2.39,1.27),(-2.17,2.16)),[(-2.12,1.30),(-1.94,2.14),(-1.08,2.14),(-1.08,1.30)],-.74,-2.10,.38,(-2.985,.80,.105),(-2.985,.80,.86,.22),.50,(-2.02,-.80))
-cab('cab_van',2.46,[(-3.04,.48),(-3.10,.98),(-3.02,1.42),(-2.68,2.36),(-2.44,2.58),(-1.0,2.62),(-1.0,.48)],((-2.99,1.50),(-2.73,2.24)),[(-2.72,1.56),(-2.50,2.26),(-1.42,2.26),(-1.42,1.56)],-1.0,-2.20,.44,(-3.10,.98,.13),(-3.09,.98,1.1,.24),.55,(-2.5,-1.05),stripe=(1.36,.10))
-cab('cab_fire',2.96,[(-3.50,.55),(-3.56,1.20),(-3.52,1.62),(-3.32,2.66),(-3.10,2.86),(-1.34,2.90),(-1.34,.55)],((-3.52,1.72),(-3.36,2.56)),[(-3.24,1.76),(-3.10,2.54),(-1.95,2.54),(-1.95,1.76)],-1.34,-2.65,.56,(-3.555,1.16,.15),(-3.55,1.16,1.5,.36),.66,(-3.1,-1.4),stripe=(1.56,.16))
-m=Model('wheel'); wheel(m,.0001,0,r=.5,w=.32,z=0,lugs=16); m.export(OUT+'wheel.glb',rays=24,ground=False)
-wreck('sedan'); wreck('pickup',True)
+    if whole: m.export(OUT+name+'.glb',rays=36)
+CABS=dict(
+taxi=(1.96,[(-2.95,.40),(-2.98,.86),(-2.86,1.05),(-2.40,1.20),(-2.12,2.32),(-1.94,2.46),(-.74,2.50),(-.74,.40)],((-2.39,1.27),(-2.17,2.16)),[(-2.12,1.30),(-1.94,2.14),(-1.08,2.14),(-1.08,1.30)],-.74,-2.10,.38,(-2.985,.80,.105),(-2.985,.80,.86,.22),.50,(-2.02,-.80)),
+van=(2.46,[(-3.04,.48),(-3.10,.98),(-3.02,1.42),(-2.68,2.36),(-2.44,2.58),(-1.0,2.62),(-1.0,.48)],((-2.99,1.50),(-2.73,2.24)),[(-2.72,1.56),(-2.50,2.26),(-1.42,2.26),(-1.42,1.56)],-1.0,-2.20,.44,(-3.10,.98,.13),(-3.09,.98,1.1,.24),.55,(-2.5,-1.05),(1.36,.10)),
+fire=(2.96,[(-3.50,.55),(-3.56,1.20),(-3.52,1.62),(-3.32,2.66),(-3.10,2.86),(-1.34,2.90),(-1.34,.55)],((-3.52,1.72),(-3.36,2.56)),[(-3.24,1.76),(-3.10,2.54),(-1.95,2.54),(-1.95,1.76)],-1.34,-2.65,.56,(-3.555,1.16,.15),(-3.55,1.16,1.5,.36),.66,(-3.1,-1.4),(1.56,.16)))
+if __name__=='__main__':
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for n,c in CABS.items(): cab('cab_'+n,*c)
+    m=Model('wheel'); wheel(m,.0001,0,r=.5,w=.32,z=0,lugs=16); m.export(OUT+'wheel.glb',rays=24,ground=False)
+    wreck('sedan'); wreck('pickup',True)
