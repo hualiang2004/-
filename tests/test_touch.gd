@@ -141,7 +141,15 @@ func _test_place_home() -> void:
 		_check(placer.problem(id, Shop.at(id), Homestead.ITEMS[id]["turn"]) == "", "原来的位置放得下%s：%s" % [Homestead.title(id), placer.problem(id, Shop.at(id), Homestead.ITEMS[id]["turn"])])
 	home.put_back("straw")
 	main.shop.refresh()
-	# 对着树摆，绿不了就按不动。
+	# 在屋外对着墙，不能隔着墙摆进屋里。
+	main.player.teleport(Vector3(Shop._INSIDE.position.x - 1.2, 0.05, Shop._INSIDE.get_center().y), -90.0, 0.0)
+	await _seconds(0.3)
+	main.place_kit("home:bench")
+	main.player._pitch = 0.0
+	await _frame()
+	_check(placer.why_not() != "" or not Shop.is_inside(placer._at), "不能隔着墙摆进屋里：%s %s" % [placer._at, placer.why_not()])
+	placer.cancel()
+	# 树旁边也能摆，自己会让开。
 	var trunk := _nearest("tree")
 	await _stand_by(trunk)
 	_check(await _put_out("bench"), "在屋外也能摆工作台")
@@ -1088,6 +1096,9 @@ func _test_bag() -> void:
 	for tab: int in [2, 0, 1]:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
+			# 开着背包分解机也在转，排队的大件可能正好拆完。
+			if panel.grid().button(tile.key) == null and tile.key.begins_with("junk:"):
+				continue
 			await _tap(panel.grid().button(tile.key))
 			_check(panel.card.title() != "" and panel.card.note() != "" and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
 	state.factory.store("toilet")

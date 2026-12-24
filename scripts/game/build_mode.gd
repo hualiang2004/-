@@ -51,6 +51,8 @@ var _grabbed_spot := ""
 var _grabbed_side := _NOTHING
 ## 摆营地时镜头看着这一块，不跟着护栏动。
 var _site_view := Rect2()
+## 选位置之前镜头朝哪边，选完转回去。
+var _look_before := Vector2.INF
 
 ## 手上拿着一件正在摆，_held 是它现在的样子。
 var _placing := false
@@ -718,8 +720,29 @@ func _start_siting(key: String) -> void:
 			if id in CampPlan.FEET:
 				_find_room(id)
 	_site_view = car.camp.area().grow(1.5)
+	if key.begins_with("camp:"):
+		# 从那样东西的那一边、高处往下看，不让车和护栏挡着。
+		var id := key.get_slice(":", 1)
+		var side := Vector3(1.0, 0, -0.7) if id in CampPlan.RING else _camp_side(id)
+		_look_before = Vector2(_yaw, _pitch)
+		_yaw = rad_to_deg(atan2(side.x, side.z))
+		_pitch = -56.0
 	car.camp.refresh()
 	_refresh()
+
+
+## 营地里这样东西在车的哪一边。
+func _camp_side(id: String) -> Vector3:
+	var middle := car.camp_box().get_center()
+	return state.build.camp.spots[id].at(car.camp_box()) - Vector3(middle.x, 0, middle.z)
+
+
+func _end_siting() -> void:
+	_siting = ""
+	if _look_before != Vector2.INF:
+		_yaw = _look_before.x
+		_pitch = _look_before.y
+		_look_before = Vector2.INF
 
 
 ## 原来的地方被占了，就绕着车找一处放得下的。
@@ -770,10 +793,10 @@ func _show_siting() -> void:
 				var model := Shapes.model(parts)
 				model.transform = pose
 				_preview.add_child(model)
-				Shapes.add_cube(model, Vector3(0, 0.02, 0), Vector3(1.1, 0.03, 1.1), glow)
+				Shapes.add_cube(model, Vector3(0, 0.08, 0), Vector3(1.3, 0.03, 1.3), glow)
 			else:
 				_add_ghost(parts, pose)
-		_panel.show_placing("%s：%s\n%s" % [Kits.title(_siting), Catalog.SLOTS.get(_slot, "没有位置"), "点蓝色的位置换地方，拖空白处转视角" if problem == "" else problem],
+		_panel.show_placing("%s：%s\n%s" % [Kits.title(_siting), Catalog.SLOTS.get(_slot, "没有位置"), problem if problem != "" else "拖空白处转视角" if state.build.open_slots(_kit_id()).size() == 1 else "点蓝色的位置换地方，拖空白处转视角"],
 			problem == "", false, false, false)
 		return
 	var is_ring := id in CampPlan.RING
@@ -866,7 +889,7 @@ func _confirm_site() -> void:
 		state.build.fit(_siting.get_slice(":", 1), _slot)
 		if Catalog.is_gun(_kit_id()):
 			_chosen = "slot:" + _slot
-	_siting = ""
+	_end_siting()
 	_apply()
 
 
@@ -914,7 +937,7 @@ func _drop() -> void:
 	_carrying = ""
 	_held = null
 	_held_index = _NOTHING
-	_siting = ""
+	_end_siting()
 
 
 func _held_problem() -> String:
@@ -1024,7 +1047,7 @@ func _on_remove() -> void:
 	if _siting.begins_with("camp:"):
 		state.build.camp = _plan_before
 		state.build.take_camp(_siting.get_slice(":", 1))
-		_siting = ""
+		_end_siting()
 		_apply()
 		return
 	if _held_index == _NOTHING or not state.build.remove(_held_index):
@@ -1075,7 +1098,7 @@ func _on_pointed(at: Vector2, relative: Vector2) -> void:
 			_drag_to(at)
 	elif not _shows_room():
 		_yaw -= relative.x * 0.25
-		_pitch = clampf(_pitch - relative.y * 0.15, -60.0, -4.0)
+		_pitch = clampf(_pitch - relative.y * 0.15, -60.0 if _siting == "" else -85.0, -4.0)
 		_aim_camera()
 	elif _standing:
 		_eye_yaw -= relative.x * 0.12
@@ -1297,8 +1320,8 @@ func _aim_camera() -> void:
 		var space := car.camp.area() if _siting == "" else _site_view
 		var middle := space.get_center()
 		_camera.fov = 45.0
-		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * _zoom,
-			get_viewport().get_visible_rect().size, 0.0, BuildPanel.RIGHT, BuildPanel.BOTTOM)
+		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * (1.0 if _siting == "" else 1.2) * _zoom,
+			get_viewport().get_visible_rect().size, 0.0, BuildPanel.RIGHT if _siting == "" else 220.0, BuildPanel.BOTTOM if _siting == "" else 40.0)
 		return
 	var view := get_viewport().get_visible_rect().size
 	if not _shows_room():
