@@ -135,10 +135,7 @@ func length() -> float:
 ## 第几节能住人的车厢的门口，世界坐标。
 func door(index: int) -> Vector3:
 	var box := Catalog.wagon_box(_ids[index])
-	return bodies[index].transform * Vector3(box.end.x + 0.75, 0.05, _DOOR)
-
-
-const _DOOR := -0.7
+	return bodies[index].transform * Vector3(0, 0.05, box.end.z + 0.75)
 
 
 ## 站在这里能进第几节车厢，没有返回 -1。
@@ -187,46 +184,14 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 # ---- 外形 ----
 
-## 一节车厢的全部零件，坐标见 Catalog.WAGONS。美术的模型到了以后换掉这里。
+## 一节车厢的模型，原点在两轮之间的地面上。装了东西的拖斗堆着货，钢板车厢外面套一层板。
 static func shell_parts(id: String, build: CarBuild) -> Array:
-	var info := Catalog.WAGONS[id]
-	var box := Catalog.wagon_box(id)
-	var half: float = info["half"]
-	var middle := box.get_center().z
-	var plated := build.levels["trailer"] >= 4
-	var parts: Array = [
-		[Vector3(0, 0.42, middle), Vector3(half * 2 - 0.2, 0.16, box.size.z - 0.1), Shapes.DARK_STEEL],
-		# 三角拖杆和钩子。
-		[Vector3(0, 0.40, (info["front"] - info["hook"]) * 0.5), Vector3(0.14, 0.12, info["front"] + info["hook"]), Shapes.STEEL],
-		[Vector3(0, 0.40, -info["hook"]), Vector3(0.22, 0.20, 0.22), Shapes.YELLOW, Shapes.BALL]]
-	for side: float in [-1.0, 1.0]:
-		parts.append([Vector3(side * (half - 0.08), 0.38, 0), Vector3(0.28, 0.76, 0.76), Color.WHITE, "wheel", Vector3(0, 0.0 if side > 0.0 else 180.0, 0)])
-		parts.append([Vector3(side * half * 0.8, 0.62, box.end.z + 0.03), Vector3(0.16, 0.14, 0.06), Shapes.BAD_GLOW])
 	if id == "cart":
-		parts.append([Vector3(0, 0.55, middle), Vector3(half * 2, 0.08, box.size.z), Shapes.WOOD])
-		for side: float in [-1.0, 1.0]:
-			parts.append([Vector3(side * (half - 0.03), 0.80, middle), Vector3(0.06, 0.46, box.size.z), Shapes.WOOD.darkened(0.08)])
-		for z: float in [box.position.z + 0.03, box.end.z - 0.03]:
-			parts.append([Vector3(0, 0.80, z), Vector3(half * 2, 0.46, 0.06), Shapes.DARK_WOOD])
-		for i in 5:
-			parts.append([Vector3((i % 2 - 0.5) * 0.7, 0.78 + i % 3 * 0.08, box.position.z + 0.4 + i * 0.4), Vector3(0.52, 0.40, 0.46), [Shapes.RUST, Shapes.CLOTH, Shapes.STEEL][i % 3], Shapes.BOX, Vector3(0, i * 23, 0)])
+		var parts := [Sculpts.part("tow_cart")]
+		if build.materials.values().any(func(count: int) -> bool: return count >= 20):
+			parts.append(Sculpts.part("tow_load"))
 		return parts
-	var paint: Color = Shapes.DARK_STEEL if plated else Catalog.PAINTS[build.paint]["color"].lerp(Shapes.CREAM, 0.35)
-	var top: float = info["height"]
-	parts.append([Vector3(0, (0.5 + top) * 0.5, middle), Vector3(half * 2, top - 0.5, box.size.z), paint, Shapes.ROUND])
-	parts.append([Vector3(0, top - 0.02, middle), Vector3(half * 2 + 0.10, 0.10, box.size.z + 0.10), Shapes.DARK_STEEL])
-	parts.append([Vector3(0, 0.95, middle), Vector3(half * 2 + 0.04, 0.14, box.size.z + 0.04), Shapes.RUST])
-	# 右边的门、踏板和雨棚。
-	parts.append([Vector3(half + 0.02, 1.42, _DOOR), Vector3(0.06, 1.78, 0.78), Shapes.DARK_WOOD])
-	parts.append([Vector3(half + 0.06, 1.40, _DOOR + 0.28), Vector3(0.05, 0.05, 0.12), Shapes.YELLOW])
-	parts.append([Vector3(half + 0.05, 1.86, _DOOR), Vector3(0.04, 0.42, 0.44), Shapes.GLASS])
-	parts.append([Vector3(half + 0.20, 0.36, _DOOR), Vector3(0.36, 0.06, 0.70), Shapes.STEEL])
-	parts.append([Vector3(half + 0.22, 2.40, _DOOR), Vector3(0.50, 0.05, 0.96), Shapes.CLOTH, Shapes.BOX, Vector3(0, 0, -14)])
-	for window: Array in [[1.0, 0.95], [-1.0, -0.65], [-1.0, 0.85]]:
-		parts.append([Vector3(window[0] * (half + 0.02), 1.72, window[1]), Vector3(0.06, 0.66, 0.80), Shapes.DARK_STEEL])
-		parts.append([Vector3(window[0] * (half + 0.05), 1.72, window[1]), Vector3(0.04, 0.54, 0.68), Shapes.GLASS])
-	if plated:
-		for side: float in [-1.0, 1.0]:
-			for i in 4:
-				parts.append([Vector3(side * (half + 0.04), 0.78, box.position.z + 0.45 + i * 0.83), Vector3(0.06, 0.62, 0.76), Shapes.STEEL])
-	return parts
+	var shell := [Sculpts.part("tow_cabin", Catalog.PAINTS[build.paint]["color"])]
+	if build.levels["trailer"] >= 4:
+		shell.append(Sculpts.part("tow_armor"))
+	return shell

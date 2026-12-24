@@ -234,7 +234,7 @@ func outer_back() -> float:
 
 ## 上车后站的地方，在驾驶座右边。
 func driver_spot() -> Vector3:
-	return from_room(Vector3(0.45, 0.01, 0.7) if in_wagon() else Vector3(0.25, 0.01, -0.3))
+	return from_room(Vector3(0, 0.01, _build.room(_storey).end.z - 0.45) if in_wagon() else Vector3(0.25, 0.01, -0.3))
 
 
 ## 离这一点最近、站得下人的地方。摆完家具后用，免得人卡在柜子里。
@@ -464,7 +464,7 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(-half - 0.05, middle_y, outer_back() - 1.8))
 		"gun5":
 			# 第一节车厢的车顶，车厢自己的坐标。
-			return Transform3D(Basis.IDENTITY, Vector3(0, Catalog.WAGONS["cabin"]["height"] + 0.03, 0.2))
+			return Transform3D(Basis.IDENTITY, Vector3(0, Catalog.WAGONS["cabin"]["height"], 0))
 		"right":
 			return Transform3D(Basis.IDENTITY, Vector3(half + 0.05, middle_y, outer_back() - 1.8))
 	# 车顶位在前后两座炮台之间，每隔 1.05 米一个，加长车厢后往后多出来。
@@ -954,6 +954,13 @@ func _build_interior() -> void:
 	Shapes.add_mesh(_walls["back"], Shapes.merge([
 		[Vector3(0, 0.05, length - 0.012), Vector3(half * 2, 0.10, 0.024), trim],
 		[Vector3(0, height - 0.03, length - 0.012), Vector3(half * 2, 0.06, 0.024), trim]], false)).position = origin
+	if in_wagon():
+		# 车厢的门在车尾，和外面看到的是同一扇。
+		Shapes.add_mesh(_walls["back"], Shapes.merge([
+			[Vector3(0, 0.92, length - 0.02), Vector3(0.84, 1.84, 0.03), trim],
+			[Vector3(0, 0.90, length - 0.04), Vector3(0.72, 1.76, 0.03), Shapes.WOOD],
+			[Vector3(0, 1.35, length - 0.06), Vector3(0.42, 0.46, 0.02), Shapes.GLASS],
+			[Vector3(0.28, 0.88, length - 0.08), Vector3(0.05, 0.05, 0.08), Shapes.YELLOW, Shapes.BALL]], false)).position = origin
 	if _storey == 0:
 		_add_surface(_walls["front"], [[Vector3(0, height - 0.09, nose + 0.02), Vector3(wide, 0.18, _WALL)]], paper)
 	else:

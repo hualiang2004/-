@@ -153,10 +153,10 @@ const TRACKS: Dictionary[String, Dictionary] = {
 ## half 半宽    front、back 车厢前后沿    height 多高    hook 拖杆的钩子在前面多远    tail 后面给下一节留的钩子
 ## columns、rows 能住人的才有，意思和车身一样    grid 摆放格从哪里开始    trunk 多带几件
 const WAGONS: Dictionary[String, Dictionary] = {
-	"cart": {"name": "小拖斗", "note": "没有顶，只装货，多带 30 件", "half": 0.80, "front": -1.15, "back": 1.25, "height": 1.05,
-		"hook": 1.95, "tail": 1.45, "trunk": 30},
-	"cabin": {"name": "生活车厢", "note": "能进去住，和车里一样摆东西，也多带 30 件", "half": 1.23, "front": -1.60, "back": 1.80, "height": 2.65,
-		"hook": 2.45, "tail": 2.00, "trunk": 30, "columns": 4, "rows": 6, "floor": 0.50, "room": 2.00, "grid": -1.40},
+	"cart": {"name": "小拖斗", "note": "没有顶，只装货，多带 30 件", "half": 1.05, "front": -1.00, "back": 1.07, "height": 1.10,
+		"hook": 1.91, "tail": 1.30, "trunk": 30},
+	"cabin": {"name": "生活车厢", "note": "能进去住，和车里一样摆东西，也多带 30 件", "half": 1.16, "front": -1.60, "back": 1.60, "height": 2.65,
+		"hook": 2.71, "tail": 2.00, "trunk": 30, "columns": 4, "rows": 6, "floor": 0.50, "room": 2.00, "grid": -1.50},
 }
 ## 每挂一节，最高车速降几成。
 const WAGON_DRAG := 0.1

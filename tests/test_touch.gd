@@ -8,7 +8,7 @@ func run() -> void:
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
-			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_welding, _test_storeys, _test_zones,
+			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
@@ -160,7 +160,7 @@ func _test_first_car() -> void:
 		await _seconds(0.1)
 		_check(main._context_text().begins_with("装上"), "能装：" + main._context_text())
 		await _tap(main.hud.button("context"))
-	_check(state.build.stage == CarBuild.Stage.FRAME and state.lit.has("frame"), "装齐了，骨架车能开")
+	_check(state.build.stage == CarBuild.Stage.FRAME and state.build.car_level == 1, "装齐了，骨架车能开")
 	_check(not main.car.covers(main.player.position, 0.2), "人没有卡在车里")
 
 
@@ -185,10 +185,9 @@ func _test_frame_drive() -> void:
 	_check(main.car.position.distance_to(Vector3(0, 0, 90)) < 25.0, "开到了标记的地方：%s" % main.car.position)
 	await _tap(main.hud.button("exit"))
 	_check(main.flow.is_on_foot() and main.car.distance_to(main.player.position) < 3.0, "下车")
-	for id: String in ["cart", "wrench", "furnace", "hut"]:
-		for i in 3:
-			_fill_stock(state)
-			main._on_invest(id)
+	for id: String in ["cart", "wrench", "furnace", Garage.CAR]:
+		_fill_stock(state)
+		main._on_invest(id)
 	_check(state.build.is_home(), "盖上铁皮，变成小屋")
 	await _enter_car()
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "能走进小屋")
@@ -291,27 +290,36 @@ func _stand_by(id: int) -> void:
 	_check(false, "站得到 %s 旁边" % main.world.spot(id).prop)
 
 
+## 在改造界面里一趟趟投料，升到这一级。
+func _raise_car(level: int) -> void:
+	for i in 6:
+		if main.state.build.car_level >= level:
+			return
+		main.state.gift()
+		await _build_item("car:%d" % level)
+
+
 func _test_change_body() -> void:
 	await _menu("build")
 	var panel := main.hud.build_panel
-	await _pick("body:van")
-	_check(main.build_mode._preview != null, "选车身时有蓝光预览")
+	await _pick("car:3")
+	_check(main.build_mode._preview != null, "选车辆等级时有蓝光预览")
 	await _frame()
 	var covered := _covered(main.hud.ui)
 	_check(covered < 0.30, "改造界面打开详情后遮挡 %.1f%%" % (covered * 100.0))
-	_check(not panel._offer.can_act, "材料不够不能换车")
+	_check(not panel._offer.can_act, "材料不够不能升级")
 	await _tap(panel.button("action"))
 	_check(main.state.build.body == "taxi", "按了灰色按钮没有反应")
-	# 换车是大工程，有多少先投多少。
+	# 升级是大工程，有多少先投多少。
 	main.state.build.materials["scrap"] = 30
-	await _pick("body:van")
+	await _pick("car:3")
 	await _tap(panel.button("action"))
-	_check(main.state.build.materials["scrap"] == 0 and panel._offer.progress > 0.0 and main.state.build.body == "taxi", "先投一部分材料：" + panel._offer.cost)
-	for i in 3:
-		main.state.gift()
-	await _pick("body:van")
-	await _tap(panel.button("action"))
-	_check(main.state.build.body == "van", "投满了换成面包车")
+	_check(main.state.build.materials["scrap"] == 0 and panel._offer.progress > 0.0 and main.state.build.car_level == 2, "先投一部分材料：" + panel._offer.cost)
+	main.state.flags["plan_van"] = true
+	for level: int in [3, 4]:
+		await _raise_car(level)
+		_check(main.state.build.car_level == level, "投满了升到 %d 级" % level)
+	_check(main.state.build.body == "van", "4 级换成面包车")
 	_check(await _build_item("mount:scatter") and main.car.turret("gun2") != null, "能装霰弹炮")
 	main.state.gift()
 	_check(await _build_item("slot:gun1") and main.state.build.gun_levels["gun1"] == 2, "能升级车顶的机枪塔")
@@ -823,6 +831,40 @@ func _reach_storage() -> void:
 	await _tap(main.hud.bag_panel.close_button())
 
 
+## 在背包的人物页做一件防具，穿上，强化，挨打少掉血。
+func _test_gear() -> void:
+	var state := main.state
+	state.gift()
+	state.gift()
+	state.extra_xp = Hero.LEVELS[-1]
+	await _tap(main.hud.button("bag"))
+	var panel := main.hud.bag_panel
+	await _tap(panel.tab_button(BagPanel.Tab.HERO))
+	for id: String in ["tire_vest", "pot_helmet"]:
+		await _tap(panel.grid().button("gear:" + id))
+		await _tap(panel.action_button(0))
+		_check(state.armor.has(id), "能做" + Gear.name_of(id))
+		if not id in state.worn.values():
+			await _tap(panel.action_button(0))
+		_check(id in state.worn.values(), "能穿" + Gear.name_of(id))
+	await _tap(panel.action_button(1))
+	_check(state.armor["pot_helmet"] == 1, "能强化")
+	var before := state.weapons.size()
+	if before >= GameState.MAX_WEAPONS:
+		state.weapons.pop_back()
+		before -= 1
+	await _tap(panel.grid().button("gear:axe"))
+	await _tap(panel.action_button(0))
+	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
+	await _tap(panel.close_button())
+	state.health = state.max_health()
+	state.hurt(20.0, 10.0)
+	_check(state.max_health() - state.health < 17.0, "穿着防具少掉血：%.1f" % (state.max_health() - state.health))
+	state.worn.clear()
+	state.health = state.max_health()
+	state.infection = 0.0
+
+
 func _test_welding() -> void:
 	await _menu("build")
 	await _tap(main.hud.build_panel.button("weld"))
@@ -844,16 +886,10 @@ func _test_storeys() -> void:
 	await _menu("build")
 	var panel := main.hud.build_panel
 	await _tap(panel.tab_button(BuildMode.Tab.BODY))
-	await _pick("track:storey")
-	_check(main.build_mode._preview != null, "加盖前有蓝光预览")
-	for i in 8:
-		if build.storeys() > 1:
-			break
-		main.state.gift()
-		main.state.gain_part("plank", 3)
-		await _pick("track:storey")
-		await _tap(panel.button("action"))
-	_check(build.storeys() == 2, "分几次投料，盖好第二层：" + panel._offer.cost)
+	await _pick("car:5")
+	_check(main.build_mode._preview != null, "升成双层前有蓝光预览")
+	await _raise_car(5)
+	_check(build.storeys() == 2 and build.car_level == 5, "分几次投料，升到 5 级，多出第二层")
 	await _tap(panel.tab_button(BuildMode.Tab.SURVIVE))
 	await _tap(panel.button("storey"))
 	_check(main.car.storey() == 1 and "2" in panel.button("storey").text, "改造时能切到楼上")

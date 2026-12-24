@@ -11,11 +11,11 @@ case "$role" in
 界面) mine='^(assets/(fonts/|LICENSE-lucide)|scenes/ui/|scripts/(ui|panels)/|docs/ui\.md|tests/test_ui)' ;;
 地图)
 	mine='^(scripts/world/|tests/test_world)'
-	groups+=(story late end)
+	groups+=(tow story late end)
 	;;
 玩法)
 	mine='^(scenes/main\.tscn|scripts/(core|game)/|tests/)'
-	groups+=(story late end)
+	groups+=(tow story late end)
 	;;
 策划) mine='^docs/design/' ;;
 "") mine='' ;;

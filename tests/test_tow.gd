@@ -15,6 +15,8 @@ func run() -> void:
 	await _test_reverse()
 	await _test_road()
 	await _test_unhitch()
+	await _test_live_in_wagon()
+	await _test_big_parts()
 	await _test_night()
 	_stop_game()
 
@@ -165,6 +167,107 @@ func _test_unhitch() -> void:
 	main._save()
 	var third := GameState.from_dict(SaveFile.new(TEST_SAVE).read())
 	_check(third.build.hitched and third.trail.to_array().size() == trail, "走过的路也存着")
+
+
+## 从车尾的门走进第二节车厢，在里面走动、摆床、存档，再开车。
+func _test_live_in_wagon() -> void:
+	var state := main.state
+	await _park_in_town()
+	for i in 2:
+		state.gift()
+	await _menu("exit")
+	for i in 2:
+		main.player.teleport(main.car.tow.door(i), 0.0, 0.0)
+		await _seconds(0.2)
+		_check(main._context_text() == "进车厢", "第 %d 节车厢门口能进去" % (i + 1))
+	await _tap(main.hud.button("context"))
+	_check(main.flow.state == GameFlow.State.IN_CAR and main.car.storey() == CarBuild.WAGON + 1, "走进第二节车厢")
+	var space := state.build.room(main.car.storey())
+	for direction: Vector3 in [Vector3.FORWARD, Vector3.LEFT, Vector3.BACK, Vector3.RIGHT]:
+		_push_stick(main.car.frame().basis * direction)
+		await _seconds(1.5)
+		var at := main.car.to_room(main.player.position)
+		_check(absf(at.x) < space.end.x and absf(at.y) < 0.15 and at.z > -0.1 and at.z < space.end.z + 0.1, "在车厢里不会穿墙 %s" % at)
+	_push_stick(Vector3.ZERO)
+	await _menu("build")
+	_check(await _build_facility("bed") and state.build.placed[-1].storey == CarBuild.WAGON + 1, "车厢里能摆床")
+	await _tap(main.hud.build_panel.button("done"))
+	_check(main.car.in_wagon(), "装修完还在车厢里")
+	main._save()
+	var again := GameState.from_dict(SaveFile.new(TEST_SAVE).read())
+	_check(again.build.placed.any(func(item: Placement) -> bool: return item.id == "bed" and item.storey == CarBuild.WAGON + 1), "读档以后床还在车厢里")
+	await _menu("exit")
+	_check(main.player.is_outside() and main.player.position.distance_to(main.car.tow.door(1)) < 0.6, "从同一扇门出来")
+	await _tap(main.hud.button("context"))
+	await _menu("drive")
+	_check(main.flow.state == GameFlow.State.DRIVING and not main.car.in_wagon(), "点开车就回到驾驶座")
+	await _tap(main.hud.button("park"))
+
+
+## 农场和工地的大件：等级不够搬不动，装上车会引来一群丧尸，拉到研究所接上。
+func _test_big_parts() -> void:
+	var state := main.state
+	state.flags.merge({"sample": true, "herb": true, "tunnel": true, "vaccine": false}, true)
+	for id: String in ["vaccine", "synth", "big_parts", "roof_kit", "plan_fire", "wreck_fire", "blast_plate"]:
+		state.flags.erase(id)
+	state.build.levels["trailer"] = 0
+	state.build.body = "van"
+	state.step = Quests.index_of("lab")
+	state.build._update_shell()
+	main.car.rebuild(state.build)
+	await _use_big("cooler", false, "合成机还没跳闸，农场的大件不能碰")
+	await _use_big("synth", true, "合成机启动后跳闸", Quests.BIG_PARTS)
+	_check(Quests.step(state)["id"] == "roof_kit", "下一步回农场拆屋架")
+	await _use_big("old_trailer", false, "4 级车拉不动旧拖车")
+	await _use_big("roof_kit", true, "拆得下屋架")
+	state.grow_car(5)
+	main.car.rebuild(state.build)
+	await _use_big("cooler", false, "没有车厢装不下冷却机")
+	await _use_big("old_trailer", true, "修好旧拖车")
+	_check(main.car.tow.bodies.size() == 1 and state.build.hitched and state.build.rooms().has(CarBuild.WAGON), "旧拖车挂上了，能住人")
+	await _use_big("big_gen", false, "5 级车拉不动大发电机")
+	main.battle.clear()
+	await _use_big("cooler", true, "装上冷却机")
+	_check(Quests.hauling(state) == "cooler" and main.battle.hunting_count() >= 3, "装车的动静引来 %d 只丧尸" % main.battle.hunting_count())
+	await _use_big("gen_pad", false, "冷却机接不到发电机的位置上")
+	await _use_big("cooler_pad", true, "冷却机接到合成机上")
+	for id: String in ["plan_fire", "wreck_fire"]:
+		await _use_big(id, true, "拿得到%s" % Catalog.FINDS[id]["name"])
+	state.grow_car(6)
+	main.car.rebuild(state.build)
+	await _use_big("big_gen", true, "装上大发电机")
+	await _use_big("synth", false, "没电之前合成机开不了")
+	await _use_big("gen_pad", true, "接上大发电机")
+	await _use_big("blast_plate", true, "防爆门开了")
+	state.grow_car(7)
+	await _frame()
+	await _use_big("synth", true, "两样都接上，合成机转起来了")
+	state.flags.erase("synth")
+	state.flags.erase(Quests.BIG_PARTS)
+	state.siege = false
+
+
+## 把车停到旁边，人走过去按一下。works 是应不应该成功，flag 是成功后记下的东西。
+func _use_big(id: String, works: bool, what: String, flag := id) -> void:
+	main.battle.clear()
+	main.state.clock.hour = 9.0
+	var at: Vector3 = WorldMap.LANDMARKS[id]
+	await _park_at(WorldMap.route(at, at)[0])
+	await _seconds(0.5)
+	await _menu("exit")
+	main.battle.clear()
+	for side: Vector3 in [Vector3.BACK, Vector3.FORWARD, Vector3.LEFT, Vector3.RIGHT]:
+		main.player.teleport(at + side * 1.2 + Vector3.UP * 0.05, 0.0, 0.0)
+		await _seconds(0.2)
+		if main.world.nearest_landmark(main.player.position) == id:
+			break
+	if main.world.nearest_landmark(main.player.position) == id:
+		await _tap(main.hud.button("context"))
+	elif works:
+		_check(false, "%s：走近了没有按钮，车离它 %.0f 米" % [what, main.car.distance_to(at)])
+	await _close_dialogs()
+	await _frame()
+	_check(main.state.flags.has(flag) == works, what)
 
 
 ## 停车守夜：营地把车厢也围进去，丧尸打得到车厢，不会穿过去。
