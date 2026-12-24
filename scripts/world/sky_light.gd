@@ -46,7 +46,7 @@ func _ready() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	# 最远处也留一点本来的颜色，树影叠在远山前面才不会发白。
-	environment.fog_density = 0.84
+	environment.fog_density = 0.80
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
 	_sky.shader = preload("res://scripts/shaders/sky.gdshader")
@@ -136,7 +136,8 @@ func _apply(top: Color, horizon: Color, ambient: Color, ambient_energy: float, l
 	_sky.set_shader_parameter("horizon", horizon)
 	_sky.set_shader_parameter("cloud", horizon.lerp(light, 0.75).lightened(0.35 * (1.0 - dark)).darkened(0.45 * dark))
 	_sky.set_shader_parameter("stars", dark)
-	environment.fog_light_color = horizon
+	# 远处的东西比天边的雾蓝一点、暗一点，山和楼才压得住后面的群山，不会发白。
+	environment.fog_light_color = Color(horizon.r * 0.81, horizon.g * 0.87, horizon.b * 0.92)
 	environment.fog_depth_begin = near
 	environment.fog_depth_end = far
 	environment.ambient_light_color = ambient

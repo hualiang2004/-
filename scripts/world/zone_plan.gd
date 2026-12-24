@@ -52,7 +52,7 @@ const ZONES: Array[Dictionary] = [
 		"hidden": {"scarecrow": "cactus", "farm_tools": "bear"},
 		"foes": {"walker": 8, "runner": 3, "worker": 2, "wolf": 3, "spitter": 2}},
 	{"name": "烂尾工地", "note": "钢铁、零件、工具和发电机多", "seed": 37, "danger": 3, "rich": "钢铁、零件", "skyline": "city",
-		"ground": _S.GRAVEL, "sky": Color(0.36, 0.50, 0.68), "fog": Color(0.78, 0.79, 0.76),
+		"ground": _S.GRAVEL, "sky": Color(0.36, 0.50, 0.68), "fog": Color(0.75, 0.80, 0.81),
 		"near": ["frame", "stock", "shed", "", "", "filter", "cars",
 			"stock", "mechanic", "stock", "", "frame", "stock", ""],
 		"far": ["stock", "", "", "stock", "", "stock", "", ""],
@@ -68,7 +68,7 @@ const ZONES: Array[Dictionary] = [
 		"hidden": {"server": "globe", "gun_crate": "neon"},
 		"foes": {"walker": 5, "worker": 4, "runner": 5, "riot": 5, "spitter": 3, "screamer": 2, "fat": 3}},
 	{"name": "荒野公路", "note": "没什么人家，加油站和汽车旅馆孤零零立在路边", "seed": 71, "danger": 2, "rich": "燃油、弹药、矿石", "skyline": "mesa", "wild": true,
-		"ground": Color(0.58, 0.49, 0.35), "sky": Color(0.24, 0.48, 0.78), "fog": Color(0.88, 0.80, 0.68),
+		"ground": Color(0.58, 0.49, 0.35), "sky": Color(0.24, 0.48, 0.78), "fog": Color(0.85, 0.80, 0.73),
 		"near": ["", "station", "", "rocks", "motel", "", "wreck",
 			"rocks", "", "plane", "", "campsite", "", ""],
 		"far": ["", "rocks", "", "wreck", "rocks", "", "", "rocks"],
@@ -384,19 +384,21 @@ func banks() -> Array[AABB]:
 	for hill in hills:
 		var space := Rect2(hill.middle - Vector2.ONE * hill.reach(), Vector2.ONE * hill.reach() * 2.0).intersection(WorldMap.area(index))
 		var from := space.position
+		var wide := ceili(space.size.x / _BANK)
 		for row in ceili(space.size.y / _BANK):
-			var start := INF
-			var end := -INF
+			var start := -1
 			var top := 0.0
-			for column in ceili(space.size.x / _BANK):
-				var at := from + Vector2(column + 0.5, row + 0.5) * _BANK
-				var up := hill.lift(at)
+			for column in wide + 1:
+				var up := hill.lift(from + Vector2(column + 0.5, row + 0.5) * _BANK) if column < wide else 0.0
 				if up > _STEP:
-					start = minf(start, at.x)
-					end = maxf(end, at.x)
+					if start < 0:
+						start = column
+						top = 0.0
 					top = maxf(top, up)
-			if start < end:
-				result.append(AABB(Vector3(start - _BANK * 0.5, -0.5, from.y + row * _BANK), Vector3(end - start + _BANK, top + 0.5, _BANK)))
+				elif start >= 0:
+					# 一行里可能断开，隧道就是从中间穿过去的。
+					result.append(AABB(Vector3(from.x + start * _BANK, -0.5, from.y + row * _BANK), Vector3((column - start) * _BANK, top + 0.5, _BANK)))
+					start = -1
 	return result
 
 
@@ -823,7 +825,7 @@ func _raise_hills(info: Dictionary) -> void:
 		return
 	var kind: Hill.Kind = info.get("shape", Hill.Kind.ROUND)
 	var placed := hills.size()
-	for attempt in 60:
+	for attempt in 160:
 		if hills.size() >= placed + int(want[0]):
 			break
 		var half := Vector2(_random.randf_range(want[1], want[2]), 0)

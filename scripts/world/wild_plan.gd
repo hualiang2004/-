@@ -29,14 +29,14 @@ func meadow() -> void:
 	_plan._mark("camp_field", camp.x, camp.y)
 	# 空地只留中间，四周的东西一圈圈排开。
 	for at: Vector2 in [Vector2(-31, -33), Vector2(-34, -38), Vector2(-32, -44), Vector2(-36, -49), Vector2(-30, -52), Vector2(-25, -57),
-			Vector2(-20, -59), Vector2(-38, -42), Vector2(-40, -35), Vector2(-28, -61), Vector2(-35, -56), Vector2(-14, -61), Vector2(-42, -47), Vector2(-41, -54)]:
+			Vector2(-20, -59), Vector2(-37, -41.5), Vector2(-37.5, -34), Vector2(-28, -61), Vector2(-35, -56), Vector2(-14, -61), Vector2(-37.5, -46), Vector2(-38, -53)]:
 		_plan._put("pine", at.x + _random.randf_range(-1, 1), at.y + _random.randf_range(-1, 1), at.x * 40.0)
 	for at: Vector2 in [Vector2(-31, -27), Vector2(-26, -24.5), Vector2(-20, -23.5), Vector2(-33.5, -29)]:
 		_plan._put("ore", at.x, at.y, at.x * 30.0)
 	_plan._put("log_pile", -29.6, -47.5, 70)
 	_plan._put("branches", -27.5, -30.5, 40)
 	_plan._clear.append(Rect2(camp - Vector2(14, 14), Vector2(28, 28)))
-	_plan._raise(Vector2(-46, -44), Vector2(17, 25), 0.15, 8.0)
+	_plan._raise(Vector2(-50, -42), Vector2(9.5, 27), 0.0, 8.0)
 	_plan._raise(Vector2(-35, -64.5), Vector2(19, 7.5), 0.0, 4.6)
 	# 出城第一眼看到的几处大石头，路两边一高一低。
 	for at: Vector3 in [Vector3(9.5, 68, 2.6), Vector3(12.6, 66.2, 1.5), Vector3(-10.5, 0, 2.2), Vector3(9.8, -8, 3.0), Vector3(12.8, -5.6, 1.7), Vector3(8.8, 40, 1.4)]:
@@ -96,12 +96,12 @@ func reeds() -> void:
 	if not Water.touches(_plan.index):
 		return
 	var here := _here()
-	for i in 2600:
-		if _plan.reeds.size() >= 150:
+	for i in 5000:
+		if _plan.reeds.size() >= 260:
 			break
 		var at := Vector2(_random.randf_range(-60, 60), _random.randf_range(-75, 75))
 		var wet := Water.depth(at + here)
-		if wet < -1.0 or wet > 2.4 or Hill.rough((at + here) * 1.1 + Vector2(300, 0)) < 0.02 or absf(at.y - 32.0) < 3.0 and WorldMap.cell(_plan.index) == Vector2i(5, 3):
+		if wet < -1.0 or wet > 2.4 or Hill.rough((at + here) * 1.1 + Vector2(300, 0)) < -0.04 or absf(at.y - 32.0) < 3.0 and WorldMap.cell(_plan.index) == Vector2i(5, 3):
 			continue
 		_plan.reeds.append(Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * _random.randf_range(0.7, 1.15)), Vector3(at.x, 0, at.y)))
 	for i in 26:
@@ -152,6 +152,9 @@ func _tunnel() -> void:
 			_part(Vector3(x * (TUNNEL_HALF + 0.3), TUNNEL_TALL * 0.5, z + end * 0.35), Vector3(0.8, TUNNEL_TALL, 0.9), _S.CONCRETE.lightened(0.1), _S.SLAB)
 		_part(Vector3(0, TUNNEL_TALL + 0.45, z + end * 0.35), Vector3(TUNNEL_HALF * 2.0 + 2.2, 0.9, 0.9), _S.CONCRETE.lightened(0.1), _S.SLAB)
 		_part(Vector3(0, top + 0.2, z), Vector3(22.8, 0.4, 1.6), _S.CONCRETE.lightened(0.06), _S.SLAB)
+		# 墙面上一道道浇筑缝，免得一整块光秃秃的。
+		for i in 6:
+			_part(Vector3((i - 2.5) * 4.0, (TUNNEL_TALL + top) * 0.5 + 0.4, z + end * 0.5), Vector3(0.34, top - TUNNEL_TALL - 1.2, 0.3), _S.CONCRETE.darkened(0.12), _S.SLAB)
 		for i in 7:
 			_part(Vector3((i - 3) * 1.5, TUNNEL_TALL + 0.45, z + end * 0.82), Vector3(0.75, 0.6, 0.04), _S.YELLOW if i % 2 == 0 else _S.BLACK, _S.SLAB, Vector3(0, 0, 24))
 	_plan.caps.append(Rect2(here + Vector2(-8, -half + 1.0), Vector2(16, _TUNNEL_LONG - 2.0)))

@@ -22,6 +22,9 @@ const CITY_EDGE := -56.0
 
 const _SHOW_DISTANCE := 58.0
 const _TALL_DISTANCE := 92.0
+## 这几种废车走远了换成简版。
+const _CARS: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
+const _CAR_NEAR := 20.0
 ## 比这还细的零碎不投影。
 const _THIN := 0.35
 ## 零碎从街区中心算起，这么远以外不画。
@@ -261,7 +264,9 @@ static func _prepare(draft: Draft) -> void:
 	var walls: Array = []
 	for wall in plan.walls:
 		var box := wall.box
-		draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+		# 架在头顶上的不挡路。
+		if box.position.y < 1.5:
+			draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
 		if not wall.shown:
 			continue
 		if wall.shape == Shapes.BALL:
@@ -409,6 +414,11 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 ## 同一种东西、同一种漆色共用一个网格。
 static func _look_key(spot: ZonePlan.Spot) -> String:
 	return "%s:%d" % [spot.prop, spot.id % Props.paint_count(spot.prop)]
+
+
+## 远处那份简版的名字，只有废车有。
+static func _far_key(spot: ZonePlan.Spot) -> String:
+	return _look_key(spot) + ":far"
 
 
 ## 同一种树大小略有不同。
@@ -681,10 +691,14 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 		if not _looks.has(key):
 			_looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
 		model.mesh = _looks[key]
+		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
 		var far := _far_key(spot)
 		if _looks.has(far):
-			_add_far_car(cell, spot, model, far)
-		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
+			# 走远了换成简版。
+			var simple := Shapes.add_mesh(model, _looks[far])
+			simple.visibility_range_begin = _CAR_NEAR
+			simple.visibility_range_end = model.visibility_range_end
+			model.visibility_range_end = _CAR_NEAR
 		model.position = spot.position
 		model.rotation_degrees.y = spot.yaw
 	else:
