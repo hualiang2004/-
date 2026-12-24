@@ -403,6 +403,14 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 		for x in range(maxi(0, floori(block.box.position.x - corner.x)), mini(wide, ceili(block.box.end.x - corner.x))):
 			for y in range(maxi(0, floori(block.box.position.z - corner.y)), mini(tall, ceili(block.box.end.z - corner.y))):
 				mask[y * wide + x] = 1
+	# 首领的地盘踩秃了，边上还剩几丛。
+	for at: Vector3 in WorldMap.LAIRS.values():
+		if WorldMap.index_at(at) == plan.index:
+			for y in tall:
+				for x in wide:
+					var here := corner + Vector2(x + 0.5, y + 0.5)
+					if here.distance_to(Vector2(at.x, at.z)) + Hill.rough(here * 3.0) * 4.0 < 8.2:
+						mask[y * wide + x] = 1
 	if Water.touches(plan.index):
 		for y in tall:
 			for x in wide:

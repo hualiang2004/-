@@ -249,8 +249,9 @@ func _test_two_fingers() -> void:
 	_hold_attack(false)
 	_push_stick(Vector3.ZERO)
 
-	# 按住攻击键就能拆；拆到一半走开，回来接着拆。
+	# 按住攻击键就能拆；拆到一半走开，回来接着拆。旁边有丧尸追过来会先打丧尸。
 	await _stand_by(spot)
+	main.battle.clear()
 	var parts := main.state.parts.size()
 	_hold_attack(true)
 	await _seconds(0.4)
