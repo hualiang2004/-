@@ -180,6 +180,8 @@ func _do_step(id: String) -> void:
 		"final":
 			# 车没修好、弹药不够就先去别处攒，不硬上。
 			for i in 4:
+				if state.flags.has("vaccine"):
+					break
 				await _prepare(2)
 				if state.siege_checklist().all(func(row: Dictionary) -> bool: return row["ready"]) and state.build.armed_slots().size() >= 3:
 					break
@@ -187,6 +189,8 @@ func _do_step(id: String) -> void:
 					await _gather_for(Catalog.MOUNTS["scatter" if state.build.slots_with("scatter").is_empty() else "mortar"]["cost"])
 				else:
 					await _gather_for({"scrap": 60, "parts": 12})
+			if state.flags.has("vaccine"):
+				return
 			await _travel(WorldMap.LANDMARKS["synth"])
 			await _prepare(2)
 			await _wait_for_night()
@@ -226,7 +230,8 @@ func _gather_for(cost: Dictionary) -> void:
 	var missing := func() -> Array:
 		return cost.keys().filter(func(id: String) -> bool:
 			return Catalog.MATERIALS.has(id) and build.materials[id] < mini(cost[id], build.storage()))
-	while not missing.call().is_empty() and clock < _LIMIT and failures < 12:
+	# 攒料时把最后一夜守完了，就不用再攒。
+	while not missing.call().is_empty() and clock < _LIMIT and failures < 12 and not main.state.flags.has("vaccine"):
 		var wanted: Array = missing.call()
 		if "steel" in wanted:
 			# 熔炉自己炼，先保证废铁和木头够。

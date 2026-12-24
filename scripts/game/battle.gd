@@ -246,11 +246,12 @@ func _run_chase(delta: float) -> void:
 
 
 func _chaser(angle: float, distance: float) -> void:
-	var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance
-	if not world.grid.is_free(at):
-		return
-	var foe := _spawn("runner" if _random.randf() < 0.7 else "walker", at)
-	foe.alert()
+	# 那儿正好有墙有树就近一点出来，免得地方挤时只来一两只。
+	for nearer: float in [1.0, 0.85, 0.7]:
+		var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance * nearer
+		if world.grid.is_free(at):
+			_spawn("runner" if _random.randf() < 0.7 else "walker", at).alert()
+			return
 
 
 ## 白天车不会彻底坏掉，只有夜里会被拆烂。
