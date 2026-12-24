@@ -14,7 +14,7 @@ const ERAS: Array[String] = ["徒手", "铁器", "机械", "电力"]
 const NODES: Dictionary[String, Dictionary] = {
 	# ---- 工坊 ----
 	"bench": {"name": "木工作台", "line": "shop", "era": 0, "needs": [], "icon": "facility:workbench",
-		"cost": {"wood": 8, "stone": 2}, "gives": "修车铺里支起一张台子，能做工具了"},
+		"cost": {"wood": 8, "stone": 2}, "gives": "家里支起一张台子，能做工具了"},
 	"grinder": {"name": "分解机", "line": "shop", "era": 1, "needs": ["crowbar"], "icon": "facility:grinder",
 		"cost": {"scrap": 20, "parts": 3, "wood": 10}, "gives": "机器拆垃圾，比手拆多得三成材料，关掉游戏也在干"},
 	"furnace": {"name": "熔炉", "line": "shop", "era": 1, "needs": ["crowbar"], "icon": "facility:furnace",
@@ -45,14 +45,14 @@ const NODES: Dictionary[String, Dictionary] = {
 	"spear": {"name": "木矛", "line": "fight", "era": 0, "needs": ["bench"], "icon": "tool:spear",
 		"cost": {"wood": 6, "stone": 3}, "gives": "一根够得着丧尸、丧尸够不着你的矛"},
 	"board": {"name": "木板封门", "line": "fight", "era": 0, "needs": ["bench"], "icon": "tool:board",
-		"cost": {"wood": 14}, "gives": "修车铺的门封上，夜里丧尸得先砸门"},
+		"cost": {"wood": 14}, "gives": "家门封上，夜里丧尸得先砸门"},
 	"forge": {"name": "合成炉", "line": "fight", "era": 1, "needs": ["crowbar", "spear"], "icon": "tool:forge",
-		"cost": {"stone": 16, "scrap": 12}, "gives": "把部件丢进炉子，随机合成近战武器"},
+		"cost": {"stone": 16, "scrap": 12}, "gives": "把部件丢进炉子，随机合成近战武器；车有了小屋就跟着搬上车"},
 	# ---- 生存 ----
 	"fire_pit": {"name": "篝火", "line": "life", "era": 0, "needs": [], "icon": "track:campfire",
-		"cost": {"wood": 5, "stone": 4}, "gives": "修车铺门口生一堆火，站在旁边慢慢回血"},
-	"straw": {"name": "草床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "tool:straw",
-		"cost": {"wood": 8, "cloth": 2}, "gives": "夜里能在修车铺睡觉，时间过得快"},
+		"cost": {"wood": 5, "stone": 4}, "gives": "家门口生一堆火，站在旁边慢慢回血"},
+	"straw": {"name": "修好床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "tool:straw",
+		"cost": {"wood": 8, "cloth": 2}, "gives": "把塌了的床修好，夜里能在家睡觉，时间过得快"},
 	"pack": {"name": "大背包", "line": "life", "era": 1, "needs": ["straw"], "icon": "tool:pack",
 		"cost": {"cloth": 14, "wood": 6}, "gives": "身上多背 8 件"},
 	"train": {"name": "人物属性", "line": "life", "era": 1, "needs": ["straw"], "icon": "stat:body",
@@ -65,10 +65,10 @@ const NODES: Dictionary[String, Dictionary] = {
 
 ## 骨架车的七样部件，按装上去的顺序。comp 是背包里的部件，cost 是用材料现做，kit 是独一份的大件。
 const CAR_PARTS: Dictionary[String, Dictionary] = {
-	"frame": {"name": "车架", "kit": true, "where": "修车铺后院的废铁堆，要撬棍"},
+	"frame": {"name": "车架", "kit": true, "where": "家后院的废铁堆，要撬棍"},
 	"engine": {"name": "发动机", "comp": "engine", "count": 1, "where": "镇子北口的黄色轿车，要扳手"},
 	"battery": {"name": "电瓶", "comp": "battery", "count": 1, "where": "镇子北口的蓝色皮卡，要扳手"},
-	"wheels": {"name": "4 个轮子", "comp": "tire", "count": 4, "where": "修车铺后墙边的轮胎堆，要撬棍"},
+	"wheels": {"name": "4 个轮子", "comp": "tire", "count": 4, "where": "家后墙边的轮胎堆，要撬棍"},
 	"steering": {"name": "方向盘", "comp": "steering", "count": 1, "where": "随便哪辆报废轿车，要扳手"},
 	"seat": {"name": "座椅", "cost": {"wood": 6, "cloth": 8}, "where": "木头和布料现做"},
 	"tank": {"name": "油箱", "cost": {"scrap": 12}, "where": "废铁现敲一个"},

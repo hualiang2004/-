@@ -578,6 +578,13 @@ func ensure_grinder() -> void:
 		_return_item(placed.pop_back().id)
 
 
+## 家里的合成炉搬上车，不收材料；摆不下就算了，之后还能自己造。
+func move_in(id: String) -> void:
+	var spot := suggest_anywhere(id)
+	if not has(id) and place_problem(spot.id, spot.at, spot.turn, {}, spot.storey) == "":
+		placed.append(spot)
+
+
 ## 只看造不造得起，不看位置。
 func craft_problem(id: String) -> String:
 	if Catalog.is_found_item(id):

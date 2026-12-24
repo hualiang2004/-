@@ -1,5 +1,5 @@
 extends "res://tests/game_test.gd"
-## 机器人只靠模拟手指，从两手空空玩到守住第一夜，中途不改任何数值。
+## 机器人只靠模拟手指，从家里醒来玩到开着小屋守住第一波尸潮，中途不改任何数值。
 ## 后半程在 test_late.gd，从住进小屋以后接着玩到疫苗做好，两半可以同时跑。
 ## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
 
@@ -47,11 +47,11 @@ func _begin() -> void:
 
 ## 玩到哪一步为止。
 func _goal() -> String:
-	return "sample"
+	return "camp"
 
 
 func _finish() -> void:
-	_check(main.state.step >= Quests.index_of("sample"), "机器人能从两手空空玩到守住第一夜")
+	_check(main.state.step >= Quests.index_of("camp"), "机器人能从家里醒来，开车出城，守住第一波尸潮")
 	_check(_faints <= 3, "昏倒 %d 次" % _faints)
 	_report()
 
@@ -71,6 +71,17 @@ func _note(id: String, spent: float) -> void:
 func _do_step(id: String) -> void:
 	var state := main.state
 	match id:
+		"radio":
+			await _walk_to(WorldMap.LANDMARKS["radio"], func() -> bool: return main.world.nearest_landmark(main.player.position) == "radio")
+			await _frame()
+			await _tap(main.hud.button("context"))
+			await _close_dialogs()
+		"last_night":
+			await _wait_for_night()
+			await _spend_night()
+		"city_exit":
+			await _go_inside()
+			await _auto_drive(WorldMap.LANDMARKS["city_exit"] + Vector3(0, 0, -30))
 		"gather":
 			await _salvage_until(func() -> bool: return state.salvaged >= 4)
 		"unload":
@@ -115,9 +126,14 @@ func _do_step(id: String) -> void:
 		"drive":
 			await _go_inside()
 			await _auto_drive(WorldMap.origin(WorldMap.zone_index(0)))
-		"hut", "sturdy", "double", "fire_truck", "fort":
+		"hut":
+			await _travel(WorldMap.LANDMARKS["camp_field"])
+			await _raise_car(2)
+			_check(state.build.has("workbench"), "合成炉跟着搬上了车")
+		"sturdy", "double", "fire_truck", "fort":
 			await _raise_car(state.build.car_level + 1)
 		"forge":
+			await _go_outside()
 			await _light("forge")
 			await _salvage_until(func() -> bool: return _spare_parts().size() >= 3)
 			await _craft_weapon()
@@ -546,8 +562,14 @@ func _craft_weapon() -> void:
 	var state := main.state
 	if _spare_parts().size() < 3 or not state.lit.has("forge"):
 		return
-	await _go_inside()
-	await _menu("weapon")
+	if state.build.is_home():
+		await _go_inside()
+		await _menu("weapon")
+	else:
+		await _go_outside()
+		await _go_to(Shop.at("forge"), func() -> bool: return main.shop.nearest(main.player.position) == "forge")
+		await _frame()
+		await _tap(main.hud.button("context"))
 	var panel := main.hud.forge_panel
 	for round in 3:
 		var spare := _spare_parts()

@@ -89,7 +89,7 @@ func _test_shop_night() -> void:
 	await _seconds(0.3)
 	_check(main.shop.has_door() and Shop.is_inside(main.player.position), "站在封了门的铺子里")
 	await _tap(main.hud.button("context"))
-	_check(main.player.is_resting(), "在草床上躺下")
+	_check(main.player.is_resting(), "在床上躺下")
 	var hour := state.clock.hour
 	await _seconds(5.0)
 	_check(state.clock.hour - hour > 0.8, "睡着时间过得快：%.1f 小时" % (state.clock.hour - hour))
