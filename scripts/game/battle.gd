@@ -35,7 +35,8 @@ const _LAST_WAVE := 0.72
 ## 每一波来的时间前后差多少，每晚都不同；大半从同一边来，剩下的绕到别处。
 const _WAVE_DRIFT := 0.05
 const _WAVE_ARC := 0.55
-const _WAVE_SHARE := 0.7
+## 一波里每隔几只有一只从别处来。
+const _WAVE_STRAY := 4
 ## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
 const _TRICKLE_SECONDS := 6.0
 const _TRICKLE_LIMIT := Vector2i(5, 12)
@@ -952,7 +953,7 @@ func _run_night(delta: float) -> void:
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55
-		var side := wave_side(state.waves_done - 1) if _random.randf() < _WAVE_SHARE else INF
+		var side := wave_side(state.waves_done - 1) if _to_spawn.size() % _WAVE_STRAY != 0 else INF
 		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position, side))
 		foe.raider = not driving
 		foe.set_meta("wave", true)

@@ -810,7 +810,7 @@ func to_dict() -> Dictionary:
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege,
 		"camp": camp_out, "fence": fence,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp,
-		"taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
+		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
 	}
@@ -915,7 +915,32 @@ static func from_dict(data: Dictionary) -> GameState:
 	if gone is Dictionary:
 		for id: Variant in gone:
 			state.taken[int(str(id))] = int(gone[id])
+	if int(data.get("map", 1)) != WorldMap.EDITION:
+		state._move_to_new_map()
 	return state
+
+
+## 存档是在旧地图上存的：拆过的东西对不上号，原来停车的地方可能盖了房子。
+## 车挪到最近的马路上，人回到车里，还没有小屋就回家。
+func _move_to_new_map() -> void:
+	taken.clear()
+	pin = Vector3.INF
+	foot = Vector3.INF if build.is_home() else START
+	wave_left.clear()
+	if not dropped.is_empty():
+		var lost := WorldMap.route(Vector3(dropped["at"][0], 0, dropped["at"][1]), START)[0]
+		dropped["at"] = [lost.x, lost.z]
+	if build.stage == CarBuild.Stage.PARTS:
+		car_pose = bay_pose()
+		return
+	var way := WorldMap.route(car_pose.origin, WorldMap.LANDMARKS["bay"])
+	var heading := way[1] - way[0] if way.size() > 1 else Vector3.FORWARD
+	car_pose = Transform3D(Basis.looking_at(heading.normalized() if heading.length() > 0.5 else Vector3.FORWARD), way[0])
+	trail.reset(car_pose)
+	wagons_at.clear()
+	camp_out = false
+	if not build.wagons().is_empty():
+		build.hitched = true
 
 
 static func _list(data: Dictionary, key: String) -> Array:

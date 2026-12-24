@@ -42,6 +42,9 @@ const _RIDGE: Array[Vector2i] = [
 const TUNNEL := Vector2i(8, 3)
 
 ## 任务地点和修车铺里各处的世界坐标，test_rules 会核对它们和平面图一致。
+## 地图改过几版。物件编号或者房子位置变了就加一，旧存档里拆过什么会清掉，车和人挪到安全的地方。
+const EDITION := 2
+
 const LANDMARKS: Dictionary[String, Vector3] = {
 	"plan_tesla": Vector3(734.0, 0, -640.0),
 	# 家里的收音机、出城的路口、第一片营地。
