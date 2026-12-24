@@ -23,6 +23,34 @@ def wheel(m,x,y,r=.34,w=.24,rim=MET,z=None,lugs=0,n=16):
 def arch(m,x,y,r,mt,z=.34,deep=.03):
     s=1 if x>0 else -1
     m.tube([(x+s*.02,y+math.cos(t)*r,z+math.sin(t)*r) for t in [i*PI/9-.12 for i in range(0,11)]],[.045]*11,mt,n=5,flat=1.2); m.cyl(r*.97,.10,(x-s*deep,y,z),DARK,rot=(0,PI/2,0),n=16,bev=0)
+def far_wreck(name,pick=False):
+    """20 米外换上的报废车，900 面以内。外形尺寸、颜色和 wreck 一样，只留远处看得出来的东西。"""
+    m=Model(name); W=1.74; P='paint:tint'; far=dict(seg=1,sub=0)
+    if not pick:
+        prof(m,[(-2.12,.30),(-2.16,.62),(-2.02,.76),(-.85,.88),(1.25,.90),(2.08,.84),(2.14,.55),(2.08,.30)],W,P,bev=.06,**far)
+        prof(m,[(-.98,.84),(-.28,1.36),(.95,1.37),(1.62,.86)],W*.93,GLASS,bev=.02,top=.80,z0=.85,z1=1.37,**far); m.box((W*.735,1.22,.075),(0,.33,1.375),P,bev=0)
+        posts=[((-1.0,.85),(-.28,1.36)),((.36,.86),(.36,1.37)),((1.66,.86),(.96,1.37))]; tail=2.14
+        m.box((.5,.5,.012),(.35,-1.4,.829),'metal:8d4f2f',rot=(Matrix.Rotation(.1022,3,'X')@Matrix.Rotation(.3,3,'Z')).to_euler(),bev=0); m.box((.6,.02,.35),(-.45,-.62,1.12),'cloth:cfc4a6',rot=(-.95,0,.1),bev=0)
+    else:
+        prof(m,[(-2.35,.40),(-2.38,.80),(-2.24,.94),(-1.05,1.02),(.55,1.02),(.55,.40)],W,P,bev=.06,**far)
+        prof(m,[(-1.12,.98),(-.52,1.56),(.42,1.57),(.52,.98)],W*.92,GLASS,bev=.02,top=.82,z0=1.0,z1=1.57,**far); m.box((W*.75,.98,.08),(0,-.06,1.575),P,bev=0)
+        posts=[((-1.14,1.0),(-.52,1.56)),((.53,1.0),(.42,1.57))]; tail=2.36
+        for s in(-1,1): m.box((.12,1.8,.58),(s*(W/2-.06),1.45,.71),P,bev=0); m.box((.13,1.8,.035),(s*(W/2-.06),1.45,1.01),DARK,bev=0)
+        m.box((W-.1,1.8,.08),(0,1.45,.56),DARK,bev=0); m.box((W-.14,.09,.5),(0,2.33,.74),P,bev=0)
+        m.box((.5,.44,.34),(.32,1.1,.77),'wood:a8703f',bev=0); m.cyl(.2,.5,(-.36,1.0,.85),CREAM,n=7,bev=0)
+    k,tp=(.93,.80) if not pick else (.92,.82)
+    fr=-2.14 if not pick else -2.37; zb=.36 if not pick else .5; zl=.62 if not pick else .78
+    for y in(fr-.02,tail+.02): m.box((W+.05,.15,.17),(0,y,zb),MET,bev=0)
+    m.box((W*.60,.05,.19),(0,fr+.005,zl),DARK,bev=0); m.box((W*.58,.03,.05),(0,fr-.025,zl),MET,bev=0)
+    for s in(-1,1):
+        for (y0,z0),(y1,z1) in posts: m.tube([(s*W/2*k*1.005,y0,z0),(s*W/2*k*(tp+.012),y1,z1)],[.036,.036],P,n=4)
+        m.box((.22,.07,.17),(s*W*.40,fr-.018,zl),'plain:d8d2bc',bev=0); m.box((.26,.05,.13),(s*W*.40,tail+.005,zl+.03),'paint:8f241c',bev=0)
+        my,mz=(-.78,.99) if not pick else (-.92,1.14); m.box((.16,.09,.12),(s*(W/2+.09),my,mz),P,bev=0)
+        for y in((-1.36,1.36) if not pick else(-1.55,1.45)):
+            R=(0,PI/2,0); x=s*(W/2-.10)
+            m.tube([(s*W/2+s*.02,y+math.cos(t)*.42,.34+math.sin(t)*.42) for t in [i*PI/4 for i in range(5)]],[.045]*5,P,n=4,flat=1.2); m.cyl(.4284,.10,(s*(W/2-.046),y,.34),DARK,rot=R,n=10,bev=0)
+            m.cyl(.34,.24,(x,y,.34),RUB,rot=R,n=10,bev=0); m.cyl(.19,.03,(x+s*.115,y,.34),'metal:77746d',rot=R,n=8,bev=0)
+    m.box((W*.85,3.6,.2),(0,0,.32),DARK,bev=0); m.export(OUT+name+'.glb',rays=28,cull=True)
 def wreck(name,pick=False):
     m=Model(name); W=1.74; P='paint:tint'
     if not pick:
@@ -90,4 +118,4 @@ if __name__=='__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for n,c in CABS.items(): cab('cab_'+n,*c)
     m=Model('wheel'); wheel(m,.0001,0,r=.5,w=.32,z=0,lugs=16); m.export(OUT+'wheel.glb',rays=24,ground=False)
-    wreck('sedan'); wreck('pickup',True)
+    wreck('sedan'); wreck('pickup',True); far_wreck('sedan_far'); far_wreck('pickup_far',True)
