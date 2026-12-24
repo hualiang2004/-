@@ -14,6 +14,21 @@ static func paint() -> ShaderMaterial:
 	return _paint
 
 
+## 挑一个种子，让着色器画出第几种墙：抹灰、清水砖、水泥板、瓷砖。算法和 facade.gdshader 里的 make 一致。
+static func seed_for(make: int, random: RandomNumberGenerator) -> float:
+	var pick := 0.5
+	for i in 40:
+		pick = random.randf_range(0.03, 0.97)
+		var lots := [_lot(pick * 0.49), _lot(pick * 0.49 + 0.505)]
+		if lots.all(func(lot: float) -> bool: return absf(fposmod(lot * 7.31, 1.0) * 4.0 - make - 0.5) < 0.42):
+			break
+	return pick
+
+
+static func _lot(alpha: float) -> float:
+	return fposmod(floorf(floorf(alpha * 255.0) / 255.0 * 254.0 + 0.5) / 254.0 * 2.0, 1.0)
+
+
 ## 可以在别的线程里做。没有楼返回 null。
 static func build(facades: Array[ZonePlan.Facade]) -> ArrayMesh:
 	if facades.is_empty():

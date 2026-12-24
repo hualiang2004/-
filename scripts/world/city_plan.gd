@@ -390,11 +390,13 @@ func _vacant(area: Rect2) -> void:
 func _tower(area: Rect2, floors: int, shops := false, front := Vector2.ZERO) -> void:
 	var tall := floors * _STOREY + 0.5
 	var middle := area.get_center()
-	var paint := _PAINTS[_random.randi() % _PAINTS.size()].darkened(_random.randf() * 0.15)
+	# 挨着的楼颜色和墙的做法都轮着换，免得看着像同一栋。
+	var turn := _plan.facades.size() + _plan.index
+	var paint := _PAINTS[turn * 3 % _PAINTS.size()].darkened(_random.randf() * 0.15)
 	var facade := ZonePlan.Facade.new()
 	facade.box = AABB(Vector3(area.position.x, 0, area.position.y), Vector3(area.size.x, tall, area.size.y))
 	facade.color = paint
-	facade.seed_value = _random.randf()
+	facade.seed_value = Facades.seed_for(turn % 4, _random)
 	facade.shops = shops
 	_plan.facades.append(facade)
 	_plan._solid(facade.box.get_center(), facade.box.size)

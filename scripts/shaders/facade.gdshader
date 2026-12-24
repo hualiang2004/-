@@ -45,13 +45,34 @@ void fragment() {
 	float mortar = max(smoothstep(0.42, 0.48, joint.x), smoothstep(0.34, 0.46, joint.y));
 	vec3 brick = vec3(0.34, 0.125, 0.075) * (0.65 + hash(floor(brick_at)) * 0.7);
 	brick = mix(brick, vec3(0.30, 0.25, 0.20), mortar * 0.75 * clamp(1.2 - soft.y * 7.0, 0.0, 1.0));
-	float bare = smoothstep(0.60, 0.64, stain.g * 0.86 + fine.b * 0.14);
-	float lip = smoothstep(0.57, 0.60, stain.g * 0.86 + fine.b * 0.14) - bare;
+	// 四种墙：掉了灰的抹灰墙、清水砖墙、预制水泥板、贴瓷砖的。
+	float make = floor(fract(lot * 7.31) * 4.0);
+	bool panels = make == 2.0;
+	bool tiles = make == 3.0;
+	float worn = stain.g * 0.86 + fine.b * 0.14 + (make == 1.0 ? 0.30 : (make == 0.0 ? 0.0 : -0.10));
+	brick *= make == 1.0 ? mix(vec3(1.0), vec3(1.5, 1.7, 1.9), step(0.5, fract(lot * 23.0))) : vec3(1.0);
+	float bare = smoothstep(0.60, 0.64, worn);
+	float lip = (smoothstep(0.57, 0.60, worn) - bare) * (make == 1.0 ? 0.0 : 1.0);
+	if (panels) {
+		// 一块块板子深浅不一，板缝淌着锈水。
+		vec2 slab = vec2(UV.x / 2.7, UV.y / STOREY);
+		float seam = max(cover(vec2((fract(slab.x) - 0.5) * 2.7 - 1.35, 0.0), vec2(0.035, 1.0), vec2(soft.x, 1.0)), cover(vec2((fract(slab.x) - 0.5) * 2.7 + 1.35, 0.0), vec2(0.035, 1.0), vec2(soft.x, 1.0)));
+		c = mix(vec3(dot(c, vec3(0.34))), c, 0.45) * (0.82 + 0.36 * hash(floor(slab) + lot * 9.0));
+		c = mix(c, vec3(0.20, 0.105, 0.05), smoothstep(0.52, 0.72, texture(noise, vec2(UV.x * 0.4, UV.y * 0.02 + lot)).r) * 0.42);
+		c *= 1.0 - seam * 0.5;
+	} else if (tiles) {
+		// 小瓷砖，掉了几片，窗户之间有竖条。
+		vec2 tile_at = UV / 0.24;
+		vec2 gap = abs(fract(tile_at) - 0.5);
+		float grout = smoothstep(0.40, 0.48, max(gap.x, gap.y)) * clamp(1.3 - soft.x * 6.0, 0.0, 1.0);
+		float gone = step(0.93, hash(floor(tile_at) + lot * 3.0) * 0.6 + stain.r * 0.62);
+		c = mix(c * (0.86 + 0.24 * hash(floor(tile_at))), vec3(0.21, 0.19, 0.17), max(grout * 0.5, gone * clamp(1.2 - soft.x * 5.0, 0.0, 1.0)));
+	}
 	c = mix(c, brick, bare);
 	c = mix(c, paint * 1.5 + 0.02, lip * 0.5);
 	// 雨水顺着墙往下淌的脏印，墙脚返潮。
 	float drip = texture(noise, vec2(UV.x * 0.23 + lot, UV.y * 0.012)).b;
-	c *= mix(1.0, 0.70, smoothstep(0.50, 0.72, drip));
+	c *= mix(1.0, panels ? 0.55 : 0.70, smoothstep(0.50, 0.72, drip));
 	c *= mix(0.58, 1.0, smoothstep(0.0, 1.8, UV.y + (stain.r - 0.5)));
 	float rough = 0.92;
 
@@ -74,7 +95,7 @@ void fragment() {
 
 	if (level < levels) {
 		bool shop = shops && level < 0.5;
-		vec2 hole = shop ? vec2(wide * 0.5 - 0.22, 1.05) : vec2(0.62 + 0.18 * step(0.6, lot), 0.78);
+		vec2 hole = shop ? vec2(wide * 0.5 - 0.22, 1.05) : (panels ? vec2(wide * 0.5 - 0.30, 0.72) : (tiles ? vec2(0.92, 0.66) : (make == 1.0 ? vec2(0.52, 0.86) : vec2(0.62 + 0.18 * step(0.6, lot), 0.78))));
 		vec2 q = shop ? p + vec2(0.0, 0.42) : p;
 		// 烧过的窗户，上面一片黑。
 		float burnt = step(0.86, pick2) * (shop ? 0.0 : 1.0);
@@ -136,7 +157,7 @@ void fragment() {
 	// 爬山虎从墙角往上长。
 	float corner = min(UV.x, wall.x - UV.x);
 	float climb = texture(noise, UV * 0.10 + lot * 2.0).r * 0.6 + texture(noise, UV * 0.42).g * 0.4;
-	float reach = step(0.45, lot) * (0.55 - corner * 0.06 - UV.y * 0.028);
+	float reach = step(0.45, fract(lot * 3.7)) * (0.55 - corner * 0.06 - UV.y * 0.028);
 	float ivy = smoothstep(0.0, 0.03, reach - (1.0 - climb) + 0.10);
 	vec3 leaf = mix(vec3(0.035, 0.085, 0.022), vec3(0.17, 0.25, 0.055), texture(strokes, UV * 1.3).b) * (0.7 + fine.r * 0.6);
 	c = mix(c, leaf, ivy);
