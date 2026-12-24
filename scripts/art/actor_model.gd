@@ -506,8 +506,14 @@ func _raise(delta: float) -> void:
 		_reach_arms(weight, drop.x + sin(_clock * 2.1) * 0.10, drop.y + sin(_clock * 1.7 + 1.0) * 0.12, 0.08)
 		_turns[_HEAD] *= Quaternion(Vector3.BACK, sin(_clock * 1.3) * 0.16 * weight)
 	else:
-		_play("aim", 0.5, weight, _SPINE, _LEG[0])
+		# 跑着瞄准时肩膀和腰还跟着步子动一点，枪随着落脚上下颠，不会上半身像块木头架在腿上。
+		var loose := smoothstep(0.6, 3.0, _speed) if _sway != null else 0.0
+		_play("aim", 0.5, weight * (1.0 - 0.45 * loose), _SPINE, _ARM[0])
+		_play("aim", 0.5, weight, _ARM[0], _LEG[0])
 		_play("aim", 0.5, weight, _ARM[1], _LEG[1])
+		var jolt := Quaternion(Vector3.RIGHT, sin((_stride * 2.0 - 0.10) * TAU) * 0.07 * loose * weight)
+		for i in 2:
+			_turns[_ARM[i]] = jolt * _turns[_ARM[i]]
 
 
 ## 两只胳膊往前伸，left、right 是各往下垂多少，wide 是分开多少。

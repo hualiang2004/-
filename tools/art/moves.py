@@ -143,12 +143,12 @@ def between(a, b): # 从 a 转到 b
 
 def acted(title, seconds, make, loop=False, pace=0.0, fps=30):
     """make(t) 返回一个字典，角度都是度：hip 胯的位移，lean、yaw、roll 是胯的前倾、左右扭、左右斜；
-    bend、twist、tip 是上身比胯多出来的；look 是头最后低多少；foot_L、foot_R 是 (脚踝比站着时挪了多少, 脚尖往下压多少, 脚尖往外撇多少)；
+    bend、twist、tip 是上身比胯多出来的；look 是头最后低多少，turn、cant 是头最后左右转、左右歪多少；foot_L、foot_R 是 (脚踝比站着时挪了多少, 脚尖往下压多少, 脚尖往外撇多少)；
     arm_L、arm_R 是 (上臂往前摆, 往外张, 肘弯, 小臂往里收)。"""
     N = round(seconds * fps) + 1; t = np.linspace(0, 1, N); m = make(t); one = np.ones(N); g = lambda k: np.broadcast_to(np.asarray(m.get(k, 0), float), N); L = {}
     L['hips'] = mul(spin([0, 1, 0], d2(g('yaw'))), mul(spin([0, 0, 1], d2(g('roll'))), spin([1, 0, 0], -d2(g('lean')))))
     for b, k in (('spine', .45), ('chest', .55)): L[b] = mul(spin([0, 1, 0], d2(g('twist') * k)), mul(spin([0, 0, 1], d2(g('tip') * k)), spin([1, 0, 0], -d2(g('bend') * k))))
-    up = mul(mul(L['hips'], L['spine']), L['chest']); L['head'] = mul(inv(up), mul(spin([0, 1, 0], d2(g('turn'))), spin([1, 0, 0], -d2(g('look')))))
+    up = mul(mul(L['hips'], L['spine']), L['chest']); L['head'] = mul(inv(up), mul(spin([0, 1, 0], d2(g('turn'))), mul(spin([0, 0, 1], d2(g('cant'))), spin([1, 0, 0], -d2(g('look'))))))
     move = np.broadcast_to(np.asarray(m['hip'], float), (N, 3)).copy(); hip = rest['hips'] + move; far = 0
     for s, k in SIDE:
         at, dip, out_ = m['foot' + s]; ankle = np.array(ANK) * [-k, 1, 1] + at; side = np.array([-k, 1, 1]); th, ca = THIGH * side, CALF * side
@@ -175,13 +175,16 @@ def step(u, duty, front, back, touch, off, air):
 wave = lambda t, ph=0.0, n=1: np.cos(2 * np.pi * (n * t - ph))
 
 def jog(t):
-    duty = .23; air = {.34: (.30, .20, 78), .48: (.17, .335, 70), .64: (-.09, .285, 38), .80: (-.27, .175, 4), .92: (-.285, .065, -12)}
-    L_, a = step(t, duty, -.215, .245, -8, 48, air); R_, b = step(t - .5, duty, -.215, .245, -8, 48, air); L_[:, 0] += .022; R_[:, 0] -= .022 # 两脚落点往中间靠
-    arm = lambda ph: (-9 - 44 * wave(t, ph), 7 + 3 * wave(t, ph), 97 - 13 * wave(t, ph + .05), 15 - 7 * wave(t, ph))
-    return {'hip': np.stack([-.010 * wave(t, .13), -.026 - .026 * wave(t, .24, 2), t * 0 - .01], 1), 'lean': 9 + 1.5 * wave(t, .1, 2), 'yaw': -9 * wave(t, -.10), 'roll': -4 * wave(t, .12), 'bend': 6, 'twist': 20 * wave(t, -.10), 'tip': 5 * wave(t, .12), 'look': 3 + 1.5 * wave(t, .3, 2),
-        'foot_L': (L_, a, 3), 'foot_R': (R_, b, 3), 'arm_L': arm(-.13), 'arm_R': arm(.37)}
-def tote(t): # 手里拿着东西跑：右手摆得小，肘子放低，家伙朝前下方，不会甩到脸上
-    return {**jog(t), 'arm_R': (-16 - 17 * wave(t, .37), 10, 44 - 6 * wave(t, .42), 6)}
+    """节奏和全身配合的先后照真人跑步动捕量出来：CMU 动捕库（mocap.cs.cmu.edu，随便用）的 09_01、16_35、35_17。
+    脚着地时身子还在往下沉，蹬地时最低，腾空时最高；对侧的肩先到，胯慢一点；撑着的那条腿一侧胯顶住、另一侧往下掉，胸往回斜。
+    人小头大，从背后又隔着背包看，照原样的幅度看不出来，所以放大到一倍半左右。"""
+    duty = .19; air = {.30: (.325, .150, 74), .40: (.320, .260, 84), .52: (.215, .290, 78), .64: (.065, .235, 50), .76: (-.105, .155, 14), .89: (-.262, .078, -14)}
+    L_, a = step(t, duty, -.225, .285, -10, 54, air); R_, b = step(t - .5, duty, -.225, .285, -10, 54, air); L_[:, 0] += .030; R_[:, 0] -= .030 # 两脚落点往中间靠
+    arm = lambda ph: (-13 - 45 * wave(t, ph) + 5 * wave(t, 2 * ph + .10, 2), 11 + 7 * wave(t, ph + .04), 99 - 17 * wave(t, ph + .07) + 5 * wave(t, 2 * ph, 2), 17 - 11 * wave(t, ph + .03))
+    return {'hip': np.stack([-.022 * wave(t, .13), -.045 - .040 * wave(t, .19, 2), -.012 + .012 * wave(t, .02, 2)], 1), 'lean': 10 + 3 * wave(t, .16, 2), 'yaw': -11 * wave(t, -.06), 'roll': -7 * wave(t, .13) - 2 * wave(t, .05, 3), 'bend': 8 + 4 * wave(t, .26, 2), 'twist': 34 * wave(t, -.09), 'tip': 12 * wave(t, .16),
+        'look': 4 + 3.5 * wave(t, .34, 2), 'turn': 5 * wave(t, -.02), 'cant': 5 * wave(t, .22), 'foot_L': (L_, a, 4), 'foot_R': (R_, b, 4), 'arm_L': arm(-.11), 'arm_R': arm(.39)}
+def tote(t): # 手里拿着东西跑：右胳膊也跟着肩膀甩，只是肘子伸开些，家伙朝前下方，不会甩到脸上
+    return {**jog(t), 'arm_R': (-22 - 28 * wave(t, .39), 14 + 4 * wave(t, .43), 34 - 6 * wave(t, .47), 4)}
 def stroll(t):
     duty = .60; air = {.68: (.215, .085, 42), .78: (.02, .080, 22), .90: (-.20, .045, -10)}
     L_, a = step(t, duty, -.205, .225, -14, 34, air); R_, b = step(t - .5, duty, -.205, .225, -14, 34, air); L_[:, 0] += .012; R_[:, 0] -= .012
@@ -206,7 +209,7 @@ def settle(t): # 落地：脚先够到地，蹲下去卸力，胳膊往下一压
     k = lambda *v: once(dict(zip((0, .20, .40, .72, 1), v)), t)
     return {'hip': np.stack([t * 0, k(-.02, -.165, -.120, -.035, -.014), k(0, .04, .03, .008, 0)], 1), 'lean': k(6, 24, 17, 5, 1), 'bend': k(6, 15, 11, 5, 3), 'look': k(6, 12, 6, 2, 1), 'foot_L': (still(t, -.012, -.022) + np.stack([t * 0, k(.02, 0, 0, 0, 0), k(-.06, -.03, -.02, 0, 0)], 1), k(14, 0, 0, 0, 0), 9), 'foot_R': (still(t, .012, .026) + np.stack([t * 0, k(.03, 0, 0, 0, 0), k(.05, .02, .01, 0, 0)], 1), k(26, 6, 0, 0, 0), 11),
         'arm_L': (k(20, -26, -14, 6, 3), k(17, 17, 14, 10, 9), k(60, 42, 40, 26, 19), 18), 'arm_R': (k(4, -30, -16, 4, 0), k(18, 17, 14, 10, 9), k(60, 42, 40, 28, 22), 18)}
-acted('breathe', 4.0, breathe, True); acted('stroll', .80, stroll, True, .43 / (.60 * .80)); acted('jog', .467, jog, True, .46 / (.23 * .467), 60); acted('tote', .467, tote, True, .46 / (.23 * .467), 60); acted('halt', .55, halt)
+acted('breathe', 4.0, breathe, True); acted('stroll', .80, stroll, True, .43 / (.60 * .80)); acted('jog', .60, jog, True, .51 / (.19 * .60), 60); acted('tote', .60, tote, True, .51 / (.19 * .60), 60); acted('halt', .55, halt)
 def rend(t): # 零号撕防护服：弓着背两手揪住胸口，猛地往两边扯开，仰头吼，再慢慢收回来
     k = lambda *v: once(dict(zip((0, .20, .44, .53, .74, 1), v)), t); arm = lambda x: (k(3, 34, 40, 22, 14, 3), k(10, 6, 10, 74, 66, 10), k(20, 122, 130, 46, 58, 20), k(12, 58, 62, -8, -4, 12))
     return {'hip': np.stack([t * 0, k(-.014, -.05, -.075, -.03, -.03, -.014), k(0, .02, .03, -.02, -.01, 0)], 1), 'lean': k(2, 10, 14, -6, -3, 2), 'bend': k(3, 18, 26, -22, -16, 3), 'look': k(2, 14, 24, -30, -24, 2), 'twist': k(0, 3, -3, 0, 0, 0) + 4 * np.sin(t * 60) * np.clip((t - .2) / .2, 0, 1) * (t < .46),
