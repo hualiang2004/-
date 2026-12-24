@@ -31,6 +31,10 @@ func _initialize() -> void:
 	for problem: String in only:
 		if not views.has(problem):
 			printerr("没有这个画面：%s。有：%s" % [problem, views.keys()])
+	# 刚拍完时引擎还在后台忙，马上退出会一直卡住，等几秒再走。
+	var until := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < until:
+		await process_frame
 	quit(1 if _game.failures > 0 else 0)
 
 
