@@ -12,11 +12,6 @@ const _KIT := {
 	"foreman": ["hammer", ["tin_plate", "riot_helmet"], 3],
 }
 
-## 地图上还没给它们定位置的，先在这里打。
-const _ARENA := {
-	"captain": Vector3(2.0, 0, 186.0), "croaker": Vector3(133.0, 0, -588.0), "oiler": Vector3(133.0, 0, -588.0), "foreman": Vector3(133.0, 0, -588.0),
-}
-
 var _dazes := 0
 var _hurts := 0
 
@@ -71,7 +66,7 @@ func _test_openings() -> void:
 ## 跑出地盘就不追了，走回去血回满；夜里也守在原地，不混进尸潮。
 func _test_run_away() -> void:
 	await _settle()
-	var home: Vector3 = Bosses.ALL["alpha"]["at"]
+	var home := Bosses.place("alpha")
 	await _park_at(WorldMap.nearest_on_road(home, WorldMap.index_at(home)) + Vector3(45, 0, 0))
 	main.state.build.mounted.clear()
 	await _menu("exit")
@@ -132,11 +127,10 @@ func _fight(id: String, smart: bool) -> Array:
 	state.hero.levels["power"] = kit[2]
 	state.health = state.max_health()
 	state.clock.hour = 8.0
-	var fixed: bool = Bosses.ALL[id]["at"] != Vector3.INF
 	for other: String in Bosses.ALL:
 		if other != id:
 			state.felled[other] = true
-	var home: Vector3 = Bosses.ALL[id]["at"] if fixed else _ARENA[id]
+	var home := Bosses.place(id)
 	# 车停在远处，不帮忙。
 	var road := WorldMap.nearest_on_road(home, WorldMap.index_at(home))
 	await _park_at(road + (road - home).normalized() * 0.0 + Vector3(45, 0, 0))
@@ -144,8 +138,6 @@ func _fight(id: String, smart: bool) -> Array:
 	await _menu("exit")
 	var side := (road - home).normalized() if road.distance_to(home) > 6.0 else Vector3.FORWARD
 	main.player.teleport(main.world.grid.way_out(home + side * 22.0) + Vector3.UP * 0.05, 0.0, 0.0)
-	if not fixed:
-		main.battle._spawn(id, main.world.grid.way_out(home))
 	await _seconds(1.0)
 	var boss := _boss(id)
 	_check(boss != null, "在地盘上等着")
@@ -198,6 +190,13 @@ func _move(boss: Boss, smart: bool) -> void:
 	var gap := way.length() - boss.radius
 	var gun := main.state.weapon().is_gun()
 	way = way.normalized()
+	if not boss.hunting or not main.battle.can_see(me + Vector3.UP, boss.chest()):
+		# 还没照面，或者隔着东西，绕过去。
+		var path := main.world.grid.path(me, boss.position)
+		var next := path[mini(2, path.size() - 1)] if not path.is_empty() else Vector2(boss.position.x, boss.position.z)
+		_hold_attack(false)
+		_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
+		return
 	if smart and boss.kind == "croaker" and boss._windup == "spit" and boss._again == 2:
 		# 喉囊鼓起来的时候赶紧打。
 		_hold_attack(true)

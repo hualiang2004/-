@@ -4,26 +4,26 @@ extends RefCounted
 ## 怎么走、怎么出招在 scripts/game/boss.gd。
 
 ## look 还没有专门的模型时借谁的    damage 最重那一招，穿好当级防具挨四下才倒    guns 炮台打它算几成
-## turn 转身多快，每秒几弧度    leaves 掉什么    at 守在哪里，INF 是不在地图上等人
+## turn 转身多快，每秒几弧度    leaves 掉什么
 ## moves 每一招：wind 摆多久架势    power 是 damage 的几成    near、far 离多远才用
 const ALL: Dictionary[String, Dictionary] = {
-	"captain": {"name": "防暴队长", "look": "riot", "health": 1400.0, "speed": 1.9, "damage": 32.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 1.6,
-		"at": Vector3.INF, "leaves": {"gem": "pierce", "plan": "riot_maul", "crystals": {"white": 6, "blue": 2}},
+	"captain": {"name": "防暴队长", "look": "riot", "health": 1600.0, "speed": 1.9, "damage": 36.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 1.6,
+		"leaves": {"gem": "pierce", "plan": "riot_maul", "crystals": {"white": 6, "blue": 2}},
 		"moves": {"charge": {"wind": 1.0, "power": 1.0, "near": 4.5, "far": 12.0}, "smash": {"wind": 1.2, "power": 0.9, "near": 0.0, "far": 2.6}}},
 	"croaker": {"name": "鼓喉", "look": "spitter", "health": 1900.0, "speed": 1.6, "damage": 38.0, "bite": 10.0, "scale": 1.7, "guns": 0.35, "turn": 3.0,
-		"at": Vector3.INF, "leaves": {"gem": "leech", "antibody": 1, "crystals": {"white": 8, "blue": 3}},
+		"leaves": {"gem": "leech", "antibody": 1, "crystals": {"white": 8, "blue": 3}},
 		"moves": {"spit": {"wind": 0.9, "power": 0.6, "near": 0.0, "far": 13.0}, "slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 3.0}}},
 	"alpha": {"name": "狼王", "look": "wolf", "health": 2100.0, "speed": 5.2, "damage": 40.0, "bite": 8.0, "scale": 1.6, "guns": 0.35, "turn": 5.0,
-		"at": Vector3(133.0, 0, -588.0), "leaves": {"gem": "quick", "plan": "fang_gloves", "crystals": {"white": 8, "blue": 4}},
+		"leaves": {"gem": "quick", "plan": "fang_gloves", "crystals": {"white": 8, "blue": 4}},
 		"moves": {"pounce": {"wind": 0.8, "power": 1.0, "near": 1.6, "far": 10.0}, "bite": {"wind": 0.8, "power": 0.5, "near": 0.0, "far": 1.6}, "howl": {"wind": 1.2, "power": 0.0}}},
 	"oiler": {"name": "火油尸", "look": "bomber", "health": 2700.0, "speed": 2.2, "damage": 48.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 4.0,
-		"at": Vector3.INF, "leaves": {"gem": "blast", "plan": "oil_thrower", "crystals": {"blue": 6, "purple": 1}},
+		"leaves": {"gem": "blast", "plan": "oil_thrower", "crystals": {"blue": 6, "purple": 1}},
 		"moves": {"claw": {"wind": 0.8, "power": 0.55, "near": 0.0, "far": 1.3}, "blast": {"wind": 1.2, "power": 1.0}}},
 	"foreman": {"name": "工头", "look": "worker", "health": 3800.0, "speed": 1.8, "damage": 52.0, "bite": 8.0, "scale": 1.8, "guns": 0.35, "turn": 2.4,
-		"at": Vector3.INF, "leaves": {"gem": "crit", "antibody": 1, "crystals": {"blue": 8, "purple": 2}},
+		"leaves": {"gem": "crit", "antibody": 1, "crystals": {"blue": 8, "purple": 2}},
 		"moves": {"sweep": {"wind": 1.0, "power": 0.7, "near": 0.0, "far": 3.4}, "smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
 	"zero": {"name": "零号", "look": "brute", "health": 4500.0, "speed": 1.6, "damage": 48.0, "bite": 14.0, "scale": 2.2, "guns": 1.0, "turn": 1.2,
-		"at": Vector3.INF, "leaves": {"gem": "zap", "plan": "zero_arc", "crystals": {"purple": 4, "gold": 2}},
+		"leaves": {"gem": "zap", "plan": "zero_arc", "crystals": {"purple": 4, "gold": 2}},
 		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
 }
 
@@ -45,9 +45,14 @@ const SHIELD := 0.1
 const TANKS := 1.8
 
 
-## 该在 at 附近等人的首领，打过的不再来。
+## 守在哪里，地盘怎么摆见 Lairs。
+static func place(id: String) -> Vector3:
+	return WorldMap.LAIRS[id]
+
+
+## 在自己地盘上等人的首领，打过的不再来。零号没有地盘，最后一夜才来。
 static func waiting(state: GameState) -> Array[String]:
-	return ALL.keys().filter(func(id: String) -> bool: return ALL[id]["at"] != Vector3.INF and not state.felled.has(id))
+	return ALL.keys().filter(func(id: String) -> bool: return id != "zero" and not state.felled.has(id))
 
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。

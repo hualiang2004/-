@@ -400,6 +400,8 @@ func _on_action(id: String) -> void:
 			_open_bag(BagPanel.Tab.BAG)
 		"hero":
 			_open_bag(BagPanel.Tab.HERO)
+		"jump":
+			player.jump()
 		"up":
 			_climb(1)
 		"down":

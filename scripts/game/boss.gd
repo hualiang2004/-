@@ -346,7 +346,7 @@ func _land_move(move: String) -> void:
 				_reel(Bosses.DAZE)
 			else:
 				# 盾砸在地上，要缓一下才提得起来。
-				stunned = 1.4
+				stunned = 1.0
 		"slam":
 			_smash(position, radius + 2.4, amount)
 		"spit":

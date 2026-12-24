@@ -9,6 +9,9 @@ const _WALK_SPEED := 4.6
 const _INSIDE_SPEED := 1.8
 const _GRAVITY := 15.0
 const _FOLLOW_DISTANCE := 5.2
+## 起跳多快，跳得到膝盖高，大半秒落地。镜头跟着升起几成。
+const _JUMP_SPEED := 5.0
+const _JUMP_VIEW := 0.5
 const _TURN_SPEED := 12.0
 ## 抡家伙的时候脚下慢下来。
 const _SWING_WALK := 0.6
@@ -44,6 +47,9 @@ var _shake := 0.0
 var _facing_left := 0.0
 var _step_left := 0.0
 var _swing_left := 0.0
+## 跳起来离地多高、往上多快。只有身子和镜头升起来，碰撞的胶囊还贴着地，所以翻不过护栏、墙和山。
+var _air := 0.0
+var _rise := 0.0
 ## 镜头抬高了几成。
 var _lifted := 0.0
 ## 镜头换成屋里的样子换了几成，现在离人多远。
@@ -221,7 +227,41 @@ func view_yaw() -> float:
 	return deg_to_rad(_yaw)
 
 
+## 跳一下。车里、躺着、还没落地都跳不了，返回跳起来没有。
+func jump() -> bool:
+	if _inside or _resting or is_airborne() or not is_on_floor():
+		return false
+	_rise = _JUMP_SPEED
+	_air = 0.001
+	Sounds.play("swing", -12.0, 0.2)
+	return true
+
+
+func is_airborne() -> bool:
+	return _air > 0.0
+
+
+func _fly(delta: float) -> void:
+	if is_airborne():
+		_rise -= _GRAVITY * delta
+		_air += _rise * delta
+		if _air <= 0.0:
+			_drop_down()
+			Sounds.play("step", -6.0, 0.15)
+	model.position.y = _air
+	# 腾空和落地的姿势由模型自己接上。
+	if model.has_method("stand"):
+		model.call("stand", not is_airborne())
+
+
+func _drop_down() -> void:
+	_air = 0.0
+	_rise = 0.0
+	model.position.y = 0.0
+
+
 func teleport(spot: Vector3, yaw: float, pitch: float) -> void:
+	_drop_down()
 	position = spot
 	velocity = Vector3.ZERO
 	_yaw = yaw
@@ -249,10 +289,11 @@ func _process(delta: float) -> void:
 	if _facing_left <= 0.0 and direction.length_squared() > 0.01:
 		var turn := atan2(-direction.x, -direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, turn, minf(1.0, _TURN_SPEED * delta))
+	_fly(delta)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	model.animate(delta, speed)
 	_step_left -= delta * speed
-	if _step_left <= 0.0 and speed > 1.0:
+	if _step_left <= 0.0 and speed > 1.0 and not is_airborne():
 		_step_left = 2.0
 		Sounds.play("step", -14.0, 0.15)
 
@@ -289,7 +330,7 @@ func _clear_view(delta: float) -> void:
 		return
 	var room := _arm.get_hit_length()
 	_lifted = lerpf(_lifted, 1.0 - smoothstep(_TIGHT.x, _TIGHT.y, room), minf(1.0, delta * 8.0))
-	_arm.position.y = _STANDING_EYE + _LIFT * _lifted
+	_arm.position.y = _STANDING_EYE + _LIFT * _lifted + _air * _JUMP_VIEW
 	model.visible = room > _HIDE_AT
 
 

@@ -161,7 +161,7 @@ func _roam(closest: float) -> void:
 			foe.set_meta("roam", id)
 			_out[id] = foe
 	for id in Bosses.waiting(state):
-		var at: Vector3 = Bosses.ALL[id]["at"]
+		var at := Bosses.place(id)
 		var away := at.distance_to(here)
 		if away < _BOSS_NEAR and world.is_loaded(WorldMap.index_at(at)) and not foes.any(func(foe: Zombie) -> bool: return foe.kind == id):
 			_spawn(id, world.grid.way_out(at))
@@ -504,7 +504,8 @@ func _run_pools(delta: float) -> void:
 		else:
 			effects.ember(at + spread)
 			effects.ember(at - spread)
-		if player.is_outside() and not driving and not player.is_high() and Vector2(player.position.x - at.x, player.position.z - at.z).length() < pool[1]:
+		# 跳起来的那一会儿踩不着。
+		if player.is_outside() and not driving and not player.is_high() and not player.is_airborne() and Vector2(player.position.x - at.x, player.position.z - at.z).length() < pool[1]:
 			burnt = maxf(burnt, pool[3])
 			acid = pool[4]
 	_pools = _pools.filter(func(pool: Array) -> bool: return pool[2] > 0.0)
@@ -1100,7 +1101,8 @@ func _run_night(delta: float) -> void:
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55
 		var side := wave_side(state.waves_done - 1) if _to_spawn.size() % _WAVE_STRAY != 0 else INF
-		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position, side))
+		var kind: String = _to_spawn.pop_front()
+		var foe := _spawn(kind, WorldMap.LAIRS[kind] if kind == "zero" and _can_come(WorldMap.LAIRS[kind]) else _spawn_point(car.position if raids_car() else player.position, side))
 		foe.raider = not driving
 		foe.set_meta("wave", true)
 		foe.set_meta("night", true)
