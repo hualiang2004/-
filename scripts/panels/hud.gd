@@ -207,8 +207,9 @@ func press_at(at: Vector2, finger := 0) -> bool:
 	return ui.press(finger, at)
 
 
-func drag(finger: int, at: Vector2, relative: Vector2) -> void:
-	ui.drag(finger, at, relative)
+## 返回 true 表示按钮刚刚把这根手指让出来，接下来该拿它走路或者转视角。
+func drag(finger: int, at: Vector2, relative: Vector2) -> bool:
+	return ui.drag(finger, at, relative) and not ui.holds(finger)
 
 
 func release(finger: int) -> void:
@@ -311,6 +312,9 @@ func show_status(state: GameState, stats: String) -> void:
 	if _gun_slot != "":
 		data.weapon_icon = Icons.icon("mount:" + state.build.mounted[_gun_slot])
 	state.quick.refresh(state)
+	if state.quick.left_out and ui.explore.is_visible_in_tree():
+		state.quick.left_out = false
+		show_toast("武器格满了，新武器在背包里，点“拿在手上”就进快捷栏")
 	_quick_keys.assign(range(QuickBar.SIZE).map(func(i: int) -> String: return state.quick.key(state, i)))
 	var items := BagPanel.quick_items(state)
 	if ui.build.siting:

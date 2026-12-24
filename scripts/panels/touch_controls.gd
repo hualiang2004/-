@@ -100,6 +100,11 @@ func _press(finger: int, at: Vector2) -> void:
 			_pinch_finger = finger
 			_pinch_at = at
 		return
+	_take(finger, at)
+
+
+## 走动时没按在按钮上的手指：左半屏走路，右半屏转视角。
+func _take(finger: int, at: Vector2) -> void:
 	var left_half := at.x < get_viewport().get_visible_rect().size.x * 0.5
 	if left_half and _move_finger == _NO_FINGER:
 		_move_finger = finger
@@ -110,7 +115,8 @@ func _press(finger: int, at: Vector2) -> void:
 
 
 func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
-	hud.drag(finger, at, relative)
+	if hud.drag(finger, at, relative) and mode == Mode.WALK:
+		_take(finger, at)
 	if finger == _move_finger:
 		var offset := (at - stick_center) / STICK_RADIUS
 		_stick = Vector2(offset.x, -offset.y).limit_length()

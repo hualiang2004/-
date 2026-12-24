@@ -399,7 +399,9 @@ func _show_weapon(index: int) -> void:
 	card.show_text(weapon.perk_text(), Color("ffe3a0"))
 	if index != state.equipped:
 		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
-			state.equipped = index
+			if not state.take_up(index):
+				# 八格都是自己排的，让玩家挑一格换。
+				_picking = _chosen
 			_done())
 	_add_action("拆成部件", TouchButton.Look.DANGER, func() -> void:
 		Sounds.play("break", -6.0)

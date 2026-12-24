@@ -4,7 +4,7 @@ extends HBoxContainer
 ## 屏幕底部中间那排快捷格，走路和背包页各摆一个，位置一样。只管画和收手指，每格放什么由外面给。
 ## 场景里放在它下面的按钮排在格子左边；右边还留了一格放“背包”。
 
-## 按下第几格。
+## 点了第几格。走路时武器一碰就算，别的要原地松手才算，免得从格子上起手转视角把急救包用掉。
 signal slot_pressed(index: int)
 ## 按着第几格拖动，at 是手指现在的位置。只有 draggable 打开时才发。
 signal slot_carried(index: int, at: Vector2)
@@ -20,7 +20,12 @@ const _GAP := 8.0
 const _TAP := 16.0
 const _EMPTY := Color("2a4a5e")
 
-@export var draggable := false
+## 能把格子里的东西拖走，背包页用。
+@export var draggable := false:
+	set(value):
+		draggable = value
+		for each in _slots:
+			each.keeps = value
 
 ## 排在格子右边的按钮，由 HudBase.set_actions 往里放。
 var tail := HBoxContainer.new()
@@ -36,29 +41,51 @@ class Slot:
 	## 松手了。cancelled 是画面切走了，不算数。
 	signal dropped(at: Vector2, cancelled: bool)
 
+	## 一碰就算点了，不等松手。
+	var instant := false
+	## 手指挪开以后还归这一格，用来拖东西。关掉就把手指让给 3D 场景。
+	var keeps := false
+
 	var _from := Vector2.ZERO
 	var _last := Vector2.ZERO
 	var _moving := false
+	var _done := false
 
 	func touch_began(finger: int, at: Vector2) -> void:
+		if disabled or _finger >= 0:
+			return
 		_from = at
 		_moving = false
-		super(finger, at)
+		_done = instant
+		_hold(finger)
+		if instant:
+			pressed.emit()
 
 
 	func touch_moved(finger: int, at: Vector2, _relative: Vector2) -> void:
-		if finger == _finger and (_moving or at.distance_to(_from) > _TAP):
-			_moving = true
-			_last = at
-			carried.emit(at)
+		if finger != _finger or not _moving and at.distance_to(_from) <= _TAP:
+			return
+		if not keeps:
+			_hold(-1)
+			return
+		_moving = true
+		_last = at
+		carried.emit(at)
 
 
 	func touch_ended(finger: int, cancelled: bool) -> void:
-		var let_go := finger == _finger and _moving
-		super(finger, cancelled)
-		_moving = false
-		if let_go:
+		if finger != _finger:
+			return
+		_hold(-1)
+		if _moving:
+			_moving = false
 			dropped.emit(_last, cancelled)
+		elif not _done and not cancelled:
+			pressed.emit()
+
+
+	func wants(finger: int) -> bool:
+		return finger == _finger
 
 
 func _init() -> void:
@@ -69,12 +96,8 @@ func _init() -> void:
 		var slot := Slot.new()
 		slot.shape = TouchButton.Shape.SLOT
 		slot.pressed.connect(slot_pressed.emit.bind(i))
-		slot.carried.connect(func(at: Vector2) -> void:
-			if draggable:
-				slot_carried.emit(i, at))
-		slot.dropped.connect(func(at: Vector2, cancelled: bool) -> void:
-			if draggable:
-				slot_dropped.emit(i, at, cancelled))
+		slot.carried.connect(func(at: Vector2) -> void: slot_carried.emit(i, at))
+		slot.dropped.connect(func(at: Vector2, cancelled: bool) -> void: slot_dropped.emit(i, at, cancelled))
 		add_child(slot)
 		_slots.append(slot)
 	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,6 +137,7 @@ func show_slots(items: Array[UiItem], chosen: int) -> void:
 		slot.glyph = item.glyph if item != null and item.icon == null else ""
 		slot.badge = item.badge if item != null else ""
 		slot.rim = item.rarity if item != null else _EMPTY
+		slot.instant = not draggable and item != null and item.id.begins_with("weapon:")
 		slot.active = i == chosen
 		slot.fade = 0.7 if item == null and i != chosen else (1.0 if item == null or item.enabled else 0.45)
 

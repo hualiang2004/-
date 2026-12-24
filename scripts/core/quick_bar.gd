@@ -13,6 +13,10 @@ const _SUPPLIES: Array[String] = ["supply:medkit", "supply:food", "supply:serum"
 var _slots: Array = []
 ## 已经给它找过格子的东西，不管后来有没有被拿掉。
 var _noted: Dictionary = {}
+## 玩家亲手放进来的，别的东西不许把它们挤掉。
+var _mine: Dictionary = {}
+## 新武器没有格子可放。提醒过玩家就改回 false。
+var left_out := false
 
 
 func _init() -> void:
@@ -58,7 +62,7 @@ static func count(state: GameState, wanted: String) -> int:
 	return 0
 
 
-## 放进第几格。它本来在别的格子里，两格就对调。
+## 玩家亲手放进第几格。它本来在别的格子里，两格就对调。
 func put(state: GameState, index: int, wanted: String) -> void:
 	if not fits(wanted) or index < 0 or index >= SIZE:
 		return
@@ -67,13 +71,38 @@ func put(state: GameState, index: int, wanted: String) -> void:
 		_slots[before] = _slots[index]
 	_slots[index] = _thing(state, wanted)
 	_noted[_slots[index]] = true
+	_mine[_slots[index]] = true
 
 
 ## 玩家把这一格拿空。背包里别的东西也不许趁机补进来。
 func clear(state: GameState, index: int) -> void:
+	_mine.erase(_slots[index])
 	_slots[index] = null
 	for wanted in state.build.packed():
 		_noted["kit:" + wanted] = true
+
+
+## 手上换成了 state.equipped 这把，before 是刚才手上那把的编号。快捷栏里没有它就补进去：
+## 先用左边四格里的空格，再顶掉自己排进来的武器（先顶刚才那把），再用右边留给摆设的空格。
+## 玩家亲手放的格子一个都不动。实在没地方返回 false。
+func take_up(state: GameState, before: String) -> bool:
+	var held := "weapon:%d" % state.equipped
+	if count(state, held) <= 0 or find(state, held) >= 0:
+		return true
+	var homes: Array = _HOMES["weapon"]
+	var free := func(i: int) -> bool: return key(state, i) == ""
+	var spare := homes.filter(func(i: int) -> bool: return _slots[i] is Weapon and not _mine.has(_slots[i]))
+	spare.reverse()
+	var last := find(state, before)
+	if last in spare:
+		spare.push_front(last)
+	var choices := homes.filter(free) + spare + _HOMES["kit"].filter(free)
+	if choices.is_empty():
+		return false
+	_slots[choices[0]] = _thing(state, held)
+	_noted[_slots[choices[0]]] = true
+	left_out = false
+	return true
 
 
 ## 跟着背包走：没了的从格子里拿掉，新来的找个空格。药和吃的用完了格子留着，变暗。
@@ -82,10 +111,12 @@ func refresh(state: GameState) -> void:
 		var held: Variant = _slots[i]
 		if held != null and not _is_supply(held) and count(state, key(state, i)) <= 0:
 			_noted.erase(held)
+			_mine.erase(held)
 			_slots[i] = null
 	for thing: Variant in _noted.keys():
 		if thing is Weapon and not thing in state.weapons or thing is String and not _is_supply(thing) and count(state, thing) <= 0:
 			_noted.erase(thing)
+			_mine.erase(thing)
 	# 手上那把先挑格子，读旧存档时它就在最左边。
 	if state.equipped >= 0:
 		_welcome(state, "weapon:%d" % state.equipped, "weapon")
@@ -111,6 +142,7 @@ func _welcome(state: GameState, wanted: String, home: String) -> void:
 			_slots[index] = thing
 			_noted[thing] = true
 			return
+	left_out = left_out or home == "weapon"
 	# 血清是救命的，挤掉一件等着摆的，那件回头再排队。
 	if home == "supply":
 		for index: int in _HOMES[home]:
@@ -137,7 +169,8 @@ func to_dict(state: GameState) -> Dictionary:
 		if not _noted[thing]:
 			continue
 		noted.append("weapon:%d" % state.weapons.find(thing) if thing is Weapon else str(thing))
-	return {"slots": range(SIZE).map(func(i: int) -> String: return key(state, i)), "noted": noted}
+	var slots := range(SIZE).map(func(i: int) -> String: return key(state, i))
+	return {"slots": slots, "noted": noted, "mine": range(SIZE).filter(func(i: int) -> bool: return slots[i] != "" and _mine.has(_slots[i]))}
 
 
 ## 旧存档里没有这一项，refresh 会照刚得到东西那样自己排好。
@@ -146,12 +179,15 @@ func load_dict(state: GameState, saved: Variant) -> void:
 		return
 	var slots: Variant = saved.get("slots")
 	var noted: Variant = saved.get("noted")
+	var mine: Variant = saved.get("mine")
 	for id: Variant in noted if noted is Array else []:
 		if _known(state, str(id)):
 			_noted[_thing(state, str(id))] = true
 	for i in mini(SIZE, slots.size()) if slots is Array else 0:
 		if _known(state, str(slots[i])) and find(state, str(slots[i])) < 0:
 			put(state, i, str(slots[i]))
+			if not (mine is Array and mine.any(func(at: Variant) -> bool: return at is float and int(at) == i or at is int and at == i)):
+				_mine.erase(_slots[i])
 
 
 static func _known(state: GameState, wanted: String) -> bool:

@@ -1009,6 +1009,39 @@ func _test_quick_bar() -> void:
 		await _tap(main.hud.button("weapon:%d" % index))
 		_check(state.equipped == index, "点一下就换成第 %d 把" % (index + 1))
 	_check(not main.hud.button("swap").is_visible_in_tree(), "没有轮着换武器的键了")
+	# 从格子上起手转视角，不能把药和吃的用掉；原地点一下松手才用。
+	state.health = 50.0
+	state.food = 40.0
+	state.infection = 0.0
+	for id: String in ["medkit", "food"]:
+		state.supplies[id] = 3
+	await _seconds(0.3)
+	for id: String in ["medkit", "food"]:
+		var at := main.hud.button(id).get_global_rect().get_center()
+		var yaw := main.player._yaw
+		await _carry(at, at + Vector2(200, -60), 0.0)
+		_check(state.supplies[id] == 3 and absf(main.player._yaw - yaw) > 5.0, "从%s格上划过去只转视角：剩 %d，转了 %.0f 度" % [id, state.supplies[id], main.player._yaw - yaw])
+		_press(5, at)
+		await _frame()
+		_check(state.supplies[id] == 3, "按着不算：" + id)
+		_drag(5, at + Vector2(6, 0), Vector2(6, 0))
+		_lift(5)
+		await _until_ready()
+		_check(state.supplies[id] == 2, "手抖一点也算点了：%s 剩 %d" % [id, state.supplies[id]])
+	# 五把武器，第五把拿在手上也进快捷栏。
+	while state.weapons.size() < 5:
+		var more := Weapon.new()
+		more.ids.assign(["pipe"])
+		state.gain_weapon(more)
+	await _seconds(0.3)
+	var last := state.weapons.size() - 1
+	await _menu("bag")
+	await _tap(panel.grid().button("weapon:%d" % last))
+	await _tap(panel.action_button(0))
+	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) in range(4), "拿在手上就进左边四格")
+	await _tap(panel.close_button())
+	await _seconds(0.3)
+	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
 	await _menu("bag")
 	var slots: Array = range(8).map(func(i: int) -> Vector2: return panel.bar_slot(i).get_global_rect().get_center())
 	# 按住一会儿拎起来，拖到第八格。

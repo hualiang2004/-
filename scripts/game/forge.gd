@@ -283,7 +283,7 @@ func _on_weapon(index: int) -> void:
 func _on_equip() -> void:
 	if weapon() == null or is_rolling():
 		return
-	state.equipped = _index
+	state.take_up(_index)
 	Sounds.play("pickup", -6.0)
 	_changed()
 

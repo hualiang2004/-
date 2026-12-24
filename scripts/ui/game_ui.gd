@@ -77,8 +77,16 @@ func topmost_at(at: Vector2) -> UiTouchable:
 func drag(finger: int, at: Vector2, relative: Vector2) -> bool:
 	if not _is_held(finger):
 		return false
-	_fingers[finger].touch_moved(finger, at, relative)
+	var hit := _fingers[finger]
+	hit.touch_moved(finger, at, relative)
+	if not hit.wants(finger):
+		_fingers.erase(finger)
 	return true
+
+
+## 这根手指现在归不归界面。
+func holds(finger: int) -> bool:
+	return _is_held(finger)
 
 
 func release(finger: int) -> bool:

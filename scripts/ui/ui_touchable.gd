@@ -19,6 +19,11 @@ func touch_moved(_finger: int, _at: Vector2, _relative: Vector2) -> void:
 	pass
 
 
+## 手指挪动以后还要不要它。不要了就让出来，这根手指接着归 3D 场景，比如转视角。
+func wants(_finger: int) -> bool:
+	return true
+
+
 ## cancelled 表示不是玩家自己松手，例如切换了画面。
 func touch_ended(_finger: int, _cancelled: bool) -> void:
 	pass
