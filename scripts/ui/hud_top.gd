@@ -144,8 +144,10 @@ func _draw_car() -> void:
 
 
 func _draw_clock() -> void:
-	UiGlyph.paint(_clock_face, "night" if data.night else "day", Rect2(0, 2, 30, 30), UiTheme.TAG if data.night else UiTheme.ACCENT)
-	UiTheme.draw_text(_clock_face, Vector2(40, 27), data.clock, 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _clock_face.size.x - 40, 5)
+	var right := _clock_face.size.x
+	var left := right - UiTheme.text_width(_clock_face, data.clock, 26) - 40.0
+	UiGlyph.paint(_clock_face, "night" if data.night else "day", Rect2(left, 2, 30, 30), UiTheme.TAG if data.night else UiTheme.ACCENT)
+	UiTheme.draw_text(_clock_face, Vector2(0, 27), data.clock, 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, right, 5)
 
 
 # ---- 搭界面 ----

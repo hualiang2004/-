@@ -64,6 +64,8 @@ var _bag_text := ""
 var _tracked := ""
 ## 有没有别的武器能换，下一把长什么样。
 var _spare: Texture2D
+## 人正在操作哪座炮台，空的是没有。
+var _gun_slot := ""
 var _camp_text := ""
 
 
@@ -277,6 +279,12 @@ func show_status(state: GameState, stats: String) -> void:
 	data.weapon_note = "弹药 %d" % state.supplies["ammo"] if weapon.is_gun() else ("空着手" if weapon.is_empty() else str(Weapon.QUALITIES[weapon.quality]["name"]))
 	data.weapon_color = weapon.color() if not weapon.is_empty() else UiTheme.LINE
 	data.weapon_icon = Portraits.of(weapon, true)
+	if _gun_slot != "":
+		var gun: String = state.build.mounted[_gun_slot]
+		data.weapon_name = Catalog.MOUNTS[gun]["name"]
+		data.weapon_note = "%d 级　弹药 %d" % [state.build.gun_levels[_gun_slot], state.supplies["ammo"]]
+		data.weapon_color = UiTheme.LINE
+		data.weapon_icon = Icons.icon("mount:" + gun)
 	_spare = Portraits.of(state.weapons[(state.equipped + 1) % state.weapons.size()]) if not state.is_zombie and state.weapons.size() > 1 else null
 	var quick: Array[UiAction] = []
 	for id: String in ["medkit", "food", "serum"]:
@@ -374,13 +382,14 @@ func set_route(progress: float, kind: UiData.Poi, title := "", distance := 0.0, 
 
 
 ## 下车以后。context 是上车、对话这类按一下的操作，target 是攻击键会做什么，例如“砍松树”，ratio 是砸了几成。
-## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。on_turret 时换武器键换的是下一座炮台。
-func show_walk(context: String, target: String, ratio: float, can_drive: bool, on_turret := false) -> void:
+## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。gun_slot 是人正操作的炮台，这时换武器键换的是下一座。
+func show_walk(context: String, target: String, ratio: float, can_drive: bool, gun_slot := "") -> void:
+	_gun_slot = gun_slot
 	ui.state.switch_mode(UIStateManager.Mode.EXPLORE)
 	_interact_id = "context" if context != "" else "attack"
 	salvage_ratio = ratio
 	ui.explore.set_interact(context if context != "" else target, ratio, context == "")
-	ui.explore.set_swap(null if on_turret else _spare, on_turret or _spare != null)
+	ui.explore.set_swap(null if gun_slot != "" else _spare, gun_slot != "" or _spare != null)
 	var actions: Array[UiAction] = []
 	if can_drive:
 		actions.append(UiAction.make("drive", "开车"))

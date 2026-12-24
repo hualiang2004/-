@@ -41,8 +41,7 @@ func refresh() -> void:
 		GameFlow.State.EXPLORING:
 			_show_walk()
 		GameFlow.State.GUNNING:
-			_main.hud.set_objective(_main.gunner.title() if _main.gunner.slot != "" else "", "拖动瞄准，按住攻击键开火")
-			_main.hud.show_walk("离开炮台", "", 0.0, false, true)
+			_main.hud.show_walk("离开炮台", "", 0.0, false, _main.gunner.slot)
 			_main.hud.set_way_back(0.0, -1.0)
 			_main.hud.set_cross(_main.gunner.slot != "", _main.gunner.slot != "" and _main.gunner.aimed_at() != null)
 

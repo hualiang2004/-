@@ -7,7 +7,7 @@ const _SPACE := Vector2i(640, 1000)
 const _FILL := 0.84
 
 var _room: SubViewport
-var _camera := Camera3D.new()
+var _camera: Camera3D
 var _actor: ActorModel
 var _shown := ""
 
@@ -26,6 +26,7 @@ func _ready() -> void:
 	_actor = ActorModel.new("hero")
 	_room.add_child(_actor)
 	_actor.rotation.y = PI + 0.42
+	_camera = Camera3D.new()
 	_room.add_child(_camera)
 	_camera.fov = 20.0
 	texture = _room.get_texture()
