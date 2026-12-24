@@ -128,6 +128,8 @@ class Draft:
 
 ## 镜头盯着的人或者车，每帧由 Main 更新。
 var watch := Vector3.INF
+## 盯着的是不是走路的人。人进了屋，镜头也跟进去，屋顶留着当天花板。
+var on_foot := false
 var grid := WalkGrid.new()
 
 var _state: GameState
@@ -694,7 +696,17 @@ func _add_landmark(cell: Cell, id: String) -> void:
 
 # ---- 房顶和边界 ----
 
-## 人走进屋里，或者屋顶挡在镜头和人之间时，把那个屋顶藏起来。
+## 头顶上是哪个屋顶，露天是 null。
+func roof_over(at: Vector3) -> ZonePlan.Roof:
+	var cell := cell_at(at)
+	if cell != null:
+		for roof in cell.plan.roofs:
+			if roof.covers(at):
+				return roof
+	return null
+
+
+## 屋顶挡在镜头和人之间时藏起来。人自己走进屋里时不藏，抬头看得见天花板。
 func _hide_roofs() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -715,6 +727,9 @@ func _hide_roofs() -> void:
 			var to := into * watched
 			var box := roof.box.grow(0.05 if cell.roofs[i].visible else 0.4)
 			var inside := to.x > box.position.x and to.x < box.end.x and to.z > box.position.z and to.z < box.end.z
+			if inside and on_foot:
+				cell.roofs[i].visible = true
+				continue
 			cell.roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
 
 

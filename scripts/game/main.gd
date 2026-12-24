@@ -322,6 +322,9 @@ func _focus() -> Vector3:
 func _look_around(delta: float) -> void:
 	var here := _focus()
 	world.watch = here + Vector3.UP * (1.2 if flow.is_on_foot() else 1.0)
+	world.on_foot = flow.is_on_foot()
+	player.shelter = world.roof_over(player.position) if world.on_foot else null
+	sky.indoors = player.shelter != null and player.shelter.closed
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, WorldMap.biome(index), car.position)
 	_look_left -= delta

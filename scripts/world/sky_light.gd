@@ -4,6 +4,9 @@ extends WorldEnvironment
 
 @export var sun: DirectionalLight3D
 
+## 屋里的环境光是外面的几倍。
+const _INDOOR_AMBIENT := 1.45
+
 var high_quality := true:
 	set(value):
 		high_quality = value
@@ -15,10 +18,14 @@ var high_quality := true:
 		_fit_resolution()
 
 const _LAMP_ENERGY := 4.5
+## 人在屋里：眼睛适应了暗处，环境光提亮一些。
+var indoors := false
 
 var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
 var _shown_hour := -1.0
+var _ambient := 0.5
+var _adapted := 1.0
 ## 现在的天色和雾色，走进另一种地方时慢慢变过去。
 var _tone_sky := Color.TRANSPARENT
 var _tone_fog := Color.TRANSPARENT
@@ -65,6 +72,11 @@ func _ready() -> void:
 	_lamp.omni_attenuation = 0.8
 	_lamp.visible = false
 	get_viewport().size_changed.connect(_fit_resolution)
+
+
+func _process(delta: float) -> void:
+	_adapted = move_toward(_adapted, _INDOOR_AMBIENT if indoors else 1.0, delta * 0.8)
+	environment.ambient_light_energy = _ambient * _adapted
 
 
 ## 一天里几个时刻的样子，中间的时刻两头混合。
@@ -133,7 +145,7 @@ func _apply(top: Color, horizon: Color, ambient: Color, ambient_energy: float, l
 	environment.fog_depth_begin = near
 	environment.fog_depth_end = far
 	environment.ambient_light_color = ambient
-	environment.ambient_light_energy = ambient_energy
+	_ambient = ambient_energy
 	sun.light_color = light
 	sun.light_energy = energy
 
