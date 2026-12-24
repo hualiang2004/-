@@ -113,10 +113,11 @@ func _test_foes() -> void:
 	var state := _settled()
 	var first := state.night_waves()
 	state.threat = 6
+	_check(state.danger() == state.build.car_level, "车还小的时候，丧尸不会凶过车的等级")
 	var later := state.night_waves()
-	_check(later[0] > first[0], "一夜比一夜多")
+	_check(later[-1] > first[-1], "一夜比一夜多")
 	state.wreck_car()
-	_check(state.night_waves()[0] < later[0] and state.beaten == 1, "没守住的话，下一夜会少来一些")
+	_check(state.night_waves()[-1] < later[-1] and state.beaten == 1, "没守住的话，下一夜会少来一些")
 	state.siege = true
 	state.build.materials["scrap"] = 40
 	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")

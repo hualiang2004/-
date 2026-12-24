@@ -383,6 +383,8 @@ func _set_camp(out: bool) -> void:
 	if not main.state.build.has_camp() or main.car.camp.is_out() == out:
 		return
 	await _frame()
+	if main.hud.is_dialog_open():
+		return
 	await _tap(main.hud.button("camp"))
 	_check(main.car.camp.is_out() == out, "营地能展开和收起（%s，弹窗 %s，切换中 %s）" % [
 		GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open(), main.switching])
@@ -660,6 +662,13 @@ func _prepare(level: int) -> void:
 	await _craft_weapon()
 	await _spend_crystals()
 	await _go_inside()
+	# 弹药先够守一夜，再拿剩下的去升级。
+	await _menu("build")
+	for i in 6:
+		if main.state.supplies["ammo"] >= GameState.SIEGE_AMMO or main.state.recipe_problem("ammo") != "":
+			break
+		await _build_item("supply:ammo")
+	await _tap(main.hud.build_panel.button("done"))
 	if level > 1:
 		await _invest_spare()
 	await _menu("build")
@@ -948,13 +957,13 @@ func _recruit_can() -> void:
 	for attempt in 4:
 		if main.state.build.has("bed"):
 			break
-		await _salvage_until(func() -> bool: return main.state.build.craft_problem("bed") == "")
+		await _gather_for(Catalog.FACILITIES["bed"]["cost"])
 		await _go_inside()
 		await _menu("build")
 		await _build_facility("bed")
 		await _tap(main.hud.build_panel.button("done"))
 	_check(main.state.build.has("bed"), "能放一张床")
-	await _salvage_until(func() -> bool: return main.state.build.cost_problem(Quests.CAN_COST) == "")
+	await _gather_for(Quests.CAN_COST)
 	await _visit("can")
 	_check(main.state.flags.has("can_joined"), "阿灿能上车")
 

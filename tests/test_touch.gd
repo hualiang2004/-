@@ -961,7 +961,7 @@ func _test_wrecked() -> void:
 	await _wait_dusk()
 	main.state.supplies["ammo"] = 0
 	# 头一波哪一刻到，每晚差着几秒。
-	var end := clock + 25.0
+	var end := clock + 45.0
 	while clock < end and main.battle.raiders_left() == 0:
 		await _seconds(0.5)
 	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")
@@ -1047,7 +1047,7 @@ func _test_dread() -> void:
 		var same := raiders.filter(func(foe: Zombie) -> bool:
 			var way := foe.position - main.car.position
 			return absf(angle_difference(atan2(way.z, way.x), side)) < 1.2).size()
-		_check(raiders.size() > 1 and same * 2 >= raiders.size(), "大半从那一边来：%d / %d" % [same, raiders.size()])
+		_check(raiders.size() > 1 and same * 2 >= raiders.size(), "大半从那一边来：%d / %d，第 %d 天，那边 %.1f，来的 %s" % [same, raiders.size(), day, side, raiders.map(func(foe: Zombie) -> Vector3: return (foe.position - main.car.position).round())])
 	_check(leads.min() > 5.0 and leads.max() < 28.0 and leads.max() - leads.min() > 1.5, "每晚提前多久不一样：%s" % [leads])
 	main.battle.clear()
 	var foe := main.battle._spawn("fat", main.car.position + main.car.basis.x * 3.0)

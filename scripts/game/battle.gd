@@ -30,7 +30,7 @@ const _ROAM_LIMIT := 22
 ## 还没有小屋的时候，夜里最多几只在外面转悠。
 const _STRAYS := 4
 ## 夜里第一波来的时候夜过了几成，最后一波最晚在几成。
-const _FIRST_WAVE := 0.06
+const _FIRST_WAVE := 0.12
 const _LAST_WAVE := 0.72
 ## 每一波来的时间前后差多少，每晚都不同；大半从同一边来，剩下的绕到别处。
 const _WAVE_DRIFT := 0.05
@@ -82,6 +82,9 @@ var _trickle_left := 0.0
 var _random := RandomNumberGenerator.new()
 var _attack_left := 0.0
 var _ammo_debt := 0.0
+## 这一波从哪边来，算过就记着。
+var _side := 0.0
+var _side_key: Array = []
 var _turret_left: Dictionary[String, float] = {}
 var _turret_look: Dictionary[String, float] = {}
 var _turret_target: Dictionary[String, Variant] = {}
@@ -674,7 +677,8 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
 		tough *= 1.0 - state.leniency() * 0.2
 	elif night:
-		tough *= Foes.NIGHT["health"]
+		# 刚输过的话，今晚来的也弱一点。
+		tough *= Foes.NIGHT["health"] * (1.0 - state.leniency() * 0.12)
 	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
 	var foe := Zombie.new(self, kind, tough, elite)
 	add_child(foe)
@@ -899,9 +903,21 @@ func _wave_time(index: int) -> float:
 	return lerpf(_FIRST_WAVE, _LAST_WAVE, float(index) / maxi(1, _waves.size() - 1)) + _wave_dice(index, "time") * _WAVE_DRIFT
 
 
-## 第几波从哪边来，弧度，从正东转向正南。
+## 第几波从哪边来，弧度，从正东转向正南。那边被房子堵死的话，顺着转到走得通的一边。
 func wave_side(index: int) -> float:
-	return _wave_dice(index, "side") * TAU
+	var center := car.position if raids_car() else player.position
+	var key := [_evening(), index, (center / 8.0).round()]
+	if _side_key != key:
+		_side_key = key
+		_side = _wave_dice(index, "side") * TAU
+		for turn in 8:
+			var open := 0
+			for lean: float in [-0.5, 0.0, 0.5]:
+				open += int(_can_come(center + _way(_side + lean * _WAVE_ARC) * _SPAWN_DISTANCE))
+			if open >= 2:
+				break
+			_side += TAU / 8.0
+	return _side
 
 
 func wave_size(index: int) -> int:
@@ -917,9 +933,14 @@ func seconds_to_wave() -> float:
 	return (_wave_time(next_wave()) - state.clock.night_progress()) * DayClock.NIGHT_SECONDS if next_wave() >= 0 else INF
 
 
+## 今晚是哪天天黑的。半夜过了零点还算同一夜，不然听见动静的那边和真来的那边会对不上。
+func _evening() -> int:
+	return state.clock.day - int(state.clock.hour < DayClock.DUSK)
+
+
 func _wave_dice(index: int, what: String) -> float:
 	var dice := RandomNumberGenerator.new()
-	dice.seed = hash([state.clock.day, index, what])
+	dice.seed = hash([_evening(), index, what])
 	return dice.randf()
 
 
@@ -975,8 +996,17 @@ func _run_night(delta: float) -> void:
 func _spawn_point(center: Vector3, side := INF) -> Vector3:
 	for attempt in 20:
 		var angle := side + randf_range(-_WAVE_ARC, _WAVE_ARC) if side != INF and attempt < 12 else randf() * TAU
-		var at := center + Vector3(cos(angle), 0, sin(angle)) * _SPAWN_DISTANCE
-		var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
-		if world.grid.is_free(at) and world.grid.path(at, goal).size() > 3:
+		var at := center + _way(angle) * _SPAWN_DISTANCE
+		if _can_come(at):
 			return at
 	return world.grid.way_out(center + Vector3(0, 0, _SPAWN_DISTANCE))
+
+
+static func _way(angle: float) -> Vector3:
+	return Vector3(cos(angle), 0, sin(angle))
+
+
+## 从这儿走得到车边或者人跟前。
+func _can_come(at: Vector3) -> bool:
+	var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
+	return world.grid.is_free(at) and world.grid.path(at, goal).size() > 3
