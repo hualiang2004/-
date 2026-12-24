@@ -48,7 +48,7 @@ const SLAM_REACH := 2.4
 ## 几夜以后开始出现，和出现的份量。
 const _POOL: Array[Array] = [
 	["walker", 0, 45], ["worker", 0, 22], ["runner", 0, 12], ["bomber", 1, 9], ["spitter", 1, 11],
-	["screamer", 1, 7], ["fat", 1, 9], ["riot", 2, 10]]
+	["screamer", 1, 7], ["fat", 2, 9], ["riot", 3, 10]]
 
 
 ## 每守过一夜，后来的丧尸都更耐打一点。

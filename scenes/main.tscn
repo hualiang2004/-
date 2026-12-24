@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/game/car.gd" id="2"]
@@ -18,6 +18,7 @@
 [ext_resource type="Script" path="res://scripts/game/forge.gd" id="15"]
 [ext_resource type="Script" path="res://scripts/game/camp.gd" id="16"]
 [ext_resource type="Script" path="res://scripts/game/gunner.gd" id="17"]
+[ext_resource type="Script" path="res://scripts/game/dread.gd" id="19"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -72,6 +73,13 @@ player = NodePath("../Player")
 car = NodePath("../Car")
 world = NodePath("../World")
 effects = NodePath("../Effects")
+
+[node name="Dread" type="Node3D" parent="." node_paths=PackedStringArray("battle", "car", "player", "sky")]
+script = ExtResource("19")
+battle = NodePath("../Battle")
+car = NodePath("../Car")
+player = NodePath("../Player")
+sky = NodePath("../SkyLight")
 
 [node name="Hud" type="CanvasLayer" parent="." node_paths=PackedStringArray("controls")]
 script = ExtResource("7")

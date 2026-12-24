@@ -26,11 +26,12 @@ func burst(at: Vector3, color: Color, count: int, size := 0.10) -> void:
 
 
 ## 拆下来的部件弹起来，再飞进玩家怀里。
-func collect(mesh: Mesh, from: Vector3, target: Node3D, delay: float) -> void:
+func collect(mesh: Mesh, from: Vector3, target: Node3D, delay: float, size := 1.0) -> void:
 	if get_child_count() > _LIMIT:
 		return
 	var item := Shapes.add_mesh(self, mesh)
 	item.position = from
+	item.scale = Vector3.ONE * size
 	var top := from + Vector3(_random.randf_range(-0.9, 0.9), _random.randf_range(0.9, 1.6), _random.randf_range(-0.9, 0.9))
 	var tween := item.create_tween()
 	tween.tween_property(item, "position", top, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
@@ -39,7 +40,7 @@ func collect(mesh: Mesh, from: Vector3, target: Node3D, delay: float) -> void:
 	tween.tween_method(func(t: float) -> void:
 		if is_instance_valid(target):
 			item.position = top.lerp(target.global_position + Vector3.UP, t * t)
-			item.scale = Vector3.ONE * (1.0 - t * 0.7), 0.0, 1.0, 0.32)
+			item.scale = Vector3.ONE * size * (1.0 - t * 0.7), 0.0, 1.0, 0.32)
 	tween.tween_callback(item.queue_free)
 
 

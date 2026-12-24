@@ -4,7 +4,10 @@ extends Node3D
 
 signal player_down
 signal car_destroyed
-signal wave_started(index: int, total: int)
+## 车在 at 这一侧挨了一下，strength 平常是 1。
+signal car_struck(at: Vector3, strength: float)
+## 这一帧打斗走过了，夜里的动静跟着走，见 Dread。
+signal ticked(delta: float)
 signal crystal_found(tier: String)
 
 ## 弹药打光以后，炮台只能慢慢点射。
@@ -27,13 +30,28 @@ const _ROAM_LIMIT := 22
 ## 还没有小屋的时候，夜里最多几只在外面转悠。
 const _STRAYS := 4
 ## 夜里第一波来的时候夜过了几成，最后一波最晚在几成。
-const _FIRST_WAVE := 0.06
+const _FIRST_WAVE := 0.12
 const _LAST_WAVE := 0.72
+## 每一波来的时间前后差多少，每晚都不同；大半从同一边来，剩下的绕到别处。
+const _WAVE_DRIFT := 0.05
+const _WAVE_ARC := 0.55
+## 一波里每隔几只有一只从别处来。
+const _WAVE_STRAY := 4
+## 白天弹药剩这么多以下，炮台就省着打，只打这么近的。
+const NIGHT_RESERVE := 45
+const _SAVING_RANGE := 7.0
 ## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
 const _TRICKLE_SECONDS := 6.0
 const _TRICKLE_LIMIT := Vector2i(5, 12)
 ## 爆炸和酸液伤到车有多重。
 const _BURST_DAMAGE := 26.0
+
+## 装上大件时冒出来几只、离多远；拉着它开车时隔几秒来两只、离多远、最多几只一起追。
+const _AMBUSH := 6
+const _AMBUSH_DISTANCE := 22.0
+const _CHASE_SECONDS := 6.0
+const _CHASE_DISTANCE := 34.0
+const _CHASE_LIMIT := 10
 
 @export var player: Player
 @export var car: Car
@@ -64,10 +82,14 @@ var _trickle_left := 0.0
 var _random := RandomNumberGenerator.new()
 var _attack_left := 0.0
 var _ammo_debt := 0.0
+## 这一波从哪边来，算过就记着。
+var _side := 0.0
+var _side_key: Array = []
 var _turret_left: Dictionary[String, float] = {}
 var _turret_look: Dictionary[String, float] = {}
 var _turret_target: Dictionary[String, Variant] = {}
 var _spike_left := 0.0
+var _chase_left := 0.0
 var _mate: ActorModel
 var _mate_left := 0.0
 
@@ -176,9 +198,36 @@ func run_over(speed: float) -> int:
 	return killed
 
 
+## 装大件的动静引来的一群：在周围冒出来，直接扑过来。
+func ambush() -> void:
+	for i in _AMBUSH:
+		_chaser(TAU * (i + _random.randf_range(-0.3, 0.3)) / _AMBUSH, _AMBUSH_DISTANCE)
+
+
+## 车上拉着大件，一路哐哐响，隔一会儿就有几只从前面两边冲出来。
+func _run_chase(delta: float) -> void:
+	if not driving or Quests.hauling(state) == "" or hunting_count() >= _CHASE_LIMIT:
+		return
+	_chase_left -= delta
+	if _chase_left > 0.0:
+		return
+	_chase_left = _CHASE_SECONDS
+	var ahead := atan2(-car.basis.z.z, -car.basis.z.x)
+	for side: float in [-1.0, 1.0]:
+		_chaser(ahead + side * _random.randf_range(0.25, 0.6), _CHASE_DISTANCE)
+
+
+func _chaser(angle: float, distance: float) -> void:
+	var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance
+	if not world.grid.is_free(at):
+		return
+	var foe := _spawn("runner" if _random.randf() < 0.7 else "walker", at)
+	foe.alert()
+
+
 ## 白天车不会彻底坏掉，只有夜里会被拆烂。
 func hurt_car(amount: float) -> void:
-	state.car_health -= amount
+	state.car_health -= amount * (1.0 - state.build.soak())
 	if state.car_health > 0.0:
 		return
 	if is_night():
@@ -246,16 +295,6 @@ func call_pack(caller: Zombie) -> void:
 			foe.alert()
 
 
-## 刚打中车、人或者护栏的丧尸，给屏幕边上的箭头用。at 是胸口的位置，on 是 car、player 或 fence，
-## fresh 刚打中是 1，慢慢降到 0。
-func threats() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for foe in foes:
-		if foe.alive and foe.struck_left > 0.0:
-			result.append({"at": foe.chest(), "on": foe.struck, "fresh": foe.struck_left / Zombie.MARK_SECONDS})
-	return result
-
-
 func hunting_count() -> int:
 	return foes.filter(func(foe: Zombie) -> bool: return foe.hunting).size()
 
@@ -274,8 +313,10 @@ func tick(delta: float) -> void:
 		camp.swing_gates(player.position if player.is_outside() else Vector3.INF)
 	_run_turrets(delta)
 	_run_mate(delta)
+	_run_chase(delta)
 	if is_night():
 		_run_night(delta)
+	ticked.emit(delta)
 
 
 ## 让挤在一起的丧尸散开。
@@ -370,14 +411,13 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
-	foe.mark("player")
 	_hurt_player(amount, bite)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
 		foe.shove(foe.position - player.position, 2.0)
 
 
-func _hurt_player(amount: float, bite: float) -> void:
-	state.hurt(amount, bite)
+func _hurt_player(amount: float, bite: float, acid := false) -> void:
+	state.hurt(amount, bite, acid)
 	player.shake(0.5)
 	player.model.flash(Color(1, 0.15, 0.1))
 	player.model.flinch()
@@ -389,8 +429,7 @@ func _hurt_player(amount: float, bite: float) -> void:
 
 
 func car_bitten(foe: Zombie, amount: float) -> void:
-	foe.mark("car")
-	Sounds.play("car_hit", -6.0)
+	car_struck.emit(car.nearest_point(foe.position) + Vector3.UP * 0.9, amount / 6.0)
 	effects.burst(car.nearest_point(foe.position) + Vector3.UP * 0.8, Shapes.STEEL, 3, 0.06)
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
@@ -400,7 +439,6 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
 func spit(foe: Zombie, target: Vector3, amount: float) -> void:
-	foe.mark("player" if player.is_outside() and not driving else "car")
 	Sounds.play("flame", -10.0)
 	target.y = 0.1
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
@@ -429,11 +467,11 @@ func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := fals
 		return
 	if player.is_outside() and not driving and Vector2(player.position.x - at.x, player.position.z - at.z).length() < reach:
 		if not player.is_high():
-			_hurt_player(amount, bite)
+			_hurt_player(amount, bite, acid)
 		elif acid:
-			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite)
+			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
-		Sounds.play("car_hit", -6.0)
+		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
 		hurt_car(amount)
 
 
@@ -639,7 +677,8 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 		# 巨尸本来就够厚，夜里不再加；上次没打过，这次它带着伤。
 		tough *= 1.0 - state.leniency() * 0.2
 	elif night:
-		tough *= Foes.NIGHT["health"]
+		# 刚输过的话，今晚来的也弱一点。
+		tough *= Foes.NIGHT["health"] * (1.0 - state.leniency() * 0.12)
 	var elite := kind != "brute" and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
 	var foe := Zombie.new(self, kind, tough, elite)
 	add_child(foe)
@@ -674,9 +713,9 @@ func _run_turrets(delta: float) -> void:
 			fire_gun(slot, target, target.chest(), 1.0)
 
 
-## 炮头转过去对着 aim。车可能停得歪，换算成车自己的方向。
+## 炮头转过去对着 aim。底座可能是歪的，换算成底座自己的方向。
 func _turn_head(head: Node3D, aim: Vector3, amount: float) -> void:
-	var local := car.global_basis.inverse() * aim
+	var local := (head.get_parent() as Node3D).global_basis.inverse() * aim
 	head.rotation.y = lerp_angle(head.rotation.y, atan2(-local.x, -local.z), minf(1.0, amount))
 
 
@@ -688,6 +727,16 @@ func gun_range(slot: String) -> float:
 	return reach + (state.build.camp_value("beacon", "range") if camp.is_out() else 0.0)
 
 
+## 白天弹药剩得不多时，自动的炮台只打贴到跟前的，给夜里留一点。
+func is_saving() -> bool:
+	return not is_night() and state.supplies["ammo"] <= NIGHT_RESERVE
+
+
+func _auto_range(slot: String) -> float:
+	var thirsty: bool = Catalog.MOUNTS[state.build.mounted[slot]]["gun"]["ammo"] > 0.0 or _custom_gun(slot) != null
+	return minf(gun_range(slot), _SAVING_RANGE) if is_saving() and thirsty else gun_range(slot)
+
+
 func _custom_gun(slot: String) -> Weapon:
 	return state.turret_gun() if slot == state.build.custom_slot() else null
 
@@ -696,7 +745,7 @@ func _custom_gun(slot: String) -> Weapon:
 func _gun_target(slot: String, head: Node3D) -> Zombie:
 	var too_close := 4.5 if state.build.mounted[slot] == "mortar" else 0.0
 	var best: Zombie = null
-	var best_distance := gun_range(slot)
+	var best_distance := _auto_range(slot)
 	var from := head.global_position
 	for foe in foes:
 		var away := Vector2(foe.position.x - from.x, foe.position.z - from.z).length()
@@ -818,14 +867,13 @@ func _run_spikes(delta: float) -> void:
 
 ## 丧尸啃护栏。
 func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
-	foe.mark("fence")
-	Sounds.play("car_hit", -10.0, 0.2)
+	Sounds.play_at("bang%d" % randi_range(1, 3), camp.panel_point(index, foe.position) + Vector3.UP * 0.7, -5.0, 0.2)
 	effects.burst(camp.panel_point(index, foe.position) + Vector3.UP * 0.7, Shapes.WOOD if state.build.levels["fence"] == 1 else Shapes.STEEL, 3, 0.06)
 	camp.hit_panel(index, amount)
 
 
 func door_bitten(foe: Zombie, amount: float) -> void:
-	Sounds.play("car_hit", -6.0, 0.2)
+	Sounds.play_at("nail", Shop.at("door") + Vector3.UP * 1.1, 4.0, 0.2)
 	effects.burst(Shop.at("door") + Vector3.UP * 1.1, Shapes.WOOD, 4, 0.08)
 	foe.shove(foe.position - Shop.at("door"), 1.2)
 	shop.hit_door(amount)
@@ -850,9 +898,66 @@ func _run_mate(delta: float) -> void:
 
 # ---- 夜里 ----
 
-## 第几波在夜过了几成时来。
+## 第几波在夜过了几成时来。每晚不一样，读档重来还是一样。
 func _wave_time(index: int) -> float:
-	return lerpf(_FIRST_WAVE, _LAST_WAVE, float(index) / maxi(1, _waves.size() - 1))
+	return lerpf(_FIRST_WAVE, _LAST_WAVE, float(index) / maxi(1, _waves.size() - 1)) + _wave_dice(index, "time") * _WAVE_DRIFT
+
+
+## 第几波从哪边来，弧度，从正东转向正南。那边被房子堵死的话，顺着转到走得通的一边。
+func wave_side(index: int) -> float:
+	var center := car.position if raids_car() else player.position
+	var key := [_evening(), index, (center / 8.0).round()]
+	if _side_key != key:
+		_side_key = key
+		_side = _wave_dice(index, "side") * TAU
+		for turn in 8:
+			var open := 0
+			for lean: float in [-0.5, 0.0, 0.5]:
+				open += int(_can_come(center + _way(_side + lean * _WAVE_ARC) * _SPAWN_DISTANCE))
+			if open >= 2:
+				break
+			_side += TAU / 8.0
+	return _side
+
+
+func wave_size(index: int) -> int:
+	return _waves[index] if index >= 0 and index < _waves.size() else 0
+
+
+## 今晚接下来是第几波，没有了是 -1。
+func next_wave() -> int:
+	return state.waves_done if _night_on and state.waves_done < _waves.size() else -1
+
+
+func seconds_to_wave() -> float:
+	return (_wave_time(next_wave()) - state.clock.night_progress()) * DayClock.NIGHT_SECONDS if next_wave() >= 0 else INF
+
+
+## 今晚是哪天天黑的。半夜过了零点还算同一夜，不然听见动静的那边和真来的那边会对不上。
+func _evening() -> int:
+	return state.clock.day - int(state.clock.hour < DayClock.DUSK)
+
+
+func _wave_dice(index: int, what: String) -> float:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([_evening(), index, what])
+	return dice.randf()
+
+
+## 这一波还没打完的都是谁，存档用。
+func wave_left() -> Array[String]:
+	var result: Array[String] = []
+	for foe in foes:
+		if foe.raider and foe.alive and foe.has_meta("wave"):
+			result.append(foe.kind)
+	result.append_array(_to_spawn)
+	return result
+
+
+## 守到一半退出再进来，没打完的那几只重新赶过来。
+func bring_back(kinds: Array[String]) -> void:
+	if is_night():
+		_to_spawn = kinds.duplicate()
 
 
 ## 尸潮按时间来，不等上一波打完；中间不停有游荡的冒出来。
@@ -865,20 +970,20 @@ func _run_night(delta: float) -> void:
 		var index := state.waves_done
 		state.waves_done += 1
 		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild))
-		Sounds.play("horde", -2.0)
-		wave_started.emit(index, _waves.size())
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55
-		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position))
+		var side := wave_side(state.waves_done - 1) if _to_spawn.size() % _WAVE_STRAY != 0 else INF
+		var foe := _spawn(_to_spawn.pop_front(), _spawn_point(car.position if raids_car() else player.position, side))
 		foe.raider = not driving
+		foe.set_meta("wave", true)
 		foe.set_meta("night", true)
 		foe.alert()
 	_trickle_left -= delta
 	if _trickle_left <= 0.0:
-		# 刚输过的那几夜，路过的也少一些。
+		# 刚输过的那几夜，还有搬进小屋的头一夜，路过的也少一些。
 		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.leniency() * 0.5)
-		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2, _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
+		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2 - 2 * int(state.danger() == 0), _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
 		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
 			var stray := _spawn(Foes.pick(state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)
@@ -887,12 +992,21 @@ func _run_night(delta: float) -> void:
 				stray.raider = true
 
 
-## 从四周的空地冒出来，走得到车边或者人跟前才算数。
-func _spawn_point(center: Vector3) -> Vector3:
+## 从四周的空地冒出来，走得到车边或者人跟前才算数。side 是哪一边，那边没地方就绕到别处。
+func _spawn_point(center: Vector3, side := INF) -> Vector3:
 	for attempt in 20:
-		var angle := randf() * TAU
-		var at := center + Vector3(cos(angle), 0, sin(angle)) * _SPAWN_DISTANCE
-		var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
-		if world.grid.is_free(at) and world.grid.path(at, goal).size() > 3:
+		var angle := side + randf_range(-_WAVE_ARC, _WAVE_ARC) if side != INF and attempt < 12 else randf() * TAU
+		var at := center + _way(angle) * _SPAWN_DISTANCE
+		if _can_come(at):
 			return at
 	return world.grid.way_out(center + Vector3(0, 0, _SPAWN_DISTANCE))
+
+
+static func _way(angle: float) -> Vector3:
+	return Vector3(cos(angle), 0, sin(angle))
+
+
+## 从这儿走得到车边或者人跟前。
+func _can_come(at: Vector3) -> bool:
+	var goal := camp.doorstep(at) if raids_car() else (Shop.doorstep() if shop.separates(at, player.position) else player.position)
+	return world.grid.is_free(at) and world.grid.path(at, goal).size() > 3

@@ -179,7 +179,8 @@ func _load_part(id: String) -> void:
 	_loaded.append(id)
 	Sounds.play("clank", -8.0)
 	_refresh()
-	_panel.show_hint("%s：%s" % [Components.ALL[id]["name"], Components.describe(id)])
+	var warning := Gear.forge_warning(state, Weapon.of(_loaded))
+	_panel.show_hint(warning if warning != "" else "%s：%s" % [Components.ALL[id]["name"], Components.describe(id)])
 
 
 ## 点炉子里的一件，拿出来。
