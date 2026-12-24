@@ -121,6 +121,8 @@ var kills := 0
 var salvaged := 0
 ## 今晚的尸潮来过几波。
 var waves_done := 0
+## 场上这一波还没打完的都是谁，读档以后它们重新赶过来。
+var wave_left: Array[String] = []
 ## 今晚守着合成机，撑到天亮疫苗就好了。
 var siege := false
 ## 身上穿的防具：head、body 两格，没穿的不出现在里面。见 Gear。
@@ -801,7 +803,7 @@ func to_dict() -> Dictionary:
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
-		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "siege": siege,
+		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege,
 		"camp": camp_out, "fence": fence,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp,
 		"taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
@@ -860,6 +862,9 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
 	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
 	state.waves_done = maxi(0, int(data.get("waves", 0)))
+	for kind: Variant in _list(data, "wave_left"):
+		if Foes.ALL.has(str(kind)) and state.wave_left.size() < 40:
+			state.wave_left.append(str(kind))
 	state.siege = data.get("siege", false) == true
 	state.camp_out = data.get("camp", false) == true
 	var worn: Variant = data.get("fence")

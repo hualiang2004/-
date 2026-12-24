@@ -24,6 +24,7 @@ const _FLOOR_LOOKS: Array[Dictionary] = [
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"},
 	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"}]
 ## 手机一次能照亮一面墙的灯有限，只有前几盏真的发光，其余只是看着亮。
+const _LAMP_ENERGY := 0.55
 const _MAX_LIGHTS := 5
 const _LIGHT_COLORS: Array[Color] = [
 	Shapes.WARM_GLOW, Shapes.PINK_GLOW, Shapes.BLUE_GLOW, Shapes.FIRE_GLOW]
@@ -57,6 +58,8 @@ var _junk_shown := ""
 var _time := 0.0
 ## 人在第几层，车里只搭出这一层。
 var _storey := 0
+## 被砸以后歪着多少度，见 lean。
+var _leaning := Vector2.ZERO
 ## 骨架车没有壳，开车的人坐在外面看得见。
 var _driver: ActorModel
 
@@ -164,6 +167,26 @@ func cut_away(eye: Variant = null) -> void:
 
 func is_cut(wall: String) -> bool:
 	return wall in _cut
+
+
+## 被砸得歪一下，tilt 是歪几度，x 前后，y 左右。wagon 是第几节车厢，-1 是车自己。
+func lean(tilt: Vector2, wagon := -1) -> void:
+	if tilt == _leaning or not _build.is_home():
+		return
+	_leaning = tilt
+	var pose := Basis.from_euler(Vector3(deg_to_rad(tilt.x), 0, deg_to_rad(tilt.y)))
+	_exterior.basis = pose if wagon < 0 else Basis.IDENTITY
+	if not tow.bodies.is_empty():
+		tow.arrange()
+	if wagon >= 0 and wagon < tow.bodies.size():
+		tow.bodies[wagon].basis *= pose
+
+
+## 车里的灯暗到几成，1 是照常。
+func dim_lights(share: float) -> void:
+	for model: Node3D in _furniture.values():
+		if model.has_node("Light"):
+			(model.get_node("Light") as OmniLight3D).light_energy = _LAMP_ENERGY * share
 
 
 ## 正在搬动的几件先藏起来。
@@ -1145,7 +1168,7 @@ func make_furniture(item: Placement, lit := false) -> Node3D:
 		var light := OmniLight3D.new()
 		light.name = "Light"
 		light.light_color = glow[1]
-		light.light_energy = 0.55
+		light.light_energy = _LAMP_ENERGY
 		light.omni_range = 2.6
 		light.position = glow[0] + Vector3(0.12, 0, 0)
 		model.add_child(light)

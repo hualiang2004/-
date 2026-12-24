@@ -302,7 +302,7 @@ func _wind_up(delta: float) -> void:
 		"spit":
 			_battle.spit(self, _battle.player.position if not _aims_car else _aim, damage())
 		"scream":
-			Sounds.play("groan2", 0.0, 0.05)
+			Sounds.play_at("snarl1", chest(), 6.0, 0.05)
 			_battle.scream(self)
 		"slam":
 			_battle.slam(self, damage() * 1.2)
@@ -442,4 +442,4 @@ func _face(target: Vector3, delta: float) -> void:
 
 func _groan() -> void:
 	_groan_left = randf_range(6.0, 16.0)
-	Sounds.play("groan1" if randf() < 0.5 else "groan2", -10.0, 0.2)
+	Sounds.play_at("growl%d" % randi_range(1, 4), chest(), -2.0, 0.2)

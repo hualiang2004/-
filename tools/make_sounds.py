@@ -99,8 +99,8 @@ def main():
     save("engine", loop(smooth(np.sign(np.sin(2 * np.pi * 42 * time)) * (1 + 0.3 * smooth(noise(4.0), 40) * 6), 30) + smooth(noise(4.0), 50) * 1.2), 0.5)
     gust = 0.5 + 0.5 * np.sin(2 * np.pi * time / 4.0)
     save("wind", loop(smooth(noise(4.0), 45) * (0.5 + gust)), 0.4)
-    crickets = sum(np.sin(2 * np.pi * f * time) * (np.sin(2 * np.pi * r * time) > 0.7) for f, r in [(3100, 9), (3500, 7)])
-    save("night", loop(smooth(noise(4.0), 60) * 1.5 + crickets * 0.02), 0.4)
+    # 虫鸣单独一条（见 mix_sounds.py），尸潮要来的时候才停得下来。
+    save("night", loop(smooth(noise(4.0), 60) * 1.5), 0.4)
     # 一段很慢的低音铺底，白天夜里都用，靠音量变化区分。
     time = t(16.0)
     pad = np.zeros_like(time)
@@ -115,4 +115,5 @@ def main():
     save("music", music, 0.4)
 
 
-main()
+if __name__ == "__main__":
+    main()

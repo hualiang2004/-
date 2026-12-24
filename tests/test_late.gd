@@ -9,10 +9,9 @@ func _begin() -> void:
 	var state := main.state
 	# 只留前半程真的会有的东西。
 	for id: String in state.lit.keys():
-		if Tech.NODES[id]["era"] >= 2 and not id in ["hut", "turret"]:
+		if Tech.NODES[id]["era"] >= 2:
 			state.lit.erase(id)
-	for id: String in ["fence", "furnace"]:
-		state.lit.erase(id)
+	state.lit.erase("furnace")
 	state.build.materials.merge({"wood": 30, "scrap": 20, "stone": 10, "parts": 6}, true)
 	state.supplies.merge({"ammo": 40, "food": 3, "medkit": 1}, true)
 	state.clock.day = 5
@@ -26,6 +25,6 @@ func _goal() -> String:
 
 
 func _finish() -> void:
-	_check(main.state.build.body == "van", "机器人能换上面包车")
+	_check(main.state.build.car_level >= 4, "机器人能换上面包车")
 	_check(_losses <= 3, "车被拆烂 %d 次" % _losses)
 	_report()

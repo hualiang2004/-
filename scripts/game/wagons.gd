@@ -58,6 +58,17 @@ func arrange() -> void:
 		bodies[i].transform = poses[i]
 
 
+## 离这一点最近的是第几节，车头更近就返回 -1。
+func nearest(point: Vector3) -> int:
+	var best := -1
+	var away := _flat(car.position, point)
+	for i in bodies.size():
+		if _flat(bodies[i].position, point) < away:
+			best = i
+			away = _flat(bodies[i].position, point)
+	return best
+
+
 func _towed_poses(pose: Transform3D) -> Array[Transform3D]:
 	var sizes: Array[Vector2] = []
 	for id in _ids:

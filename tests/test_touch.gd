@@ -9,7 +9,7 @@ func run() -> void:
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_welding, _test_storeys, _test_zones,
-			_test_wrecked, _test_night, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
+			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
 		main.state.clock.hour = 8.0
@@ -664,7 +664,7 @@ func _test_camp() -> void:
 	_check(bitten and state.health == state.max_health(), "丧尸在啃护栏，咬不到人")
 	var index := camp.nearest_panel(foe.position)
 	camp.hit_panel(index, 99999.0)
-	_check(not camp._panels[index].solid and main.hud._alert_left > 0.0, "啃穿了会提醒")
+	_check(not camp._panels[index].solid, "啃得穿")
 	for i in 20:
 		await _seconds(0.5)
 		if camp.covers(foe.position):
@@ -959,7 +959,10 @@ func _test_wrecked() -> void:
 	var parts := main.state.part_count()
 	await _wait_dusk()
 	main.state.supplies["ammo"] = 0
-	await _seconds(12.0)
+	# 头一波哪一刻到，每晚差着几秒。
+	var end := clock + 25.0
+	while clock < end and main.battle.raiders_left() == 0:
+		await _seconds(0.5)
 	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")
 	main.state.car_health = 1.0
 	main.battle.car_bitten(main.battle.foes[0], 5.0)
@@ -1012,6 +1015,77 @@ func _test_night() -> void:
 
 
 ## 躺下睡觉，时间过得快；车挨打会惊醒。
+## 尸潮来之前先有动静：虫子不叫了，那边亮起眼睛，来的也是那一边。挨砸时车身歪、灯闪，屏幕上不弹字。
+func _test_dread() -> void:
+	var state := main.state
+	await _park_at(WorldMap.origin(WorldMap.zone_index(0)))
+	var leads: Array[float] = []
+	for day: int in [31, 32, 33]:
+		main.battle.clear()
+		main.battle.end_night()
+		main.dread.reset()
+		state.clock.day = day
+		state.clock.hour = DayClock.DUSK
+		state.waves_done = 1
+		state.threat = maxi(1, state.threat)
+		main.battle.start_night()
+		state.clock.hour = DayClock.DUSK + (main.battle._wave_time(1) - 30.0 / DayClock.NIGHT_SECONDS) * 11.0
+		await _seconds(0.5)
+		_check(not main.dread.is_quiet(), "离尸潮还有半分钟，虫子还在叫")
+		var lead := 0.0
+		var eyes := false
+		while state.waves_done == 1:
+			await _frame()
+			lead += FRAME if main.dread.is_quiet() else 0.0
+			eyes = eyes or main.dread._eyes.visible
+		leads.append(lead)
+		_check(eyes, "黑暗里亮起眼睛")
+		await _seconds(5.0)
+		var side := main.battle.wave_side(1)
+		var raiders := main.battle.foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("wave"))
+		var same := raiders.filter(func(foe: Zombie) -> bool:
+			var way := foe.position - main.car.position
+			return absf(angle_difference(atan2(way.z, way.x), side)) < 1.2).size()
+		_check(raiders.size() > 1 and same * 2 >= raiders.size(), "大半从那一边来：%d / %d" % [same, raiders.size()])
+	_check(leads.min() > 5.0 and leads.max() < 28.0 and leads.max() - leads.min() > 1.5, "每晚提前多久不一样：%s" % [leads])
+	main.battle.clear()
+	var foe := main.battle._spawn("fat", main.car.position + main.car.basis.x * 3.0)
+	foe.stunned = 60.0
+	main.battle.car_bitten(foe, 8.0)
+	await _frame()
+	await _frame()
+	await _frame()
+	_check(main.dread.tilt.y > 0.2, "右边挨砸，车身往左歪：%s" % main.dread.tilt)
+	await _seconds(3.0)
+	_check(main.dread.tilt == Vector2.ZERO and main.car._exterior.basis.is_equal_approx(Basis.IDENTITY), "晃几下就停稳")
+	main.battle.clear()
+	state.clock.day = 1
+	state.waves_done = 0
+	state.car_health = state.build.durability()
+
+
+## 守到一半退出去再进来，没打完的那几只还会来。
+func _test_reload_in_wave() -> void:
+	var state := main.state
+	state.clock.hour = DayClock.DUSK + 1.0
+	state.waves_done = 1
+	main.battle.clear()
+	main.battle.start_night()
+	main.battle._to_spawn = ["walker", "runner", "fat"]
+	await _seconds(1.0)
+	main._save()
+	var left := main.battle.wave_left().size()
+	_check(left == 3, "场上和没到的一共 %d 只" % left)
+	main._use_state(GameState.from_dict(SaveFile.new(TEST_SAVE).read()))
+	await _until_ready()
+	await _seconds(4.0)
+	_check(main.battle.foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("wave")).size() == 3, "读档以后那三只又来了")
+	main.battle.clear()
+	main.state.waves_done = 0
+	main._save()
+	_check(GameState.from_dict(SaveFile.new(TEST_SAVE).read()).wave_left.is_empty(), "打完了存档里也没有")
+
+
 func _test_sleep() -> void:
 	await _reach("bed")
 	await _tap(main.hud.button("use"))

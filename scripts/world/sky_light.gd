@@ -14,6 +14,8 @@ var high_quality := true:
 		Landscape.high_quality = value
 		_fit_resolution()
 
+const _LAMP_ENERGY := 4.5
+
 var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
 var _shown_hour := -1.0
@@ -59,7 +61,7 @@ func _ready() -> void:
 	_lamp.position = Vector3(0, 4.2, -1.0)
 	_lamp.light_color = Color(1.0, 0.82, 0.55)
 	_lamp.omni_range = 19.0
-	_lamp.light_energy = 4.5
+	_lamp.light_energy = _LAMP_ENERGY
 	_lamp.omni_attenuation = 0.8
 	_lamp.visible = false
 	get_viewport().size_changed.connect(_fit_resolution)
@@ -78,6 +80,11 @@ const _HOURS: Array[Array] = [
 	[19.4, Color(0.10, 0.15, 0.27), Color(0.32, 0.32, 0.40), Color(0.48, 0.58, 0.74), 0.60, Color(0.64, 0.76, 0.94), 0.70, 13.0, 86.0, -30.0, 190.0],
 	[24.0, Color(0.05, 0.10, 0.19), Color(0.14, 0.23, 0.32), Color(0.42, 0.58, 0.74), 0.60, Color(0.60, 0.76, 0.94), 0.75, 12.0, 84.0, -52.0, 142.0],
 ]
+
+
+## 车灯暗到几成，1 是照常。
+func dim_lamp(share: float) -> void:
+	_lamp.light_energy = _LAMP_ENERGY * share
 
 
 ## 按钟点和当地的颜色换天色，zone 是 ZonePlan.ZONES 里第几种。夜里车灯照亮四周，lamp_at 是车的位置。

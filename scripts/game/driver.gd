@@ -6,6 +6,8 @@ extends Node3D
 signal picked(prop: String, from: Vector3)
 ## 自动开到了，或者开不下去了。reason 是给玩家看的原因，空的是到了。
 signal route_ended(reason: String)
+## 自动开的时候倒了几次都出不去。
+signal stranded
 
 const _REVERSE := 4.5
 const _PULL := 7.5
@@ -17,11 +19,15 @@ const _WHEELBASE := 2.5
 ## 这么快才能把杂物撞开。
 const _SMASH_SPEED := 3.5
 const _RAM_SPEED := 7.0
+const _CRUSH_SECONDS := 0.5
 ## 没油了只能慢慢挪。
 const _EMPTY_SPEED := 3.0
 ## 自动开的时候看着前面多远打方向、按最高速度的几成开。
 const _LOOK_AHEAD := 7.0
 const _CRUISE := 0.85
+## 自动开顶住了墙，每次倒几秒，最多试几次。
+const _BACK_SECONDS := 1.8
+const _BACK_TRIES := 2
 ## 离马路这么近才能自动开。
 const ROAD_REACH := 28.0
 
@@ -48,6 +54,9 @@ var _view_yaw := 0.0
 var _shake := 0.0
 var _bump_left := 0.0
 var _stuck := 0.0
+var _back_left := 0.0
+var _backed := 0
+var _backed_at := 0.0
 var _camera := Camera3D.new()
 var _shape := BoxShape3D.new()
 
@@ -111,6 +120,8 @@ func _tunnel_open() -> bool:
 func set_route(to: Vector3) -> void:
 	route = WorldMap.route(car.position, to)
 	_stuck = 0.0
+	_back_left = 0.0
+	_backed = 0
 
 
 func route_left() -> float:
@@ -140,8 +151,38 @@ func _follow_route(delta: float) -> float:
 	# 目标在身后时先原地慢慢掉头。
 	if absf(angle) > 1.9:
 		_steer = _STEER * signf(angle)
+	if _back_left > 0.0:
+		# 倒车时反着打方向，车头才会转向要去的那边。
+		_back_left -= delta
+		_steer = -_STEER * signf(angle) * 0.8
+		return -_REVERSE * 0.8
 	var wanted := top_speed() * _CRUISE * hud.cruise_pace() * clampf(1.15 - absf(angle), 0.35, 1.0)
 	return minf(wanted, 2.0 + left * 0.6)
+
+
+## 院子里转不开身，把车挪回最近的马路上，车头朝着要去的那边，接着开。
+func put_on_road() -> void:
+	var way := WorldMap.route(car.position, route[-1])
+	var ahead := 0.0
+	while way.size() > 1:
+		var heading := _flat(way[1] - way[0])
+		if heading.length() < 1.0 or ahead > heading.length():
+			ahead = maxf(0.0, ahead - heading.length())
+			way.remove_at(0)
+			continue
+		var pose := Transform3D(Basis.looking_at(heading.normalized()), way[0] + heading.normalized() * ahead)
+		if ahead <= 60.0 and not _fits(pose):
+			ahead += 4.0
+			continue
+		car.transform = pose
+		state.trail.reset(pose)
+		car.tow.arrange()
+		route = way
+		speed = 0.0
+		_stuck = 0.0
+		_back_left = 0.0
+		return
+	_give_up("前面过不去，自己开一段吧")
 
 
 func _give_up(reason: String) -> void:
@@ -180,10 +221,21 @@ func tick(delta: float) -> void:
 	if moved > 0.0 and not state.burn_fuel(moved):
 		speed = minf(speed, _EMPTY_SPEED)
 	battle.run_over(speed)
+	if _backed > 0 and travelled - _backed_at > 40.0:
+		_backed = 0
+	var pushing := is_auto() or hud.is_held("gas") or hud.is_held("brake")
+	_stuck = _stuck + delta if pushing and moved < delta * 0.4 else 0.0
 	if is_auto():
-		_stuck = _stuck + delta if moved < delta * 0.4 else 0.0
-		if _stuck > 1.6:
-			_give_up("前面过不去，自己开一段吧")
+		if _stuck > 1.0:
+			# 车头顶着墙，先倒一段再走，试过几次都不行才停下。
+			_stuck = 0.0
+			_back_left = 0.0 if _back_left > 0.0 else _BACK_SECONDS
+			_backed += 1
+			_backed_at = travelled
+			# 挂着车厢只能顺着原路退，再试也是一样。
+			if _backed > (1 if car.tow.is_hitched() else _BACK_TRIES):
+				_backed = 0
+				stranded.emit()
 
 
 func _steer_by_hand(delta: float) -> void:
@@ -298,7 +350,8 @@ func _fits(pose: Transform3D) -> bool:
 func _can_smash(prop: String) -> bool:
 	if prop in Props.HEAVY:
 		return _has_ram() and absf(speed) > _RAM_SPEED
-	return absf(speed) > _SMASH_SPEED
+	# 顶住小东西不动了，慢慢也能碾过去，免得一起步就被车边的油桶卡死。
+	return absf(speed) > _SMASH_SPEED or _stuck > _CRUSH_SECONDS
 
 
 func _has_ram() -> bool:

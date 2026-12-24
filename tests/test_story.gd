@@ -77,8 +77,15 @@ func _do_step(id: String) -> void:
 			await _drop_off()
 			await _salvage_until(func() -> bool: return Quests.step(state)["id"] != "unload")
 			await _drop_off()
-		"bench", "stone", "board", "crowbar", "wrench", "turret", "power":
+		"bench", "stone", "board", "crowbar", "wrench", "power":
 			await _light(id)
+		"turret":
+			while state.build.armed_slots().is_empty() and clock < _LIMIT and failures < 12:
+				await _gather_for(Catalog.MOUNTS["turret"]["cost"])
+				await _go_inside()
+				await _menu("build")
+				await _build_item("mount:turret")
+				await _tap(main.hud.build_panel.button("done"))
 		"trees":
 			await _salvage_until(func() -> bool: return state.flags.has("trees"), ["tree", "pine"])
 		"fire":
@@ -108,14 +115,13 @@ func _do_step(id: String) -> void:
 		"drive":
 			await _go_inside()
 			await _auto_drive(WorldMap.origin(WorldMap.zone_index(0)))
-		"hut":
-			await _light("hut")
+		"hut", "sturdy", "double", "fire_truck", "fort":
+			await _raise_car(state.build.car_level + 1)
 		"forge":
 			await _light("forge")
 			await _salvage_until(func() -> bool: return _spare_parts().size() >= 3)
 			await _craft_weapon()
 		"camp":
-			await _light("fence")
 			var build := state.build
 			while build.levels["fence"] == 0 and clock < _LIMIT and failures < 12:
 				await _gather_for(build.next_level("fence")["cost"])
@@ -127,8 +133,7 @@ func _do_step(id: String) -> void:
 			_check(main.car.camp.is_fenced(), "能展开护栏")
 		"van":
 			await _visit("plan_van")
-			await _light("van")
-			await _change_car("van")
+			await _raise_car(4)
 		"tunnel":
 			await _travel(WorldMap.LANDMARKS["tunnel"])
 			await _salvage_until(func() -> bool: return state.flags.has("tunnel"), ["blockade"])
@@ -136,6 +141,8 @@ func _do_step(id: String) -> void:
 			await _prepare(1)
 			await _wait_for_night()
 			await _spend_night()
+		"roof_kit", "old_trailer", "cooler", "cooler_pad", "plan_fire", "wreck_fire", "big_gen", "gen_pad", "blast_plate", "synth":
+			await _visit(Quests.step(state)["at"])
 		"sample", "farm", "filter", "deliver", "lab":
 			if id == "lab":
 				await _prepare(2)
@@ -166,13 +173,7 @@ func _light(id: String) -> void:
 			await _light(other)
 	while not state.lit.has(id) and clock < _LIMIT and failures < 12:
 		await _gather_for(state.build.project_left("tech:" + id, Tech.NODES[id]))
-		if main.flow.is_on_foot() or main.flow.state == GameFlow.State.IN_CAR:
-			await _close_dialogs()
-			await _menu("tree")
-			await _tap(main.hud.tech_panel.tile(id))
-			await _tap(main.hud.tech_panel.action_button())
-			await _tap(main.hud.tech_panel.close_button())
-			await _until_ready()
+		await _invest(id)
 	print("  点亮%s：第 %.1f 分钟，拆了 %d 件，第 %d 天 %02d 点" % [Tech.title(id), clock / 60.0, state.salvaged, state.clock.day, int(state.clock.hour)])
 
 
@@ -498,23 +499,37 @@ func _spend_crystals() -> void:
 	await _tap(panel.close_button())
 
 
-## 一趟趟拆东西往大工程里投，投满了换车。
-func _change_car(body: String) -> void:
+## 一趟趟攒料往下一级车里投，投满了就升级。
+func _raise_car(level: int) -> void:
 	var build := main.state.build
-	while build.body != body and clock < _LIMIT and failures < 12:
-		await _go_inside()
-		await _use_factory()
-		await _menu("build")
-		await _pick("body:" + body)
-		if main.hud.build_panel._offer.can_act:
-			await _tap(main.hud.build_panel.button("action"))
-		if build.body != body and build.body_problem(body) == "":
-			await _tap(main.hud.build_panel.button("action"))
-		await _tap(main.hud.build_panel.button("done"))
-		if build.body == body:
-			return
-		var goal := main.state.salvaged + 14
-		await _salvage_until(func() -> bool: return main.state.salvaged >= goal)
+	while build.car_level < level and clock < _LIMIT and failures < 12:
+		var before := main.state.salvaged
+		var left := build.project_left(build.car_project(), build.next_car())
+		await _gather_for(left)
+		for id: String in left:
+			if Components.ALL.has(id) and main.state.parts.get(id, 0) < left[id]:
+				await _salvage_until(func() -> bool: return main.state.parts.get(id, 0) >= left[id], _dropping(id))
+		await _invest(Garage.CAR)
+		if build.car_level < level and main.state.salvaged == before:
+			await _salvage_until(func() -> bool: return main.state.salvaged >= before + 14)
+	print("  车升到 %d 级：第 %.1f 分钟，拆了 %d 件，人物 %d 级，第 %d 天 %02d 点" % [build.car_level, clock / 60.0, main.state.salvaged, main.state.hero_level(), main.state.clock.day, int(main.state.clock.hour)])
+
+
+## 拆哪些东西会掉这个部件。
+static func _dropping(id: String) -> Array:
+	return Props.ALL.keys().filter(func(prop: String) -> bool: return id in Props.ALL[prop].get("comps", []))
+
+
+## 在成长页里点中一格，把手上的料投进去。
+func _invest(id: String) -> void:
+	if not (main.flow.is_on_foot() or main.flow.state == GameFlow.State.IN_CAR):
+		return
+	await _close_dialogs()
+	await _menu("tree")
+	await _tap(main.hud.tech_panel.tile(id))
+	await _tap(main.hud.tech_panel.action_button())
+	await _tap(main.hud.tech_panel.close_button())
+	await _until_ready()
 
 
 func _spare_parts() -> Array[String]:
@@ -633,6 +648,12 @@ func _prepare(level: int) -> void:
 	await _use_factory()
 
 
+## 主线正等着钢材和零件的时候，别的地方先不花。
+func _saves_for_quest(cost: Dictionary) -> bool:
+	var id: String = Quests.step(main.state)["id"]
+	return cost.has("steel") and id in ["sturdy", "power"]
+
+
 ## 在改造界面里：先把炮位装满，再挑级别最低的升，剩下的材料修营地。
 func _arm() -> void:
 	var build := main.state.build
@@ -646,7 +667,7 @@ func _arm() -> void:
 		able.sort_custom(func(a: String, b: String) -> bool: return build.gun_levels[a] < build.gun_levels[b])
 		await _build_item("slot:" + able[0])
 	for track: String in ["fence", "spikes", "campfire", "lift"]:
-		if build.upgrade_problem(track) == "":
+		if build.upgrade_problem(track) == "" and not _saves_for_quest(build.next_level(track)["cost"]):
 			await _build_item("track:" + track)
 
 
@@ -809,7 +830,7 @@ func _repair(times: int) -> void:
 func _invest_spare() -> void:
 	var state := main.state
 	await _menu("tree")
-	for id: String in ["scatter", "steel_fence", "lathe", "flamer"]:
+	for id: String in ["furnace", "lathe", "grinder"]:
 		if Tech.is_open(state.lit, id) and not state.lit.has(id):
 			await _tap(main.hud.tech_panel.tile(id))
 			await _tap(main.hud.tech_panel.action_button())

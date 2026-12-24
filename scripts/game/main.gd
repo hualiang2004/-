@@ -93,6 +93,7 @@ var _full_warned := false
 @onready var gunner: Gunner = $Gunner
 @onready var shop: Shop = $Shop
 @onready var cart: Cart = $Cart
+@onready var dread: Dread = $Dread
 
 
 func _ready() -> void:
@@ -125,7 +126,9 @@ func _ready() -> void:
 	forge.closed.connect(_close_garage)
 	driver.picked.connect(_on_driver_picked)
 	driver.route_ended.connect(_on_route_ended)
-	shop.door_broken.connect(func() -> void: hud.show_alert("门被砸开了", true))
+	driver.stranded.connect(func() -> void:
+		hud.show_toast("这儿转不开身，把车倒回马路上接着走")
+		_switch(driver.put_on_road))
 	hud.map_panel.closed.connect(hud.map_panel.close)
 	hud.map_panel.pin_pressed.connect(func(at: Vector3) -> void:
 		state.pin = at
@@ -170,12 +173,9 @@ func _ready() -> void:
 		hud.ui.inventory_popup.open(_JUNK_KINDS)
 		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
-	car.camp.breached.connect(func() -> void: hud.show_alert("护栏破了一个口子", true))
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
-	battle.wave_started.connect(func(index: int, total: int) -> void:
-		hud.show_alert("第 %d 波尸潮" % (index + 1) if index < total - 1 else "最后一波尸潮", true))
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
@@ -217,6 +217,8 @@ func _use_state(new_state: GameState) -> void:
 	else:
 		_stand_at(state.foot, -90.0)
 	battle.populate()
+	battle.bring_back(state.wave_left)
+	dread.reset()
 	_show_dropped()
 	_play_ambience()
 
@@ -284,7 +286,7 @@ func _process(delta: float) -> void:
 	_run_time(delta)
 	_look_around(delta)
 	_run_factory(delta)
-	player.sway = _sway()
+	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
 	if cart.visible:
@@ -1282,15 +1284,6 @@ func _skip_hours(hours: float) -> void:
 
 func _on_dusk() -> void:
 	Sounds.play("horde", -10.0)
-	hud.show_alert("合成机响了，守到天亮" if state.siege else "天黑了", true)
-	var waves := state.night_waves().size()
-	if not state.build.is_home():
-		var plan := "尸潮会冲着你来，躲进铺子守住门" if waves > 0 else "今晚没有尸潮，只有零星几只在转悠"
-		hud.show_toast(plan + ("。去草床上睡到天亮" if state.lit.has("straw") and waves == 0 else ("。先封上门" if not state.lit.has("board") else "")))
-	elif state.build.has_camp() and not car.camp.is_out() and not flow.is_moving():
-		hud.show_toast("今晚会有 %d 波尸潮冲着车来\n点右上角“展开营地”，把护栏竖起来" % waves)
-	else:
-		hud.show_toast("丧尸变多了，也更凶了。今晚会有 %d 波尸潮冲着车来" % waves)
 	_play_ambience()
 	battle.start_night()
 	battle.visible = true
@@ -1763,6 +1756,7 @@ func _save() -> void:
 	if driver.active:
 		state.car_pose = car.transform
 	if not _title_open:
+		state.wave_left = battle.wave_left()
 		var out := flow.is_on_foot() or not state.build.is_home()
 		state.foot = (player.position if flow.is_on_foot() else car.exit_spots()[0]) * Vector3(1, 0, 1) if out else Vector3.INF
 		if flow.is_on_foot() and player.is_high():
@@ -1800,7 +1794,8 @@ func _switch(swap: Callable) -> void:
 
 
 func _outside_sounds() -> void:
-	Sounds.ambience({"night": -6.0, "music": -14.0} if state.clock.is_night() else {"wind": -14.0, "music": -10.0})
+	# 夜里在外面不放音乐，才听得清哪边有动静。
+	Sounds.ambience({"night": -6.0} if state.clock.is_night() else {"wind": -14.0, "music": -10.0})
 
 
 func _sway() -> Vector2:
