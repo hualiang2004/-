@@ -8,7 +8,7 @@ const _SHRINK := 0.062
 ## 山从离地图中心多远开始，到多远为止。
 const _NEAR := 1000.0
 const _FAR := 2650.0
-const _SPOKES := 320
+const _SPOKES := 256
 const _RINGS := 13
 
 ## 城里还在烧的几处，世界坐标的 x、z 和烟有多高。

@@ -784,7 +784,7 @@ func _fill_meadow() -> void:
 	_put("branches", -27.5, -30.5, 40)
 	_clear.append(Rect2(camp - Vector2(14, 14), Vector2(28, 28)))
 	_raise(Vector2(-46, -44), Vector2(17, 25), 0.15, 8.0)
-	_raise(Vector2(-30, -78), Vector2(26, 12), -0.2, 6.0)
+	_raise(Vector2(-35, -64.5), Vector2(19, 7.5), 0.0, 4.6)
 	_crop(Rect2(-54, 10, 40, 52))
 	_crop(Rect2(12, -66, 38, 40))
 	_crop(Rect2(14, 6, 36, 34))

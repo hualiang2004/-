@@ -333,7 +333,7 @@ func main_street() -> void:
 	for at: Vector3 in [Vector3(4.7, -26, 178), Vector3(-4.7, -14, 5), Vector3(4.8, 24, 172), Vector3(-4.6, 34, -6), Vector3(4.6, 50, 184), Vector3(-4.8, 64, 3), Vector3(26, 4.7, 88), Vector3(-30, -4.7, -86)]:
 		_plan._put("sedan" if int(at.y) % 3 != 0 else "pickup", at.x, at.y, at.z)
 	# 诊所和超市门口散落的行李，撤离时丢下的。
-	for at: Vector3 in [Vector3(6.1, -23.5, 30), Vector3(6.3, -16.2, 110), Vector3(6.0, -34.6, 70), Vector3(-6.2, -36, 200)]:
+	for at: Vector3 in [Vector3(6.4, -21.6, 30), Vector3(6.3, -16.2, 110), Vector3(6.0, -34.6, 70), Vector3(-6.2, -36, 200)]:
 		_plan._put("suitcase", at.x, at.y, at.z)
 	for at: Vector2 in [Vector2(5.9, -19.4), Vector2(6.4, -29.6), Vector2(5.9, 38.0)]:
 		_plan._put("cones", at.x, at.y)

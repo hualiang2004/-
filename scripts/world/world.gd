@@ -22,6 +22,10 @@ const CITY_EDGE := -56.0
 
 const _SHOW_DISTANCE := 58.0
 const _TALL_DISTANCE := 92.0
+## 比这还细的零碎不投影。
+const _THIN := 0.35
+## 零碎从街区中心算起，这么远以外不画。
+const _TRIM_DISTANCE := 125.0
 ## 同一种树有两个样子，按编号轮着用。
 const _TREES: Dictionary[String, Array] = {
 	"pine": ["pine_a", "pine_c"],
@@ -86,6 +90,7 @@ class Draft:
 	var patch: WalkGrid.Patch
 	var walls: ArrayMesh
 	var flat: ArrayMesh
+	var trims: ArrayMesh
 	var facades: ArrayMesh
 	var hills: ArrayMesh
 	var crops: ArrayMesh
@@ -262,9 +267,28 @@ static func _prepare(draft: Draft) -> void:
 			# 墙脚压一条深色，和地面分得开。
 			walls.append([box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
 				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
-	walls.append_array(plan.details)
+	# 窗框、电线这些细条不投影，走远了也不画，省下的面数留给近处。
+	var trims: Array = []
+	for part in plan.details:
+		var size: Vector3 = part[1]
+		var thick := size.x + size.y + size.z - size[size.max_axis_index()] - size[size.min_axis_index()]
+		# 薄片和高处的倒角小得看不见，直接用直角的。
+		if size[size.min_axis_index()] < 0.14 or part[0].y > 3.4:
+			if part.size() == 3:
+				part.append(Shapes.SLAB)
+			elif part[3] is int and part[3] == Shapes.BOX:
+				part[3] = Shapes.SLAB
+		# 薄片和高处的倒角小得看不见，直接用直角的。
+		if size[size.min_axis_index()] < 0.14 or part[0].y > 3.4:
+			if part.size() == 3:
+				part.append(Shapes.SLAB)
+			elif part[3] is int and part[3] == Shapes.BOX:
+				part[3] = Shapes.SLAB
+		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
+	if not trims.is_empty():
+		draft.trims = Shapes.merge(trims, false)
 	for roof in plan.roofs:
 		draft.roofs.append(Shapes.merge(roof.parts, false))
 	var flat: Array = []
@@ -389,8 +413,12 @@ func _assemble(draft: Draft, budget: float) -> void:
 		draft.cell = fresh
 		if draft.walls != null:
 			Shapes.add_mesh(fresh.body, draft.walls)
+		if draft.trims != null:
+			var trims := Shapes.add_mesh(fresh.body, draft.trims)
+			trims.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			trims.visibility_range_end = _TRIM_DISTANCE
 		if draft.flat != null:
-			Shapes.add_mesh(fresh.body, draft.flat)
+			Shapes.add_mesh(fresh.body, draft.flat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in plan.roofs.size():
 			var model := Shapes.add_mesh(fresh.body, draft.roofs[i])
 			model.transform = plan.roofs[i].pose
