@@ -1208,6 +1208,9 @@ func _fill_street(kinds: Array, count: int) -> void:
 			probe.prop = prop
 			probe.position = Vector3(at.x, 0, at.y)
 			probe.yaw = yaw
+			# 路两边的车不面对面停，长车从中间过得去。
+			if on_road and spots.any(func(other: Spot) -> bool: return other.prop in ["sedan", "pickup"] and Vector2(other.position.x, other.position.z).distance_to(at) < 14.0):
+				continue
 			if WorldMap.local_road_distance(_arms, at) > (4.0 if on_road else 5.2) and is_open(probe.area().grow(0.9)):
 				var before := spots.size()
 				_put(prop, at.x, at.y, yaw)
