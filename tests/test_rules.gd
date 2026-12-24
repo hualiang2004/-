@@ -138,6 +138,12 @@ func _test_foes() -> void:
 	_check(state.danger() == GameState.SIEGE_DANGER, "拖几天再守最后一夜，丧尸不会更凶")
 	state.siege = false
 	_check(state.siege_checklist().size() == 4 and state.siege_checklist().any(func(item: Dictionary) -> bool: return not item["ready"]), "守最后一夜前说得出还差什么")
+	var guns := GameState.new()
+	guns.build.car_level = 4
+	guns.build._fit("gun1", "turret")
+	var one := guns.siege_ammo()
+	guns.build._fit("gun2", "mortar")
+	_check(one >= 90 and guns.siege_ammo() > one + 80, "炮台越多，最后一夜要备的弹药越多：%d、%d" % [one, guns.siege_ammo()])
 
 
 ## 工具一档比一档快，拆不动的会说清楚要什么。

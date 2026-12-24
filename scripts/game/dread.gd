@@ -50,7 +50,7 @@ var _eyes := MultiMeshInstance3D.new()
 var _pairs: Array[Dictionary] = []
 var _eyes_shown := 0.0
 var _random := RandomNumberGenerator.new()
-var _smoke := _plume(Color(0.10, 0.09, 0.09, 0.55), 26, 3.0, 1.1)
+var _smoke := _plume(Color(0.20, 0.19, 0.18, 0.55), 26, 3.0, 1.1)
 var _sparks := _plume(Color(2.4, 0.9, 0.2), 14, 0.9, 0.07)
 var _groan_left := 0.0
 
@@ -251,7 +251,7 @@ func _run_wound(delta: float) -> void:
 	var box := car.outline_box()
 	_smoke.global_position = car.to_global(Vector3(box.get_center().x + car.half_width() * 0.5, 1.1, box.position.z + 0.4))
 	_sparks.global_position = _smoke.global_position
-	_smoke.color.a = lerpf(0.18, 0.6, bad)
+	_smoke.color.a = lerpf(0.2, 0.75, bad)
 	_smoke.scale_amount_max = lerpf(0.8, 1.7, bad)
 	_groan_left -= delta
 	if _groan_left <= 0.0:

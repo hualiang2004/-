@@ -11,6 +11,10 @@ const _IDLE_SECONDS := 3.0
 ## 低头超过这个角度，镜头就从炮后面探到车顶外沿，看得见贴着车的丧尸；低到后一个角度时完全探出去。
 const _PEEK := Vector2(-18.0, -42.0)
 const _PEEK_FAR := 5.0
+## 最多低头、抬头几度。
+const _PITCH := Vector2(-82.0, 12.0)
+## 平时的视野，和探出去时放宽到多少度：脚底下也看得见。
+const _VIEW := Vector2(62.0, 84.0)
 
 @export var car: Car
 @export var controls: TouchControls
@@ -30,7 +34,7 @@ var _camera := Camera3D.new()
 
 func _ready() -> void:
 	add_child(_camera)
-	_camera.fov = 62.0
+	_camera.fov = _VIEW.x
 	_camera.near = 0.15
 	_camera.far = 230.0
 	battle.car_struck.connect(func(_at: Vector3, strength: float) -> void: shake(0.5 * strength))
@@ -82,7 +86,7 @@ func tick(firing: bool, delta: float) -> void:
 	_camera.v_offset = randf_range(-0.12, 0.12) * _shake
 	var look := controls.take_look()
 	_yaw -= look.x
-	_pitch = clampf(_pitch - look.y, -75.0, 12.0)
+	_pitch = clampf(_pitch - look.y, _PITCH.x, _PITCH.y)
 	_idle = 0.0 if firing else _idle + delta
 	if is_auto() and battle.manned_slot != "":
 		hud.show_toast("炮台先自动开火，按住攻击键换你来")
@@ -101,8 +105,10 @@ func _aim() -> void:
 	var turn := Basis.from_euler(Vector3(deg_to_rad(_pitch), deg_to_rad(_yaw), 0))
 	var behind := head.global_position + Vector3.UP * 1.55 + turn.z * 2.3
 	var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(_yaw))
-	var over := head.global_position + Vector3.UP * 2.3 + way * _to_edge(head.global_position, way)
-	_camera.transform = Transform3D(turn, behind.lerp(over, smoothstep(_PEEK.x, _PEEK.y, _pitch)))
+	var over := head.global_position + Vector3.UP * 2.0 + way * _to_edge(head.global_position, way)
+	var peek := smoothstep(_PEEK.x, _PEEK.y, _pitch)
+	_camera.transform = Transform3D(turn, behind.lerp(over, peek))
+	_camera.fov = lerpf(_VIEW.x, _VIEW.y, peek)
 
 
 ## 从炮台往 way 那边，再走多远就出了车顶。
@@ -138,9 +144,11 @@ func _far_point() -> Vector3:
 
 ## 朝世界里的一点瞄准，机器人试玩时用。
 func look_at_point(point: Vector3) -> void:
-	# 低头时镜头会往外探，多算几遍才对得准。
-	for i in 8:
+	# 镜头总在炮台朝向的那条线上，方向一次就准；低头时它会往外探，角度多算几遍才对得准。
+	var flat := point - car.turret(slot).global_position
+	_yaw = rad_to_deg(atan2(-flat.x, -flat.z))
+	for i in 10:
 		var gap := point - _camera.global_position
-		_yaw = rad_to_deg(atan2(-gap.x, -gap.z))
-		_pitch = rad_to_deg(atan2(gap.y, Vector2(gap.x, gap.z).length()))
+		var ahead := gap.dot(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(_yaw)))
+		_pitch = lerpf(_pitch, clampf(rad_to_deg(atan2(gap.y, ahead)), _PITCH.x, _PITCH.y), 0.6)
 		_aim()

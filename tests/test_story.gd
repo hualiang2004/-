@@ -186,7 +186,7 @@ func _do_step(id: String) -> void:
 				if state.build.armed_slots().size() < 3:
 					await _gather_for(Catalog.MOUNTS["scatter" if state.build.slots_with("scatter").is_empty() else "mortar"]["cost"])
 				else:
-					await _gather_for({"scrap": 60, "parts": 8})
+					await _gather_for({"scrap": 60, "parts": 12})
 			await _travel(WorldMap.LANDMARKS["synth"])
 			await _prepare(2)
 			await _wait_for_night()
@@ -697,8 +697,9 @@ func _prepare(level: int) -> void:
 	await _go_inside()
 	# 弹药先够守一夜，再拿剩下的去升级。
 	await _menu("build")
-	for i in 6:
-		if main.state.supplies["ammo"] >= GameState.SIEGE_AMMO or main.state.recipe_problem("ammo") != "":
+	var enough := main.state.siege_ammo() if Quests.step(main.state)["id"] == "final" else 90
+	for i in 30:
+		if main.state.supplies["ammo"] >= enough or main.state.recipe_problem("ammo") != "":
 			break
 		await _build_item("supply:ammo")
 	await _tap(main.hud.build_panel.button("done"))

@@ -602,7 +602,7 @@ func _test_gunner() -> void:
 		main.gunner.look_at_point(close.chest())
 		await _frame()
 		var eye := main.gunner._camera.global_position
-		_check(main.gunner.aimed_at() == close and main.gunner._camera.is_position_in_frustum(close.position + Vector3.UP * 0.3) and not main.car.covers(eye, -0.15), "看得到贴着车的丧尸：%s" % beside)
+		_check(main.gunner.aimed_at() == close and main.gunner._camera.is_position_in_frustum(close.position + Vector3.UP * 0.3) and not main.car.covers(eye, -0.15), "看得到贴着车的丧尸：%s，瞄着 %s，低头 %d 度，镜头 %s" % [beside, main.gunner.aimed_at() == close, main.gunner._pitch, main.car.to_local(eye)])
 		main.battle.foes.erase(close)
 		close.free()
 	main.gunner.look_at_point(foe.chest())

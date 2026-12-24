@@ -771,10 +771,10 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 	var id := state.build.mounted[slot]
 	var info: Dictionary = Catalog.MOUNTS[id]["gun"]
 	var racked := state.build.has("ammo")
-	var faster := 1.4 if racked else 1.0
+	var faster := GameState.RACK_SPEED if racked else 1.0
 	if state.supplies["ammo"] <= 0 and info["ammo"] > 0.0:
 		faster /= _EMPTY_SLOWDOWN
-	var thrift := 0.5 if racked else 1.0
+	var thrift := GameState.RACK_THRIFT if racked else 1.0
 	var custom := _custom_gun(slot)
 	if custom != null and target != null:
 		var level: float = Catalog.GUN_POWER[state.build.gun_levels[slot] - 1]
