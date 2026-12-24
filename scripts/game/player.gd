@@ -99,7 +99,7 @@ func enter_car(car: Car, at: Vector3 = car.driver_spot()) -> void:
 	_arm.position.y = _STANDING_EYE
 	_camera.rotation.x = 0.0
 	model.visible = false
-	teleport(at, rad_to_deg(car.rotation.y), 0.0)
+	teleport(at, rad_to_deg(car.frame().basis.get_euler().y), 0.0)
 
 
 func exit_car(car: Car) -> void:
@@ -188,6 +188,7 @@ func is_high() -> bool:
 func set_look(state: GameState) -> void:
 	model.set_look("zombie_hero" if state.is_zombie else "hero")
 	model.hold(null if state.is_zombie else state.weapon())
+	model.wear(state.worn.get("head", ""), state.worn.get("body", ""))
 
 
 func set_flashlight(on: bool) -> void:

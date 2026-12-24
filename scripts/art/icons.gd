@@ -1,7 +1,7 @@
 class_name Icons
 extends RefCounted
 ## 所有小图标，提前渲染在一张大图里，运行时不费时间。
-## 加了新的部件、设施或车身以后，重新运行 tools/render_icons.gd。
+## 加了新的部件、设施、防具或车辆等级以后，重新运行 tools/render_icons.gd。
 
 const SHEET := "res://assets/icons.png"
 ## 大图里依次画了哪些，由 tools/render_icons.gd 写出来，测试拿它核对图标有没有过期。
@@ -16,8 +16,12 @@ static var _cache: Dictionary[String, AtlasTexture] = {}
 ## 图标在大图里的顺序，前缀区分种类。
 static func order() -> Array[String]:
 	if _order.is_empty():
-		for id in Catalog.BODIES:
-			_order.append("body:" + id)
+		for level in range(1, Catalog.CAR_LEVELS.size() + 1):
+			_order.append("car:%d" % level)
+		for id in Catalog.WAGONS:
+			_order.append("wagon:" + id)
+		for id in Gear.ARMOR:
+			_order.append("armor:" + id)
 		for id in Catalog.TRACKS:
 			_order.append("track:" + id)
 		for id in Catalog.MOUNTS:
@@ -72,11 +76,15 @@ static func parts_of(key: String) -> Array:
 	var kind := key.get_slice(":", 0)
 	var id := key.get_slice(":", 1)
 	match kind:
-		"body":
+		"car":
+			if id == "1":
+				return parts_of("tool:frame")
 			var build := CarBuild.new()
-			build.body = id
-			build.paint = Catalog.BODIES[id]["paint"]
+			build.car_level = int(id)
+			build.paint = Catalog.BODIES[build.body]["paint"]
 			return Car.shell_parts(build)
+		"wagon":
+			return Wagons.shell_parts(id, CarBuild.new())
 		"mount":
 			return PartModels.mount_parts(id)
 		"facility":
@@ -114,6 +122,8 @@ static func parts_of(key: String) -> Array:
 			return _MATERIAL_ICONS[id]
 		"junk":
 			return Props.ALL[id]["parts"]
+	if id == "trailer":
+		return parts_of("wagon:cart")
 	return _CAMP_ICONS[id] if _CAMP_ICONS.has(id) else _TRACK_ICONS[id]
 
 
@@ -162,18 +172,6 @@ const _TRACK_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.05, 0), Vector3(1.2, 0.10, 0.32), Shapes.DARK_WOOD],
 		[Vector3(0, 0.05, 0.36), Vector3(1.2, 0.10, 0.32), Shapes.WOOD],
 		[Vector3(0.1, 0.12, 0), Vector3(0.6, 0.05, 0.9), Shapes.CLOTH]],
-	"length": [
-		[Vector3(-0.35, 0.3, 0), Vector3(0.6, 0.5, 0.5), Shapes.CAR_BODY],
-		[Vector3(0.35, 0.3, 0), Vector3(0.5, 0.5, 0.5), Shapes.ORANGE],
-		[Vector3(0.85, 0.3, 0), Vector3(0.4, 0.3, 0.4), Shapes.YELLOW, Shapes.CONE, Vector3(0, 0, -90)]],
-	"storey": [
-		[Vector3(0, 0.22, 0), Vector3(1.2, 0.44, 0.6), Shapes.ORANGE],
-		[Vector3(0.12, 0.66, 0), Vector3(0.90, 0.42, 0.56), Shapes.WOOD],
-		[Vector3(0.12, 0.90, 0), Vector3(1.02, 0.07, 0.68), Shapes.DARK_WOOD],
-		[Vector3(0.12, 0.66, 0.29), Vector3(0.30, 0.22, 0.03), Shapes.WARM_GLOW],
-		[Vector3(-0.50, 0.70, 0), Vector3(0.06, 0.70, 0.30), Shapes.YELLOW],
-		[Vector3(-0.40, 0.08, 0.30), Vector3(0.26, 0.12, 0.26), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)],
-		[Vector3(0.40, 0.08, 0.30), Vector3(0.26, 0.12, 0.26), Shapes.BLACK, Shapes.ROD, Vector3(90, 0, 0)]],
 	"battery": [
 		[Vector3(0, 0.3, 0), Vector3(0.9, 0.6, 0.5), Shapes.PANEL],
 		[Vector3(-0.25, 0.65, 0), Vector3(0.14, 0.14, 0.14), Shapes.RED, Shapes.ROD],

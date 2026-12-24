@@ -2,7 +2,7 @@ class_name HeroView
 extends TextureRect
 ## 背包和属性页左边站着的主角，拿着手上的武器。只在看得见的时候才画。
 
-const _SPACE := Vector2i(640, 1000)
+const _SPACE := Vector2i(800, 1000)
 ## 人从头到脚占画面几成高，脚下留一点给圆台。
 const _FILL := 0.84
 

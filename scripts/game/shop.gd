@@ -37,6 +37,8 @@ var pile := Node3D.new()
 var _stations: Dictionary[String, Node3D] = {}
 var _body: StaticBody3D
 var _door: Node3D
+## 开局那张塌了的床，修好以后换掉。
+var _broken_bed: Node3D
 var _door_solid := false
 var _door_shape: CollisionShape3D
 var _flames: Node3D
@@ -61,6 +63,9 @@ func reset() -> void:
 	_stations.clear()
 	for child in _body.get_children():
 		child.free()
+	if _broken_bed != null:
+		_broken_bed.queue_free()
+		_broken_bed = null
 	_flames = null
 	_grid = world.grid
 	_door = null
@@ -78,6 +83,14 @@ func refresh() -> void:
 		var node := "fire_pit" if id == "fire" else id
 		if state.lit.has(node) and not _stations.has(id):
 			_add_station(id)
+	if state.lit.has("straw") == (_broken_bed != null):
+		if _broken_bed != null:
+			_broken_bed.queue_free()
+			_broken_bed = null
+		else:
+			_broken_bed = Shapes.model(_broken_bed_parts())
+			add_child(_broken_bed)
+			_broken_bed.position = at("straw")
 	if state.lit.has("board") and _door == null:
 		_door = Node3D.new()
 		_door.add_child(Shapes.model(_door_parts()))
@@ -128,6 +141,18 @@ func _add_station(id: String) -> void:
 		_grid.block(Rect2(place.position.x - size.x * 0.5, place.position.z - size.z * 0.5, size.x, size.z), 1)
 
 
+## 床腿断了一边，床垫滑到地上。
+static func _broken_bed_parts() -> Array:
+	return [
+		[Vector3(0, 0.20, -0.05), Vector3(0.96, 0.12, 1.92), Shapes.DARK_WOOD, Shapes.BOX, Vector3(0, 0, -16)],
+		[Vector3(-0.42, 0.16, 0.86), Vector3(0.08, 0.32, 0.08), Shapes.DARK_WOOD],
+		[Vector3(-0.42, 0.16, -0.92), Vector3(0.08, 0.32, 0.08), Shapes.DARK_WOOD],
+		[Vector3(0.12, 0.42, 0.98), Vector3(0.96, 0.70, 0.05), Shapes.DARK_WOOD, Shapes.BOX, Vector3(-12, 0, -9)],
+		[Vector3(0.30, 0.22, -0.10), Vector3(0.90, 0.14, 1.70), Shapes.CREAM, Shapes.SOFT, Vector3(0, 9, -20)],
+		[Vector3(0.66, 0.07, -0.50), Vector3(0.70, 0.12, 0.90), Shapes.CLOTH, Shapes.SOFT, Vector3(0, 24, 0)],
+		[Vector3(0.72, 0.06, 0.62), Vector3(0.09, 0.06, 0.62), Shapes.WOOD, Shapes.BOX, Vector3(0, 38, 0)]]
+
+
 static func station_parts(id: String) -> Array:
 	match id:
 		"board":
@@ -140,12 +165,7 @@ static func station_parts(id: String) -> Array:
 		"fire":
 			return Camp.campfire_parts(1)
 		"straw":
-			return [
-				[Vector3(0, 0.12, 0), Vector3(1.05, 0.24, 2.0), Color(0.72, 0.58, 0.30), Shapes.SOFT],
-				[Vector3(0.05, 0.20, -0.35), Vector3(1.10, 0.14, 1.20), Shapes.DENIM, Shapes.SOFT],
-				[Vector3(0, 0.27, 0.72), Vector3(0.62, 0.16, 0.34), Shapes.CREAM, Shapes.SOFT],
-				[Vector3(0.62, 0.05, 0.55), Vector3(0.30, 0.06, 0.12), Color(0.72, 0.58, 0.30), Shapes.BOX, Vector3(0, 40, 0)],
-				[Vector3(-0.60, 0.05, -0.50), Vector3(0.34, 0.06, 0.12), Color(0.72, 0.58, 0.30), Shapes.BOX, Vector3(0, -30, 0)]]
+			return PartModels.FACILITIES["bed"]
 	return [
 		# 合成炉：石头底座、铁砧和一口烧红的炉膛。
 		[Vector3(0, 0.40, 0), Vector3(1.0, 0.80, 0.90), Shapes.ROCK],

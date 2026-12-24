@@ -75,7 +75,7 @@ func _show_walk() -> void:
 	if near >= 0:
 		var spot := _main.world.spot(near)
 		title = _verb(spot.prop) + Props.ALL[spot.prop]["name"]
-		ratio = _main._cracks.get(near, 0.0)
+		ratio = _main._cracks.get(near, _main.state.cut.get(near, 0.0))
 		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
 	if foe != null:
 		aim = foe.chest()
@@ -108,4 +108,4 @@ static func _verb(prop: String) -> String:
 		return "捡"
 	if prop in ["tree", "pine", "bush", "log_pile"]:
 		return "砍"
-	return "敲" if prop in ["ore", "bricks"] else "拆"
+	return "敲" if prop in ["ore", "bricks", "rubble"] else "拆"

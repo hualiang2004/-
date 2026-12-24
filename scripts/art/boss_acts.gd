@@ -4,18 +4,18 @@ extends RefCounted
 ## 每招有名字，摆多久架势由外面定，打中那一刻准时到。
 
 ## 每招用哪个动作。land 是动作里打中的时刻（秒），不写就用动作自带的；pace 是打中以后收得多快；
-## hold 是打中以后停在这个循环动作里，直到晕倒或者另出一招；bright 是摆架势时光亮到几倍；
+## hold 是打中以后停在这个循环动作里，直到晕倒、另出一招或者停住不动；bright 是摆架势时光亮到几倍；
 ## lean 是架势和打中以后上身各往前倾多少；puff 是喉囊鼓多大。
 const ACTS: Dictionary[String, Dictionary] = {
 	"captain": {"charge": {"clip": "guard", "land": 0.5, "hold": "run", "lean": Vector2(-0.30, 0.55)},
 		"smash": {"clip": "heavy", "pace": 0.8, "lean": Vector2(-0.10, 0.25)}},
 	"croaker": {"spit": {"clip": "raise", "land": 0.35, "pace": 1.6, "bright": 2.2, "lean": Vector2(-0.45, 0.50), "puff": 0.42},
 		"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.20)}},
-	"alpha": {"pounce": {"clip": "wolf_pounce", "bright": 1.6}, "howl": {"clip": "wolf_howl", "bright": 2.4}},
+	"alpha": {"bite": {"clip": "wolf_bite"}, "pounce": {"clip": "wolf_pounce", "bright": 1.6}, "howl": {"clip": "wolf_howl", "bright": 2.4}},
 	"oiler": {"claw": {"clip": "claw"}, "blast": {"clip": "raise", "land": 0.9, "bright": 3.0, "lean": Vector2(0.45, -0.40), "flicker": true}},
 	"foreman": {"sweep": {"clip": "reap", "pace": 0.8, "lean": Vector2(0.0, 0.15)}, "smash": {"clip": "heavy", "lean": Vector2(-0.12, 0.25)}, "throw": {"clip": "toss", "free": true}},
 	"zero": {"slam": {"clip": "heavy", "lean": Vector2(-0.10, 0.30)}, "shove": {"clip": "bash", "pace": 0.8, "lean": Vector2(-0.15, 0.25)},
-		"rip": {"clip": "rage", "land": 1.2, "bright": 2.5, "tear": true}},
+		"rip": {"clip": "rend", "bright": 2.5, "tear": true}},
 }
 ## 三档破损：完好、血剩三分之二、剩三分之一。off 是那一档藏起来的块，hurt 是伤口多少，glow 是平时多亮。
 const STAGES: Dictionary[String, Array] = {
@@ -73,6 +73,8 @@ func start(title: String, windup: float) -> void:
 		_act = _act.duplicate()
 		_act.erase("hold")
 		return
+	if not ACTS[_kind].has(title):
+		return
 	_act = ACTS[_kind][title]
 	_windup = maxf(windup, 0.1)
 	_time = 0.0
@@ -87,6 +89,11 @@ func daze(seconds: float) -> void:
 
 func ask_glow(amount: float) -> void:
 	_asked = amount
+
+
+## 正在出招，普通挥打不用再演一遍。
+func is_busy() -> bool:
+	return not _act.is_empty()
 
 
 ## 现在该藏哪几块。
@@ -118,6 +125,8 @@ func play(actor: ActorModel, delta: float) -> void:
 		if _act.has("hold"):
 			actor._play(_act["hold"], _clock, smoothstep(0.0, 0.15, after))
 			_guard(actor, 1.0)
+			if after > 0.4 and actor._speed < 0.8:
+				start("", 0.0)
 		var lean: Vector2 = _act.get("lean", Vector2.ZERO)
 		var hit := smoothstep(0.0, 0.10, after)
 		_bow(actor, lerpf(lean.x * smoothstep(0.0, 0.8, ready), lean.y, hit) * _weight)
@@ -140,8 +149,15 @@ func play(actor: ActorModel, delta: float) -> void:
 		_reel(actor, smoothstep(0.0, 1.0, _daze))
 		bright *= 1.0 - 0.6 * _daze
 	_puff = lerpf(_puff, puff, 1.0 - exp(-delta * 14.0))
-	_glow = lerpf(_glow, _asked if _asked >= 0.0 else bright, 1.0 - exp(-delta * 14.0))
+	_glow = lerpf(_glow, _glow_now(bright), 1.0 - exp(-delta * 14.0))
 	actor._paint_boss(_glow, STAGES[_kind][stage]["hurt"])
+
+
+## 外面定了亮度就听外面的，摆架势时该更亮还是更亮。
+func _glow_now(bright: float) -> float:
+	if _asked < 0.0:
+		return bright
+	return maxf(_asked, bright) if _act.has("bright") and _time < _windup else _asked
 
 
 ## 上身往前弯，负的是往后仰，头尽量抬着看人。
@@ -187,8 +203,8 @@ func carry(actor: ActorModel) -> void:
 			var wrist := bones.get_bone_global_pose(ActorModel._HAND[0]).origin
 			var arm := wrist - bones.get_bone_global_pose(ActorModel._ARM[0]).origin
 			var pitch := atan2(arm.y, Vector2(arm.x, arm.z).length() * (1.0 if arm.z < 0.0 else -1.0)) + 0.45
-			if absf(pitch) < 0.5:
-				pitch *= 0.4
+			# 举过头顶才翻过去；放低、冲撞、晕倒时盾都是立着的。
+			pitch = maxf(pitch * 0.4 if absf(pitch) < 0.5 else pitch, -0.12) if not _act.has("hold") else -0.10
 			var turn := Basis(Vector3.RIGHT, pitch)
 			var shield := bones.find_bone("shield")
 			bones.set_bone_pose_position(shield, wrist + turn * Vector3(0.10, 0.10, -0.10))
@@ -209,3 +225,18 @@ func carry(actor: ActorModel) -> void:
 				swung = Basis.looking_at(flat * sqrt(1.0 - dip * dip) - Vector3.UP * dip, swung.y)
 			bones.set_bone_pose_position(beam, grip.origin)
 			bones.set_bone_pose_rotation(beam, drag.get_rotation_quaternion().slerp(swung.get_rotation_quaternion(), smoothstep(0.0, 1.0, lift)))
+
+
+## 首领身上要害的位置，用骨骼坐标：mouth 喉囊，back 气罐，shield 盾，别的都算胸口。
+func anchor(bones: Skeleton3D, title: String) -> Vector3:
+	match title:
+		"mouth":
+			if _kind == "croaker":
+				return bones.get_bone_global_pose(bones.find_bone("sac")).origin
+			return bones.get_bone_global_pose(ActorModel._HEAD) * Vector3(0, 0.10, -0.16)
+		"back":
+			return bones.get_bone_global_pose(ActorModel._CHEST) * Vector3(0, 0.10, 0.26)
+		"shield":
+			if _kind == "captain":
+				return bones.get_bone_global_pose(bones.find_bone("shield")) * Vector3(0, -0.10, -0.04)
+	return bones.get_bone_global_pose(ActorModel._CHEST).origin
