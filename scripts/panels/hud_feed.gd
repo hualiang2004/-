@@ -108,4 +108,4 @@ static func _verb(prop: String) -> String:
 		return "捡"
 	if prop in ["tree", "pine", "bush", "log_pile"]:
 		return "砍"
-	return "敲" if prop in ["ore", "bricks"] else "拆"
+	return "敲" if prop in ["ore", "bricks", "rubble"] else "拆"
