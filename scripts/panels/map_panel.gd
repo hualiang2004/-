@@ -7,14 +7,18 @@ extends Page
 signal go_pressed(at: Vector3)
 signal pin_pressed(at: Vector3)
 
-const _GROUND: Array[Color] = [
-	Color("5d6b58"), Color("6f7a45"), Color("7a6c56"), Color("56666f"), Color("7b7350"), Color("41573f")]
+const _WATER := Color("2f7fa8")
+const _SHORE := Color("7cc4e0")
+## 水面那张图一个像素几米。
+const _GRAIN := 3.0
 const _UNKNOWN := Color("123349")
 const _ROAD := Color("c9bfa6")
 const _FADED_ROAD := Color("2d5670")
 
 ## 整张地图的边长，米。
 static var _span := maxf(WorldMap.bounds().size.x, WorldMap.bounds().size.y)
+
+static var _water: Texture2D
 
 var card := InfoCard.new()
 
@@ -82,14 +86,16 @@ func choose(at: Vector3) -> void:
 		return
 	var index := WorldMap.index_at(at)
 	var known := _state.seen.has(index)
-	var info := ZonePlan.ZONES[WorldMap.biome(index)]
-	card.show_head("去过" if known else "没去过", WorldMap.title(index) if known else "没去过的地方", info["note"] if known else "走近了才看得清。",
-		_GROUND[WorldMap.biome(index)].lightened(0.1) if known else Color("5f7d8e"))
+	var zone := WorldMap.zone_of(index)
+	var info: Dictionary = ZonePlan.ZONES[zone] if zone >= 0 else {}
+	var note: String = info.get("note", "你从这里出发。" if index == WorldMap.home_index() else "野外，没有几间房子。")
+	card.show_head("去过 · " + str(Lands.of(index)["name"]) if known else "没去过", WorldMap.title(index) if known else "没去过的地方", note if known else "走近了才看得清。",
+		_ground(index).lightened(0.1) if known else Color("5f7d8e"))
 	var rows: Array = [["离你", "%d 米" % roundi(_flat(at, _here))]]
-	if known:
+	if known and zone >= 0:
 		rows.append(["危险", "★".repeat(info["danger"])])
 	card.show_rows(rows)
-	var text: String = "特产：" + info["rich"] if known else ""
+	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else ""
 	if target != null and _flat(target, at) < 60.0:
 		text += ("\n" if text != "" else "") + "任务目标在这附近"
 	card.show_text(text, Color("ffe3a0"))
@@ -97,6 +103,16 @@ func choose(at: Vector3) -> void:
 	var pin := ["取消标记" if same else "标在方位条上", TouchButton.Look.NORMAL, true]
 	card.set_actions([["沿路自动开过去", TouchButton.Look.PRIMARY, true], pin] if _in_car else [[pin[0], TouchButton.Look.NORMAL if same else TouchButton.Look.PRIMARY, true]])
 	_canvas.queue_redraw()
+
+
+## 野外这一格散着什么，挑最多的三样。树枝、石头和灌木哪里都有，不写。
+static func _finds(index: int) -> String:
+	var scatter: Dictionary = Lands.of(index)["scatter"].duplicate()
+	for common: String in ["branches", "stones", "bush"]:
+		scatter.erase(common)
+	var kinds := scatter.keys()
+	kinds.sort_custom(func(a: String, b: String) -> bool: return scatter[a] > scatter[b])
+	return "、".join(kinds.slice(0, 3).map(func(id: String) -> String: return Props.ALL[id]["name"]))
 
 
 func _press_pin() -> void:
@@ -140,6 +156,32 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 # ---- 画地图 ----
 
+## 地形的颜色：草皮和泥土按草长了多少掺在一起。
+static func _ground(index: int) -> Color:
+	var land := Lands.of(index)
+	return Color(land["dirt"]).lerp(Color(land["turf"]), land["lush"]).darkened(0.1)
+
+
+## 湖和江画成一张透明底的图，只画一次，用的时候按格子裁。
+static func _water_picture() -> Texture2D:
+	if _water == null:
+		var space := WorldMap.bounds()
+		var picture := Image.create_empty(ceili(space.size.x / _GRAIN), ceili(space.size.y / _GRAIN), false, Image.FORMAT_RGBA8)
+		for index in WorldMap.count():
+			if not Water.touches(index):
+				continue
+			var area := WorldMap.area(index)
+			var from := Vector2i((area.position - space.position) / _GRAIN)
+			for x in int(area.size.x / _GRAIN):
+				for y in int(area.size.y / _GRAIN):
+					var deep := Water.depth(area.position + Vector2(x + 0.5, y + 0.5) * _GRAIN)
+					if deep > -_GRAIN * 0.5:
+						picture.set_pixelv(from + Vector2i(x, y), Color(_SHORE.lerp(_WATER, clampf(deep / 9.0, 0.0, 1.0)), clampf(deep / _GRAIN + 0.5, 0.0, 1.0)))
+		_water = ImageTexture.create_from_image(picture)
+	return _water
+
+
+
 func _draw_map() -> void:
 	if _state == null:
 		return
@@ -150,10 +192,12 @@ func _draw_map() -> void:
 		var area := WorldMap.area(index)
 		var box := Rect2(to_map(Vector3(area.position.x, 0, area.position.y)), area.size * unit)
 		var known := _state.seen.has(index)
-		var tone := _GROUND[WorldMap.biome(index)] if known else _UNKNOWN
+		var tone := _ground(index) if known else _UNKNOWN
 		if known and WorldMap.zone_of(index) >= 0:
 			tone = tone.lightened(0.14)
 		_canvas.draw_rect(box.grow(-1.0), tone)
+		if known and Water.touches(index):
+			_canvas.draw_texture_rect_region(_water_picture(), box, Rect2((area.position - WorldMap.bounds().position) / _GRAIN, area.size / _GRAIN))
 	for index in WorldMap.count():
 		_draw_ridge(index, unit)
 		_draw_road(index, unit)
