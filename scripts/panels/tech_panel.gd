@@ -364,7 +364,7 @@ func _show_car(level: int) -> void:
 	card.show_head("%d 级" % level, info["name"], info["note"], Color("2f9e6b") if info["done"] else Color("d08b10"))
 	var now := Garage.card(_state, maxi(1, build.car_level))
 	var rows: Array = []
-	for row: Array in [["空间", "space", "%s"], ["耐久", "durability", "%d"], ["炮位", "slots", "%d 个"], ["炮台能升到", "gun_level", "%d 级"]]:
+	for row: Array in [["空间", "space", "%s"], ["耐久", "durability", "%d"], ["挨打少受", "soak", "%d%%"], ["炮位", "slots", "%d 个"], ["炮台能升到", "gun_level", "%d 级"]]:
 		var value: String = row[2] % info[row[1]]
 		var old: String = row[2] % now[row[1]]
 		if row[1] == "space" and build.car_level <= 1:

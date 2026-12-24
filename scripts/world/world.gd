@@ -839,11 +839,17 @@ func _block_landmark(cell: Cell, place: Node3D, size: Vector3) -> void:
 	var blocker := Shapes.add_blocker(cell.body, place.position + Vector3.UP * size.y * 0.5, size)
 	blocker.rotation = place.rotation
 	place.set_meta("blocker", blocker)
+	# 寻路也要绕开，不然丧尸会贴着机器走不动。
+	var flat := Vector2(size.z, size.x) if absf(sin(place.rotation.y)) > 0.7 else Vector2(size.x, size.z)
+	var foot := Rect2(Vector2(place.position.x, place.position.z) - flat * 0.5, flat)
+	cell.patch.block(foot, 1, grid.moving())
+	place.set_meta("foot", foot)
 
 
 func _remove_landmark(cell: Cell, id: String) -> void:
 	var place := cell.landmarks[id]
 	(place.get_meta("blocker") as Node).queue_free()
+	cell.patch.block(place.get_meta("foot"), -1, grid.moving())
 	place.queue_free()
 	cell.landmarks.erase(id)
 

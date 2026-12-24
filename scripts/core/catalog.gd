@@ -31,21 +31,21 @@ const FRAME_SPEED := 9.0
 const TOP_SPEED := 12.0
 
 ## 车辆等级，从第 1 级骨架车起。不设经验，凑齐材料和大件就能升，材料可以分很多次投。
-## body 用哪种车身    rows 车厢里面多长，一格半米    storeys 几层    guns 炮台最高能升几级
+## body 用哪种车身    rows 车厢里面多长，一格半米    storeys 几层    soak 挨打少受几成    guns 炮台最高能升几级
 ## cost、comps 升到这一级要什么    flags 还要哪些大件或者图纸，见 FINDS
 const CAR_LEVELS: Array[Dictionary] = [
 	{"name": "骨架车", "note": "能开，坐上去四面透风", "body": "taxi", "rows": 5, "storeys": 1, "durability": FRAME_DURABILITY, "guns": 0, "cost": {}},
 	{"name": "铁皮小屋", "note": "给骨架装上墙和门，能进去、能住人、能布置", "body": "taxi", "rows": 5, "storeys": 1, "durability": 100, "guns": 2,
 		"cost": {"scrap": 44, "wood": 40, "glass": 8, "cloth": 10}},
-	{"name": "加固小屋", "note": "车厢加长 1 米，墙里垫上钢筋", "body": "taxi", "rows": 7, "storeys": 1, "durability": 150, "guns": 2,
+	{"name": "加固小屋", "note": "车厢加长 1 米，墙里垫上钢筋", "body": "taxi", "rows": 7, "storeys": 1, "durability": 150, "soak": 0.10, "guns": 2,
 		"cost": {"steel": 8, "parts": 8, "scrap": 40, "wood": 20}},
-	{"name": "面包车", "note": "两米宽，家具能摆两排，多一个炮位", "body": "van", "rows": 8, "storeys": 1, "durability": 200, "guns": 3,
+	{"name": "面包车", "note": "两米宽，家具能摆两排，多一个炮位", "body": "van", "rows": 8, "storeys": 1, "durability": 200, "soak": 0.18, "guns": 3,
 		"cost": {"scrap": 60, "plastic": 26, "glass": 14, "electronics": 6}, "comps": {"tire": 2, "engine": 1}, "flags": ["plan_van"]},
-	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 250, "guns": 3,
+	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 250, "soak": 0.26, "guns": 3,
 		"cost": {"wood": 60, "scrap": 30, "glass": 16, "cloth": 20}, "flags": ["roof_kit"]},
-	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 380, "guns": 4,
+	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 380, "soak": 0.34, "guns": 4,
 		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 30}, "flags": ["plan_fire", "wreck_fire"]},
-	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "guns": 5,
+	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "soak": 0.42, "guns": 5,
 		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 40}, "flags": ["blast_plate"]},
 ]
 

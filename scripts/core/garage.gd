@@ -36,7 +36,7 @@ static func card(state: GameState, level: int) -> Dictionary:
 	return {
 		"level": level, "name": info["name"], "note": info["note"], "icon": "car:%d" % level,
 		"space": "没有车厢，能带 %d 件" % Catalog.FRAME_TRUNK if level == 1 else "%s×%s 米%s" % [_short(size.x), _short(size.y), ["", "，两层", "，三层"][info["storeys"] - 1]],
-		"durability": info["durability"], "slots": slots if level > 1 else 0, "gun_level": info["guns"],
+		"durability": info["durability"], "soak": roundi(info.get("soak", 0.0) * 100), "slots": slots if level > 1 else 0, "gun_level": info["guns"],
 		"gives": gives(level), "cost": info["cost"].merged(info.get("comps", {})),
 		"left": build.project_left(build.car_project(), info) if is_next else {},
 		"plan": plan, "done": build.car_level >= level,

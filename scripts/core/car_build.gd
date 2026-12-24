@@ -161,6 +161,10 @@ func storage() -> int:
 	return Catalog.BASE_STORAGE + (workshop - 1) * Factory.STORAGE_PER_LEVEL + _total("storage")
 
 
+func soak() -> float:
+	return level_info().get("soak", 0.0)
+
+
 func durability() -> int:
 	if not is_home():
 		return Catalog.FRAME_DURABILITY

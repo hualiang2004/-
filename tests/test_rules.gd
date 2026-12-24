@@ -451,7 +451,7 @@ func _test_car_levels() -> void:
 		_check(_same(_through_json(CarBuild.from_dict(_through_json(build.to_dict())).to_dict()), _through_json(build.to_dict())), "%d 级车能存档" % level)
 		sizes.append(build.room().size.x * build.room().size.z * build.storeys())
 	_check(range(sizes.size() - 1).all(func(i: int) -> bool: return sizes[i] < sizes[i + 1] \
-		and Catalog.CAR_LEVELS[i + 1]["durability"] < Catalog.CAR_LEVELS[i + 2]["durability"]), "越往后越大越结实：%s" % [sizes])
+		and Catalog.CAR_LEVELS[i + 1]["durability"] < Catalog.CAR_LEVELS[i + 2]["durability"] and Catalog.CAR_LEVELS[i + 1].get("soak", 0.0) < Catalog.CAR_LEVELS[i + 2]["soak"]), "越往后越大越结实：%s" % [sizes])
 	var state := _settled()
 	for level in range(1, 8):
 		var card := Garage.card(state, level)

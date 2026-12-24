@@ -37,6 +37,9 @@ const _WAVE_DRIFT := 0.05
 const _WAVE_ARC := 0.55
 ## 一波里每隔几只有一只从别处来。
 const _WAVE_STRAY := 4
+## 白天弹药剩这么多以下，炮台就省着打，只打这么近的。
+const NIGHT_RESERVE := 45
+const _SAVING_RANGE := 7.0
 ## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
 const _TRICKLE_SECONDS := 6.0
 const _TRICKLE_LIMIT := Vector2i(5, 12)
@@ -221,7 +224,7 @@ func _chaser(angle: float, distance: float) -> void:
 
 ## 白天车不会彻底坏掉，只有夜里会被拆烂。
 func hurt_car(amount: float) -> void:
-	state.car_health -= amount
+	state.car_health -= amount * (1.0 - state.build.soak())
 	if state.car_health > 0.0:
 		return
 	if is_night():
@@ -720,6 +723,16 @@ func gun_range(slot: String) -> float:
 	return reach + (state.build.camp_value("beacon", "range") if camp.is_out() else 0.0)
 
 
+## 白天弹药剩得不多时，自动的炮台只打贴到跟前的，给夜里留一点。
+func is_saving() -> bool:
+	return not is_night() and state.supplies["ammo"] <= NIGHT_RESERVE
+
+
+func _auto_range(slot: String) -> float:
+	var thirsty: bool = Catalog.MOUNTS[state.build.mounted[slot]]["gun"]["ammo"] > 0.0 or _custom_gun(slot) != null
+	return minf(gun_range(slot), _SAVING_RANGE) if is_saving() and thirsty else gun_range(slot)
+
+
 func _custom_gun(slot: String) -> Weapon:
 	return state.turret_gun() if slot == state.build.custom_slot() else null
 
@@ -728,7 +741,7 @@ func _custom_gun(slot: String) -> Weapon:
 func _gun_target(slot: String, head: Node3D) -> Zombie:
 	var too_close := 4.5 if state.build.mounted[slot] == "mortar" else 0.0
 	var best: Zombie = null
-	var best_distance := gun_range(slot)
+	var best_distance := _auto_range(slot)
 	var from := head.global_position
 	for foe in foes:
 		var away := Vector2(foe.position.x - from.x, foe.position.z - from.z).length()

@@ -14,6 +14,8 @@ var _on_watch := false
 var _visited := {}
 ## 哪一天的守夜已经准备过。
 var _ready_for := 0
+## 哪一天已经专门备过弹药。
+var _stocked := 0
 ## 夜里怎么守：gun 上炮台，melee 站在车边抡武器。
 var _style := "gun"
 
@@ -26,7 +28,11 @@ func run() -> void:
 	main.state._random.seed = number
 	main.battle._random.seed = number
 	main.battle.player_down.connect(func() -> void: _faints += 1)
-	main.battle.car_destroyed.connect(func() -> void: _losses += 1)
+	main.battle.car_destroyed.connect(func() -> void:
+		_losses += 1
+		var near := main.battle.foes.filter(func(foe: Zombie) -> bool: return foe.alive and main.car.distance_to(foe.position) < 4.0)
+		print("    车被拆烂：%02d 点，%s，围着 %s" % [int(main.state.clock.hour), GameFlow.State.keys()[main.flow.state],
+			near.map(func(foe: Zombie) -> String: return foe.kind + ("潮" if foe.has_meta("wave") else ("夜" if foe.has_meta("night") else "")))]))
 
 	while main.state.step < Quests.index_of(_goal()) and clock < _LIMIT and failures < 12:
 		var id: String = Quests.step(main.state)["id"]
@@ -873,12 +879,21 @@ func _invest_spare() -> void:
 func _travel(at: Vector3) -> void:
 	if main.car.position.distance_to(at) < 25.0:
 		return
-	if main.state.build.is_home() and main.state.clock.seconds_left() < 60.0:
+	if main.state.build.is_home() and main.state.clock.seconds_left() < 110.0:
 		await _prepare(1)
 		await _wait_for_night()
 	await _spend_night()
-	# 车快散架了就先捡点废铁修好再上路。
+	# 车快散架了就先捡点废铁修好再上路，弹药也备一点。
 	var state := main.state
+	if state.build.is_home() and state.supplies["ammo"] < 45 and _stocked != state.clock.day and not state.build.armed_slots().is_empty():
+		_stocked = state.clock.day
+		await _gather_for({"scrap": 24, "parts": 4})
+		await _go_inside()
+		await _menu("build")
+		for i in 4:
+			if state.recipe_problem("ammo") == "":
+				await _build_item("supply:ammo")
+		await _tap(main.hud.build_panel.button("done"))
 	if state.build.is_home() and state.car_health < state.build.durability() * 0.5:
 		await _gather_for({"scrap": ceili((state.build.durability() * 0.8 - state.car_health) / 40.0) * 6})
 		await _repair(8)

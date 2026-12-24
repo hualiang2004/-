@@ -368,7 +368,7 @@ func _car_offer() -> BuildPanel.Offer:
 		return null
 	var card := Garage.card(state, build.car_level + 1)
 	offer.title = "%d 级：%s" % [card["level"], card["name"]]
-	offer.note = "%s。车厢 %s，耐久 %d，%d 个炮位，炮台能升到 %d 级。" % [card["note"], card["space"], card["durability"], card["slots"], card["gun_level"]]
+	offer.note = "%s。车厢 %s，耐久 %d，挨打少受 %d%%，%d 个炮位，炮台能升到 %d 级。" % [card["note"], card["space"], card["durability"], card["soak"], card["slots"], card["gun_level"]]
 	if next["body"] != build.body:
 		offer.note += "家具、炮台和营地会一起搬过去，车外挂件退成材料。"
 	_project(offer, build.car_project(), "升级", next, build.raise_problem(), func() -> void:
