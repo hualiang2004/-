@@ -11,6 +11,9 @@ func run() -> void:
 	_test_budget()
 	_test_people()
 	_test_gear()
+	# 开头那一刻场景树还没转起来，人不算在世界里。
+	await tree.process_frame
+	_test_sway()
 
 
 func _test_shapes() -> void:
@@ -118,3 +121,63 @@ func _test_gear() -> void:
 		problems.append("脱不下来")
 	actor.free()
 	_check(problems.is_empty(), "七件防具都能穿能脱：%s" % [problems])
+
+
+## 主角的惯性：起步往前倾，头发会甩但甩不过头，站着不动时脚不离地，跳起来有腾空和落地，传送和变丧尸不会甩飞。
+func _test_sway() -> void:
+	var actor := ActorModel.new("hero")
+	tree.root.add_child(actor)
+	var bones := actor._skeleton
+	var root := bones.find_bone("hips")
+	var step := func(speed: float, seconds: float, up := 0.0) -> Dictionary:
+		var seen := {"ahead": -9.0, "behind": 9.0, "hair": 0.0, "low": 9.0, "high": -9.0}
+		for i in int(seconds * 60.0):
+			actor.position += Vector3(0, up, -speed) / 60.0
+			actor.animate(1.0 / 60.0, speed)
+			var lean := -bones.get_bone_global_pose(root).basis.y.z
+			seen["ahead"] = maxf(seen["ahead"], lean)
+			seen["behind"] = minf(seen["behind"], lean)
+			for title: String in BodySway._LOOSE:
+				var angle := bones.get_bone_pose_rotation(bones.find_bone(title)).get_angle()
+				seen["hair"] = maxf(seen["hair"], angle)
+				if angle > BodySway._LOOSE[title][5] + 0.01:
+					seen["wild"] = title
+			for side: String in ["foot_L", "foot_R"]:
+				var ankle := bones.get_bone_global_pose(bones.find_bone(side)).origin.y
+				seen["low"] = minf(seen["low"], ankle)
+				seen["high"] = maxf(seen["high"], ankle)
+		return seen
+	var idle: Dictionary = step.call(0.0, 1.0)
+	_check(idle["high"] - idle["low"] < 0.03, "站着不动脚不离地：%s" % [idle])
+	var go: Dictionary = step.call(4.6, 0.4)
+	_check(go["ahead"] > idle["ahead"] + 0.02 and go["hair"] > 0.15, "起步往前倾，头发跟着甩：%s" % [go])
+	step.call(4.6, 1.0)
+	var halt: Dictionary = step.call(0.0, 0.6)
+	_check(halt["behind"] < idle["behind"] - 0.01, "急停往后仰：%s" % [halt])
+	step.call(0.0, 2.0)
+	actor.stand(false)
+	var jump: Dictionary = step.call(0.0, 0.3, 2.0)
+	var flying := actor._sway.air
+	var fall: Dictionary = step.call(0.0, 0.3, -2.0)
+	actor.stand(true)
+	var crouched := bones.get_bone_pose_position(0).y
+	for i in 12:
+		step.call(0.0, 1.0 / 60.0)
+		crouched = minf(crouched, bones.get_bone_pose_position(0).y)
+	_check(flying > 0.9 and crouched < bones.get_bone_rest(0).origin.y - 0.03, "跳起来腾空，落地蹲一下：%.2f %.3f" % [flying, crouched])
+	step.call(0.0, 2.0)
+	actor.position += Vector3(300, 0, 300)
+	var moved: Dictionary = step.call(0.0, 0.2)
+	_check(moved["hair"] < 0.2, "传送不算惯性：%s" % [moved])
+	for seen: Dictionary in [go, halt, jump, fall, moved]:
+		_check(not seen.has("wild"), "头发和背包甩不过头：%s" % [seen])
+	actor.set_look("zombie_hero")
+	step.call(2.0, 0.2)
+	actor.set_look("hero")
+	step.call(0.0, 0.2)
+	actor.fall_down()
+	step.call(0.0, 0.5)
+	actor.free()
+	var wolf := ActorModel.new("wolf")
+	_check(wolf._sway == null, "只有主角算惯性")
+	wolf.free()

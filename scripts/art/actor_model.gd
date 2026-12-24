@@ -105,6 +105,9 @@ var _aura: ShaderMaterial
 ## 离得远，攒着还没算的时间和还要跳过几次。
 var _late := 0.0
 var _skip := randi() % 4
+## 主角才有的惯性，别人是空的。
+var _sway: BodySway
+var _kicked := true
 
 static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
@@ -142,6 +145,10 @@ func set_look(look: String) -> void:
 	_mesh.skeleton = NodePath("..")
 	_mesh.material_override = _paint(title)
 	_dress()
+	if title == "hero" and _sway == null:
+		_sway = BodySway.new(_skeleton)
+	elif _sway != null:
+		_sway.rest()
 
 
 static func _paint(title: String) -> ShaderMaterial:
@@ -240,6 +247,12 @@ func hold(weapon: Weapon) -> void:
 		_armed = true
 
 
+## 脚踩着地没有。跳起来以后每帧报 false，落地报 true，腾空和落地的动作自己会接上。不报就一直算踩着。
+func stand(on_ground: bool) -> void:
+	if _sway != null:
+		_sway.grounded = on_ground
+
+
 ## speed 是移动速度，步子快慢跟着它变。
 func animate(delta: float, speed: float) -> void:
 	_late += delta
@@ -253,13 +266,24 @@ func animate(delta: float, speed: float) -> void:
 	_clock += delta
 	# 起步和停下都有个过程，不会一帧就换姿势。
 	_speed = lerpf(_speed, speed, 1.0 - exp(-delta * 11.0))
+	var lively: bool = _sway != null and _look["models"][0] == "hero" and is_inside_tree() and is_visible_in_tree() and pose != Pose.SIT and pose != Pose.LIE
+	if lively:
+		_sway.watch(self, delta)
+	elif _sway != null:
+		_sway.rest()
 	_walk(delta)
+	if lively:
+		_leap()
 	_raise(delta)
 	_strike(delta)
 	_react(delta)
+	if lively:
+		_hips = _sway.bend(self, _turns, _hips, _busy(), delta)
 	for i in _BONES:
 		_skeleton.set_bone_pose_rotation(i, _turns[i])
 	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
+	if lively:
+		_sway.dangle(delta)
 	_place_hand()
 	_fade_flash(delta)
 
@@ -319,6 +343,22 @@ func _walk(delta: float) -> void:
 	_turns[_HEAD] = Quaternion(Vector3.BACK, -_tilt * 0.6) * _turns[_HEAD]
 
 
+## 腾空和落地。跑着落地时腿接着跑，只有站着落地才整个人蹲一下。
+func _leap() -> void:
+	if _sway.air > 0.0:
+		var up := _move("leap")
+		_play("leap", lerpf(0.5, 1.0, minf(_sway.aloft / 0.22, 1.0)) * up["seconds"], _sway.air)
+		_play("air", _clock, _sway.air * smoothstep(0.14, 0.40, _sway.aloft))
+	if _sway.landing > 0.0:
+		_play("land", (1.0 - _sway.landing) * 0.5, smoothstep(0.0, 0.5, _sway.landing) * (1.0 - smoothstep(0.3, 1.8, _speed)) * (1.0 - _sway.air))
+
+
+## 上半身正忙着瞄准或者挥武器几成。
+func _busy() -> float:
+	var hit := smoothstep(0.0, 0.2, _swing_left / _swing_total) if _swing_left > 0.0 else 0.0
+	return maxf(hit * 0.7, _raised * 0.9)
+
+
 ## 举枪、丧尸伸手。只管上半身，腿照走。
 func _raise(delta: float) -> void:
 	var up := pose == Pose.AIM or pose == Pose.REACH
@@ -355,6 +395,10 @@ func _strike(delta: float) -> void:
 	var land: float = _swing["land"]
 	# 动作里打中的那一刻对准 HIT_AT，打中后顿一下再收。
 	var at := pow(t / HIT_AT, 1.25) * land if t < HIT_AT else lerpf(land, 1.0, pow((t - HIT_AT) / (1.0 - HIT_AT), 1.35))
+	if not _kicked and t >= HIT_AT:
+		_kicked = true
+		if _sway != null:
+			_sway.shove(Vector3(0, 0, -1.6))
 	var weight := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.76, 1.0, t))
 	var legs := weight * (1.0 - smoothstep(0.3, 1.4, _speed))
 	var time: float = at * _swing["seconds"]
@@ -423,6 +467,7 @@ func _place_hand() -> void:
 func swing(seconds: float) -> void:
 	_swing_total = clampf(seconds, 0.3, 1.6)
 	_swing_left = _swing_total
+	_kicked = false
 	_swing_index += 1
 	_swing = _move(_swings[_swing_index % _swings.size()])
 	if _swing_total >= _SLAM_SECONDS and not _armed and not _look["beast"]:
@@ -437,6 +482,8 @@ func flinch() -> void:
 		return
 	_flinch = 0.0
 	_flinch_clip = _look["hits"].pick_random()
+	if _sway != null:
+		_sway.shove(Vector3(0, 0, 2.2))
 	_skip = 0
 
 

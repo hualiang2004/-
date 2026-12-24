@@ -216,4 +216,4 @@ GEAR = {'cloth_coat': (coat, 'shirt fore vest pad belt'), 'tire_vest': (tire, 'v
 if __name__ == '__main__':
     for name, (make, off) in GEAR.items():
         if ONLY and name not in ONLY: continue
-        frame(); build(make(), 512, OUT + 'gear_' + name, BONES, [q for q in hero() if q.name not in off.split()])
+        frame(); loose_bones(); build(make(), 512, OUT + 'gear_' + name, BONES, [q for q in hero() if q.name not in off.split()])
