@@ -524,7 +524,7 @@ func _build_frame() -> void:
 
 
 ## 开骨架车的人坐在座位上。
-func seat_driver(on: bool, look: String, weapon: Weapon) -> void:
+func seat_driver(on: bool, look: String, weapon: Weapon, worn: Dictionary = {}) -> void:
 	if _driver != null:
 		_driver.queue_free()
 		_driver = null
@@ -535,6 +535,7 @@ func seat_driver(on: bool, look: String, weapon: Weapon) -> void:
 	_exterior.add_child(_driver)
 	_driver.position = Vector3(-0.30, 0.34, 0.12)
 	_driver.hold(weapon)
+	_driver.wear(worn.get("head", ""), worn.get("body", ""))
 	_driver.animate(0.0, 0.0)
 
 

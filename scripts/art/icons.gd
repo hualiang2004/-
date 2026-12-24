@@ -85,8 +85,6 @@ static func parts_of(key: String) -> Array:
 			return Car.shell_parts(build)
 		"wagon":
 			return Wagons.shell_parts(id, CarBuild.new())
-		"armor":
-			return _ARMOR_ICONS[id]
 		"mount":
 			return PartModels.mount_parts(id)
 		"facility":
@@ -124,6 +122,8 @@ static func parts_of(key: String) -> Array:
 			return _MATERIAL_ICONS[id]
 		"junk":
 			return Props.ALL[id]["parts"]
+	if id == "trailer":
+		return parts_of("wagon:cart")
 	return _CAMP_ICONS[id] if _CAMP_ICONS.has(id) else _TRACK_ICONS[id]
 
 
@@ -159,41 +159,6 @@ const _TOOL_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.86, 0.04), Vector3(0.74, 0.18, 0.46), Shapes.CLOTH, Shapes.SOFT],
 		[Vector3(0, 1.00, -0.04), Vector3(0.80, 0.22, 0.22), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, 90)]],
 	"cart": [], "board": [], "forge": [], "straw": [], "frame": [],
-}
-
-## 七件防具，美术的模型到了以后换掉。
-const _ARMOR_ICONS: Dictionary[String, Array] = {
-	"cloth_coat": [
-		[Vector3(0, 0.45, 0), Vector3(0.70, 0.90, 0.36), Shapes.CLOTH, Shapes.SOFT],
-		[Vector3(-0.44, 0.60, 0), Vector3(0.24, 0.58, 0.26), Shapes.CLOTH, Shapes.SOFT, Vector3(0, 0, -16)],
-		[Vector3(0.44, 0.60, 0), Vector3(0.24, 0.58, 0.26), Shapes.CLOTH, Shapes.SOFT, Vector3(0, 0, 16)],
-		[Vector3(0.12, 0.40, 0.19), Vector3(0.26, 0.24, 0.03), Shapes.DENIM]],
-	"pot_helmet": [
-		[Vector3(0, 0.36, 0), Vector3(0.84, 0.44, 0.84), Shapes.DARK_STEEL, Shapes.ROD],
-		[Vector3(0, 0.60, 0), Vector3(0.88, 0.08, 0.88), Shapes.STEEL, Shapes.ROD],
-		[Vector3(0.70, 0.52, 0), Vector3(0.62, 0.09, 0.14), Shapes.BLACK],
-		[Vector3(0, 0.10, 0), Vector3(0.80, 0.12, 0.80), Shapes.CLOTH, Shapes.ROD]],
-	"tire_vest": [
-		[Vector3(0, 0.45, 0), Vector3(0.74, 0.86, 0.42), Shapes.BLACK, Shapes.SOFT],
-		[Vector3(0, 0.62, 0.20), Vector3(0.66, 0.12, 0.06), Shapes.DARK_STEEL], [Vector3(0, 0.42, 0.20), Vector3(0.66, 0.12, 0.06), Shapes.DARK_STEEL],
-		[Vector3(0, 0.22, 0.20), Vector3(0.66, 0.12, 0.06), Shapes.DARK_STEEL],
-		[Vector3(-0.24, 0.88, 0), Vector3(0.14, 0.16, 0.44), Shapes.CLOTH], [Vector3(0.24, 0.88, 0), Vector3(0.14, 0.16, 0.44), Shapes.CLOTH]],
-	"weld_mask": [
-		[Vector3(0, 0.44, 0), Vector3(0.66, 0.86, 0.30), Shapes.DARK_STEEL, Shapes.SOFT],
-		[Vector3(0, 0.56, 0.16), Vector3(0.46, 0.22, 0.05), Shapes.GOOD_GLOW],
-		[Vector3(0, 0.80, -0.10), Vector3(0.70, 0.10, 0.40), Shapes.ORANGE]],
-	"tin_plate": [
-		[Vector3(0, 0.45, 0.10), Vector3(0.76, 0.84, 0.10), Shapes.STEEL], [Vector3(0, 0.45, -0.14), Vector3(0.76, 0.84, 0.10), Shapes.RUST],
-		[Vector3(-0.24, 0.90, -0.02), Vector3(0.12, 0.08, 0.34), Shapes.WOOD], [Vector3(0.24, 0.90, -0.02), Vector3(0.12, 0.08, 0.34), Shapes.WOOD],
-		[Vector3(0.14, 0.34, 0.16), Vector3(0.30, 0.26, 0.03), Shapes.RUST]],
-	"riot_helmet": [
-		[Vector3(0, 0.46, 0), Vector3(0.80, 0.80, 0.84), Shapes.BLACK, Shapes.BALL],
-		[Vector3(0, 0.38, 0.22), Vector3(0.62, 0.46, 0.44), Shapes.GLASS, Shapes.SOFT],
-		[Vector3(0, 0.66, 0.30), Vector3(0.70, 0.08, 0.26), Shapes.STEEL]],
-	"riot_suit": [
-		[Vector3(0, 0.45, 0), Vector3(0.80, 0.90, 0.46), Shapes.BLACK, Shapes.SOFT],
-		[Vector3(0, 0.56, 0.22), Vector3(0.62, 0.50, 0.08), Shapes.STEEL], [Vector3(0, 0.18, 0.22), Vector3(0.50, 0.20, 0.08), Shapes.DARK_STEEL],
-		[Vector3(-0.50, 0.76, 0), Vector3(0.32, 0.26, 0.44), Shapes.STEEL, Shapes.SOFT], [Vector3(0.50, 0.76, 0), Vector3(0.32, 0.26, 0.44), Shapes.STEEL, Shapes.SOFT]],
 }
 
 const _TRACK_ICONS: Dictionary[String, Array] = {

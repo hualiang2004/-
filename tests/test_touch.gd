@@ -9,7 +9,7 @@ func run() -> void:
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_welding, _test_storeys, _test_zones,
-			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
+			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
 		main.state.clock.hour = 8.0
@@ -918,7 +918,7 @@ func _test_storeys() -> void:
 	_check(main.car.storey() == 0 and main.player.position.y < 1.5, "下楼")
 
 
-## 六个大地方都去得了：房顶在，走进屋里就藏起来。
+## 六个大地方都去得了：房顶在，走进屋里也不藏。
 func _test_zones() -> void:
 	for zone in ZonePlan.ZONES.size():
 		var middle := WorldMap.origin(WorldMap.zone_index(zone))
@@ -937,10 +937,10 @@ func _test_zones() -> void:
 			main.player.teleport(under, 0.0, 0.0)
 			await _frame()
 			await _frame()
-			_check(not cell.roofs[i].visible, "%s第 %d 个房顶，走进去就藏起来" % [name, i])
+			_check(cell.roofs[i].visible and main.player.shelter != null, "%s第 %d 个房顶，走进去头上还有顶" % [name, i])
 		main.player.teleport(middle + Vector3(3, 0, 3), 0.0, 0.0)
 		await _seconds(0.2)
-		_check(cell.roofs.any(func(roof: MeshInstance3D) -> bool: return roof.visible), name + "走出来房顶又出现")
+		_check(cell.roofs.any(func(roof: MeshInstance3D) -> bool: return roof.visible), name + "走出来房顶还在")
 		await _enter_car()
 	await _park_at(WorldMap.origin(WorldMap.zone_index(0)))
 
@@ -1128,6 +1128,23 @@ func _test_cruise() -> void:
 	await _until_ready()
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.car.position.distance_to(farm) < 25.0, "%d 秒开到农场 %s" % [clock - began, main.car.position])
 	_check(state.car_pose.origin.is_equal_approx(main.car.position) and state.seen.has(WorldMap.zone_index(1)), "停在哪里记得住")
+
+
+## 走进屋里头上有顶，镜头留在顶底下，不穿墙；出来恢复原样。
+func _test_ceiling() -> void:
+	var player := main.player
+	var barn: ZonePlan.Roof = main.world.cell_at(player.position).plan.roofs.filter(func(roof: ZonePlan.Roof) -> bool: return roof.closed)[0]
+	var camera := main.get_viewport().get_camera_3d()
+	for pitch: float in [-60.0, 0.0, 38.0]:
+		for turn in 4:
+			player.teleport(barn.pose * Vector3(0, 0.05, barn.box.get_center().z), turn * 90.0 + 20.0, pitch)
+			await _seconds(0.9)
+			var eye := camera.global_position
+			_check(barn.covers(eye) and eye.y > 0.2 and main.world.cell_at(eye).roofs.any(func(roof: MeshInstance3D) -> bool: return roof.visible and roof.transform == barn.pose),
+				"镜头跟进屋里，抬头有顶：%s" % eye)
+	player.teleport(barn.pose * Vector3(0, 0.05, 9.0), 0.0, 0.0)
+	await _seconds(1.0)
+	_check(player.shelter == null and camera.global_position.distance_to(player.position) > 3.0, "走出来镜头又拉远")
 
 
 func _test_infection() -> void:

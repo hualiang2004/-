@@ -1,29 +1,25 @@
 class_name Landscape
 extends RefCounted
-## 整张大地图的地面，还有草丛和远处的树片。这些只是好看，不挡路。
+## 整张大地图的地面、土坡，还有草丛、麦子和远处的树片。土坡挡不挡路由 ZonePlan 管，其余只是好看。
 
-## 每个区域的地貌，顺序和 ZonePlan.ZONES 一致。
-## dirt 泥土色；turf 草皮色；tip、dry 草尖和枯草色；lush 草皮占多少；grass 草有多密；tall 草有多高；paved 是柏油路。
-const ZONES: Array[Dictionary] = [
-	{"dirt": "8d7d5e", "turf": "5a6a33", "tip": "93a644", "dry": "cdb858", "lush": 0.78, "grass": 0.9, "tall": 0.8, "paved": true},
-	{"dirt": "80663f", "turf": "56742f", "tip": "9aba42", "dry": "d3c250", "lush": 0.85, "grass": 0.9, "tall": 1.0, "paved": true},
-	{"dirt": "94866c", "turf": "67693c", "tip": "9a9c4c", "dry": "c8b05c", "lush": 0.4, "grass": 0.45, "tall": 0.8, "paved": true},
-	{"dirt": "6d5b45", "turf": "465c34", "tip": "7c9646", "dry": "b3a558", "lush": 0.75, "grass": 0.8, "tall": 1.0, "paved": true},
-	{"dirt": "a88a5e", "turf": "8a7f42", "tip": "bfae52", "dry": "dcc068", "lush": 0.35, "grass": 0.45, "tall": 0.9, "paved": true},
-	{"dirt": "6a5437", "turf": "42602b", "tip": "7fa03c", "dry": "bcae48", "lush": 0.85, "grass": 1.0, "tall": 1.1, "paved": false},
-]
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
-const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b"]
+const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b"]
 ## 画片比树本身高出多少，给两边的枝条留地方。
 const FAR_MARGIN := 1.14
 ## 多远以外换成树片。
 const NEAR := 34.0
+
+## 地面离零高度一点点，免得和贴地的东西抢。
+const GROUND := 0.02
+const CROP_TALL := 0.55
 
 const _CELL := 18.0
 const _GRASS_SIGHT := 28.0
 ## 每平方米试着种几丛。
 const _THICK := 3.4
 const _BLADES := 6
+const _REED_BED := 14.0
+const _REED_SIGHT := 40.0
 
 static var high_quality := true
 
@@ -31,49 +27,156 @@ static var _far: Dictionary[String, ArrayMesh] = {}
 static var _far_material: ShaderMaterial
 static var _border_material: ShaderMaterial
 static var _tuft: ArrayMesh
-static var _grass_paint: Array[ShaderMaterial] = []
+static var _grass_paint: Dictionary[String, ShaderMaterial] = {}
+static var _ground_paint: ShaderMaterial
+static var _crop_paint: ShaderMaterial
 
 
 ## 整张地图一块地，马路和地貌都画在上面。每一格的颜色和路写进几张小图交给着色器。
 static func add_ground(parent: Node3D) -> MeshInstance3D:
-	var dirt := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
-	var turf := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
-	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
-	for i in WorldMap.count():
-		var look := ZONES[WorldMap.biome(i)]
-		var at := WorldMap.cell(i)
-		var soil := Color(look["dirt"])
-		soil.a = look["lush"]
-		dirt.set_pixelv(at, soil)
-		turf.set_pixelv(at, Color(look["turf"]))
-		roads.set_pixelv(at, Color8(WorldMap.arms(i), 255 if look["paved"] else 0, 0))
 	var plane := PlaneMesh.new()
 	plane.size = WorldMap.bounds().size + Vector2.ONE * 500.0
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("res://scripts/shaders/ground.gdshader")
-	paint.set_shader_parameter("ground", preload("res://assets/paint/ground.png"))
-	paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
-	paint.set_shader_parameter("dirts", ImageTexture.create_from_image(dirt))
-	paint.set_shader_parameter("turfs", ImageTexture.create_from_image(turf))
-	paint.set_shader_parameter("roads", ImageTexture.create_from_image(roads))
-	paint.set_shader_parameter("corner", WorldMap.bounds().position)
-	paint.set_shader_parameter("cell", WorldMap.CELL)
-	paint.set_shader_parameter("bend", WorldMap.BEND)
-	plane.material = paint
+	plane.material = ground_paint()
 	var part := Shapes.add_mesh(parent, plane)
 	var middle := WorldMap.bounds().get_center()
-	part.position = Vector3(middle.x, 0.02, middle.y)
+	part.position = Vector3(middle.x, GROUND, middle.y)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return part
 
 
-## 算好一格地图里的草，可以在别的线程里做。mask 是一米一格的 [宽 × 长]，1 表示不长草。
+## 平地和土坡共用的材质，颜色只看世界坐标，接缝处看不出来。
+static func ground_paint() -> ShaderMaterial:
+	if _ground_paint != null:
+		return _ground_paint
+	var pictures: Array[Image] = []
+	for i in 4:
+		pictures.append(Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8))
+	for i in WorldMap.count():
+		var look := Lands.of(i)
+		var at := WorldMap.cell(i)
+		var soil := Color(look["dirt"])
+		soil.a = look["lush"]
+		pictures[0].set_pixelv(at, soil)
+		pictures[1].set_pixelv(at, Color(look["turf"]))
+		pictures[2].set_pixelv(at, Color8(WorldMap.arms(i), 255 if WorldMap.is_paved(i) else 0, 0))
+		pictures[3].set_pixelv(at, Color(look["cliff"]))
+	_ground_paint = ShaderMaterial.new()
+	_ground_paint.shader = preload("res://scripts/shaders/ground.gdshader")
+	_ground_paint.set_shader_parameter("ground", preload("res://assets/paint/ground.png"))
+	_ground_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
+	for i in pictures.size():
+		_ground_paint.set_shader_parameter(["dirts", "turfs", "roads", "cliffs"][i], ImageTexture.create_from_image(pictures[i]))
+	_ground_paint.set_shader_parameter("corner", WorldMap.bounds().position)
+	_ground_paint.set_shader_parameter("cell", WorldMap.CELL)
+	_ground_paint.set_shader_parameter("bend", WorldMap.BEND)
+	return _ground_paint
+
+
+## 一片有高低的地，lift 是算高度的函数（世界坐标的 x、z）。平的地方不做，露出底下那块大地。
+## step 是一格多宽。skirt 是假的时候只要整格都高出来的部分，边上不往下垂。可以在别的线程里做，材质最后由主线程套上。
+static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true) -> ArrayMesh:
+	var wide := ceili(area.size.x / step)
+	var deep := ceili(area.size.y / step)
+	var heights := PackedFloat32Array()
+	heights.resize((wide + 3) * (deep + 3))
+	for y in deep + 3:
+		for x in wide + 3:
+			heights[y * (wide + 3) + x] = lift.call(area.position + Vector2(x - 1, y - 1) * step)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var corners := PackedInt32Array()
+	var known: Dictionary[int, int] = {}
+	for y in range(1, deep + 1):
+		for x in range(1, wide + 1):
+			var quad: Array[int] = []
+			var tall := 0.0
+			var low := INF
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var key := (y + corner.y) * (wide + 3) + x + corner.x
+				quad.append(key)
+				tall = maxf(tall, heights[key])
+				low = minf(low, heights[key])
+			if tall <= 0.0 or low <= 0.0 and not skirt:
+				continue
+			for key in quad:
+				if not known.has(key):
+					known[key] = points.size()
+					var up := heights[key]
+					var at := area.position + Vector2(key % (wide + 3) - 1, key / (wide + 3) - 1) * step
+					# 坡脚往地里埋一点，接缝就在地面上。
+					points.append(Vector3(at.x, up + GROUND if up > 0.0 else -0.25, at.y))
+					normals.append(Vector3(heights[key - 1] - heights[key + 1], step * 2.0, heights[key - wide - 3] - heights[key + wide + 3]).normalized())
+			# 沿着落差小的对角线切，坡面顺一些。
+			var a := known[quad[0]]
+			var b := known[quad[1]]
+			var c := known[quad[2]]
+			var d := known[quad[3]]
+			if absf(heights[quad[0]] - heights[quad[2]]) < absf(heights[quad[1]] - heights[quad[3]]):
+				corners.append_array([a, b, c, a, c, d])
+			else:
+				corners.append_array([a, b, d, b, c, d])
+	if points.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## 地图边界外面的山坡有多高，地图里面是 0。
+static func rim(at: Vector2) -> float:
+	var space := WorldMap.bounds()
+	var out := at.distance_to(at.clamp(space.position, space.end))
+	if out <= 0.0:
+		return 0.0
+	var rough := Hill.rough(at * 0.5)
+	return maxf(0.05, smoothstep(0.0, 74.0, out) * (21.0 + rough * 16.0) + smoothstep(0.0, 9.0, out) * (1.6 + rough * 2.0))
+
+
+## 麦田：一片齐腰高的麦子顶，走近了还会长出一丛丛麦穗。没有麦田返回 null。
+static func sow(crops: Array[Rect2]) -> ArrayMesh:
+	if crops.is_empty():
+		return null
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for crop in crops:
+		var corners: Array[Vector2] = [crop.position, Vector2(crop.end.x, crop.position.y), crop.end, Vector2(crop.position.x, crop.end.y)]
+		tool.set_normal(Vector3.UP)
+		tool.set_uv(Vector2(0, 1))
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			tool.add_vertex(Vector3(corners[i].x, CROP_TALL, corners[i].y))
+		for i in 4:
+			var a := corners[i]
+			var b := corners[(i + 1) % 4]
+			var out := (b - a).orthogonal().normalized()
+			tool.set_normal(Vector3(out.x, 0.4, out.y).normalized())
+			for corner: Array in [[a, 0.0], [b, 1.0], [a, 1.0], [a, 0.0], [b, 0.0], [b, 1.0]]:
+				tool.set_uv(Vector2(1, corner[1]))
+				tool.add_vertex(Vector3(corner[0].x, CROP_TALL * corner[1], corner[0].y))
+	return tool.commit()
+
+
+static func crop_paint() -> ShaderMaterial:
+	if _crop_paint == null:
+		_crop_paint = ShaderMaterial.new()
+		_crop_paint.shader = preload("res://scripts/shaders/crop.gdshader")
+		_crop_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
+		_crop_paint.set_shader_parameter("ground", preload("res://assets/paint/ground.png"))
+	return _crop_paint
+
+
+## 算好一格地图里的草，可以在别的线程里做。mask 是一米一格的 [宽 × 长]：0 随便长，1 不长，2 是麦田。
 ## 分成小块，远处的整块不画。返回 [[小块中心, MultiMesh]]。
-static func grow_grass(index: int, mask: PackedByteArray) -> Array:
-	var look := ZONES[WorldMap.biome(index)]
+static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Array:
+	var look := Lands.of(index)
 	var area := WorldMap.area(index)
 	var random := RandomNumberGenerator.new()
 	random.seed = 900 + index
+	var blooms := look.has("bloom")
 	var patchy := FastNoiseLite.new()
 	patchy.seed = 77
 	patchy.frequency = 0.09
@@ -89,17 +192,32 @@ static func grow_grass(index: int, mask: PackedByteArray) -> Array:
 			for i in roundi(size.x * size.y * _THICK):
 				var at := corner + Vector2(random.randf(), random.randf()) * size
 				var inside := at - area.position
-				if mask[mini(int(inside.y), int(area.size.y) - 1) * wide + mini(int(inside.x), wide - 1)] == 1:
+				var kind := mask[mini(int(inside.y), int(area.size.y) - 1) * wide + mini(int(inside.x), wide - 1)]
+				if kind == 1:
 					continue
-				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5
-				if random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
+				# 小片的疏密再叠上大片的疏密：有的地方齐膝深，有的地方只剩几根。
+				var broad := Hill.rough(at * 0.34 + Vector2(500, 0))
+				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5 + broad * 0.55
+				if kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
 					continue
-				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * lerpf(0.6, 1.15, thick)
+				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * clampf(lerpf(0.6, 1.15, thick), 0.45, 1.5)
+				var dry := clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0)
+				var up: float = lift.call(at)
+				if kind == 2:
+					grown = random.randf_range(1.35, 1.75)
+					dry = random.randf_range(0.8, 1.0)
+				# 野花一片一片地开，1 和 2 是两种颜色。
+				var bloom := 0.0
+				if blooms and kind == 0:
+					var drift := Hill.rough(at * 1.3 + Vector2(-700, 90))
+					if absf(drift) > 0.20 and random.randf() < 0.42:
+						bloom = 1.0 if drift > 0.0 else 2.0
+						grown = maxf(grown, look["tall"] * 0.9)
 				var turn := random.randf() * TAU
 				var c := cos(turn)
 				var s := sin(turn)
-				buffer.append_array([c, 0.0, s, at.x - middle.x, 0.0, grown, 0.0, 0.0, -s, 0.0, c, at.y - middle.y,
-					random.randf(), clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0), 0.0, 0.0])
+				buffer.append_array([c, 0.0, s, at.x - middle.x, 0.0, grown, 0.0, up, -s, 0.0, c, at.y - middle.y,
+					random.randf(), dry, bloom, 0.0])
 				count += 1
 			if count == 0:
 				continue
@@ -120,28 +238,60 @@ static func add_grass(parent: Node3D, index: int, patches: Array) -> void:
 		field.visible_instance_count = -1 if high_quality else field.instance_count / 2
 		var patch := MultiMeshInstance3D.new()
 		patch.multimesh = field
-		patch.material_override = _grass_material(WorldMap.biome(index))
+		patch.material_override = _grass_material(WorldMap.land(index))
 		patch.position = entry[0]
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		patch.visibility_range_end = _GRASS_SIGHT
 		parent.add_child(patch)
 
 
-static func _grass_material(biome: int) -> ShaderMaterial:
-	if _grass_paint.is_empty():
-		for look in ZONES:
-			var paint := ShaderMaterial.new()
-			paint.shader = preload("res://scripts/shaders/grass.gdshader")
-			paint.set_shader_parameter("root", Color(look["turf"]).darkened(0.25))
-			paint.set_shader_parameter("tip", Color(look["tip"]))
-			paint.set_shader_parameter("dry", Color(look["dry"]))
-			_grass_paint.append(paint)
-	return _grass_paint[biome]
+## 芦苇丛按小块合在一起画，返回 [[小块中心, MultiMesh]]。
+static func reed_beds(places: Array[Transform3D]) -> Array:
+	var beds: Dictionary[Vector2i, Array] = {}
+	for place in places:
+		beds.get_or_add(Vector2i((Vector2(place.origin.x, place.origin.z) / _REED_BED).floor()), []).append(place)
+	var result: Array = []
+	for at in beds:
+		var middle := Vector3(at.x + 0.5, 0, at.y + 0.5) * _REED_BED
+		var bed := MultiMesh.new()
+		bed.transform_format = MultiMesh.TRANSFORM_3D
+		bed.mesh = Sculpts.mesh("reeds")
+		bed.instance_count = beds[at].size()
+		for i in beds[at].size():
+			bed.set_instance_transform(i, (beds[at][i] as Transform3D).translated(-middle))
+		result.append([middle, bed])
+	return result
+
+
+static func add_reeds(parent: Node3D, beds: Array) -> void:
+	for entry: Array in beds:
+		var bed := MultiMeshInstance3D.new()
+		bed.multimesh = entry[1]
+		bed.position = entry[0]
+		bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bed.visibility_range_end = _REED_SIGHT
+		parent.add_child(bed)
+
+
+static func _grass_material(land: String) -> ShaderMaterial:
+	if not _grass_paint.has(land):
+		var look := Lands.ALL[land]
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://scripts/shaders/grass.gdshader")
+		paint.set_shader_parameter("root", Color(look["turf"]).darkened(0.25))
+		paint.set_shader_parameter("tip", Color(look["tip"]))
+		paint.set_shader_parameter("dry", Color(look["dry"]))
+		if look.has("bloom"):
+			paint.set_shader_parameter("bloom_a", Color(look["bloom"][0]))
+			paint.set_shader_parameter("bloom_b", Color(look["bloom"][1]))
+		_grass_paint[land] = paint
+	return _grass_paint[land]
 
 
 ## 在主线程里先把共用的东西准备好，别的线程只读：几个线程一起往里写会丢数据。
 static func warm_up() -> void:
 	Sculpts.warm_up()
+	Hill.warm_up()
 	WorldMap.arms(0)
 	for prop in Props.ALL:
 		Props.bounds(prop)

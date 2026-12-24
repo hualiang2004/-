@@ -209,6 +209,14 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(-0.10, 0.60, 0.26), Vector3(0.22, 0.30, 0.22), _S.WATER, _S.CONE, Vector3(24, 0, 10)],
 			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
 			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
+	"rubble": {"name": "塌墙碎块", "time": 2.4, "noise": 14, "cost": {"scrap": 4, "stone": 3}, "comps": ["brick"],
+		"parts": [[Vector3(-0.30, 0.26, 0.05), Vector3(1.10, 0.40, 0.70), _S.CONCRETE, _S.SLAB, Vector3(10, 24, -16)],
+			[Vector3(0.42, 0.22, -0.18), Vector3(0.80, 0.42, 0.62), _S.BRICK, _S.SLAB, Vector3(-12, -30, 12)],
+			[Vector3(0.10, 0.58, 0.02), Vector3(0.90, 0.24, 0.60), _S.PLASTER, _S.SLAB, Vector3(18, 60, 8)],
+			[Vector3(0.50, 0.14, 0.42), Vector3(0.44, 0.28, 0.40), _S.BRICK, _S.SLAB, Vector3(0, 40, 14)],
+			[Vector3(-0.55, 0.12, -0.42), Vector3(0.36, 0.26, 0.34), _S.CONCRETE, _S.SLAB, Vector3(20, 10, 0)],
+			[Vector3(-0.10, 0.78, 0.10), Vector3(0.04, 0.90, 0.04), _S.RUST, _S.ROD, Vector3(24, 0, 34)],
+			[Vector3(0.22, 0.72, -0.12), Vector3(0.04, 0.80, 0.04), _S.RUST, _S.ROD, Vector3(-30, 0, -18)]]},
 	"branches": {"name": "枯树枝", "time": 0.5, "noise": 2, "cost": {"wood": 2}, "comps": [], "walk": true,
 		"parts": [[Vector3(-0.12, 0.10, 0.02), Vector3(0.13, 1.30, 0.13), _S.WOOD, _S.ROD, Vector3(90, 18, 0)],
 			[Vector3(0.14, 0.09, -0.05), Vector3(0.11, 1.10, 0.11), _S.DARK_WOOD, _S.ROD, Vector3(90, -24, 0)],
@@ -326,7 +334,7 @@ const ALL: Dictionary[String, Dictionary] = {
 }
 
 ## 地里长的、地上捡的：不用分解机，倒进料堆就是材料，工具越好一次得的越多。
-const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "log_pile", "bricks"]
+const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "rubble", "log_pile", "bricks"]
 ## 要第几档工具才拆得动，没写的是 1（石斧石镐）。0 徒手，2 铁斧和撬棍，3 电锯和切割机。
 const TOOL: Dictionary[String, int] = {
 	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,

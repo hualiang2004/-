@@ -67,6 +67,9 @@
 | `scripts/core/quests.gd` | 主线的每一步 |
 | `scripts/world/world_map.gd` | 整张地图：哪一格是什么地方，马路怎么走，任务地点在哪 |
 | `scripts/world/zone_plan.gd` | 每一格里摆些什么 |
+| `scripts/world/city_plan.gd`、`wild_plan.gd` | 城区，还有湖边、隧道、放升级大件的院子这些要一处处摆的地方 |
+| `scripts/world/lands.gd` | 十一种地形各自的颜色、树、土坡和丧尸 |
+| `scripts/world/water.gd`、`backdrop.gd` | 湖和江；天边的群山、城市天际线和烟 |
 | `scripts/core/` 其余 | 纯规则：流程、拼装、存档，不碰画面 |
 | `scripts/world/world.gd` | 边走边把附近的格子摆出来，走远了收掉 |
 | `scripts/game/shop.gd` | 开局的家：工作台、床、门、料堆 |
@@ -110,4 +113,4 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 
 ## 素材许可
 
-模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），图标由模型渲染，音效一部分由脚本合成，夜里的嚎叫、狗叫、虫鸣、脚步和砸铁皮是 CC0 录音，来源见 `assets/sounds/SOURCES.md`。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Saira Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。
+模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），图标由模型渲染，音效一部分由脚本合成，夜里的嚎叫、狗叫、虫鸣、脚步和砸铁皮是 CC0 录音，来源见 `assets/sounds/SOURCES.md`。树木改自 [Quaternius](https://quaternius.com) 的 Stylized Nature 和 Ultimate Nature Pack（CC0）。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Saira Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。

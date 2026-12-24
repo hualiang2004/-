@@ -16,6 +16,9 @@ const _SWING_WALK := 0.6
 const _TIGHT := Vector2(1.6, 3.4)
 const _LIFT := 0.85
 const _HIDE_AT := 1.3
+## 进了屋镜头收近到多远，离墙和天花板留多少。
+const _ROOM_DISTANCE := 3.4
+const _ROOM_GAP := 0.35
 const _OUTSIDE_RADIUS := 0.3
 const _INSIDE_RADIUS := 0.2
 
@@ -24,6 +27,8 @@ const _INSIDE_RADIUS := 0.2
 ## 车内颠簸，单位是度。只晃镜头，不动车和人。
 var sway := Vector2.ZERO
 var model: ActorModel
+## 头顶上的屋顶，露天是 null。由 Main 每帧更新。
+var shelter: ZonePlan.Roof
 
 var _inside := false
 ## 正坐着或者躺着，推摇杆就起身。
@@ -41,6 +46,9 @@ var _step_left := 0.0
 var _swing_left := 0.0
 ## 镜头抬高了几成。
 var _lifted := 0.0
+## 镜头换成屋里的样子换了几成，现在离人多远。
+var _indoors := 0.0
+var _reach := _FOLLOW_DISTANCE
 ## 手电筒挂在人身上，进了车跟着人一起藏起来。
 var _torch := SpotLight3D.new()
 
@@ -89,6 +97,7 @@ func enter_car(car: Car, at: Vector3 = car.driver_spot()) -> void:
 	_camera.fov = 65.0
 	_arm.spring_length = 0.0
 	_arm.position.y = _STANDING_EYE
+	_camera.rotation.x = 0.0
 	model.visible = false
 	teleport(at, rad_to_deg(car.frame().basis.get_euler().y), 0.0)
 
@@ -111,7 +120,8 @@ func go_outside() -> void:
 	_camera.make_current()
 	_camera.near = 0.2
 	_camera.fov = 58.0
-	_arm.spring_length = _FOLLOW_DISTANCE
+	_reach = _FOLLOW_DISTANCE
+	_arm.spring_length = _reach
 	_arm.position.y = _STANDING_EYE
 	model.visible = true
 	model.rotation.x = 0.0
@@ -178,6 +188,7 @@ func is_high() -> bool:
 func set_look(state: GameState) -> void:
 	model.set_look("zombie_hero" if state.is_zombie else "hero")
 	model.hold(null if state.is_zombie else state.weapon())
+	model.wear(state.worn.get("head", ""), state.worn.get("body", ""))
 
 
 func set_flashlight(on: bool) -> void:
@@ -221,8 +232,8 @@ func teleport(spot: Vector3, yaw: float, pitch: float) -> void:
 func _process(delta: float) -> void:
 	var look := controls.take_look()
 	_yaw -= look.x
-	_pitch = clampf(_pitch - look.y, -75.0 if _inside else -65.0, 75.0 if _inside else 12.0)
-	_arm.rotation_degrees = Vector3(_pitch + sway.x, _yaw, sway.y)
+	_pitch = clampf(_pitch - look.y, -75.0 if _inside else -65.0, 75.0 if _inside else lerpf(12.0, 40.0, _indoors))
+	_arm.rotation_degrees = Vector3((_pitch if _inside else _room_pitch(delta)) + sway.x, _yaw, sway.y)
 	_shake = move_toward(_shake, 0.0, delta * 2.5)
 	_camera.h_offset = randf_range(-0.12, 0.12) * _shake
 	_camera.v_offset = randf_range(-0.12, 0.12) * _shake
@@ -244,6 +255,32 @@ func _process(delta: float) -> void:
 	if _step_left <= 0.0 and speed > 1.0:
 		_step_left = 2.0
 		Sounds.play("step", -14.0, 0.15)
+
+
+## 在屋顶底下，镜头不伸出屋子，也不高过天花板；低头抬头时只有镜头自己转。返回镜头杆的俯仰。
+func _room_pitch(delta: float) -> float:
+	_indoors = move_toward(_indoors, 1.0 if shelter != null else 0.0, delta * 4.0)
+	var wanted := _FOLLOW_DISTANCE
+	var low := _pitch
+	if shelter != null:
+		if shelter.closed:
+			var behind := shelter.room_behind(position, -look_direction(), _ROOM_GAP)
+			# 刚跨进门时镜头留在门外，走深了再跟进来；背后是窗户就不行。
+			wanted = _ROOM_DISTANCE if behind < 2.0 and _door_behind(behind + 1.2) else clampf(behind, 0.4, _ROOM_DISTANCE)
+		var spare := shelter.ceiling - _ROOM_GAP - _arm.position.y
+		low = clampf(_pitch, -rad_to_deg(asin(clampf(spare / _reach, 0.0, 1.0))), 5.0)
+	_reach = lerpf(_reach, wanted, 1.0 - exp(-6.0 * delta))
+	_arm.spring_length = _reach
+	low = lerpf(_pitch, low, _indoors)
+	_camera.rotation_degrees.x = _pitch - low
+	return low
+
+
+## 背后贴着地面的地方通不通：门是通的，窗台不通。
+func _door_behind(reach: float) -> bool:
+	var from := position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(from, from - look_direction() * reach, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## 背靠着车或者墙的时候，不让自己的后脑勺挡住丧尸。

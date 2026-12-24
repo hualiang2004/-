@@ -322,6 +322,9 @@ func _focus() -> Vector3:
 func _look_around(delta: float) -> void:
 	var here := _focus()
 	world.watch = here + Vector3.UP * (1.2 if flow.is_on_foot() else 1.0)
+	world.on_foot = flow.is_on_foot()
+	player.shelter = world.roof_over(player.position) if world.on_foot else null
+	sky.indoors = player.shelter != null and player.shelter.closed
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, WorldMap.biome(index), car.position)
 	_look_left -= delta
@@ -630,7 +633,7 @@ func _start_driving() -> void:
 	car.set_storey(0)
 	driver.route.clear()
 	_hide_player()
-	car.seat_driver(true, "zombie_hero" if state.is_zombie else "hero", null)
+	car.seat_driver(true, "zombie_hero" if state.is_zombie else "hero", null, state.worn)
 	battle.visible = true
 	driver.start()
 	Sounds.ambience({"engine": -12.0, "wind": -18.0, "music": -12.0})

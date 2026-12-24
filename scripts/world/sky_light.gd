@@ -4,6 +4,9 @@ extends WorldEnvironment
 
 @export var sun: DirectionalLight3D
 
+## 屋里的环境光是外面的几倍。
+const _INDOOR_AMBIENT := 1.45
+
 var high_quality := true:
 	set(value):
 		high_quality = value
@@ -15,10 +18,14 @@ var high_quality := true:
 		_fit_resolution()
 
 const _LAMP_ENERGY := 4.5
+## 人在屋里：眼睛适应了暗处，环境光提亮一些。
+var indoors := false
 
 var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
 var _shown_hour := -1.0
+var _ambient := 0.5
+var _adapted := 1.0
 ## 现在的天色和雾色，走进另一种地方时慢慢变过去。
 var _tone_sky := Color.TRANSPARENT
 var _tone_fog := Color.TRANSPARENT
@@ -39,7 +46,8 @@ func _ready() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_density = 1.0
+	# 最远处也留一点本来的颜色，树影叠在远山前面才不会发白。
+	environment.fog_density = 0.80
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
 	_sky.shader = preload("res://scripts/shaders/sky.gdshader")
@@ -65,6 +73,11 @@ func _ready() -> void:
 	_lamp.omni_attenuation = 0.8
 	_lamp.visible = false
 	get_viewport().size_changed.connect(_fit_resolution)
+
+
+func _process(delta: float) -> void:
+	_adapted = move_toward(_adapted, _INDOOR_AMBIENT if indoors else 1.0, delta * 0.8)
+	environment.ambient_light_energy = _ambient * _adapted
 
 
 ## 一天里几个时刻的样子，中间的时刻两头混合。
@@ -110,8 +123,8 @@ func show_time(hour: float, zone: int, lamp_at: Vector3) -> void:
 	var look: Array = []
 	for i in a.size():
 		look.append(lerp(a[i], b[i], t))
-	_apply(look[1], look[2], look[3], look[4], look[5], look[6], look[7], look[8])
 	sun.rotation_degrees = Vector3(look[9], look[10], 0)
+	_apply(look[1], look[2], look[3], look[4], look[5], look[6], look[7], look[8])
 
 
 func _day_look(row: Array) -> Array:
@@ -129,13 +142,15 @@ func _apply(top: Color, horizon: Color, ambient: Color, ambient_energy: float, l
 	_sky.set_shader_parameter("horizon", horizon)
 	_sky.set_shader_parameter("cloud", horizon.lerp(light, 0.75).lightened(0.35 * (1.0 - dark)).darkened(0.45 * dark))
 	_sky.set_shader_parameter("stars", dark)
-	environment.fog_light_color = horizon
+	# 远处的东西比天边的雾蓝一点、暗一点，山和楼才压得住后面的群山，不会发白。
+	environment.fog_light_color = Color(horizon.r * 0.81, horizon.g * 0.87, horizon.b * 0.92)
 	environment.fog_depth_begin = near
 	environment.fog_depth_end = far
 	environment.ambient_light_color = ambient
-	environment.ambient_light_energy = ambient_energy
+	_ambient = ambient_energy
 	sun.light_color = light
 	sun.light_energy = energy
+	Backdrop.show_light(horizon, light, energy, ambient, ambient_energy, sun.basis.z)
 
 
 ## 手机屏幕分辨率很高，三维画面最多按 1080 线渲染，省电又不发烫。界面仍然是满分辨率。
