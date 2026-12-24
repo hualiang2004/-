@@ -79,12 +79,8 @@
 | `scripts/game/shop.gd` | 开局的家：工作台、床、门、料堆 |
 | `scripts/core/garage.gd`、`gear.gd` | 车辆升级和车厢；人物等级、武器配方和防具，**调等级和花费改这里和 `catalog.gd`** |
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
-<<<<<<< HEAD
-| `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪 |
-| `scripts/core/bosses.gd`、`scripts/game/boss.gd` | 首领的数值和掉落；首领的招式和破绽，**调首领难度改前一个** |
-=======
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星 |
->>>>>>> claude/project-thread-euvlut
+| `scripts/core/bosses.gd`、`scripts/game/boss.gd` | 首领的数值和掉落；首领的招式和破绽，**调首领难度改前一个** |
 | `scripts/panels/` | 背包、改造、工坊、地图、成长这些整屏页面，还有触摸 |
 | `scripts/game/driver.gd` | 开车的手感、碰撞和沿路自动巡航 |
 | `scripts/art/part_models.gd` | 家具、摆设和车外挂件的外形 |
