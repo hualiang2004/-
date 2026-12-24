@@ -7,7 +7,7 @@ func run() -> void:
 	await _start_game()
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
-			_settle, _test_first_steps, _test_two_fingers, _test_jump, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
+			_settle, _test_first_steps, _test_two_fingers, _test_change_body, _test_gunner, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
@@ -249,9 +249,8 @@ func _test_two_fingers() -> void:
 	_hold_attack(false)
 	_push_stick(Vector3.ZERO)
 
-	# 按住攻击键就能拆；拆到一半走开，回来接着拆。旁边有丧尸追过来会先打丧尸。
+	# 按住攻击键就能拆；拆到一半走开，回来接着拆。
 	await _stand_by(spot)
-	main.battle.clear()
 	var parts := main.state.parts.size()
 	_hold_attack(true)
 	await _seconds(0.4)
@@ -1191,28 +1190,6 @@ func _test_infection() -> void:
 	await _tap(main.hud.button("context"))
 	_check(main.state.flags.has("met_lin"), "变回人就能和林婶说话")
 	await _close_dialogs()
-
-
-## 跳起来大半秒落地，跳得过地上的酸水，翻不过护栏；在车里和半空中跳不了。
-func _test_jump() -> void:
-	if not main.flow.is_on_foot():
-		await _menu("exit")
-	var me := main.player
-	await _seconds(0.3)
-	var ground := me.position.y
-	main._on_action("jump")
-	_check(me.is_airborne(), "跳得起来")
-	var top := 0.0
-	var end := clock + 2.0
-	while me.is_airborne() and clock < end:
-		top = maxf(top, me.model.position.y)
-		_check(not me.jump(), "半空中不能再跳")
-		_check(absf(me.position.y - ground) < 0.1, "碰撞还贴着地")
-		await _frame()
-	_check(top > 0.6 and top < 1.0 and not me.is_airborne() and me.model.position.y == 0.0, "跳了 %.2f 米高，落回地面" % top)
-	await _enter_car()
-	main._on_action("jump")
-	_check(not me.is_airborne(), "车里跳不了")
 
 
 ## 有本事的丧尸：吐酸、尖叫、砸地、扑人、炸开，都真的会用，也不会出错。

@@ -63,12 +63,12 @@ var _grudge := 0.0
 func _init(battle: Battle, foe_kind: String, tough := 1.0, is_elite := false) -> void:
 	_battle = battle
 	kind = foe_kind
-	_info = Foes.info(kind)
+	_info = Foes.ALL[kind]
 	elite = is_elite
 	health = _info["health"] * tough * (Foes.ELITE["health"] if elite else 1.0)
 	max_health = health
 	strength = Foes.ELITE["damage"] if elite else 1.0
-	_model = ActorModel.new(kind if ActorModel.LOOKS.has(kind) else _info["look"])
+	_model = ActorModel.new(kind)
 	_model.pose = ActorModel.Pose.REACH
 	add_child(_model)
 	var size: float = _info["scale"] * (Foes.ELITE["scale"] if elite else 1.0)
@@ -350,16 +350,6 @@ func armored(amount: float) -> float:
 func provoke() -> void:
 	_grudge = 8.0
 	hunting = true
-
-
-## 被电麻、砸晕。
-func daze(seconds: float) -> void:
-	stunned = maxf(stunned, seconds)
-
-
-## 挨了一下，实际掉多少血。push 是从哪边打来的，pierce 无视护甲，mine 是玩家亲手打的。
-func take(amount: float, _push_from: Vector3, pierce: bool, _mine: bool) -> float:
-	return amount if pierce else armored(amount)
 
 
 ## 打退。power 是冲量，胖的不容易动。

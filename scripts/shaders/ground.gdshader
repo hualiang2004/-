@@ -9,8 +9,8 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 uniform sampler2D ground : repeat_enable, filter_linear_mipmap; // 泥土、柏油、草皮
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D dirts : source_color, repeat_disable, filter_nearest; // 透明度是草皮占多少
-uniform sampler2D turfs : source_color, repeat_disable, filter_nearest; // 透明度是首领地盘烧得多黑，1 是没烧过
-uniform sampler2D roads : repeat_disable, filter_nearest; // r 是路口朝向，g 是不是柏油路，b、a 是首领地盘在格子里的位置，a 是 0 就没有
+uniform sampler2D turfs : source_color, repeat_disable, filter_nearest;
+uniform sampler2D roads : repeat_disable, filter_nearest; // r 是路口朝向，g 是不是柏油路
 uniform vec2 corner;
 uniform vec2 cell = vec2(120.0, 150.0);
 uniform float bend = 26.0;
@@ -85,13 +85,6 @@ void fragment() {
 
 	vec3 grain = texture(ground, at * 0.2).rgb;
 	float grass = smoothstep(0.62 - lush * 0.45, 0.80 - lush * 0.45, rough.g * 0.45 + wide * 0.55 + (fine.r - 0.5) * 0.2) * (1.0 - gravel);
-	// 首领的地盘：草踩秃了，边上毛毛糙糙的。
-	float bare = 0.0;
-	if (way_info.a > 0.0) {
-		float far = distance(at, corner + (here + way_info.ba) * cell) + (rough.g - 0.5) * 9.0 + (fine.r - 0.5) * 2.4;
-		bare = 1.0 - smoothstep(7.4, 9.6, far);
-		dirt *= mix(vec3(1.0), vec3(0.84, 0.78, 0.74) * texelFetch(turfs, ivec2(here), 0).a, bare);
-	}
 	vec3 soil = dirt * (0.55 + grain.r * 0.9) * (0.82 + rough.r * 0.36);
 	soil = mix(soil, soil * vec3(0.78, 0.74, 0.70), smoothstep(0.55, 0.7, rough.b));
 	vec3 lawn = turf * (0.45 + grain.b * 1.1) * mix(vec3(0.82, 0.92, 0.9), vec3(1.25, 1.12, 0.8), rough.g);
@@ -103,7 +96,6 @@ void fragment() {
 	float parched = smoothstep(0.52, 0.66, texture(noise, at * 0.0125 + 0.53).b * 0.7 + rough.r * 0.3);
 	lawn = mix(lawn, turf * vec3(1.75, 1.32, 0.78) * (0.55 + grain.b * 0.9), parched * 0.62 * step(turf.r, turf.g));
 	grass *= 1.0 - 0.8 * smoothstep(0.60, 0.68, texture(noise, at * 0.021 + 0.17).g * 0.72 + rough.b * 0.28);
-	grass *= 1.0 - bare * 0.94;
 	vec3 c = mix(soil, lawn, grass);
 	c = mix(c, dirt * vec3(0.95, 0.95, 1.0) * (0.45 + texture(ground, at * 0.6).g * 1.1), gravel * 0.75);
 

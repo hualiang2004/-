@@ -27,18 +27,6 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 	"arc": {"level": 12, "parts": {"coil": 1, "pipe": 1}},
 }
 
-## 特殊武器，照首领掉的图纸做，品质和词条都是定死的，不看人物等级。
-const PLANS: Dictionary[String, Dictionary] = {
-	"riot_maul": {"name": "防暴长锤", "kind": "hammer", "quality": 2, "perks": ["long"], "note": "队长的盾牌钉在锤头上",
-		"parts": {"hammer": 1, "pipe": 1, "sheet": 1}, "cost": {"cloth": 8}},
-	"fang_gloves": {"name": "狼牙拳套", "kind": "gauntlet", "quality": 3, "perks": ["leech", "crit"], "note": "指节上镶着狼王的牙",
-		"parts": {"boxing": 1, "nails": 2}, "cost": {"cloth": 12, "plastic": 10}},
-	"oil_thrower": {"name": "火油喷枪", "kind": "flamer", "quality": 3, "perks": ["burn", "long"], "note": "烧的是火油尸身上的油",
-		"parts": {"burner": 1, "pipe": 1, "gas_can": 1}, "cost": {"plastic": 20}},
-	"zero_arc": {"name": "零号电弧枪", "kind": "arc", "quality": 4, "perks": ["zap", "blast", "seeker"], "note": "零号背上的线圈还在响",
-		"parts": {"coil": 1, "pipe": 2}, "cost": {"electronics": 40, "glass": 20}},
-}
-
 ## 防具，头和身体各穿一件，不会坏。damage 少受几成伤    infection 少染几成    acid 酸液再打几折
 const ARMOR: Dictionary[String, Dictionary] = {
 	"cloth_coat": {"name": "厚布衣", "slot": "body", "level": 2, "damage": 0.08, "infection": 0.10,
@@ -77,20 +65,15 @@ static func learns(level: int) -> Array[String]:
 
 
 static func level_of(id: String) -> int:
-	return recipe(id).get("level", 1)
+	return (ARMOR[id] if ARMOR.has(id) else WEAPONS[id])["level"]
 
 
 static func name_of(id: String) -> String:
-	return recipe(id).get("name", Weapon.KINDS[id]["name"] if WEAPONS.has(id) else "")
-
-
-## 编号对应的配方，防具、武器种类和特殊图纸都认得。
-static func recipe(id: String) -> Dictionary:
-	return ARMOR[id] if ARMOR.has(id) else (PLANS[id] if PLANS.has(id) else WEAPONS[id])
+	return ARMOR[id]["name"] if ARMOR.has(id) else Weapon.KINDS[id]["name"]
 
 
 static func is_known(state: GameState, id: String) -> bool:
-	return state.plans.has(id) if PLANS.has(id) else state.hero_level() >= level_of(id)
+	return state.hero_level() >= level_of(id)
 
 
 ## 学会了的武器种类，合成炉只出这些。
@@ -111,13 +94,13 @@ static func forge_warning(state: GameState, weapon: Weapon) -> String:
 ## 一件武器或者防具的全部说明。
 static func card(state: GameState, id: String) -> Dictionary:
 	var is_armor := ARMOR.has(id)
-	var info := recipe(id)
+	var info: Dictionary = ARMOR[id] if is_armor else WEAPONS[id]
 	return {
 		"id": id, "name": name_of(id), "group": info["slot"] if is_armor else "weapon",
-		"note": info["note"] if info.has("note") else Weapon.KINDS[id]["note"],
+		"note": info["note"] if is_armor else Weapon.KINDS[id]["note"],
 		"icon": "armor:" + id if is_armor else "part:" + sample(id).main_part(),
-		"level": level_of(id), "known": is_known(state, id),
-		"owned": state.armor.has(id) if is_armor else state.weapons.any(func(weapon: Weapon) -> bool: return weapon.plan == id if PLANS.has(id) else weapon.kind() == id),
+		"level": info["level"], "known": is_known(state, id),
+		"owned": state.armor.has(id) if is_armor else state.weapons.any(func(weapon: Weapon) -> bool: return weapon.kind() == id),
 		"stats": _armor_stats(state, id) if is_armor else _weapon_stats(state, id),
 		"cost": info.get("parts", {}).merged(info.get("cost", {})),
 		"problem": problem(state, id),
@@ -152,9 +135,9 @@ static func _weapon_stats(state: GameState, id: String) -> Array:
 
 ## 现在为什么做不了，能做返回空。
 static func problem(state: GameState, id: String) -> String:
-	var info := recipe(id)
-	if not is_known(state, id):
-		return "还没找到图纸" if PLANS.has(id) else "人物 %d 级学会" % info["level"]
+	var info: Dictionary = ARMOR[id] if ARMOR.has(id) else WEAPONS[id]
+	if state.hero_level() < info["level"]:
+		return "人物 %d 级学会" % info["level"]
 	if not state.lit.has("bench"):
 		return "先点亮“木工作台”"
 	if state.armor.has(id):
@@ -177,7 +160,7 @@ static func problem(state: GameState, id: String) -> String:
 static func make(state: GameState, id: String) -> bool:
 	if problem(state, id) != "":
 		return false
-	var info := recipe(id)
+	var info: Dictionary = ARMOR[id] if ARMOR.has(id) else WEAPONS[id]
 	for part: String in info.get("parts", {}):
 		for i: int in info["parts"][part]:
 			state.use_part(part)
@@ -195,15 +178,10 @@ static func make(state: GameState, id: String) -> bool:
 ## 按配方做出来的那一把。
 static func sample(id: String) -> Weapon:
 	var made := Weapon.new()
-	var info := recipe(id)
-	for part: String in info["parts"]:
-		for i: int in info["parts"][part]:
+	for part: String in WEAPONS[id]["parts"]:
+		for i: int in WEAPONS[id]["parts"][part]:
 			made.add(part)
-	made.style = info.get("kind", id)
-	if PLANS.has(id):
-		made.plan = id
-		made.quality = info["quality"]
-		made.perks.assign(info["perks"])
+	made.style = id
 	return made
 
 

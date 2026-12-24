@@ -6,7 +6,6 @@ func run() -> void:
 	_test_roads()
 	_test_world_is_playable()
 	_test_convoy()
-	_test_lairs()
 
 
 ## 整张地图：东西不重叠，任务地点和绝大多数东西都走得到。
@@ -146,53 +145,6 @@ func _test_convoy() -> void:
 		_check(hits.is_empty(), "挂着两节车厢能开过%s，撞到 %s" % [WorldMap.title(index), hits.keys().slice(0, 5)])
 		for id in closest:
 			_check(closest[id] < 7.0, "长车能停到%s旁边，差 %.1f 米" % [id, closest[id]])
-
-
-## 首领的地盘：中间空得开、三个方向走得进去、离马路不远不近，边上有撞得晕它的东西。
-func _test_lairs() -> void:
-	for id in WorldMap.LAIRS:
-		var at := WorldMap.LAIRS[id]
-		if id == "zero":
-			_check(WorldMap.road_distance(at) < 3.0, "零号从马路上过来")
-			continue
-		var plan := ZonePlan.new(WorldMap.index_at(at))
-		var road := WorldMap.road_distance(at)
-		_check(road > 15.0 and road < 60.0, "%s离马路 %.0f 米" % [id, road])
-		var grid := WalkGrid.new()
-		var patch := WalkGrid.Patch.new(plan.index)
-		var solid: Array[Rect2] = []
-		for wall in plan.walls:
-			if wall.box.position.y < 1.5:
-				solid.append(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z))
-		for spot in plan.spots:
-			if not Props.ALL[spot.prop].get("walk", false):
-				solid.append(spot.foot())
-		for bank in plan.banks() + Water.banks(plan.index):
-			solid.append(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z))
-		var middle := Vector2(at.x, at.z)
-		var closest := INF
-		var bumps := 0
-		for block in solid:
-			patch.block(block, 1)
-			var away := middle.distance_to(middle.clamp(block.position, block.end))
-			closest = minf(closest, away)
-			bumps += 1 if away < 14.0 else 0
-		_check(closest >= 6.0, "%s中间空得开，最近的东西 %.1f 米" % [id, closest])
-		_check(bumps >= 5, "%s边上有 %d 样东西能撞" % [id, bumps])
-		if id == "alpha":
-			var trees := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return Props.TRUNKS.has(spot.prop) and spot.position.distance_to(at) < 25.0)
-			_check(trees.size() >= 8, "狼王边上有 %d 棵树" % trees.size())
-		grid.add_patch(plan.index, patch)
-		# 从十二米外走进来，绕路不超过四米就算这一边敞着。敞开的方向按八个数。
-		var open := 0
-		for i in 8:
-			var from := grid.nearest_free(at + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0) * 12.5)
-			var way := grid.path(Vector3(from.x, 0, from.y) * WalkGrid.CELL, at)
-			var long := 0.0
-			for j in way.size() - 1:
-				long += way[j].distance_to(way[j + 1])
-			open += 1 if way.size() > 1 and way[-1].distance_to(middle) < 1.5 and long < 16.5 else 0
-		_check(open >= 3, "%s有 %d 个方向走得进去" % [id, open])
 
 
 ## 把折线的拐角磨圆，每四分之一米一个点。

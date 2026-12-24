@@ -47,7 +47,7 @@ const _RIDGE: Array[Vector2i] = [
 const TUNNEL := Vector2i(8, 3)
 
 ## 地图改过几版。物件编号或者房子位置变了就加一，旧存档里拆过什么会清掉，车和人挪到安全的地方。
-const EDITION := 3
+const EDITION := 2
 
 ## 任务地点和家里各处的世界坐标，test_world 会核对它们和平面图一致。
 const LANDMARKS: Dictionary[String, Vector3] = {
@@ -83,16 +83,6 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"cooler_pad": Vector3(733.5, 0, -609.2),
 	"gen_pad": Vector3(739.5, 0, -609.2),
 	"blast_plate": Vector3(703.6, 0, -565.0),
-}
-
-## 六个首领守在哪里，中间那块空地的中心。怎么摆见 Lairs；零号没有地盘，最后一夜从研究所南边的路上过来。
-const LAIRS: Dictionary[String, Vector3] = {
-	"captain": Vector3(17.0, 0, 212.0),
-	"croaker": Vector3(315.0, 0, -322.0),
-	"alpha": Vector3(141.0, 0, -575.0),
-	"oiler": Vector3(400.0, 0, 110.0),
-	"foreman": Vector3(642.0, 0, -16.0),
-	"zero": Vector3(720.0, 0, -542.0),
 }
 
 enum Arm { NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8 }
