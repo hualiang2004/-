@@ -3,7 +3,7 @@ extends HudBase
 ## 车内建造和管理的界面，分三页：
 ##   MANAGE   站在车里，右下角是管理入口
 ##   CATALOG  底部是分类和家具选择栏
-##   PLACING  手上拿着东西，右侧是旋转、确认、拆除三个按钮
+##   PLACING  手上拿着东西，攻击键的位置换成“放下”，左边是转一下和收回
 ## 能不能放、造价多少都由 3D 那边算，这里只显示。
 
 signal category_selected(id: String)
@@ -11,9 +11,11 @@ signal category_selected(id: String)
 signal furniture_selected(id: String)
 signal rotate_pressed(degrees: float)
 signal confirm_pressed
-## 手上是新拿的就是取消，是已经摆好的就是拆除，见 show_placing 的 can_remove。
+## 手上是新拿的就是取消，是已经摆好的就是收回背包，见 show_placing 的 can_remove。
 signal remove_pressed
 signal cancel_pressed
+## 边走边摆时，底部那排快捷格照样能点。
+signal slot_pressed(index: int)
 ## 说明卡片上的两个按钮，例如“升级”“拆下”。
 signal detail_confirmed
 signal detail_undone
@@ -44,12 +46,25 @@ const CATEGORIES: Array[Array] = [["survive", "生存"], ["power", "储能"], ["
 var page := Page.MANAGE:
 	set(value):
 		page = value
+		if page != Page.PLACING:
+			siting = false
 		_show_page()
+
+## 人在屋外边走边摆：血条、任务和快捷栏都留着。换到别的页就自己关掉。
+var siting := false:
+	set(value):
+		if siting != value:
+			siting = value
+			_show_page()
 
 var _items: Array[UiItem] = []
 var _category := ""
 var _removable := false
 var _tabs: Dictionary[String, TouchButton] = {}
+
+
+## 边走边摆时底部那排快捷格。
+@onready var bar: Hotbar = %Bar
 
 
 func _ready() -> void:
@@ -58,6 +73,8 @@ func _ready() -> void:
 	%Items.item_dragged_out.connect(furniture_selected.emit)
 	%Rotate.pressed.connect(rotate_pressed.emit.bind(90.0))
 	%Confirm.pressed.connect(confirm_pressed.emit)
+	bar.slot_pressed.connect(slot_pressed.emit)
+	bar.tail.hide()
 	%Remove.pressed.connect(func() -> void:
 		if _removable:
 			remove_pressed.emit()
@@ -126,14 +143,12 @@ func show_detail(detail: Detail) -> void:
 	%DetailUndo.disabled = not detail.can_undo
 
 
-## 手上拿着东西。removable 表示它原来就摆在车里，第三个按钮变成“拆除”。
+## 手上拿着东西。removable 表示它原来就摆着，这时收回发 remove_pressed；新拿出来的发 cancel_pressed。两样都是回背包。
 func show_placing(can_confirm: bool, can_rotate := true, removable := false, can_remove := true) -> void:
 	page = Page.PLACING
 	_removable = removable
 	%Confirm.disabled = not can_confirm
 	%Rotate.visible = can_rotate
-	%Remove.text = "拆除" if removable else "取消"
-	%Remove.glyph = "remove" if removable else "cancel"
 	%Remove.disabled = removable and not can_remove
 
 
@@ -183,8 +198,10 @@ func _show_page() -> void:
 	%StockPanel.visible = page == Page.CATALOG and %Stock.text != ""
 	%PlaceButtons.visible = page == Page.PLACING
 	%ManageBox.visible = page == Page.MANAGE
-	top.visible = page == Page.MANAGE
-	vitals.visible = page == Page.MANAGE
+	top.visible = page == Page.MANAGE or siting
+	top.menu.visible = not siting
+	%PowerPanel.visible = not siting
+	bar.visible = siting
 	%TopActions.visible = page != Page.MANAGE
 
 

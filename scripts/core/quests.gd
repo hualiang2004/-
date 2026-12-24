@@ -11,10 +11,10 @@ const STEPS: Array[Dictionary] = [
 	{"id": "radio", "text": "停电了，床头的收音机还有声音，过去听听", "at": "radio"},
 	{"id": "gather", "text": "把屋里的椅子拆了，再去外面捡树枝和石头：走到旁边，按住攻击键"},
 	{"id": "unload", "text": "背着的东西带回家，靠近就会倒进料堆", "at": "bay"},
-	{"id": "bench", "text": "点“成长”，往“木工作台”里投料"},
+	{"id": "bench", "text": "点“成长”，往“木工作台”里投料。做好了点“摆放”，自己挑个地方摆下"},
 	{"id": "stone", "text": "在“成长”里点亮“石斧石镐”，就能砍树了"},
 	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回家"},
-	{"id": "fire", "text": "点亮“篝火”，再把床修好，夜里才睡得着"},
+	{"id": "fire", "text": "点亮“篝火”，在屋外找个地方摆下，再把床修好，夜里才睡得着"},
 	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
 	{"id": "night", "text": "天黑了别出门，去床边睡到天亮", "at": "straw"},
 	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 14 件"},
@@ -26,12 +26,12 @@ const STEPS: Array[Dictionary] = [
 	{"id": "frame", "text": "凑齐 7 样部件，在车棚里一样样装上去", "at": "bay"},
 	{"id": "drive", "text": "上车，沿着马路开一段试试"},
 	{"id": "sample", "text": "开车往南去诊所，从冷柜里取出病毒样本", "at": "sample"},
-	{"id": "forge", "text": "回家点亮“合成炉”，把部件丢进去合成一把武器"},
+	{"id": "forge", "text": "回家点亮“合成炉”，摆好以后把部件丢进去，合成一把武器"},
 	{"id": "last_night", "text": "天黑前回家关好门，睡完这一夜就走", "at": "straw"},
 	{"id": "city_exit", "text": "这里不能再待了。开车沿主街往北，离开城市", "at": "city_exit"},
 	{"id": "hut", "text": "在草坡营地停下，砍松树攒料，把车升到 2 级：铁皮小屋", "at": "camp_field"},
-	{"id": "turret", "text": "点“改造”，在防御页给车顶装一座机枪塔"},
-	{"id": "camp", "text": "点“改造”，在防御页造好护栏，停车后展开营地。没有它，车挡不住尸潮"},
+	{"id": "turret", "text": "点“改造”，在防御页做一座机枪塔，再点“摆放”选个炮位装上"},
+	{"id": "camp", "text": "点“改造”，在防御页造好护栏，点“摆放”定好围多大，停车后展开营地。没有它，车挡不住尸潮"},
 	{"id": "defend", "text": "造够弹药，天黑以后守着车，撑过一波波尸潮"},
 	{"id": "farm", "text": "往北开去绿谷农场，找林婶", "at": "lin"},
 	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
@@ -107,6 +107,9 @@ static func target(state: GameState) -> Variant:
 	var now := step(state)
 	if now["id"] == "van" and state.flags.has("plan_van"):
 		return null
+	if now.get("at") == "straw":
+		var bed := state.build.homestead.placed
+		return bed["straw"].origin if bed.has("straw") else null
 	return WorldMap.LANDMARKS[now["at"]] if now.has("at") else null
 
 
@@ -150,7 +153,7 @@ static func side_text(state: GameState) -> String:
 
 
 static func _is_done(state: GameState, id: String) -> bool:
-	if state.lit.has(id) and id in ["bench", "stone", "board", "crowbar", "wrench", "power"]:
+	if state.lit.has(id) and id in ["stone", "board", "crowbar", "wrench", "power"]:
 		return true
 	match id:
 		"radio":
@@ -159,12 +162,15 @@ static func _is_done(state: GameState, id: String) -> bool:
 			return state.flags.has(id) or state.build.is_home()
 		"gather":
 			return state.salvaged >= 4
+		"bench":
+			# 后面的工具都点亮了还没摆，就不催了。
+			return state.build.homestead.placed.has("bench") or state.lit.has("bench") and state.lit.has("crowbar")
 		"unload":
 			return state.build.materials["wood"] + state.build.materials["stone"] >= 4 or state.lit.has("bench")
 		"trees":
 			return state.flags.get("trees", false) or state.lit.has("crowbar")
 		"fire":
-			return state.lit.has("fire_pit") and state.lit.has("straw")
+			return state.lit.has("fire_pit") and state.lit.has("straw") and (state.build.homestead.placed.has("fire") or state.clock.day >= 2)
 		"night":
 			return state.clock.day >= 2
 		"cart":

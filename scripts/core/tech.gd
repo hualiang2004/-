@@ -14,7 +14,7 @@ const ERAS: Array[String] = ["徒手", "铁器", "机械", "电力"]
 const NODES: Dictionary[String, Dictionary] = {
 	# ---- 工坊 ----
 	"bench": {"name": "木工作台", "line": "shop", "era": 0, "needs": [], "icon": "facility:workbench",
-		"cost": {"wood": 8, "stone": 2}, "gives": "家里支起一张台子，能做工具了"},
+		"cost": {"wood": 8, "stone": 2}, "gives": "支起一张台子，能做工具了"},
 	"grinder": {"name": "分解机", "line": "shop", "era": 1, "needs": ["crowbar"], "icon": "facility:grinder",
 		"cost": {"scrap": 20, "parts": 3, "wood": 10}, "gives": "机器拆垃圾，比手拆多得三成材料，关掉游戏也在干"},
 	"furnace": {"name": "熔炉", "line": "shop", "era": 1, "needs": ["crowbar"], "icon": "facility:furnace",
@@ -47,10 +47,10 @@ const NODES: Dictionary[String, Dictionary] = {
 	"board": {"name": "木板封门", "line": "fight", "era": 0, "needs": ["bench"], "icon": "tool:board",
 		"cost": {"wood": 14}, "gives": "家门封上，夜里丧尸得先砸门"},
 	"forge": {"name": "合成炉", "line": "fight", "era": 1, "needs": ["crowbar", "spear"], "icon": "tool:forge",
-		"cost": {"stone": 16, "scrap": 12}, "gives": "把部件丢进炉子，随机合成近战武器；车有了小屋就跟着搬上车"},
+		"cost": {"stone": 16, "scrap": 12}, "gives": "把部件丢进炉子，随机合成近战武器；车有了小屋再给一张车上用的工作台"},
 	# ---- 生存 ----
 	"fire_pit": {"name": "篝火", "line": "life", "era": 0, "needs": [], "icon": "track:campfire",
-		"cost": {"wood": 5, "stone": 4}, "gives": "家门口生一堆火，站在旁边慢慢回血"},
+		"cost": {"wood": 5, "stone": 4}, "gives": "在屋外生一堆火，站在旁边慢慢回血"},
 	"straw": {"name": "修好床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "tool:straw",
 		"cost": {"wood": 8, "cloth": 2}, "gives": "把塌了的床修好，夜里能在家睡觉，时间过得快"},
 	"pack": {"name": "大背包", "line": "life", "era": 1, "needs": ["straw"], "icon": "tool:pack",
@@ -144,6 +144,9 @@ static func light(state: GameState, id: String) -> void:
 			state.gain_weapon(Weapon.of(["sign_pole", "knife"]))
 		"grinder":
 			state.build.on_tech()
+		"straw":
+			# 修的是屋里那张，不用重新摆。
+			state.build.homestead.put_back("straw")
 
 
 ## 现在够得着、还没点亮的节点，材料越齐的越靠前。

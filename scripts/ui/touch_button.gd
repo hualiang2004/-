@@ -85,6 +85,19 @@ enum Shape {
 			tint = value
 			_refresh()
 
+## 整个按钮有多实，空着、用完的格子淡一点。
+@export var fade := 1.0:
+	set(value):
+		if fade != value:
+			fade = value
+			_refresh()
+## 格子的品质色，只有 SLOT 用。
+@export var rim := UiTheme.LINE.darkened(0.3):
+	set(value):
+		if rim != value:
+			rim = value
+			_refresh()
+
 var _box := BoxContainer.new()
 var _picture := TextureRect.new()
 var _mark := UiGlyph.new()
@@ -155,7 +168,7 @@ func _refresh() -> void:
 			if active:
 				ink = UiTheme.ACCENT
 		Shape.SLOT:
-			style = UiTheme.cell(UiTheme.LINE.darkened(0.3), active)
+			style = UiTheme.cell(rim, active)
 		Shape.CHIP:
 			style = CutBox.make(Color("eaf6fc"), Color("eaf6fc")) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
 			ink = Color("0c2b42") if active else Color("cfe2ee")
@@ -201,7 +214,7 @@ func _refresh() -> void:
 	_label.add_theme_color_override("font_color", ink)
 	_label.add_theme_constant_override("outline_size", 7 if kind == Shape.BARE else 0)
 	_label.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
-	modulate.a = 0.45 if disabled else 1.0
+	modulate.a = 0.45 if disabled else fade
 	queue_redraw()
 
 

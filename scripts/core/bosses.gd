@@ -18,10 +18,10 @@ const ALL: Dictionary[String, Dictionary] = {
 		"moves": {"pounce": {"wind": 0.8, "power": 1.0, "near": 1.6, "far": 10.0}, "bite": {"wind": 0.8, "power": 0.5, "near": 0.0, "far": 1.6}, "howl": {"wind": 1.2, "power": 0.0}}},
 	"oiler": {"name": "火油尸", "look": "oiler", "health": 2700.0, "speed": 2.2, "damage": 48.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 4.0,
 		"leaves": {"gem": "blast", "plan": "oil_thrower", "crystals": {"blue": 6, "purple": 1}},
-		"moves": {"claw": {"wind": 0.8, "power": 0.55, "near": 0.0, "far": 1.3}, "blast": {"wind": 1.2, "power": 1.0}}},
+		"moves": {"claw": {"wind": 1.1, "power": 0.55, "near": 0.0, "far": 1.3}, "blast": {"wind": 1.2, "power": 1.0}}},
 	"foreman": {"name": "工头", "look": "foreman", "health": 3800.0, "speed": 1.8, "damage": 52.0, "bite": 8.0, "scale": 1.8, "guns": 0.35, "turn": 2.4,
 		"leaves": {"gem": "crit", "antibody": 1, "crystals": {"blue": 8, "purple": 2}},
-		"moves": {"sweep": {"wind": 1.0, "power": 0.7, "near": 0.0, "far": 3.4}, "smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
+		"moves": {"sweep": {"wind": 1.3, "power": 0.7, "near": 0.0, "far": 3.4}, "smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
 	"zero": {"name": "零号", "look": "zero", "health": 4500.0, "speed": 1.6, "damage": 48.0, "bite": 14.0, "scale": 2.2, "guns": 1.0, "turn": 1.2,
 		"leaves": {"gem": "zap", "plan": "zero_arc", "crystals": {"purple": 4, "gold": 2}},
 		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
@@ -57,18 +57,24 @@ static func waiting(state: GameState) -> Array[String]:
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。
 static func fell(state: GameState, id: String) -> Array[String]:
-	var got: Array[String] = []
 	if state.felled.has(id):
-		return got
+		return []
 	state.felled[id] = true
 	var leaves: Dictionary = ALL[id]["leaves"]
 	state.gems[leaves["gem"]] = state.gems.get(leaves["gem"], 0) + 1
-	got.append("gem:" + leaves["gem"])
 	if leaves.has("plan"):
 		state.plans[leaves["plan"]] = true
+	state.antibody += leaves.get("antibody", 0)
+	return spoils(id)
+
+
+## 打赢它给哪几样，图标键。
+static func spoils(id: String) -> Array[String]:
+	var leaves: Dictionary = ALL[id]["leaves"]
+	var got: Array[String] = ["gem:" + leaves["gem"]]
+	if leaves.has("plan"):
 		got.append("plan:" + leaves["plan"])
 	if leaves.has("antibody"):
-		state.antibody += leaves["antibody"]
 		got.append("supply:antibody")
 	return got
 

@@ -173,7 +173,9 @@ func set_look(look: String) -> void:
 	_boss = BossActs.new(title) if title in BOSSES else null
 	if _boss != null:
 		# 一次只有一只，材质自己拿一份，亮度和伤口才能单独变。
-		_mesh.material_override = _paint(title).duplicate()
+		var paint: ShaderMaterial = _paint(title).duplicate()
+		paint.shader = preload("res://scripts/shaders/boss.gdshader")
+		_mesh.material_override = paint
 		hurt(0)
 
 
@@ -329,6 +331,11 @@ func glow(amount: float) -> void:
 ## 首领身上要害在世界里的位置：mouth 是喉囊，back 是背后的气罐，shield 是盾。
 func anchor(title: String) -> Vector3:
 	return _skeleton.global_transform * (_boss.anchor(_skeleton, title) if _boss != null else _skeleton.get_bone_global_pose(_CHEST).origin)
+
+
+## 首领挡住镜头时变稀，1 是完整的。
+func thin(solid: float) -> void:
+	(_mesh.material_override as ShaderMaterial).set_shader_parameter("solid", solid)
 
 
 func _undress_boss() -> void:

@@ -28,12 +28,13 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 }
 
 ## 特殊武器，照首领掉的图纸做，品质和词条都是定死的，不看人物等级。
+## force 伤害再乘多少
 const PLANS: Dictionary[String, Dictionary] = {
 	"riot_maul": {"name": "防暴长锤", "kind": "hammer", "quality": 2, "perks": ["long"], "note": "队长的盾牌钉在锤头上",
 		"parts": {"hammer": 1, "pipe": 1, "sheet": 1}, "cost": {"cloth": 8}},
 	"fang_gloves": {"name": "狼牙拳套", "kind": "gauntlet", "quality": 3, "perks": ["leech", "crit"], "note": "指节上镶着狼王的牙",
 		"parts": {"boxing": 1, "nails": 2}, "cost": {"cloth": 12, "plastic": 10}},
-	"oil_thrower": {"name": "火油喷枪", "kind": "flamer", "quality": 3, "perks": ["burn", "long"], "note": "烧的是火油尸身上的油",
+	"oil_thrower": {"name": "火油喷枪", "kind": "flamer", "quality": 3, "force": 1.5, "perks": ["burn", "long"], "note": "烧的是火油尸身上的油",
 		"parts": {"burner": 1, "pipe": 1, "gas_can": 1}, "cost": {"plastic": 20}},
 	"zero_arc": {"name": "零号电弧枪", "kind": "arc", "quality": 4, "perks": ["zap", "blast", "seeker"], "note": "零号背上的线圈还在响",
 		"parts": {"coil": 1, "pipe": 2}, "cost": {"electronics": 40, "glass": 20}},

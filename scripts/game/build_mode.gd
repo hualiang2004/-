@@ -3,6 +3,7 @@ extends Node3D
 ## 改造时的镜头和操作：把 CarBuild 的规则翻译成图标、预览和摆放。
 ## 车体和车外看外观；墙地、家具、装饰、机器看车里，可以像看娃娃屋一样从上面看，也可以站进去看。
 ## 拖空白处转视角，拖家具就搬家具。选中车外的一项时，车上用蓝光显示装好以后的样子。
+## 做好的东西都先进背包，点“摆放”再选地方：炮台和挂件点车上的位置，营地的东西在车周围拖着放。
 
 signal changed
 signal closed
@@ -35,6 +36,23 @@ var _chosen := ""
 var _yaw := -145.0
 var _pitch := -18.0
 var _preview: Node3D
+
+var _is_open := false
+## 刚做好一件，提示一句去哪儿摆。
+var _note := ""
+## 正在车外选位置的那件：“mount:编号/几级”，或者“camp:编号”。
+var _siting := ""
+## 炮台或挂件打算装的位置。
+var _slot := ""
+## 动手前营地的样子，取消就照这个放回去。
+var _plan_before: CampPlan
+## 手指拖着营地里的哪样东西，或者护栏的哪条边（0 左、1 右、2 前、3 后）。
+var _grabbed_spot := ""
+var _grabbed_side := _NOTHING
+## 摆营地时镜头看着这一块，不跟着护栏动。
+var _site_view := Rect2()
+## 选位置之前镜头朝哪边，选完转回去。
+var _look_before := Vector2.INF
 
 ## 手上拿着一件正在摆，_held 是它现在的样子。
 var _placing := false
@@ -101,6 +119,7 @@ func _ready() -> void:
 
 ## tab 是先打开哪一页。给了 eye（世界坐标）就站在那里往车尾看，不给就从外面看。
 func open(tab := Tab.BODY, eye: Variant = null) -> void:
+	_is_open = true
 	_panel.visible = true
 	_zoom = 1.0
 	_room_zoom = 1.0
@@ -116,7 +135,10 @@ func open(tab := Tab.BODY, eye: Variant = null) -> void:
 
 
 func close() -> void:
-	_drop()
+	if not _is_open:
+		return
+	_is_open = false
+	_on_cancel()
 	_clear_preview()
 	_panel.visible = false
 	car.visible = true
@@ -126,7 +148,25 @@ func close() -> void:
 
 
 func is_open() -> bool:
-	return _panel.visible
+	return _is_open
+
+
+## 打开以后直接拿起背包里的一件，key 见 CarBuild.packed()。
+func hold_kit(key: String) -> void:
+	var id := key.get_slice(":", 1)
+	match key.get_slice(":", 0):
+		"facility":
+			_chosen = key
+			_tab = tab_of(key)
+			_hold_new(id)
+		"mount":
+			_chosen = "mount:" + id.get_slice("/", 0)
+			_tab = tab_of(_chosen)
+			_start_siting(key)
+		"camp":
+			_chosen = "track:" + CampPlan.track_of(id)
+			_tab = tab_of(_chosen)
+			_start_siting(key)
 
 
 # ---- 清单 ----
@@ -143,7 +183,9 @@ func _refresh() -> void:
 	_clear_preview()
 	_panel.show_view("" if not inside else ("从上面看" if _standing else "站进去看"),
 		build.room_name(car.storey()) if inside and not _placing and build.rooms().size() > 1 else "")
-	if _placing and not _dragging:
+	if _siting != "":
+		_show_siting()
+	elif _placing and not _dragging:
 		_show_placing()
 	elif _dragging:
 		var problem := _held_problem()
@@ -152,12 +194,15 @@ func _refresh() -> void:
 	else:
 		_panel.show_items(_tab, _make_tiles(), _chosen, _status_text())
 		_panel.show_offer(_make_offer())
-		_panel.show_hint("" if not inside else ("拖动转头看，点地板走过去，按住家具拖走" if _standing else "拖动空白处转着看，按住家具直接拖走"))
+		_panel.show_hint(_note if _note != "" else "" if not inside else ("拖动转头看，点地板走过去，按住家具拖走" if _standing else "拖动空白处转着看，按住家具直接拖走"))
 		_show_preview()
+	_note = ""
 	_aim_camera()
 
 
 func _shows_room() -> bool:
+	if _siting != "":
+		return false
 	if _placing:
 		return true
 	if _chosen != "":
@@ -167,6 +212,8 @@ func _shows_room() -> bool:
 
 ## 正在看车外营地的一项，镜头要站远一点。
 func _shows_camp() -> bool:
+	if _siting != "":
+		return _siting.begins_with("camp:") or state.build.open_slots(_kit_id()).any(func(slot: String) -> bool: return Catalog.slot_kind(slot) == "post")
 	return not _placing and _chosen.begins_with("track:") and Catalog.is_camp(_chosen.get_slice(":", 1))
 
 
@@ -207,13 +254,19 @@ func _make_tiles() -> Array[TileGrid.Tile]:
 		if tab_of("track:" + track) == _tab:
 			tiles.append(_tile("track:" + track, Catalog.TRACKS[track]["name"],
 				"%d/%d" % [build.levels[track], Catalog.TRACKS[track]["levels"].size()], build.upgrade_problem(track) == ""))
+			if _unplaced(track) != "":
+				_mark_packed(tiles[-1])
 	for id in Catalog.MOUNTS:
 		if tab_of("mount:" + id) == _tab:
 			tiles.append(_tile("mount:" + id, ("装" if Catalog.is_gun(id) else "") + Catalog.MOUNTS[id]["name"],
 				"" if Catalog.is_gun(id) else _count(build.slots_with(id).size()), build.mount_problem(id) == ""))
+			if build.best_kit(id) != "":
+				_mark_packed(tiles[-1])
 	for id in Catalog.FACILITIES:
 		if tab_of("facility:" + id) == _tab:
 			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], _count(_placed_count(id)), build.craft_problem(id) == ""))
+			if build.found.get(id, 0) > 0:
+				_mark_packed(tiles[-1])
 	if _tab == Tab.ROOM:
 		for i in Catalog.WALLPAPERS.size():
 			tiles.append(_tile("wall:%d" % i, "墙：" + Catalog.WALLPAPERS[i]["name"], "在用" if i == build.wallpaper else "", true))
@@ -277,6 +330,20 @@ func _tile(key: String, title: String, badge: String, bright: bool) -> TileGrid.
 	return tile
 
 
+## 背包里有现成的，亮起来等着摆。
+static func _mark_packed(tile: TileGrid.Tile) -> void:
+	tile.tag = "可摆"
+	tile.bright = true
+
+
+## 这一项营地改造里造好了还没摆的那件，没有返回空。
+func _unplaced(track: String) -> String:
+	for id in CampPlan.pieces(track, state.build.levels[track]) if Catalog.is_camp(track) else []:
+		if not state.build.camp.has(id):
+			return id
+	return ""
+
+
 static func _count(number: int) -> String:
 	return "×%d" % number if number > 0 else ""
 
@@ -300,7 +367,7 @@ func _choose(key: String) -> void:
 			state.build.flooring = int(id)
 		_apply()
 		return
-	_carrying = id if key.begins_with("facility:") and state.build.craft_problem(id) == "" else ""
+	_carrying = id if key.begins_with("facility:") and state.build.found.get(id, 0) > 0 else ""
 	_refresh()
 
 
@@ -333,6 +400,8 @@ func _track_offer(track: String) -> BuildPanel.Offer:
 	offer.title = "%s  %d / %d 级" % [info["name"], state.build.levels[track], info["levels"].size()]
 	if next.is_empty():
 		offer.note = "已经满级"
+		if Catalog.is_camp(track):
+			_offer_camp(offer, track)
 		return offer
 	offer.note = _describe(next)
 	var act := func() -> void:
@@ -344,7 +413,34 @@ func _track_offer(track: String) -> BuildPanel.Offer:
 		_project(offer, "track:" + track, "盖上去", next, state.build.upgrade_problem(track), act)
 	else:
 		_price(offer, "升级", next, state.build.upgrade_problem(track), act)
+	if Catalog.is_camp(track):
+		_offer_camp(offer, track)
 	return offer
+
+
+## 营地的东西造好先收着。还没摆时先提醒摆放，摆好了随时能挪。
+func _offer_camp(offer: BuildPanel.Offer, track: String) -> void:
+	var level := state.build.levels[track]
+	if level == 0:
+		offer.action = "制作"
+		offer.on_action = func() -> void:
+			state.build.upgrade(track)
+			_made()
+		return
+	var waiting := _unplaced(track)
+	var site := _start_siting.bind("camp:" + (waiting if waiting != "" else CampPlan.pieces(track, level)[0]))
+	if waiting == "":
+		offer.undo = "挪地方"
+		offer.can_undo = true
+		offer.on_undo = site
+		return
+	offer.undo = "升级"
+	offer.can_undo = offer.can_act
+	offer.on_undo = offer.on_action
+	offer.action = "摆放"
+	offer.can_act = true
+	offer.on_action = site
+	offer.cost = "造好了，在背包里"
 
 
 func _paint_offer() -> BuildPanel.Offer:
@@ -370,7 +466,7 @@ func _car_offer() -> BuildPanel.Offer:
 	offer.title = "%d 级：%s" % [card["level"], card["name"]]
 	offer.note = "%s。车厢 %s，耐久 %d，挨打少受 %d%%，%d 个炮位，炮台能升到 %d 级。" % [card["note"], card["space"], card["durability"], card["soak"], card["slots"], card["gun_level"]]
 	if next["body"] != build.body:
-		offer.note += "家具、炮台和营地会一起搬过去，车外挂件退成材料。"
+		offer.note += "家具、炮台和营地会一起搬过去，车外挂件收回背包。"
 	_project(offer, build.car_project(), "升级", next, build.raise_problem(), func() -> void:
 		state.raise_car()
 		_chosen = ""
@@ -386,11 +482,14 @@ func _mount_offer(id: String) -> BuildPanel.Offer:
 	offer.title = info["name"] + ("  已装 %d" % used.size() if not used.is_empty() else "")
 	offer.note = "%s（%s）" % [_describe(info), _fits_text(info["fits"])] if not info.has("gun") else "%s。%s\n炮位用了 %d / %d，%s" % [
 		_describe(info), _gun_text(info["gun"], 1), build.armed_slots().size(), build.gun_slots().size(),
-		"升车、造落地炮架会多出炮位" if build.free_slot(id) == "" else "装在" + Catalog.SLOTS[build.free_slot(id)]]
-	_price(offer, "安装", info, build.mount_problem(id), func() -> void:
-		build.mount(id)
-		_apply())
-	if not used.is_empty() and not info.has("gun"):
+		"升车、立起落地炮架会多出炮位" if build.open_slots(id).is_empty() else "位置自己选"]
+	var kit := build.best_kit(id)
+	_price(offer, "制作", info, build.mount_problem(id), func() -> void:
+		build.make_mount(id)
+		_made())
+	if kit != "":
+		_offer_kit(offer, build.fit_problem(kit), build.kits[kit], _start_siting.bind("mount:" + kit))
+	elif not used.is_empty() and not info.has("gun"):
 		offer.undo = "拆下"
 		offer.can_undo = build.unmount_problem(used[-1]) == ""
 		offer.on_undo = func() -> void:
@@ -441,11 +540,32 @@ func _facility_offer(id: String) -> BuildPanel.Offer:
 	offer.note = "%s。%s" % [_describe(info), {
 		"floor": "拖进车里，放哪儿都行。", "rug": "铺在地上，上面还能放家具。", "wall": "拖到墙上，高低随意。",
 		"ceiling": "拖到车顶吊起来。", "small": "放地上、桌上、柜子上都行。"}[info.get("on", "floor")]]
-	var is_found := Catalog.is_found_item(id)
-	_price(offer, "摆放" if is_found else "制作", info, state.build.craft_problem(id), _hold_new.bind(id))
-	if is_found and offer.can_act:
-		offer.cost = "手上有 %d 件" % state.build.found[id]
+	_price(offer, "制作", info, state.build.craft_problem(id), func() -> void:
+		state.build.craft(id)
+		_made())
+	if state.build.found.get(id, 0) > 0:
+		_offer_kit(offer, state.build.carry_problem(id), state.build.found[id], _hold_new.bind(id))
 	return offer
+
+
+## 背包里有现成的：主按钮变成摆放，旁边还能再做一件。
+func _offer_kit(offer: BuildPanel.Offer, problem: String, count: int, act: Callable) -> void:
+	if offer.can_act:
+		offer.undo = "再做一件"
+		offer.can_undo = true
+		offer.on_undo = offer.on_action
+	offer.action = "摆放"
+	offer.can_act = problem == ""
+	offer.cost = problem if problem != "" else ("在背包里，等着摆" if count == 1 else "背包里有 %d 件" % count)
+	offer.on_action = act
+
+
+## 做好一件，进了背包。
+func _made() -> void:
+	Sounds.play("weld", -8.0)
+	changed.emit()
+	_note = "做好了，在背包里。点“摆放”，自己选个地方"
+	_refresh()
 
 
 ## 大工程：先把材料一点点投进去，投满才能动工。
@@ -539,9 +659,11 @@ func _show_preview() -> void:
 	var build := state.build
 	match _chosen.get_slice(":", 0):
 		"mount":
-			var slot := build.free_slot(id)
-			if slot != "":
-				_add_preview(Shapes.model(PartModels.mount_parts(id)), car.slot_transform(slot, id))
+			# 能装的位置都亮出来。
+			_preview = Node3D.new()
+			add_child(_preview)
+			for slot in build.open_slots(id):
+				_add_ghost(PartModels.mount_parts(id), car.slot_transform(slot, id))
 		"slot":
 			if build.mounted.has(id) and build.gun_levels[id] < Catalog.GUN_POWER.size():
 				var bigger := car.slot_transform(id, build.mounted[id])
@@ -558,7 +680,7 @@ func _show_preview() -> void:
 		"track":
 			if not build.next_level(id).is_empty():
 				var parts := Car.upgrade_parts(build, id) if not Catalog.is_camp(id) \
-					else Camp.track_parts(id, build.levels[id] + 1, car.outline_box(), build.levels["lift"] > 0)
+					else Camp.track_parts(id, build.levels[id] + 1, car.camp_box(), build.camp)
 				if not parts.is_empty():
 					_add_preview(Shapes.add_mesh(null, Shapes.merge(parts, false)), Transform3D.IDENTITY)
 	car.visible = _preview == null or not _chosen.begins_with("car:")
@@ -570,6 +692,205 @@ func _add_preview(model: MeshInstance3D, pose: Transform3D) -> void:
 	_preview.transform = pose
 	_preview.add_child(model)
 	model.material_override = Shapes.hologram()
+
+
+## 往预览里添一个蓝色的影子。
+func _add_ghost(parts: Array, pose: Transform3D) -> void:
+	var model := Shapes.model(parts)
+	model.material_override = Shapes.hologram()
+	model.transform = pose
+	_preview.add_child(model)
+
+
+# ---- 在车外选位置 ----
+
+func _start_siting(key: String) -> void:
+	_drop()
+	_siting = key
+	_plan_before = state.build.camp.copy()
+	_grabbed_spot = ""
+	_grabbed_side = _NOTHING
+	if key.begins_with("mount:"):
+		var free := state.build.open_slots(_kit_id())
+		_slot = free[0] if not free.is_empty() else ""
+	else:
+		var id := key.get_slice(":", 1)
+		if not state.build.camp.has(id):
+			state.build.camp.put_usual(id)
+			if id in CampPlan.FEET:
+				_find_room(id)
+	_site_view = car.camp.area().grow(1.5)
+	if key.begins_with("camp:"):
+		# 从那样东西的那一边、高处往下看，不让车和护栏挡着。
+		var id := key.get_slice(":", 1)
+		var side := Vector3(1.0, 0, -0.7) if id in CampPlan.RING else _camp_side(id)
+		_look_before = Vector2(_yaw, _pitch)
+		_yaw = rad_to_deg(atan2(side.x, side.z))
+		_pitch = -56.0
+	car.camp.refresh()
+	_refresh()
+
+
+## 营地里这样东西在车的哪一边。
+func _camp_side(id: String) -> Vector3:
+	var middle := car.camp_box().get_center()
+	return state.build.camp.spots[id].at(car.camp_box()) - Vector3(middle.x, 0, middle.z)
+
+
+func _end_siting() -> void:
+	_siting = ""
+	if _look_before != Vector2.INF:
+		_yaw = _look_before.x
+		_pitch = _look_before.y
+		_look_before = Vector2.INF
+
+
+## 原来的地方被占了，就绕着车找一处放得下的。
+func _find_room(id: String) -> void:
+	var plan := state.build.camp
+	var box := car.camp_box()
+	if plan.spot_problem(id, plan.spots[id], box) == "":
+		return
+	for ring in 4:
+		for i in 16:
+			var way := Vector2.RIGHT.rotated(TAU * i / 16.0)
+			var middle := box.get_center()
+			var at := Vector3(middle.x + way.x * (box.size.x * 0.5 + 2.0 + ring), 0, middle.z + way.y * (box.size.z * 0.5 + 2.0 + ring))
+			var spot := CampPlan.spot_at(at, plan.spots[id].turn, box)
+			if plan.spot_problem(id, spot, box) == "":
+				plan.spots[id] = spot
+				return
+
+
+## 正拿着的是哪种炮台或者挂件。
+func _kit_id() -> String:
+	return _siting.get_slice(":", 1).get_slice("/", 0)
+
+
+## 现在这样为什么放不下，可以返回空。
+func _site_problem() -> String:
+	if _siting.begins_with("mount:"):
+		return state.build.fit_problem(_siting.get_slice(":", 1), _slot)
+	var plan := state.build.camp
+	for id in plan.spots:
+		var problem := plan.spot_problem(id, plan.spots[id], car.camp_box())
+		if problem != "":
+			return CampPlan.NAMES[id] + problem
+	return ""
+
+
+func _show_siting() -> void:
+	var problem := _site_problem()
+	var id := _siting.get_slice(":", 1)
+	_preview = Node3D.new()
+	add_child(_preview)
+	var glow := Shapes.GOOD_GLOW if problem == "" else Shapes.BAD_GLOW
+	if _siting.begins_with("mount:"):
+		var parts := PartModels.mount_parts(_kit_id(), int(id.get_slice("/", 1)))
+		for slot in state.build.open_slots(_kit_id()):
+			var pose := car.slot_transform(slot, _kit_id())
+			if slot == _slot:
+				var model := Shapes.model(parts)
+				model.transform = pose
+				_preview.add_child(model)
+				Shapes.add_cube(model, Vector3(0, 0.08, 0), Vector3(1.3, 0.03, 1.3), glow)
+			else:
+				_add_ghost(parts, pose)
+		_panel.show_placing("%s：%s\n%s" % [Kits.title(_siting), Catalog.SLOTS.get(_slot, "没有位置"), problem if problem != "" else "拖空白处转视角" if state.build.open_slots(_kit_id()).size() == 1 else "点蓝色的位置换地方，拖空白处转视角"],
+			problem == "", false, false, false)
+		return
+	var is_ring := id in CampPlan.RING
+	if not is_ring:
+		var foot := CampPlan.FEET[id] * 2.0
+		var frame := Node3D.new()
+		frame.transform = car.camp.spot_pose(id)
+		_preview.add_child(frame)
+		Shapes.add_cube(frame, Vector3(0, 0.03, 0), Vector3(foot.x + 0.2, 0.03, foot.y + 0.2), glow)
+	var hint := "拖护栏的边，往外拉就围得更大；旋转能换门的方向" if is_ring else "拖它挪位置，点地面直接放过去"
+	_panel.show_placing("%s\n%s" % [CampPlan.NAMES[id], hint if problem == "" else problem], problem == "", _plan_before.has(id), true, true)
+
+
+## 手指在地面上点着哪儿，车自己的坐标。
+func _ground_at(at: Vector2) -> Variant:
+	var into := transform.affine_inverse()
+	return Plane(Vector3.UP, 0.0).intersects_ray(into * _camera.project_ray_origin(at), into.basis * _camera.project_ray_normal(at))
+
+
+func _press_site(at: Vector2) -> void:
+	_grabbed_spot = ""
+	_grabbed_side = _NOTHING
+	var ground: Variant = _ground_at(at)
+	if ground == null or _siting.begins_with("mount:"):
+		return
+	var point := Vector2(ground.x, ground.z)
+	var plan := state.build.camp
+	var box := car.camp_box()
+	for id in plan.spots:
+		if CampPlan.footprint(id, plan.spots[id], box).grow(0.35).has_point(point):
+			_grabbed_spot = id
+			_grip = plan.spots[id].at(box) - ground
+			return
+	var space := car.camp.area()
+	if plan.ring.is_empty() or not space.grow(1.0).has_point(point) or space.grow(-0.8).has_point(point):
+		return
+	var gaps: Array[float] = [absf(point.x - space.position.x), absf(point.x - space.end.x), absf(point.y - space.position.y), absf(point.y - space.end.y)]
+	_grabbed_side = gaps.find(gaps.min())
+
+
+## 拖着营地里的东西，或者护栏的一条边。
+func _drag_site(at: Vector2) -> void:
+	var ground: Variant = _ground_at(at)
+	if ground == null:
+		return
+	var plan := state.build.camp
+	var box := car.camp_box()
+	if _grabbed_side != _NOTHING:
+		var before := plan.area(box)
+		plan.set_margin(_grabbed_side, [box.position.x - ground.x, ground.x - box.end.x, box.position.z - ground.z, ground.z - box.end.z][_grabbed_side])
+		if plan.area(box) == before:
+			return
+	else:
+		_siting = "camp:" + _grabbed_spot
+		_put_spot(_grabbed_spot, ground + _grip)
+	car.camp.refresh()
+	_refresh()
+
+
+func _put_spot(id: String, at: Vector3) -> void:
+	var plan := state.build.camp
+	plan.spots[id] = CampPlan.spot_at(at.snapped(Vector3.ONE * _SNAP), plan.spots[id].turn, car.camp_box())
+
+
+## 点了一下：炮台换到离手指最近的位置，营地的东西挪过去。
+func _tap_site(at: Vector2) -> void:
+	if _siting.begins_with("mount:"):
+		var nearest := 170.0
+		for slot in state.build.open_slots(_kit_id()):
+			var away := _camera.unproject_position(transform * (car.slot_transform(slot, _kit_id()).origin + Vector3.UP * 0.3)).distance_to(at)
+			if away < nearest:
+				nearest = away
+				_slot = slot
+		_refresh()
+		return
+	var id := _siting.get_slice(":", 1)
+	var ground: Variant = _ground_at(at)
+	if _grabbed_spot != "":
+		_siting = "camp:" + _grabbed_spot
+	elif ground != null and id in CampPlan.FEET:
+		_put_spot(id, ground)
+	car.camp.refresh()
+	_refresh()
+
+
+func _confirm_site() -> void:
+	if _site_problem() != "":
+		return
+	if _siting.begins_with("mount:"):
+		state.build.fit(_siting.get_slice(":", 1), _slot)
+		if Catalog.is_gun(_kit_id()):
+			_chosen = "slot:" + _slot
+	_end_siting()
+	_apply()
 
 
 # ---- 摆放 ----
@@ -616,10 +937,13 @@ func _drop() -> void:
 	_carrying = ""
 	_held = null
 	_held_index = _NOTHING
+	_end_siting()
 
 
 func _held_problem() -> String:
 	if _held_index == _NOTHING:
+		if state.build.carry_problem(_held.id) != "":
+			return state.build.carry_problem(_held.id)
 		return state.build.place_problem(_held.id, _held.at, _held.turn, {}, _held.storey)
 	return state.build.move_problem(_held_index, _held.at, _held.turn)
 
@@ -643,7 +967,7 @@ func _show_placing() -> void:
 		var reason := build.remove_problem(_held_index)
 		can_remove = reason == ""
 		if reason != "":
-			text += "（%s）" % (reason if reason.begins_with("车上") else "收起前" + reason)
+			text += "（收起前%s）" % reason
 	text += "\n" + ("拖它挪位置，拖空白处转视角" if problem == "" else problem)
 	_panel.show_placing(text, problem == "", _held_index != _NOTHING, can_remove, _held.on() != "wall")
 
@@ -680,6 +1004,18 @@ func _show_held(problem: String) -> void:
 
 
 func _on_rotate(degrees: float) -> void:
+	if not is_open():
+		return
+	if _siting != "":
+		var id := _siting.get_slice(":", 1)
+		var plan := state.build.camp
+		if id in CampPlan.RING:
+			plan.turned = not plan.turned
+		elif plan.spots.has(id):
+			plan.spots[id] = CampPlan.spot_at(plan.spots[id].at(car.camp_box()), plan.spots[id].turn + degrees, car.camp_box())
+		car.camp.refresh()
+		_refresh()
+		return
 	_held.turn = fposmod(_held.turn + degrees, 360.0)
 	_turned = true
 	_fit_held()
@@ -687,6 +1023,11 @@ func _on_rotate(degrees: float) -> void:
 
 
 func _on_confirm() -> void:
+	if not is_open():
+		return
+	if _siting != "":
+		_confirm_site()
+		return
 	var done := false
 	if _held_index == _NOTHING:
 		done = state.build.place(_held.id, _held.at, _held.turn, _held.storey)
@@ -701,6 +1042,14 @@ func _on_confirm() -> void:
 
 
 func _on_remove() -> void:
+	if not is_open():
+		return
+	if _siting.begins_with("camp:"):
+		state.build.camp = _plan_before
+		state.build.take_camp(_siting.get_slice(":", 1))
+		_end_siting()
+		_apply()
+		return
 	if _held_index == _NOTHING or not state.build.remove(_held_index):
 		return
 	_drop()
@@ -708,8 +1057,12 @@ func _on_remove() -> void:
 
 
 func _on_cancel() -> void:
+	if _siting.begins_with("camp:"):
+		state.build.camp = _plan_before
+		car.camp.refresh()
 	_drop()
-	_refresh()
+	if is_open():
+		_refresh()
 
 
 func _on_view() -> void:
@@ -731,6 +1084,10 @@ func _on_pointed(at: Vector2, relative: Vector2) -> void:
 	if relative == Vector2.ZERO:
 		_press(at)
 	_travel += relative.length()
+	if _siting != "" and (_grabbed_spot != "" or _grabbed_side != _NOTHING):
+		if _travel > _TAP:
+			_drag_site(at)
+		return
 	if _dragging or _grabbed:
 		if _travel > _TAP:
 			_drag_to(at)
@@ -741,7 +1098,7 @@ func _on_pointed(at: Vector2, relative: Vector2) -> void:
 			_drag_to(at)
 	elif not _shows_room():
 		_yaw -= relative.x * 0.25
-		_pitch = clampf(_pitch - relative.y * 0.15, -60.0, -4.0)
+		_pitch = clampf(_pitch - relative.y * 0.15, -60.0 if _siting == "" else -85.0, -4.0)
 		_aim_camera()
 	elif _standing:
 		_eye_yaw -= relative.x * 0.12
@@ -758,6 +1115,8 @@ func _press(at: Vector2) -> void:
 	_pointing = true
 	_grabbed = false
 	_pressed_index = _NOTHING
+	if _siting != "":
+		_press_site(at)
 	if not _shows_room():
 		return
 	var item := _held
@@ -799,6 +1158,12 @@ func _on_released(at: Vector2) -> void:
 	_pointing = false
 	_pressed_index = _NOTHING
 	if not is_open():
+		return
+	if _siting != "":
+		if pointing and tapped:
+			_tap_site(at)
+		_grabbed_spot = ""
+		_grabbed_side = _NOTHING
 		return
 	if _dragging:
 		_dragging = false
@@ -952,11 +1317,11 @@ static func _slide(value: float, low: float, high: float) -> float:
 func _aim_camera() -> void:
 	if _shows_camp():
 		# 营地比车大一圈，站远一点、从高处看。
-		var space := car.camp.area()
+		var space := car.camp.area() if _siting == "" else _site_view
 		var middle := space.get_center()
 		_camera.fov = 45.0
-		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * _zoom,
-			get_viewport().get_visible_rect().size, 0.0, BuildPanel.RIGHT, BuildPanel.BOTTOM)
+		orbit(_camera, Vector3(middle.x, 0.9, middle.y), _yaw, minf(_pitch, -16.0), (space.size.length() + 1.0) * (1.0 if _siting == "" else 1.2) * _zoom,
+			get_viewport().get_visible_rect().size, 0.0, BuildPanel.RIGHT if _siting == "" else 220.0, BuildPanel.BOTTOM if _siting == "" else 40.0)
 		return
 	var view := get_viewport().get_visible_rect().size
 	if not _shows_room():

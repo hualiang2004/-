@@ -11,11 +11,12 @@ func _init(main: Main) -> void:
 	_main = main
 
 
-func refresh() -> void:
+## now 是马上刷新数字，不等那 0.15 秒。
+func refresh(now := false) -> void:
 	_main.hud.boss_feel.follow(_main.battle, _main.get_viewport().get_camera_3d())
 	_main.hud.show_foes(_main.get_viewport().get_camera_3d(), _main.battle.foes if _main.battle.visible else ([] as Array[Zombie]))
 	_status_left -= _main.get_process_delta_time()
-	if _status_left <= 0.0:
+	if _status_left <= 0.0 or now:
 		# 数字不用每帧都算。
 		_status_left = 0.15
 		_main.hud.show_status(_main.state, _main.stats.summary() if Playtest.is_on() else "")
@@ -39,6 +40,8 @@ func refresh() -> void:
 				_show_goal()
 				_main.hud.show_ride(true, ["exit", "停车下来"], ["park", "车内管理"] if _main.state.build.is_home() else ["", ""],
 					{"auto": "自动巡航" if _main.state.pin != Vector3.INF else ""})
+		GameFlow.State.EXPLORING when _main.placer.is_active():
+			_main.hud.show_siting("kit:home:" + _main.placer.id)
 		GameFlow.State.EXPLORING:
 			_show_walk()
 		GameFlow.State.GUNNING:

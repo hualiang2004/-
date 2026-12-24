@@ -1,7 +1,7 @@
 @tool
 class_name HudTop
 extends Control
-## 三个 HUD 共用的上半部分。左上：人物等级、主线任务、正在攒的东西；右上：菜单、车的等级和耐久、时间。
+## 三个 HUD 共用的上半部分。左上：人物等级、生命、饱食、感染，下面是主线任务和正在攒的东西；右上：菜单、车的等级和耐久、时间。
 ## 只读 UiData。铺满整个 HUD，自己不接手指，接手指的只有菜单按钮。
 
 const LEFT := 440.0
@@ -18,6 +18,7 @@ var keep_track := false
 var _left := VBoxContainer.new()
 var _right := VBoxContainer.new()
 var _me := Control.new()
+var _hp := _bar(&"hp", Rect2(118, 8, 376, 42))
 var _quest := PanelContainer.new()
 var _quest_text := Label.new()
 var _quest_away := Label.new()
@@ -66,8 +67,9 @@ func objective_label() -> Label:
 func show_field(field: StringName) -> void:
 	match field:
 		&"level", &"xp", &"xp_need":
-			_me.visible = data.level > 0
 			_me.queue_redraw()
+		&"hp_max":
+			_hp.most = data.hp_max
 		&"objective", &"objective_distance":
 			_quest.visible = data.objective != ""
 			_quest_text.text = data.objective
@@ -117,12 +119,19 @@ func _draw_need(need: Control) -> void:
 	UiTheme.draw_text(need, Vector2(52 + UiTheme.text_width(need, str(row[1]), 32), 35), "/%d" % row[2], 26, UiTheme.TEXT)
 
 
+## 螺母里写等级，外圈的亮边是这一级攒了几成经验。
 func _draw_me() -> void:
-	UiTheme.draw_nut(_me, Vector2(46, 46), 45.0, str(data.level))
-	UiTheme.draw_text(_me, Vector2(106, 42), "%d 级" % data.level, 32, UiTheme.TEXT)
-	var note := "满级" if data.xp_need <= 0 else "再得 %d 经验升级" % (data.xp_need - data.xp)
-	UiTheme.draw_text(_me, Vector2(180, 42), note, 24, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 216)
-	UiTheme.draw_bar(_me, Rect2(106, 56, 290, 13), 1.0 if data.xp_need <= 0 else float(data.xp) / data.xp_need, UiTheme.XP)
+	var middle := Vector2(52, 54)
+	UiTheme.draw_nut(_me, middle, 50.0, str(maxi(1, data.level)))
+	var share := 1.0 if data.xp_need <= 0 else clampf(float(data.xp) / data.xp_need, 0.0, 1.0)
+	var line := PackedVector2Array([middle + Vector2.UP * 50.0])
+	for i in 6:
+		var part := clampf(share * 6.0 - i, 0.0, 1.0)
+		if part > 0.0:
+			var from := middle + Vector2.UP.rotated(TAU * i / 6.0) * 50.0
+			line.append(from.lerp(middle + Vector2.UP.rotated(TAU * (i + 1) / 6.0) * 50.0, part))
+	if line.size() > 1:
+		_me.draw_polyline(line, UiTheme.XP, 7.0, true)
 
 
 func _draw_car() -> void:
@@ -156,11 +165,18 @@ func _build_left() -> void:
 	add_child(_left)
 	_left.custom_minimum_size.x = LEFT
 	_left.add_theme_constant_override("separation", 10)
-	_me.custom_minimum_size = Vector2(400, 92)
+	_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_me.custom_minimum_size = Vector2(496, 112)
 	_me.draw.connect(_draw_me)
 	_left.add_child(_me)
+	_me.add_child(_hp)
+	_hp.main = true
+	_me.add_child(_bar(&"hunger", Rect2(120, 64, 180, 34)))
+	_me.add_child(_bar(&"infection", Rect2(314, 64, 180, 34)))
 
 	_left.add_child(_quest)
+	_quest.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_quest.custom_minimum_size.x = LEFT
 	_quest.add_theme_stylebox_override("panel", UiTheme.strip())
 	var column := _column(_quest)
 	var head := HBoxContainer.new()
@@ -245,3 +261,13 @@ static func _style(label: Label, font_size: int, ink: Color) -> void:
 	label.add_theme_color_override("font_color", ink)
 	label.add_theme_constant_override("outline_size", 6)
 	label.add_theme_color_override("font_outline_color", UiTheme.SHADOW)
+
+
+static func _bar(field: StringName, area: Rect2) -> StatBar:
+	var bar := StatBar.new()
+	bar.name = String(field).capitalize()
+	bar.field = field
+	bar.inverted = field == &"infection"
+	bar.position = area.position
+	bar.size = area.size
+	return bar

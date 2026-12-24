@@ -8,10 +8,15 @@ signal attack_changed(on: bool)
 ## 浮动按钮按下和松开。拾取这类按一下就行的，只管 on 为真的那次。
 signal interact_changed(on: bool)
 signal flashlight_toggled(on: bool)
+## 站在炮台后面时，换下一座。
 signal swap_pressed
+## 点了底部第几格。
+signal slot_pressed(index: int)
 signal jump_pressed
 
 @onready var stick: StickArea = %Stick
+## 屏幕底部中间那排快捷格。
+@onready var bar: Hotbar = %Bar
 
 
 func _ready() -> void:
@@ -21,6 +26,7 @@ func _ready() -> void:
 	%Interact.held_changed.connect(interact_changed.emit)
 	%Swap.pressed.connect(swap_pressed.emit)
 	%Jump.pressed.connect(jump_pressed.emit)
+	bar.slot_pressed.connect(slot_pressed.emit)
 	%Light.pressed.connect(func() -> void:
 		set_flashlight(not %Light.active)
 		flashlight_toggled.emit(%Light.active))
@@ -48,24 +54,15 @@ func set_flashlight(on: bool) -> void:
 	%Light.active = on
 
 
-func set_attack_icon(icon: Texture2D) -> void:
-	%Attack.icon = icon
-
-
-## 换武器键上画下一把，没有别的武器就不显示。
-func set_swap(icon: Texture2D, on := true) -> void:
+## 站在炮台后面：跳换成“换炮台”。
+func set_gunning(on: bool) -> void:
+	%Jump.visible = not on
 	%Swap.visible = on
-	%Swap.icon = icon
 
 
-## 站在炮台后面时不用跳，收起来。
-func set_jump(on: bool) -> void:
-	%Jump.visible = on
-
-
-## 屏幕底部中间那一排格子：急救包、食物、血清。
-func set_quick(actions: Array[UiAction]) -> void:
-	set_actions(vitals.quick, actions, Vector2(96, 96), 22, 74, TouchButton.Shape.SLOT)
+## 排在快捷格右边的“背包”。
+func set_bag(action: UiAction) -> void:
+	set_actions(bar.tail, [action], bar.slot(0).custom_minimum_size, 22, 62, TouchButton.Shape.ROUND)
 
 
 ## 攻击键上方的附加按钮，例如“开车”。
@@ -96,6 +93,12 @@ func light_button() -> TouchButton:
 func _on_changed(field: StringName) -> void:
 	super(field)
 	match field:
+		&"weapon_icon":
+			%Attack.icon = data.weapon_icon
+			# 单色的斧子图标自己就撑满了，武器的照片四周有空，放大些。
+			%Attack.icon_size = 130 if data.weapon_icon == null else 184
+		&"weapon_note":
+			%Attack.badge = data.weapon_note
 		&"car_angle":
 			%Compass.home = data.car_angle
 		&"bearings":

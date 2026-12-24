@@ -194,6 +194,14 @@ func _test_fingers() -> void:
 	await _tap(_middle(ui.explore.light_button()))
 	await _tap(_middle(ui.explore.light_button()))
 	_check(torch == [true, false], "手电筒开了又关")
+	await _tap(_middle(ui.explore.bar.slot(1)))
+	_check(ui.explore.bar.slot(1).active and not ui.explore.bar.slot(0).active, "点快捷栏第二格就换过去")
+	_check(ui.explore.bar.slot_at(_middle(ui.explore.bar.slot(6))) == 6 and ui.explore.bar.slot_at(view * 0.5) == -1, "知道手指在哪一格上")
+	_check(absf(_middle(ui.explore.bar.slot(3)).x + _middle(ui.explore.bar.slot(4)).x - view.x) < 2.0, "八格正好在屏幕中间")
+	var keys: Array[Control] = [ui.explore.attack_button(), ui.explore.jump_button(), ui.explore.light_button(), ui.explore.find_button("bag"), ui.explore.bar.slot(0), ui.explore.bar.slot(7)]
+	for i in keys.size():
+		for j in i:
+			_check(not keys[i].get_global_rect().intersects(keys[j].get_global_rect()), "底下的按键不叠在一起：%s %s" % [keys[i].name, keys[j].name])
 	mock._target_left = -0.5
 	await _frames()
 	_check(ui.explore.interact_button().is_visible_in_tree() and ui.explore.interact_button().text == "拾取 罐头", "靠近东西才出现拾取按钮")

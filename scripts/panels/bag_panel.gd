@@ -1,6 +1,7 @@
 class_name BagPanel
 extends Page
-## 背包和属性两页。背包：左边是人和身上穿戴的三格，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明。
+## 背包和属性两页。背包：左边是人和身上穿戴的三格，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明，
+## 底下是快捷栏，和走路时在同一个位置，把格子里的东西拖下来就放进去，拖出去就拿掉。
 ## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
 signal changed
@@ -8,11 +9,15 @@ signal changed
 signal use_pressed(id: String)
 ## 打开背包和后备箱对倒的弹窗。
 signal transfer_pressed
+## 把背包里的一件拿出来摆，key 见 CarBuild.packed()。
+signal place_pressed(key: String)
+## 把家里摆着的一样设施收回背包。
+signal pack_pressed(id: String)
 
 enum Tab { BAG, STORAGE, HERO }
 
 ## 背包里的分类。car 是车上的储物箱。
-const _KINDS: Array[Array] = [["all", "全部"], ["weapon", "武器"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
+const _KINDS: Array[Array] = [["all", "全部"], ["kit", "摆设"], ["weapon", "武器"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
 const _GRAY := Color("5f7d8e")
 const _BLUE := Color("3f9fe0")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
@@ -43,9 +48,18 @@ var _chosen := ""
 ## 说明卡正在给武器挑晶体，和挑中的那颗。
 var _fitting := false
 var _gem := ""
+## 按了“放进快捷栏”，可是八格都满了，等玩家点一格换掉。
+var _picking := ""
 ## 离车够近，或者人在车里，才能动储物箱。
 var _near_car := true
 var _grid := TileGrid.new()
+var _quick := Hotbar.new()
+var _quick_note := Control.new()
+## 手指拎着的那样，跟着手指走。
+var _ghost := Control.new()
+var _ghost_item: UiItem
+## 给底下的快捷栏留的空。
+var _floors: Array[Control] = []
 var _figure := HeroView.new()
 var _slots := TouchArea.new()
 var _vitals := Control.new()
@@ -87,7 +101,7 @@ func _ready() -> void:
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_chip_row)
 	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(117, 76), 32, TouchButton.Shape.CHIP)
+		var chip := _button(_chip_row, pair[1], Vector2(101, 76), 30, TouchButton.Shape.CHIP)
 		chip.pressed.connect(_on_kind.bind(pair[0]))
 		_chips[pair[0]] = chip
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -106,6 +120,7 @@ func _ready() -> void:
 	_transfer = _button(foot, "存进车里", Vector2(220, 104), 34)
 	_transfer.pressed.connect(transfer_pressed.emit)
 
+	_build_bar([left, middle])
 	row.add_child(card)
 	card.action_pressed.connect(_press_action)
 	card.choice_pressed.connect(func(index: int) -> void:
@@ -129,6 +144,11 @@ func tab_button(index: int) -> TouchButton:
 	if _tab == Tab.HERO:
 		return nav_button("bag")
 	return _chips["car" if index == Tab.STORAGE else "all"]
+
+
+## 背包里按种类挑的那一排：all、kit、weapon、armor……
+func kind_button(kind: String) -> TouchButton:
+	return _chips[kind]
 
 
 func action_button(index: int) -> TouchButton:
@@ -162,18 +182,20 @@ func _reset() -> void:
 	_grid.first_page()
 	_chosen = ""
 	_fitting = false
+	_picking = ""
 	refresh()
 
 
 func refresh() -> void:
+	state.quick.refresh(state)
 	show_nav("hero" if _tab == Tab.HERO else "bag")
 	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
 	set_nav_mark("tree", TechPanel.has_news(state))
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:"))
-			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "这一类还没有。")
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" and not tile.key.begins_with("station:") or _kind == "kit" and tile.key.begins_with("station:") or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:"))
+			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "没有等着摆的东西。\n在“成长”和“改造”里做。" if _kind == "kit" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
 			tiles = _storage_tiles()
@@ -187,6 +209,8 @@ func refresh() -> void:
 		_chosen = tiles[0].key if not tiles.is_empty() else ""
 	_chip_row.visible = _tab != Tab.HERO
 	_load.get_parent().visible = _tab != Tab.HERO
+	for space in _floors + [_quick, _quick_note]:
+		space.visible = _tab != Tab.HERO
 	for kind in _chips:
 		_chips[kind].active = kind == _kind
 	_grid.titled = _tab != Tab.BAG
@@ -196,6 +220,7 @@ func refresh() -> void:
 	_slots.queue_redraw()
 	_vitals.queue_redraw()
 	_load.queue_redraw()
+	_show_bar()
 	_show_detail()
 
 
@@ -206,8 +231,20 @@ func _crystals() -> Array[Array]:
 	return result
 
 
+## 等着摆的排在最前面，刚做好的一打开就看得见；“摆设”那一类里还列出家里已经摆着的。
 func _bag_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
+	var packed := state.build.packed()
+	for key in packed:
+		var tile := _tile("kit:" + key, Kits.title(key), str(packed[key]) if packed[key] > 1 else "")
+		tile.icon = Kits.icon(key)
+		tile.tag = "可摆"
+		tiles.append(tile)
+	for id in state.build.homestead.placed:
+		var tile := _tile("station:" + id, Homestead.title(id), "")
+		tile.icon = Homestead.icon(id)
+		tile.tag = "已摆"
+		tiles.append(tile)
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
 		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
@@ -250,9 +287,6 @@ func _storage_tiles() -> Array[TileGrid.Tile]:
 		tiles.append(tile)
 	for prop in state.factory.trunk:
 		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "%d" % state.factory.trunk[prop]))
-	for id in state.build.found:
-		if state.build.found[id] > 0:
-			tiles.append(_tile("facility:" + id, Catalog.FACILITIES[id]["name"], "%d" % state.build.found[id]))
 	return tiles
 
 
@@ -279,6 +313,7 @@ func _tile(key: String, title: String, badge: String) -> TileGrid.Tile:
 	tile.on_press = func() -> void:
 		_chosen = key
 		_fitting = false
+		_picking = ""
 		refresh()
 	return tile
 
@@ -314,6 +349,7 @@ func _show_detail() -> void:
 				_add_action("用一份", TouchButton.Look.PRIMARY, func() -> void:
 					use_pressed.emit(id)
 					_done())
+				_offer_quick()
 		"junk":
 			_show_junk(id)
 		"part":
@@ -332,9 +368,14 @@ func _show_detail() -> void:
 				_add_action("全部丢掉", TouchButton.Look.DANGER, func() -> void:
 					state.drop_chips(id)
 					_done())
-		"facility":
-			card.show_head("摆设", Catalog.FACILITIES[id]["name"], Catalog.FACILITIES[id]["note"], _GRAY, picture)
-			card.show_text("捡来的摆设，在车里点“装修”就能摆出来。")
+		"kit":
+			_show_kit(_chosen.trim_prefix("kit:"))
+		"station":
+			card.show_head("家里摆着", Homestead.title(id), Kits.note("home:" + id), _BLUE, Icons.icon(Homestead.icon(id)))
+			_add_action("挪个地方", TouchButton.Look.PRIMARY, func() -> void: _place("home:" + id))
+			_add_action("收回背包", TouchButton.Look.NORMAL, func() -> void:
+				pack_pressed.emit(id)
+				_done())
 		"stat":
 			_show_stat(id)
 		"crystal":
@@ -369,6 +410,7 @@ func _show_weapon(index: int) -> void:
 			_fitting = true
 			_gem = ""
 			refresh())
+	_offer_quick()
 
 
 # ---- 特殊晶体 ----
@@ -432,6 +474,25 @@ static func _compare(title: String, now: float, held: float, digits: int, unit :
 	var pattern := "%.*f"
 	var gap := snappedf(now - held, pow(0.1, digits))
 	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
+
+
+## 等着摆的一件：拿去摆，或者拆成材料。
+func _show_kit(key: String) -> void:
+	var level := int(key.get_slice("/", 1)) if key.contains("/") else 1
+	card.show_head("等着摆", Kits.title(key) + ("  %d 级" % level if level > 1 else ""), Kits.note(key), _BLUE, Icons.icon(Kits.icon(key)))
+	card.show_text(Kits.where(key))
+	_add_action("拿出来摆放", TouchButton.Look.PRIMARY, _place.bind(key))
+	if state.build.recycle_problem(key) == "":
+		_add_action("拆成材料", TouchButton.Look.DANGER, func() -> void:
+			Sounds.play("break", -8.0)
+			state.build.recycle(key)
+			_done())
+	_offer_quick()
+
+
+func _place(key: String) -> void:
+	closed.emit()
+	place_pressed.emit(key)
 
 
 ## 壳里还剩多少材料，拆的时候已经掰走一半。
@@ -508,6 +569,153 @@ func _press_action(index: int) -> void:
 func _done() -> void:
 	refresh()
 	changed.emit()
+
+
+# ---- 快捷栏 ----
+
+func _build_bar(columns: Array[VBoxContainer]) -> void:
+	for column in columns:
+		var space := Control.new()
+		space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(space)
+		_floors.append(space)
+	# 不跟着整页缩放，和走路时那排一样大、一样的位置。
+	var sides := SafeArea.new()
+	body.get_parent().get_parent().add_child(sides)
+	sides.add_child(_quick)
+	_quick.draggable = true
+	_quick.tail.hide()
+	_quick.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_quick.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_quick.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_quick.slot_pressed.connect(_press_bar)
+	_quick.slot_carried.connect(func(index: int, at: Vector2) -> void: _carry(state.quick.key(state, index), at))
+	_quick.slot_dropped.connect(func(index: int, at: Vector2, cancelled: bool) -> void:
+		var target := _quick.slot_at(at)
+		var key := state.quick.key(state, index)
+		if not cancelled and key != "" and target != index:
+			if target >= 0:
+				state.quick.put(state, target, key)
+			else:
+				state.quick.clear(state, index)
+			Sounds.play("tap", -8.0)
+		_let_go())
+	sides.add_child(_quick_note)
+	_quick_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quick_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_quick_note.draw.connect(_draw_bar_note)
+	_grid.can_lift = QuickBar.fits
+	_grid.item_carried.connect(_carry)
+	_grid.item_dropped.connect(func(key: String, at: Vector2, cancelled: bool) -> void:
+		var target := _quick.slot_at(at)
+		if not cancelled and target >= 0:
+			state.quick.put(state, target, key)
+			Sounds.play("pickup", -8.0)
+		_let_go())
+	_ghost.top_level = true
+	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ghost.size = Vector2.ONE * Hotbar.SLOT * 1.15
+	_ghost.visible = false
+	_ghost.draw.connect(func() -> void: ItemView.draw_cell(_ghost, Rect2(Vector2.ZERO, _ghost.size), _ghost_item, true, false))
+	sides.add_child(_ghost)
+	resized.connect(_fit_floor)
+	_fit_floor.call_deferred()
+
+
+## 整页可能缩小过，留空要按缩小以后的算。
+func _fit_floor() -> void:
+	for space in _floors:
+		space.custom_minimum_size.y = maxf(0.0, (Hotbar.SLOT + 30.0) / _grid.get_global_transform().get_scale().y - 32.0)
+
+
+## 快捷栏第几格，给测试用。
+func bar_slot(index: int) -> TouchButton:
+	return _quick.slot(index)
+
+
+## hover 是手指拎着东西悬在第几格上面。
+func _show_bar(hover := -1) -> void:
+	_quick.show_slots(quick_items(state), hover if hover >= 0 else state.quick.find(state, _picking if _picking != "" else _chosen))
+	_quick_note.queue_redraw()
+
+
+## 快捷栏里的八样东西怎么画，走路时也用它，空格是 null。
+static func quick_items(of: GameState) -> Array[UiItem]:
+	var items: Array[UiItem] = []
+	for i in QuickBar.SIZE:
+		var key := of.quick.key(of, i)
+		items.append(_item_of(of, key) if key != "" else null)
+	return items
+
+
+static func _item_of(of: GameState, key: String) -> UiItem:
+	var item := UiItem.make(key, "")
+	var count := QuickBar.count(of, key)
+	if key.begins_with("weapon:"):
+		var weapon := of.weapons[int(key.get_slice(":", 1))]
+		item.icon = Portraits.of(weapon)
+		item.rarity = weapon.color()
+		item.badge = str(of.supplies["ammo"]) if weapon.is_gun() else ""
+		item.enabled = not of.is_zombie
+		return item
+	item.icon = Icons.icon(Kits.icon(key.trim_prefix("kit:")) if key.begins_with("kit:") else key)
+	item.badge = str(count) if count > 1 or key.begins_with("supply:") else ""
+	item.enabled = count > 0
+	return item
+
+
+## 点了一格：等着换就换进去；空格子把选中的放进来；有东西就看它的说明。
+func _press_bar(index: int) -> void:
+	var key := state.quick.key(state, index)
+	if _picking != "" or key == "" and QuickBar.fits(_chosen):
+		state.quick.put(state, index, _picking if _picking != "" else _chosen)
+		_picking = ""
+		_done()
+	elif key != "":
+		_tab = Tab.BAG
+		_kind = "all"
+		_fitting = false
+		_chosen = key
+		refresh()
+
+
+## 说明卡上的“放进快捷栏”。已经在里面就不用了。
+func _offer_quick() -> void:
+	if state.quick.find(state, _chosen) >= 0:
+		return
+	_add_action("点一格换掉" if _picking != "" else "放进快捷栏", TouchButton.Look.NORMAL, func() -> void:
+		var index := state.quick.first_empty()
+		if index < 0:
+			_picking = _chosen
+			refresh()
+			return
+		state.quick.put(state, index, _chosen)
+		_done(), _picking == "")
+
+
+func _carry(key: String, at: Vector2) -> void:
+	if key == "":
+		return
+	if _ghost_item == null:
+		_ghost_item = _item_of(state, key)
+		Sounds.play("tap", -12.0)
+	_ghost.visible = true
+	_ghost.global_position = at - _ghost.size * Vector2(0.5, 0.75)
+	_ghost.queue_redraw()
+	_show_bar(_quick.slot_at(at))
+
+
+func _let_go() -> void:
+	_ghost_item = null
+	_ghost.visible = false
+	_picking = ""
+	_done()
+
+
+func _draw_bar_note() -> void:
+	var pick := _picking != ""
+	UiTheme.draw_text(_quick_note, Vector2(40, -78), "快捷栏满了" if pick else "快捷栏", 34, UiTheme.ACCENT if pick else UiTheme.TEXT)
+	UiTheme.draw_text(_quick_note, Vector2(40, -36), "点一格，把它换掉" if pick else "把东西拖下来，拖出去就拿掉", 26, UiTheme.TEXT if pick else UiTheme.DIM)
 
 
 # ---- 左边和底下 ----

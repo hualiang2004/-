@@ -8,7 +8,14 @@ signal item_pressed(id: String)
 ## 横排时把一格往上拖出栏外（竖排是往右，要打开 drags_out），用来直接拖进车里。之后手指归 3D 那边管。
 signal item_dragged_out(id: String)
 
+## 按住一格拎着走，at 是手指的位置。见 can_lift。
+signal item_carried(id: String, at: Vector2)
+## 拎着的那格松手了。cancelled 是画面切走了，不算数。
+signal item_dropped(id: String, at: Vector2, cancelled: bool)
+
 const _TAP := 16.0
+## 按住不动多少秒算拎起来。
+const _HOLD := 0.25
 
 @export var horizontal := true
 @export var cell := Vector2(128, 132)
@@ -18,6 +25,9 @@ const _TAP := 16.0
 
 ## 竖排时能不能往右拖出去，焊接界面用。
 @export var drags_out := false
+
+## 收一个编号，返回这一格能不能拎起来。不写就都不能。按住不动一会儿，或者直接往下拖出栏外，就拎起来了。
+var can_lift := Callable()
 
 var items: Array[UiItem] = []
 var chosen := ""
@@ -32,6 +42,8 @@ var _pressed_at := Vector2.ZERO
 var _last := Vector2.ZERO
 var _travel := 0.0
 var _picked := ""
+var _lifted := false
+var _held := 0.0
 
 
 func _init() -> void:
@@ -40,6 +52,10 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
+	if _finger >= 0 and not _lifted and _travel <= _TAP:
+		_held += delta
+		if _held >= _HOLD:
+			_lift()
 	if _finger >= 0 or absf(_speed) < 5.0:
 		return
 	_speed *= exp(-5.0 * delta)
@@ -81,6 +97,8 @@ func touch_began(finger: int, at: Vector2) -> void:
 	_last = at
 	_travel = 0.0
 	_speed = 0.0
+	_lifted = false
+	_held = 0.0
 	queue_redraw()
 	_picked = _item_at(get_global_transform().affine_inverse() * at)
 
@@ -91,6 +109,11 @@ func touch_moved(finger: int, at: Vector2, _relative: Vector2) -> void:
 	var step := at - _last
 	_last = at
 	_travel = maxf(_travel, at.distance_to(_pressed_at))
+	if not _lifted and at.y > get_global_rect().end.y:
+		_lift()
+	if _lifted:
+		item_carried.emit(_picked, at)
+		return
 	if _picked != "" and (at.y < global_position.y - 10.0 if horizontal else drags_out and at.x > get_global_rect().end.x + 10.0):
 		var id := _picked
 		_picked = ""
@@ -106,9 +129,19 @@ func touch_ended(finger: int, cancelled: bool) -> void:
 	if finger != _finger:
 		return
 	_finger = -1
+	if _lifted:
+		_lifted = false
+		item_dropped.emit(_picked, _last, cancelled)
 	if not cancelled and _travel <= _TAP and _picked != "":
 		_speed = 0.0
 		item_pressed.emit(_picked)
+
+
+func _lift() -> void:
+	if _picked != "" and can_lift.is_valid() and can_lift.call(_picked):
+		_lifted = true
+		_speed = 0.0
+		item_carried.emit(_picked, _last)
 
 
 func _columns() -> int:
