@@ -10,7 +10,7 @@ signal crystal_found(tier: String)
 ## 弹药打光以后，炮台只能慢慢点射。
 const _EMPTY_SLOWDOWN := 3.0
 ## 挥到几成的时候打中，前面是起手，后面是收招。和 ActorModel 的动作对得上。
-const HIT_AT := 0.45
+const HIT_AT := ActorModel.HIT_AT
 ## 出手慢了，打晕和电麻也留得久一点。
 const _MELEE_DAZE := 1.6
 ## 榴弹飞多久落地。
@@ -380,6 +380,7 @@ func _hurt_player(amount: float, bite: float) -> void:
 	state.hurt(amount, bite)
 	player.shake(0.5)
 	player.model.flash(Color(1, 0.15, 0.1))
+	player.model.flinch()
 	effects.burst(player.position + Vector3.UP, Shapes.RED, 4, 0.07)
 	Sounds.play("hurt", -4.0)
 	Sounds.buzz(60)
