@@ -459,6 +459,12 @@ func _on_action(id: String) -> void:
 ## 点了快捷栏的一格：武器拿到手上，药和吃的当场用掉，能摆的开始摆。
 func _use_slot(key: String) -> void:
 	var id := key.get_slice(":", 1)
+	if placer.is_active() and key != "" and not key.begins_with("supply:"):
+		# 再点一下手上那格就是收回去，点别的先收回再换。
+		var same := key == "kit:home:" + placer.id
+		placer.cancel()
+		if same:
+			return
 	match key.get_slice(":", 0):
 		"":
 			hud.show_toast("这格空着，在背包里把东西拖进来")
@@ -473,6 +479,11 @@ func _use_slot(key: String) -> void:
 				hud.show_toast(state.weapon().title())
 		"supply":
 			_on_action(id)
+		"kit":
+			if flow.state == GameFlow.State.GUNNING:
+				hud.show_toast("先从炮台上下来")
+			else:
+				place_kit(key.trim_prefix("kit:"))
 
 
 func _open_bag(tab: BagPanel.Tab) -> void:

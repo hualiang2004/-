@@ -67,6 +67,8 @@ var _any_ready := false
 var _bag_text := ""
 ## “正在攒”盯着哪个节点，最近一次投料的那个优先。
 var _tracked := ""
+## 边走边摆时手上拿着哪样。
+var _siting := ""
 ## 快捷栏现在放着什么，按编号找按钮时用。
 var _quick_keys: Array[String] = []
 ## 人正在操作哪座炮台，空的是没有。
@@ -144,6 +146,7 @@ func _connect_ui() -> void:
 	ui.cruise.cabin_pressed.connect(func() -> void: action_pressed.emit(_cabin_id))
 	ui.explore.swap_pressed.connect(action_pressed.emit.bind("swap"))
 	ui.explore.slot_pressed.connect(func(index: int) -> void: action_pressed.emit("slot:%d" % index))
+	ui.build.slot_pressed.connect(func(index: int) -> void: action_pressed.emit("slot:%d" % index))
 	ui.explore.jump_pressed.connect(action_pressed.emit.bind("jump"))
 	tech_panel.invest_pressed.connect(func(id: String) -> void: _tracked = id)
 	ui.explore.flashlight_toggled.connect(flashlight_toggled.emit)
@@ -250,10 +253,10 @@ func button(id: String) -> TouchButton:
 			return ui.explore.swap_button()
 		"jump":
 			return ui.explore.jump_button()
-	# 快捷栏里的东西也能按编号找，例如 medkit、weapon:0、facility:bed。
+	# 快捷栏里的东西也能按编号找，例如 medkit、weapon:0、kit:home:bench。
 	for key in [id, "supply:" + id]:
-		if key in _quick_keys and ui.explore.visible:
-			return ui.explore.bar.slot(_quick_keys.find(key))
+		if key in _quick_keys and (ui.explore.visible or ui.build.siting):
+			return (ui.explore.bar if ui.explore.visible else ui.build.bar).slot(_quick_keys.find(key))
 	return ui.find_button(id)
 
 
@@ -308,31 +311,10 @@ func show_status(state: GameState, stats: String) -> void:
 		data.weapon_icon = Icons.icon("mount:" + state.build.mounted[_gun_slot])
 	state.quick.refresh(state)
 	_quick_keys.assign(range(QuickBar.SIZE).map(func(i: int) -> String: return state.quick.key(state, i)))
-	ui.explore.bar.show_slots(quick_items(state), -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find("weapon:%d" % state.equipped))
-
-
-## 快捷栏里的八样东西怎么画，走路和背包页共用，空格是 null。
-static func quick_items(state: GameState) -> Array[UiItem]:
-	var items: Array[UiItem] = []
-	for i in QuickBar.SIZE:
-		var key := state.quick.key(state, i)
-		if key == "":
-			items.append(null)
-			continue
-		var item := UiItem.make(key, "")
-		item.glyph = ""
-		if key.begins_with("weapon:"):
-			var weapon := state.weapons[int(key.get_slice(":", 1))]
-			item.icon = Portraits.of(weapon)
-			item.rarity = weapon.color()
-			item.badge = str(state.supplies["ammo"]) if weapon.is_gun() else ""
-			item.enabled = not state.is_zombie
-		else:
-			item.icon = Icons.icon(key)
-			item.badge = str(QuickBar.count(state, key))
-			item.enabled = QuickBar.count(state, key) > 0
-		items.append(item)
-	return items
+	var items := BagPanel.quick_items(state)
+	if ui.build.siting:
+		ui.build.bar.show_slots(items, _quick_keys.find(_siting))
+	ui.explore.bar.show_slots(items, -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find("weapon:%d" % state.equipped))
 
 
 ## 左上角的“正在攒”：最近投过料的那样，投满了就换成差得最少的。车辆的下一级和工坊的节点都算。只列还没投满的料，最多三样。
@@ -392,9 +374,11 @@ func show_cabin(use: String, up: String, down: String) -> void:
 	ui.data.car_distance = -1
 
 
-## 在屋里屋外摆东西：只留摆放的几个按钮，摇杆照常能走。
-func show_siting() -> void:
+## 在屋里屋外摆东西：攻击键换成“放下”，摇杆和快捷栏照常能用。key 是手上那样，见 QuickBar。
+func show_siting(key: String) -> void:
+	_siting = key
 	ui.state.switch_mode(UIStateManager.Mode.BUILD)
+	ui.build.siting = true
 	ui.data.car_distance = -1
 
 

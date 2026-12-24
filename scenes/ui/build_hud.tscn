@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/ui/ui_touchable.gd" id="ui_touchable"]
 [ext_resource type="Script" path="res://scripts/ui/item_view.gd" id="item_view"]
 [ext_resource type="Script" path="res://scripts/ui/touch_button.gd" id="touch_button"]
+[ext_resource type="Script" path="res://scripts/ui/hotbar.gd" id="hotbar"]
 
 [sub_resource type="StyleBoxEmpty" id="e"]
 
@@ -257,62 +258,108 @@ look = 1
 font_size = 34
 size_flags_horizontal = 3
 
-[node name="PlaceButtons" type="VBoxContainer" parent="."]
+[node name="PlaceButtons" type="Control" parent="."]
 unique_name_in_owner = true
 mouse_filter = 2
 layout_mode = 1
-anchors_preset = 6
-anchor_left = 1.0
-anchor_top = 0.5
+anchors_preset = 15
 anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -200.0
-grow_horizontal = 0
+anchor_bottom = 1.0
+grow_horizontal = 2
 grow_vertical = 2
 visible = false
-theme_override_constants/separation = 16
-
-[node name="Rotate" type="PanelContainer" parent="PlaceButtons"]
-unique_name_in_owner = true
-script = ExtResource("touch_button")
-mouse_filter = 2
-layout_mode = 2
-size_flags_horizontal = 8
-custom_minimum_size = Vector2(136, 136)
-text = "旋转"
-glyph = "rotate"
-look = 0
-font_size = 26
-icon_size = 60
 
 [node name="Confirm" type="PanelContainer" parent="PlaceButtons"]
 unique_name_in_owner = true
 script = ExtResource("touch_button")
 mouse_filter = 2
-layout_mode = 2
-size_flags_horizontal = 8
-custom_minimum_size = Vector2(164, 164)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -252.0
+offset_top = -256.0
+offset_right = -20.0
+offset_bottom = -24.0
+custom_minimum_size = Vector2(232, 232)
+shape = 1
 text = "放下"
 glyph = "confirm"
 look = 1
-font_size = 26
-icon_size = 60
+font_size = 40
+icon_size = 104
+
+[node name="Rotate" type="PanelContainer" parent="PlaceButtons"]
+unique_name_in_owner = true
+script = ExtResource("touch_button")
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -396.0
+offset_top = -296.0
+offset_right = -276.0
+offset_bottom = -176.0
+custom_minimum_size = Vector2(120, 120)
+shape = 1
+text = "转一下"
+glyph = "rotate"
+look = 0
+font_size = 24
+icon_size = 54
 
 [node name="Remove" type="PanelContainer" parent="PlaceButtons"]
 unique_name_in_owner = true
 script = ExtResource("touch_button")
 mouse_filter = 2
-layout_mode = 2
-size_flags_horizontal = 8
-custom_minimum_size = Vector2(136, 136)
-text = "取消"
-glyph = "cancel"
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -396.0
+offset_top = -150.0
+offset_right = -276.0
+offset_bottom = -30.0
+custom_minimum_size = Vector2(120, 120)
+shape = 1
+text = "收回"
+glyph = "bag"
 look = 0
-font_size = 26
-icon_size = 60
+font_size = 24
+icon_size = 54
 
 [node name="PlaceExtra" type="VBoxContainer" parent="PlaceButtons"]
 unique_name_in_owner = true
 mouse_filter = 2
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -20.0
+offset_bottom = -284.0
+grow_horizontal = 0
+grow_vertical = 0
 theme_override_constants/separation = 10
+
+[node name="Bar" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+script = ExtResource("hotbar")
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+visible = false
