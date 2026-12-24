@@ -52,7 +52,7 @@ func _initialize() -> void:
 			turn = Basis.from_euler(Vector3(-0.40, 1.05, 0))
 		elif gear:
 			turn = Basis.from_euler(Vector3(-0.20, PI - 0.55, 0))
-		elif order[i].begins_with("body:"):
+		elif order[i].get_slice(":", 0) in ["body", "car", "wagon"]:
 			turn = Basis.from_euler(Vector3(-0.32, PI - 0.75, 0))
 		var reach := 0.0
 		for corner in 8:
