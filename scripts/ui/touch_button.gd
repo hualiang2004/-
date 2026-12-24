@@ -131,18 +131,20 @@ func is_held() -> bool:
 func touch_began(finger: int, _at: Vector2) -> void:
 	if disabled or _finger >= 0:
 		return
-	_finger = finger
-	_refresh()
-	held_changed.emit(true)
+	_hold(finger)
 	pressed.emit()
 
 
 func touch_ended(finger: int, _cancelled: bool) -> void:
-	if finger != _finger:
-		return
-	_finger = -1
+	if finger == _finger:
+		_hold(-1)
+
+
+## 换成这根手指按着，-1 是没人按。
+func _hold(finger: int) -> void:
+	_finger = finger
 	_refresh()
-	held_changed.emit(false)
+	held_changed.emit(finger >= 0)
 
 
 func _kind() -> Shape:

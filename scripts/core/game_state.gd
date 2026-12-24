@@ -175,8 +175,15 @@ func turret_gun() -> Weapon:
 func hold(index: int) -> bool:
 	if is_zombie or index == equipped or index < 0 or index >= weapons.size():
 		return false
-	equipped = index
+	take_up(index)
 	return true
+
+
+## 拿在手上，快捷栏里没有它就补进去。返回 false 表示快捷栏没地方了。
+func take_up(index: int) -> bool:
+	var before := "weapon:%d" % equipped
+	equipped = index
+	return quick.take_up(self, before)
 
 
 ## 把一把武器拆掉，随机收回一半部件。返回收回了什么。
@@ -277,7 +284,10 @@ func _forget_weapon(index: int) -> void:
 	elif turret_weapon > index:
 		turret_weapon -= 1
 	if equipped >= index:
+		var lost := equipped == index
 		equipped = maxi(equipped - 1, 0 if not weapons.is_empty() else -1)
+		if lost:
+			quick.take_up(self, "")
 
 
 # ---- 等级 ----
