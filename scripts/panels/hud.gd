@@ -457,6 +457,9 @@ func show_foes(camera: Camera3D, foes: Array[Zombie]) -> void:
 
 func _draw_foe_bars() -> void:
 	for bar in _foe_bars:
+		# 贴着镜头边缘的会投到很远的地方，画了也看不见。
+		if not _bars_layer.get_rect().has_point(bar[0]):
+			continue
 		var wide := 130.0 if bar[2] else 84.0
 		var at: Vector2 = bar[0] - Vector2(wide * 0.5, 6.0)
 		UiTheme.draw_bar(_bars_layer, Rect2(at, Vector2(wide, 9)), bar[1], UiTheme.DANGER)
