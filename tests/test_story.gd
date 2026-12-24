@@ -135,7 +135,11 @@ func _do_step(id: String) -> void:
 		"hut":
 			await _travel(WorldMap.LANDMARKS["camp_field"])
 			await _raise_car(2)
-			_check(state.build.has("workbench"), "合成炉跟着搬上了车")
+			_check(state.build.found.has("workbench"), "合成炉收进背包，等着在车里摆")
+			await _go_inside()
+			await _menu("build")
+			_check(await _build_item("facility:workbench") and state.build.has("workbench"), "合成炉在车里摆得下")
+			await _tap(main.hud.build_panel.button("done"))
 		"sturdy", "double", "fire_truck", "fort":
 			await _raise_car(state.build.car_level + 1)
 		"forge":
@@ -208,7 +212,24 @@ func _light(id: String) -> void:
 	while not state.lit.has(id) and clock < _LIMIT and failures < 12:
 		await _gather_for(state.build.project_left("tech:" + id, Tech.NODES[id]))
 		await _invest(id)
+	await _set_out()
 	print("  点亮%s：第 %.1f 分钟，拆了 %d 件，第 %d 天 %02d 点" % [Tech.title(id), clock / 60.0, state.salvaged, state.clock.day, int(state.clock.hour)])
+
+
+## 点亮了还在背包里的设施，在家就摆出来：篝火摆屋外，别的摆屋里。
+func _set_out() -> void:
+	for id in main.state.build.homestead.packed(main.state.lit):
+		for attempt in 3:
+			if not main.flow.is_on_foot() or main.state.clock.is_night() or main.player.position.distance_to(Shop.at("piles")) > 75.0:
+				return
+			var outside := id == "fire"
+			var stand := Shop.at("fire") if outside else Shop.at("straw") + Vector3(-1.4, 0, 0)
+			await _go_to(stand, func() -> bool: return Shop.is_inside(main.player.position) != outside and main.player.position.distance_to(stand) < 3.0)
+			if not main.flow.is_on_foot() or main.hud.is_dialog_open():
+				continue
+			if await _put_out(id):
+				print("  摆下%s：%s" % [Homestead.title(id), main.state.build.homestead.placed[id].origin])
+				break
 
 
 ## 车大了炮台也得跟上：4 级起至少两座，6 级起三座。
@@ -613,7 +634,13 @@ func _craft_weapon() -> void:
 		await _menu("weapon")
 	else:
 		await _go_outside()
-		await _go_to(Shop.at("forge"), func() -> bool: return main.shop.nearest(main.player.position) == "forge")
+		if not state.build.homestead.placed.has("forge"):
+			# 在外面点亮的还背着，回家摆下再用。
+			await _go_to(Shop.at("piles"), func() -> bool: return Shop.is_home(main.player.position))
+			await _set_out()
+			if not state.build.homestead.placed.has("forge"):
+				return
+		await _go_to(_station_at("forge"), func() -> bool: return main.shop.nearest(main.player.position) == "forge")
 		await _frame()
 		await _tap(main.hud.button("context"))
 	var panel := main.hud.forge_panel
@@ -675,8 +702,18 @@ func _use_factory() -> void:
 	var panel := main.hud.factory_panel
 	for id: String in Factory.MACHINES:
 		if not factory.owns(id):
-			if main.state.build.craft_problem(id) == "":
+			if main.state.build.found.has(id) or main.state.build.craft_problem(id) == "":
+				if not main.state.build.found.has(id):
+					await _tap(panel.machine_button(id))
+				# 做好了在背包里，再点一下就是拿去车里摆。
 				await _tap(panel.machine_button(id))
+				await _until_ready()
+				if main.build_mode.is_open():
+					var good := main.build_mode._held_problem() == ""
+					await _tap(main.hud.build_panel.button("confirm" if good else "cancel"))
+					await _tap(main.hud.build_panel.button("done"))
+					await _until_ready()
+				await _menu("factory")
 		elif main.state.build.body != "taxi" and factory.levels[id] < 3 and factory.upgrade_problem(id) == "":
 			await _tap(panel.machine_button(id))
 	for i in 3:
@@ -867,7 +904,7 @@ func _sleep_in_shop() -> void:
 			_push_stick(Vector3.ZERO)
 			await _seconds(0.5)
 		else:
-			await _go_to(Shop.at("straw"), func() -> bool: return main.shop.nearest(main.player.position) == "straw" or not state.lit.has("straw") and Shop.is_inside(main.player.position))
+			await _go_to(_station_at("straw"), func() -> bool: return main.shop.nearest(main.player.position) == "straw" or not state.lit.has("straw") and Shop.is_inside(main.player.position))
 			await _frame()
 	_push_stick(Vector3.ZERO)
 	await _until_ready()

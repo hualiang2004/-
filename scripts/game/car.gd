@@ -476,7 +476,7 @@ func slot_transform(slot: String, id: String) -> Transform3D:
 			var out := -1.0 if slot == "gun3" else 1.0
 			return Transform3D(Basis.IDENTITY, Vector3(out * (half + 0.55), _boxes[0].end.y + 0.1, outer_front() + 2.2))
 		"post1", "post2":
-			return Transform3D(Basis.IDENTITY, Camp.post_spot(camp_box(), _build.levels["lift"] > 0, int(slot.trim_prefix("post")) - 1) + Vector3.UP * Camp.POST_HEIGHT)
+			return Transform3D(Basis.IDENTITY, _build.camp.spots.get(slot, CampPlan.usual(slot)).at(camp_box()) + Vector3.UP * Camp.POST_HEIGHT)
 		"nose":
 			return Transform3D(Basis(Vector3.UP, PI), Vector3(0, middle_y - 0.25, outer_front()))
 		"rear":

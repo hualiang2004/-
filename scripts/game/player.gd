@@ -234,6 +234,11 @@ func view_yaw() -> float:
 	return deg_to_rad(_yaw)
 
 
+## 抬头是正的，低头是负的，单位是度。
+func view_pitch() -> float:
+	return _pitch
+
+
 ## 跳一下。车里、躺着、还没落地都跳不了，返回跳起来没有。
 func jump() -> bool:
 	if _inside or _resting or is_airborne() or not is_on_floor():

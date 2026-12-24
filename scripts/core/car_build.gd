@@ -32,8 +32,14 @@ var flags: Dictionary[String, bool] = {}
 var fitted: Dictionary[String, bool] = {}
 ## 解锁树上点亮了哪些，见 Tech。
 var lit: Dictionary[String, bool] = {}
-## 捡到但还没摆出来的装饰。
+## 背包里还没摆出来的摆设：捡到的、做好的、收起来的。
 var found: Dictionary[String, int] = {}
+## 背包里还没装上车的炮台和挂件，"编号/几级" -> 几件。
+var kits: Dictionary[String, int] = {}
+## 家里的工作台、炉子这些摆在哪儿。
+var homestead := Homestead.new()
+## 车外营地怎么摆。
+var camp := CampPlan.new()
 var levels: Dictionary[String, int] = {}
 var paint := 0
 ## 墙纸和地板的花色，见 Catalog。
@@ -70,10 +76,10 @@ func is_home() -> bool:
 	return stage == Stage.HOME
 
 
-## 点亮了新的节点，该白送的东西摆进车里。
+## 有了小屋又点亮了分解机，白送一台车上用的，放进背包。
 func on_tech() -> void:
-	if is_home() and lit.has("grinder"):
-		ensure_grinder()
+	if is_home() and lit.has("grinder") and not owns("grinder"):
+		gain_found("grinder")
 
 
 # ---- 推算出来的数值，不写进存档 ----
@@ -227,8 +233,10 @@ func slots() -> Array[String]:
 	# 车厢比刚换上时长多少，就多几个车顶位。
 	for i in clampi((rows() - Catalog.BODIES[body]["rows"]) / 2, 0, 2):
 		result.append("roof%d" % (i + 3))
-	for i in levels["posts"]:
-		result.append("post%d" % (i + 1))
+	# 炮架立起来了，上面才有炮位。
+	for id in CampPlan.pieces("posts", levels["posts"]):
+		if camp.has(id):
+			result.append(id)
 	if rooms()[-1] >= WAGON:
 		result.append("gun5")
 	return result
@@ -252,14 +260,84 @@ func custom_slot() -> String:
 	return ""
 
 
-## 有没有能展开的营地。护栏、灯这些有一样就算。
+## 有没有能展开的营地。护栏、灯这些摆好了一样就算。
 func has_camp() -> bool:
-	return levels.keys().any(func(track: String) -> bool: return levels[track] > 0 and Catalog.is_camp(track))
+	return not camp.is_empty()
 
 
-## 营地里某一样现在的数值，还没装时是 0。
+## 营地里某一样现在的数值，还没造或者还收在背包里时是 0。
 func camp_value(track: String, key: String) -> float:
-	return Catalog.TRACKS[track]["levels"][levels[track] - 1][key] if levels[track] > 0 else 0.0
+	return Catalog.TRACKS[track]["levels"][levels[track] - 1][key] if levels[track] > 0 and camp.has(track) else 0.0
+
+
+# ---- 背包里等着摆的 ----
+
+## 做好了、收起来了，还没摆出去的全部东西："哪一类:编号" -> 几件。
+## home 家里的设施    camp 营地    mount 炮台和挂件，编号是“哪种/几级”    facility 车里的摆设
+func packed() -> Dictionary[String, int]:
+	var result: Dictionary[String, int] = {}
+	for id in homestead.packed(lit):
+		result["home:" + id] = 1
+	for track in Catalog.TRACKS:
+		if Catalog.is_camp(track):
+			for id in CampPlan.pieces(track, levels[track]):
+				if not camp.has(id):
+					result["camp:" + id] = 1
+	for kit in kits:
+		result["mount:" + kit] = kits[kit]
+	for id in found:
+		result["facility:" + id] = found[id]
+	return result
+
+
+## 这样摆设有没有，摆着的和背包里的都算。
+func owns(id: String) -> bool:
+	return has(id) or found.get(id, 0) > 0
+
+
+## 背包里这件能不能拆成材料，key 见 packed()。
+func recycle_problem(key: String) -> String:
+	var id := key.get_slice(":", 1)
+	match key.get_slice(":", 0):
+		"mount":
+			return "" if kits.get(id, 0) > 0 else "背包里没有"
+		"facility":
+			if found.get(id, 0) == 0:
+				return "背包里没有"
+			return "只有这一件，留着吧" if Catalog.is_found_item(id) or id == "grinder" else ""
+	return "造好的营地和设施不能拆，收着就行"
+
+
+## 拆成材料，花了多少还多少。
+func recycle(key: String) -> bool:
+	if recycle_problem(key) != "":
+		return false
+	var id := key.get_slice(":", 1)
+	if key.begins_with("facility:"):
+		_take_one(found, id)
+		_refund(Catalog.FACILITIES[id])
+		return true
+	_take_one(kits, id)
+	var kind := id.get_slice("/", 0)
+	_refund(Catalog.MOUNTS[kind])
+	# 升级花掉的材料也还。
+	for level in range(1, int(id.get_slice("/", 1))):
+		_refund({"cost": _gun_price(kind, level)})
+	return true
+
+
+static func _take_one(stock: Dictionary[String, int], id: String) -> void:
+	stock[id] -= 1
+	if stock[id] <= 0:
+		stock.erase(id)
+
+
+## 收起营地里的一件。炮架上的炮台先拆下来，一起进背包。
+func take_camp(id: String) -> void:
+	if mounted.has(id):
+		_pack_mount(id)
+	camp.ring.erase(id)
+	camp.spots.erase(id)
 
 
 # ---- 材料 ----
@@ -363,15 +441,14 @@ func grow_to(level: int) -> Array[String]:
 	return []
 
 
-## 换车身：挂件退成材料，焊上去的部件原样退回；车里的东西照原样搬过去，
-## 靠哪边墙的还靠哪边墙，实在放不下的才拆掉退回。返回退回的部件。
+## 换车身：挂件收回背包，焊上去的部件原样退回；车里的东西照原样搬过去，
+## 靠哪边墙的还靠哪边墙，实在放不下的才收回背包。返回退回的部件。
 func _change_body(level: int) -> Array[String]:
 	var returned: Array[String] = []
-	# 炮台直接搬到新车上，其他挂件退成材料。
+	# 炮台直接搬到新车上，其他挂件收回背包，重新选地方装。
 	for slot: String in mounted.keys():
 		if not Catalog.is_gun(mounted[slot]):
-			_refund(Catalog.MOUNTS[mounted[slot]])
-			mounted.erase(slot)
+			_pack_mount(slot)
 	for piece in welded.pieces:
 		returned.append(piece.id)
 	welded.pieces.clear()
@@ -415,14 +492,7 @@ func _settle(items: Array[Placement], old_room: AABB) -> void:
 			if powered and place_problem(spot.id, spot.at, spot.turn, {}, spot.storey) == "":
 				placed.append(spot)
 			else:
-				_return_item(item.id)
-
-
-func _return_item(id: String) -> void:
-	if Catalog.is_found_item(id):
-		gain_found(id)
-	else:
-		_refund(Catalog.FACILITIES[id])
+				gain_found(item.id)
 
 
 # ---- 大工程：材料分很多次往里投 ----
@@ -477,35 +547,75 @@ func next_paint() -> void:
 
 # ---- 车外挂件 ----
 
+## 造不造得起，做好先进背包。
 func mount_problem(id: String) -> String:
-	if free_slot(id) == "":
-		return "没有空位，先拆下一件"
 	return _build_problem(Catalog.MOUNTS[id])
 
 
-func mount(id: String) -> bool:
+## 做一件挂件或者炮台，放进背包。
+func make_mount(id: String) -> bool:
 	if mount_problem(id) != "":
 		return false
 	_pay(Catalog.MOUNTS[id])
-	_fit(free_slot(id), id)
+	_gain_kit(id, 1)
 	return true
 
 
-func _fit(slot: String, id: String) -> void:
-	mounted[slot] = id
-	if Catalog.is_gun(id):
-		gun_levels[slot] = 1
+func _gain_kit(id: String, level: int) -> void:
+	var kit := "%s/%d" % [id, level]
+	kits[kit] = kits.get(kit, 0) + 1
+
+
+## 背包里这种挂件级别最高的一件，没有返回空。
+func best_kit(id: String) -> String:
+	var best := ""
+	for kit in kits:
+		if kit.get_slice("/", 0) == id and (best == "" or int(kit.get_slice("/", 1)) > int(best.get_slice("/", 1))):
+			best = kit
+	return best
+
+
+## 这种挂件现在能装在哪些位置上。
+func open_slots(id: String) -> Array[String]:
+	return slots().filter(func(slot: String) -> bool:
+		return not mounted.has(slot) and Catalog.slot_kind(slot) in Catalog.MOUNTS[id]["fits"])
+
+
+## 背包里的一件为什么装不到这个位置上。slot 空着就只问还有没有地方装。
+func fit_problem(kit: String, slot := "") -> String:
+	var id := kit.get_slice("/", 0)
+	if kits.get(kit, 0) == 0:
+		return "背包里没有"
+	if open_slots(id).is_empty():
+		return "没有空位，先拆下一件"
+	if slot != "" and not slot in open_slots(id):
+		return "这儿装不了"
+	return _power_problem(Catalog.MOUNTS[id])
+
+
+## 从背包里拿一件装到选好的位置上。
+func fit(kit: String, slot: String) -> bool:
+	if slot == "" or fit_problem(kit, slot) != "":
+		return false
+	_take_one(kits, kit)
+	mounted[slot] = kit.get_slice("/", 0)
+	if Catalog.is_gun(mounted[slot]):
+		gun_levels[slot] = int(kit.get_slice("/", 1))
+	return true
 
 
 # ---- 炮台 ----
 
 ## 升下一级的造价，满级是空的。
 func gun_cost(slot: String) -> Dictionary:
-	var level := gun_levels[slot]
+	return _gun_price(mounted[slot], gun_levels[slot])
+
+
+static func _gun_price(id: String, level: int) -> Dictionary:
 	if level > Catalog.GUN_COSTS.size():
 		return {}
 	var cost := {}
-	var base: Dictionary = Catalog.MOUNTS[mounted[slot]]["cost"]
+	var base: Dictionary = Catalog.MOUNTS[id]["cost"]
 	for material: String in base:
 		cost[material] = ceili(base[material] * Catalog.GUN_COSTS[level - 1])
 	return cost
@@ -540,22 +650,15 @@ func unmount_problem(slot: String) -> String:
 func unmount(slot: String) -> bool:
 	if not mounted.has(slot) or unmount_problem(slot) != "":
 		return false
-	_refund(Catalog.MOUNTS[mounted[slot]])
-	# 升级花掉的材料也还。
-	for level in range(1, gun_levels.get(slot, 1)):
-		gun_levels[slot] = level
-		_refund({"cost": gun_cost(slot)})
-	mounted.erase(slot)
-	gun_levels.erase(slot)
+	_pack_mount(slot)
 	return true
 
 
-## 这种挂件下一件会装在哪里，没有空位返回空。
-func free_slot(id: String) -> String:
-	for slot in slots():
-		if not mounted.has(slot) and Catalog.slot_kind(slot) in Catalog.MOUNTS[id]["fits"]:
-			return slot
-	return ""
+## 拆下来收进背包，炮台升过的级都还在。
+func _pack_mount(slot: String) -> void:
+	_gain_kit(mounted[slot], gun_levels.get(slot, 1))
+	mounted.erase(slot)
+	gun_levels.erase(slot)
 
 
 ## 这种挂件装在哪些位置上。
@@ -570,33 +673,27 @@ func has(id: String) -> bool:
 	return placed.any(func(item: Placement) -> bool: return item.id == id)
 
 
-## 有了分解机以后，车里总留着一台。实在放不下就先收起一件家具。
-func ensure_grinder() -> void:
-	while not has("grinder"):
-		var spot := suggest_anywhere("grinder")
-		if place_problem(spot.id, spot.at, spot.turn, {}, spot.storey) == "":
-			placed.append(spot)
-			return
-		if placed.is_empty():
-			return
-		_return_item(placed.pop_back().id)
-
-
-## 家里的合成炉搬上车，不收材料；摆不下就算了，之后还能自己造。
-func move_in(id: String) -> void:
-	var spot := suggest_anywhere(id)
-	if not has(id) and place_problem(spot.id, spot.at, spot.turn, {}, spot.storey) == "":
-		placed.append(spot)
-
-
 ## 只看造不造得起，不看位置。
 func craft_problem(id: String) -> String:
 	if Catalog.is_found_item(id):
-		return "" if found.get(id, 0) > 0 else "还没捡到"
-	if Catalog.is_machine(id):
-		if has(id):
-			return "已经有一台了，在“工坊”里升级"
+		return "这是捡来的，造不了"
+	if Catalog.is_machine(id) and owns(id):
+		return "已经有一台了，在“工坊”里升级" if has(id) else "已经有一台了，在背包里"
 	return _build_problem(Catalog.FACILITIES[id])
+
+
+## 做一件摆设，放进背包。
+func craft(id: String) -> bool:
+	if craft_problem(id) != "":
+		return false
+	_pay(Catalog.FACILITIES[id])
+	gain_found(id)
+	return true
+
+
+## 背包里有没有、带不带得动，不看位置。
+func carry_problem(id: String) -> String:
+	return _power_problem(Catalog.FACILITIES[id]) if found.get(id, 0) > 0 else "背包里没有"
 
 
 ## 差这么一点点不计较。
@@ -687,15 +784,11 @@ func riders(index: int) -> Array[int]:
 	return result
 
 
+## 从背包里拿一件摆进车里。
 func place(id: String, at: Vector3, turn: float, storey := 0) -> bool:
-	if craft_problem(id) != "" or place_problem(id, at, turn, {}, storey) != "":
+	if carry_problem(id) != "" or place_problem(id, at, turn, {}, storey) != "":
 		return false
-	if Catalog.is_found_item(id):
-		found[id] -= 1
-		if found[id] == 0:
-			found.erase(id)
-	else:
-		_pay(Catalog.FACILITIES[id])
+	_take_one(found, id)
 	placed.append(Placement.new(id, at, turn, storey))
 	return true
 
@@ -735,12 +828,10 @@ func move_problem(index: int, at: Vector3, turn: float) -> String:
 
 
 func remove_problem(index: int) -> String:
-	if placed[index].id == "grinder":
-		return "车上得留一台分解机"
 	return _removal_problem(Catalog.FACILITIES[placed[index].id])
 
 
-## 收起一件，台面上的小东西一起收回去。
+## 收回背包，台面上的小东西一起收。
 func remove(index: int) -> bool:
 	if remove_problem(index) != "":
 		return false
@@ -749,7 +840,7 @@ func remove(index: int) -> bool:
 	gone.sort()
 	gone.reverse()
 	for i in gone:
-		_return_item(placed.pop_at(i).id)
+		gain_found(placed.pop_at(i).id)
 	return true
 
 
@@ -840,11 +931,11 @@ func to_dict() -> Dictionary:
 			"turn": snappedf(item.turn, 0.01), "off": item.off, "storey": item.storey})
 	return {"car_level": car_level, "kept": [kept_rows, kept_storeys], "fitted": fitted.keys(), "lit": lit.keys(), "welded": welded.to_array(), "materials": materials, "found": found, "levels": levels, "paint": paint,
 		"wallpaper": wallpaper, "flooring": flooring, "invested": invested, "hitched": hitched,
-		"mounted": mounted, "guns": gun_levels, "placed": items}
+		"mounted": mounted, "guns": gun_levels, "placed": items, "kits": kits, "homestead": homestead.to_dict(), "camp": camp.to_dict()}
 
 
 ## JSON 里的数字都是小数，这里转回整数。认不出的编号跳过；
-## 放不下的东西退回材料，不让一条坏数据毁掉整个存档。
+## 放不下的东西收回背包，不让一条坏数据毁掉整个存档。
 static func from_dict(data: Dictionary) -> CarBuild:
 	var build := CarBuild.new()
 	build.placed.clear()
@@ -888,6 +979,13 @@ static func from_dict(data: Dictionary) -> CarBuild:
 	for id: String in stock:
 		if Catalog.FACILITIES.has(id) and int(stock[id]) > 0:
 			build.found[id] = int(stock[id])
+	var spare := _section(data, "kits")
+	for kit: String in spare:
+		var kind := kit.get_slice("/", 0)
+		if Catalog.MOUNTS.has(kind) and int(spare[kit]) > 0:
+			build.kits["%s/%d" % [kind, clampi(int(kit.get_slice("/", 1)), 1, Catalog.GUN_POWER.size() if Catalog.is_gun(kind) else 1)]] = int(spare[kit])
+	build.homestead.load_dict(data.get("homestead"), build.lit)
+	build.camp.load_dict(data.get("camp"), build.levels)
 	build.mounted.clear()
 	build.gun_levels.clear()
 	var fitted := _section(data, "mounted")
@@ -922,7 +1020,7 @@ static func from_dict(data: Dictionary) -> CarBuild:
 			if build.place_problem(spot.id, spot.at, spot.turn, {}, spot.storey) == "":
 				build.placed.append(spot)
 			else:
-				build._return_item(spot.id)
+				build.gain_found(spot.id)
 	build.placed.sort_custom(func(a: Placement, b: Placement) -> bool: return fresh.find(a) < fresh.find(b))
 	build.on_tech()
 	return build
@@ -993,9 +1091,12 @@ func _build_problem(info: Dictionary, project := "") -> String:
 	var short := cost_problem(info.get("cost", {}))
 	if short != "":
 		return short
-	if power_used() - mini(0, info.get("power", 0)) > power_supply():
-		return "供电不够，先装电瓶组或太阳能板"
 	return ""
+
+
+## 做的时候不看电，摆上去、装上去的时候才看。
+func _power_problem(info: Dictionary) -> String:
+	return "供电不够，先装电瓶组或太阳能板" if power_used() - mini(0, info.get("power", 0)) > power_supply() else ""
 
 
 static func _needs_car(level: int) -> String:

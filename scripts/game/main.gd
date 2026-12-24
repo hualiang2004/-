@@ -36,6 +36,9 @@ var state: GameState
 ## 正在黑屏切换，期间不接受输入。
 var switching := false
 
+## 在屋里屋外摆工作台、炉子这些。
+var placer := Placer.new()
+
 var _noise := FastNoiseLite.new()
 var _hud_feed := HudFeed.new(self)
 ## 正在拆的物件编号。
@@ -125,6 +128,14 @@ func _ready() -> void:
 		_save())
 	build_mode.closed.connect(_close_garage)
 	build_mode.weld_requested.connect(_open_welding)
+	add_child(placer)
+	placer.setup(self)
+	placer.finished.connect(_on_station_placed)
+	hud.bag_panel.place_pressed.connect(place_kit)
+	hud.bag_panel.pack_pressed.connect(func(id: String) -> void:
+		state.build.homestead.take(id)
+		shop.refresh()
+		_save())
 	workshop.changed.connect(_save)
 	forge.changed.connect(_save)
 	forge.closed.connect(_close_garage)
@@ -192,8 +203,9 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer]:
 		part.set("state", state)
+	placer.drop()
 	gunner.stop()
 	driver.active = false
 	driver.route.clear()
@@ -270,6 +282,9 @@ func _process(delta: float) -> void:
 		return
 	var running := not switching and not hud.is_blocking()
 	match flow.state:
+		GameFlow.State.EXPLORING when running and placer.is_active():
+			battle.tick(delta)
+			placer.tick()
 		GameFlow.State.EXPLORING when running:
 			battle.tick(delta)
 			_salvage(delta)
@@ -722,10 +737,10 @@ func _use_station(id: String) -> void:
 		"bench":
 			_on_action("tree")
 		"straw":
-			var bed := Shop.at("straw")
+			var bed := state.build.homestead.placed["straw"]
 			_stop_salvage()
 			_unload_bag()
-			player.lie_down(bed + Vector3(0, 0.50, 0.85), 0.0)
+			player.lie_down(bed * Vector3(0, 0.50, 0.85), rad_to_deg(bed.basis.get_euler().y))
 			_lying = true
 			hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身")
 		"furnace", "grinder":
@@ -764,8 +779,12 @@ func _fit_next_part() -> void:
 	_save()
 
 
-## 投料。car 是升车，wagon 是加车厢，别的是工坊节点。
+## 投料。car 是升车，wagon 是加车厢，别的是工坊节点。点亮过的设施再点就是摆放。
 func _on_invest(id: String) -> void:
+	if state.lit.has(id) and Homestead.of_node(id) != "":
+		hud.tech_panel.close()
+		place_kit("home:" + Homestead.of_node(id))
+		return
 	if id == Garage.CAR or id == Garage.WAGON:
 		_invest_car(id)
 		return
@@ -831,6 +850,8 @@ func _on_lit(id: String) -> void:
 	Sounds.buzz(80)
 	hud.show_alert("点亮：%s" % Tech.title(id))
 	hud.show_toast(Tech.NODES[id]["gives"])
+	if state.build.homestead.packed(state.lit).has(Homestead.of_node(id)):
+		hud.show_toast("%s做好了，在背包里。点“摆放”，自己挑个地方" % Homestead.title(Homestead.of_node(id)))
 	shop.refresh()
 	player.set_look(state)
 	if state.build.stage != CarBuild.Stage.PARTS:
@@ -852,6 +873,44 @@ func _show_new_car(stage: CarBuild.Stage) -> void:
 		car.show_interior(false)
 		if state.build.stage != CarBuild.Stage.PARTS and car.covers(player.position, 0.4):
 			player.position = car.push_out(player.position, 0.5)
+
+
+# ---- 自己选地方摆 ----
+
+## 把背包里的一件拿出来摆，key 见 CarBuild.packed()。家里的设施在外面边走边挑，别的到改造界面里摆。
+func place_kit(key: String) -> void:
+	if switching:
+		return
+	var id := key.get_slice(":", 1)
+	if key.begins_with("home:"):
+		if flow.state != GameFlow.State.EXPLORING:
+			hud.show_toast("先下车，再找地方摆")
+			return
+		_stop_salvage()
+		if player.is_resting():
+			player.get_up()
+		placer.start(id)
+		return
+	if not state.build.is_home():
+		hud.show_toast("车有了小屋才能装")
+		return
+	if flow.is_on_foot() and not _near_car():
+		hud.show_toast("走到车边再摆")
+		return
+	_open_garage(false, false, key)
+
+
+func _on_station_placed(id: String, placed: bool) -> void:
+	Sounds.play("weld" if placed else "tap", -6.0)
+	if placed:
+		Sounds.buzz(40)
+		var at := state.build.homestead.placed[id].origin
+		effects.ring(at + Vector3.UP * 0.1, 1.4, Shapes.BLUE_GLOW)
+		if player.is_outside() and player._is_blocked(player.position):
+			player.position = world.grid.way_out(player.position)
+	else:
+		hud.show_toast("%s收在背包里，随时能再摆" % Homestead.title(id))
+	_save()
 
 
 # ---- 掉在地上的包 ----
@@ -1048,7 +1107,7 @@ func _unload_bag() -> void:
 		poured.append("%d 件大件" % moved.size())
 	if not poured.is_empty():
 		Sounds.play("clank", -6.0)
-		hud.show_toast("%s倒进料堆%s" % ["和".join(poured), "，分解机开始干活" if state.lit.has("grinder") and not moved.is_empty() else ""])
+		hud.show_toast("%s倒进料堆%s" % ["和".join(poured), "，分解机开始干活" if state.factory.owns("grinder") and not moved.is_empty() else ""])
 	_full_warned = _full_warned and state.is_loaded()
 	if state.is_loaded() and not _full_warned:
 		_full_warned = true
@@ -1132,17 +1191,15 @@ func _announce_level(before: int) -> void:
 
 
 func _on_machine_built(id: String) -> void:
-	var build := state.build
-	var problem := build.craft_problem(id)
-	var spot := build.suggest_anywhere(id)
-	if problem == "" and not build.place(id, spot.at, spot.turn, spot.storey):
-		hud.show_toast("车里放不下了，先在“装修”里腾块地方")
-	if problem == "" and build.has(id):
-		car.rebuild(build, state.turret_gun())
-		if not player.is_outside():
-			player.get_up()
-			player.position = car.free_spot(player.position)
-	_factory_done(build.has(id))
+	if state.build.found.has(id):
+		hud.factory_panel.close()
+		place_kit("facility:" + id)
+		return
+	var done := state.build.craft(id)
+	if done:
+		hud.show_toast("%s做好了，在背包里。点“摆放”，在车里挑个地方" % Catalog.FACILITIES[id]["name"])
+		hud.factory_panel.refresh(state)
+	_factory_done(done)
 
 
 func _factory_done(done: bool) -> void:
@@ -1154,7 +1211,7 @@ func _factory_done(done: bool) -> void:
 ## 离开的这段时间工坊没停，告诉玩家攒了多少。
 func _welcome_back(seconds: float) -> void:
 	seconds = minf(seconds, GameState.MAX_AWAY)
-	if seconds < 90.0 or flow.is_moving() or not state.lit.has("grinder"):
+	if seconds < 90.0 or flow.is_moving() or not state.factory.owns("grinder"):
 		return
 	var before := state.factory.level()
 	var made := state.factory.catch_up(seconds, state)
@@ -1247,7 +1304,7 @@ func _on_player_down() -> void:
 		if home:
 			_sit_inside()
 		else:
-			_stand_at(Shop.at("straw") + Vector3(-1.6, 0, -1.2), 90.0)
+			_stand_at(world.grid.way_out(Shop.at("straw") + Vector3(-1.6, 0, -1.2)), 90.0)
 		_arrive_here(home)
 		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
 			"车" if home else "家", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
@@ -1584,8 +1641,8 @@ func _target_position() -> Variant:
 
 # ---- 改造和拼装 ----
 
-## decorating 是从“装修”进来的：直接翻到家具那一页，站在原地看。
-func _open_garage(weapon_mode: bool, decorating := false) -> void:
+## decorating 是从“装修”进来的：直接翻到家具那一页，站在原地看。kit 是要从背包里拿出来摆的那件。
+func _open_garage(weapon_mode: bool, decorating := false, kit := "") -> void:
 	if not flow.try_go(GameFlow.State.BUILDING):
 		return
 	_switch(func() -> void:
@@ -1594,6 +1651,9 @@ func _open_garage(weapon_mode: bool, decorating := false) -> void:
 		_car_level = state.build.car_level
 		if weapon_mode:
 			forge.open()
+		elif kit != "":
+			build_mode.open()
+			build_mode.hold_kit(kit)
 		elif decorating:
 			build_mode.open(BuildMode.Tab.SURVIVE)
 		else:
@@ -1905,5 +1965,5 @@ func _context_text() -> String:
 		return "装上" + Tech.CAR_PARTS[state.next_car_part()]["name"]
 	var station := shop.nearest(player.position)
 	if station != "":
-		return Shop.STATIONS[station]["action"]
+		return Shop.ACTIONS[station]
 	return "上车" if _near_car() and state.build.is_home() else ""
