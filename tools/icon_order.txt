@@ -165,6 +165,17 @@ supply:repair
 supply:food
 supply:attack
 supply:swap
+supply:antibody
+gem:pierce
+gem:leech
+gem:quick
+gem:blast
+gem:crit
+gem:zap
+plan:riot_maul
+plan:fang_gloves
+plan:oil_thrower
+plan:zero_arc
 stat:body
 stat:power
 stat:aim

@@ -11,6 +11,11 @@ func run() -> void:
 	_test_budget()
 	_test_people()
 	_test_gear()
+	# 开头那一刻场景树还没转起来，人不算在世界里。
+	await tree.process_frame
+	_test_sway()
+	_test_bosses()
+	_test_trophies()
 
 
 func _test_shapes() -> void:
@@ -118,3 +123,144 @@ func _test_gear() -> void:
 		problems.append("脱不下来")
 	actor.free()
 	_check(problems.is_empty(), "七件防具都能穿能脱：%s" % [problems])
+
+
+## 主角的惯性：起步往前倾，头发会甩但甩不过头，站着不动时脚不离地，跳起来有腾空和落地，传送和变丧尸不会甩飞。
+func _test_sway() -> void:
+	var actor := ActorModel.new("hero")
+	tree.root.add_child(actor)
+	var bones := actor._skeleton
+	var root := bones.find_bone("hips")
+	var step := func(speed: float, seconds: float, up := 0.0) -> Dictionary:
+		var seen := {"ahead": -9.0, "behind": 9.0, "hair": 0.0, "low": 9.0, "high": -9.0}
+		for i in int(seconds * 60.0):
+			actor.position += Vector3(0, up, -speed) / 60.0
+			actor.animate(1.0 / 60.0, speed)
+			var lean := -bones.get_bone_global_pose(root).basis.y.z
+			seen["ahead"] = maxf(seen["ahead"], lean)
+			seen["behind"] = minf(seen["behind"], lean)
+			for title: String in BodySway._LOOSE:
+				var angle := bones.get_bone_pose_rotation(bones.find_bone(title)).get_angle()
+				seen["hair"] = maxf(seen["hair"], angle)
+				if angle > BodySway._LOOSE[title][5] + 0.01:
+					seen["wild"] = title
+			for side: String in ["foot_L", "foot_R"]:
+				var ankle := bones.get_bone_global_pose(bones.find_bone(side)).origin.y
+				seen["low"] = minf(seen["low"], ankle)
+				seen["high"] = maxf(seen["high"], ankle)
+		return seen
+	var idle: Dictionary = step.call(0.0, 1.0)
+	_check(idle["high"] - idle["low"] < 0.03, "站着不动脚不离地：%s" % [idle])
+	var go: Dictionary = step.call(4.6, 0.4)
+	_check(go["ahead"] > idle["ahead"] + 0.02 and go["hair"] > 0.15, "起步往前倾，头发跟着甩：%s" % [go])
+	# 跑的时候上臂贴着身子前后摆，不往两边张，和同侧的腿一前一后；起步、停下没有一帧跳过去的。
+	var wide := 0.0
+	var together := 0
+	var jumpy := 0.0
+	var last: Array[Quaternion] = []
+	for i in 180:
+		var speed := 4.6 if i < 120 else 0.0
+		actor.position.z -= speed / 60.0
+		actor.animate(1.0 / 60.0, speed)
+		var chest_turn := bones.get_bone_global_pose(2).basis.inverse()
+		var down := Vector3(ActorModel._DOWN.x * -1.0, ActorModel._DOWN.y, 0.0)
+		var arm := chest_turn * (bones.get_bone_global_pose(10).basis * down)
+		var knee := bones.get_bone_global_pose(14).origin.z - bones.get_bone_global_pose(8).origin.z
+		var elbow := bones.get_bone_global_pose(11).origin.z - bones.get_bone_global_pose(5).origin.z
+		if i > 30 and i < 120:
+			wide = maxf(wide, rad_to_deg(asin(clampf(arm.x, -1.0, 1.0))))
+			together += int(knee * elbow > 0.004)
+		for bone in 16:
+			var now := bones.get_bone_pose_rotation(bone)
+			if last.size() == 16 and i > 118:
+				jumpy = maxf(jumpy, rad_to_deg(last[bone].angle_to(now)))
+			if last.size() < 16:
+				last.append(now)
+			else:
+				last[bone] = now
+	_check(wide < 20.0 and together < 10, "跑步胳膊前后摆，不往外张：外张 %.0f 度，同手同脚 %d 帧" % [wide, together])
+	_check(jumpy < 30.0, "停下时不跳帧：%.0f 度" % jumpy)
+	step.call(4.6, 1.0)
+	var halt: Dictionary = step.call(0.0, 0.6)
+	_check(halt["behind"] < idle["behind"] - 0.01, "急停往后仰：%s" % [halt])
+	step.call(0.0, 2.0)
+	actor.stand(false)
+	var jump: Dictionary = step.call(0.0, 0.3, 4.0)
+	var flying := actor._sway.air
+	var fall: Dictionary = step.call(0.0, 0.3, -4.0)
+	actor.stand(true)
+	var crouched := bones.get_bone_pose_position(0).y
+	for i in 12:
+		step.call(0.0, 1.0 / 60.0)
+		crouched = minf(crouched, bones.get_bone_pose_position(0).y)
+	_check(flying > 0.9 and crouched < bones.get_bone_rest(0).origin.y - 0.03, "跳起来腾空，落地蹲一下：%.2f %.3f" % [flying, crouched])
+	step.call(0.0, 2.0)
+	actor.position += Vector3(300, 0, 300)
+	var moved: Dictionary = step.call(0.0, 0.2)
+	_check(moved["hair"] < 0.2, "传送不算惯性：%s" % [moved])
+	for seen: Dictionary in [go, halt, jump, fall, moved]:
+		_check(not seen.has("wild"), "头发和背包甩不过头：%s" % [seen])
+	actor.set_look("zombie_hero")
+	step.call(2.0, 0.2)
+	actor.set_look("hero")
+	step.call(0.0, 0.2)
+	actor.fall_down()
+	step.call(0.0, 0.5)
+	actor.free()
+	var wolf := ActorModel.new("wolf")
+	_check(wolf._sway == null, "只有主角算惯性")
+	wolf.free()
+
+
+## 六个首领：每招都能演完，三档破损都换得了样子，要害的位置在身上。
+func _test_bosses() -> void:
+	var problems: Array[String] = []
+	for kind in ActorModel.BOSSES:
+		var actor := ActorModel.new(kind)
+		tree.root.add_child(actor)
+		var lumps: Dictionary = (load("res://assets/people/%s.res" % kind) as ArrayMesh).get_meta("parts")
+		var looks := {}
+		for stage in 3:
+			actor.hurt(stage)
+			looks[actor._mesh.mesh] = true
+			for lump in actor._boss.hidden():
+				if not lumps.has(lump):
+					problems.append("%s 没有 %s 这一块" % [kind, lump])
+		if looks.size() < 2:
+			problems.append("%s 打伤了看不出来" % kind)
+		for title: String in BossActs.ACTS[kind]:
+			actor.act(title, 0.4)
+			var raised := 0.0
+			for i in 90:
+				actor.animate(1.0 / 30.0, 0.0)
+				raised = maxf(raised, actor._hips.y)
+			if actor._boss.is_busy() or raised > 0.6:
+				problems.append("%s 的 %s 收不了招或者飞得太高：%.2f" % [kind, title, raised])
+			actor.act(title, 0.4)
+			actor.animate(0.1, 0.0)
+			actor.stun(0.3)
+			for i in 20:
+				actor.animate(1.0 / 30.0, 0.0)
+			if actor._boss.is_busy():
+				problems.append("%s 晕倒时 %s 没打断" % [kind, title])
+		actor.act("没有这一招", 0.4)
+		for spot: String in ["mouth", "back", "shield", "chest"]:
+			if actor.anchor(spot).distance_to(Vector3(0, 0.8, 0)) > 0.8:
+				problems.append("%s 的 %s 不在身上：%s" % [kind, spot, actor.anchor(spot)])
+		actor.free()
+	_check(problems.is_empty(), "六个首领的招式、破损和要害：%s" % [problems])
+	var plain := ActorModel.new("walker")
+	plain.act("smash")
+	plain.stun(1.0)
+	plain.hurt(2)
+	plain.free()
+
+
+## 首领掉的武器按图纸有自己的样子，不超面数。
+func _test_trophies() -> void:
+	var plain := Weapon.of(Array(Trophies.PLANS["riot_maul"], TYPE_STRING, "", null))
+	_check(Trophies.weapon_parts("", plain).is_empty() and not WeaponModels.parts_of(plain).is_empty(), "平常的武器不变样")
+	for id in Trophies.PLANS:
+		var made := Shapes.merge(Trophies.weapon_parts(id, Weapon.of(Array(Trophies.PLANS[id], TYPE_STRING, "", null))), false)
+		var faces := made.get_faces().size() / 3
+		_check(faces > 100 and faces <= _MAX_TRIANGLES, "%s 的外形：%d 面" % [id, faces])
