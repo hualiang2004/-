@@ -191,6 +191,12 @@ func set_look(state: GameState) -> void:
 	model.wear(state.worn.get("head", ""), state.worn.get("body", ""))
 
 
+## 砍树时手里换成斧头，有了电锯就换电锯，砍完再拿回自己的武器。level 是工具几级。
+func take_axe(level: int) -> void:
+	var parts: Array[String] = ["engine" if level >= 3 else "plank", "saw_blade"]
+	model.hold(Weapon.of(parts))
+
+
 func set_flashlight(on: bool) -> void:
 	_torch.visible = on
 

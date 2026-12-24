@@ -25,6 +25,8 @@ const _ROLL := 2.6
 const _STIFF := 190.0
 const _DAMP := 7.5
 const _FLICKER := 0.55
+## 车体剩这么多以下开始冒烟，越少越浓；一半以后带火星，挨打时晃得更狠、灯灭得更久。
+const _HURT_FROM := 0.55
 
 @export var battle: Battle
 @export var car: Car
@@ -48,6 +50,9 @@ var _eyes := MultiMeshInstance3D.new()
 var _pairs: Array[Dictionary] = []
 var _eyes_shown := 0.0
 var _random := RandomNumberGenerator.new()
+var _smoke := _plume(Color(0.10, 0.09, 0.09, 0.55), 26, 3.0, 1.1)
+var _sparks := _plume(Color(2.4, 0.9, 0.2), 14, 0.9, 0.07)
+var _groan_left := 0.0
 
 
 func _ready() -> void:
@@ -71,6 +76,8 @@ func _ready() -> void:
 	_eyes.visible = false
 	top_level = true
 	add_child(_eyes)
+	add_child(_smoke)
+	add_child(_sparks)
 	battle.car_struck.connect(_on_car_struck)
 	battle.ticked.connect(tick)
 
@@ -214,16 +221,90 @@ func _on_car_struck(at: Vector3, strength: float) -> void:
 	var pose := car.transform if _hit_wagon < 0 else car.tow.bodies[_hit_wagon].transform
 	var way := pose.basis.inverse() * (at - pose.origin)
 	var side := Vector2(-way.z / maxf(1.0, car.outline_box().size.z * 0.5), way.x / maxf(1.0, car.half_width())).limit_length(1.0)
-	_push += side * _ROLL * clampf(strength, 0.4, 1.6) * sqrt(_STIFF)
-	_push = _push.limit_length(_ROLL * 2.0 * sqrt(_STIFF))
-	_flicker_left = _FLICKER
+	var worse := 1.0 + wound() * 1.2
+	_push += side * _ROLL * clampf(strength, 0.4, 1.6) * worse * sqrt(_STIFF)
+	_push = _push.limit_length(_ROLL * 2.0 * worse * sqrt(_STIFF))
+	_flicker_left = _FLICKER * worse
+	if wound() > 0.0:
+		# 铁皮撕开的声音，越烂越响。
+		Sounds.play_at("break", at, lerpf(-14.0, 0.0, wound()), 0.2)
+		battle.effects.burst(at, Shapes.WARM_GLOW, 2 + roundi(wound() * 6.0), 0.05)
 	if not player.is_outside():
-		player.shake(0.35 * strength)
-		Sounds.buzz(25)
+		player.shake(0.35 * strength * worse)
+		Sounds.buzz(25 + roundi(wound() * 45.0))
+
+
+## 车有多惨：0 是没事，1 是下一口就散架。
+func wound() -> float:
+	if battle.state == null or battle.state.build.stage == CarBuild.Stage.PARTS:
+		return 0.0
+	return clampf(1.0 - battle.state.car_health / (battle.state.build.durability() * _HURT_FROM), 0.0, 1.0)
+
+
+## 车头冒烟、掉火星，隔一会儿呻吟一声。修好了就停。
+func _run_wound(delta: float) -> void:
+	var bad := wound()
+	_smoke.emitting = bad > 0.0
+	_sparks.emitting = bad > 0.5
+	if bad <= 0.0:
+		return
+	var box := car.outline_box()
+	_smoke.global_position = car.to_global(Vector3(box.get_center().x + car.half_width() * 0.5, 1.1, box.position.z + 0.4))
+	_sparks.global_position = _smoke.global_position
+	_smoke.color.a = lerpf(0.18, 0.6, bad)
+	_smoke.scale_amount_max = lerpf(0.8, 1.7, bad)
+	_groan_left -= delta
+	if _groan_left <= 0.0:
+		_groan_left = randf_range(3.0, 6.0) * lerpf(1.6, 0.6, bad)
+		if bad > 0.4 and battle.is_night():
+			Sounds.play_at("clank", _smoke.global_position, lerpf(-14.0, -4.0, bad), 0.35)
+			_flicker_left = maxf(_flicker_left, 0.25)
+
+
+## 一股往上飘的烟或者火星。
+static func _plume(color: Color, amount: int, seconds: float, size: float) -> CPUParticles3D:
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color(1, 1, 1, 0))
+	var dot := GradientTexture2D.new()
+	dot.gradient = fade
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	dot.width = 32
+	dot.height = 32
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.vertex_color_use_as_albedo = true
+	paint.albedo_texture = dot
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var card := QuadMesh.new()
+	card.size = Vector2.ONE * size
+	card.material = paint
+	var plume := CPUParticles3D.new()
+	plume.mesh = card
+	plume.amount = amount
+	plume.lifetime = seconds
+	plume.emitting = false
+	plume.color = color
+	plume.color_ramp = fade
+	plume.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	plume.emission_sphere_radius = 0.25
+	plume.direction = Vector3.UP
+	plume.spread = 16.0
+	plume.gravity = Vector3(0.25, 0.5, 0.1)
+	plume.initial_velocity_min = 1.2
+	plume.initial_velocity_max = 2.4
+	plume.scale_amount_min = 0.5
+	plume.scale_amount_max = 1.2
+	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return plume
 
 
 ## 每帧把车晃回来，车开着的时候不晃。
 func _process(delta: float) -> void:
+	_run_wound(delta)
 	_push -= (tilt * _STIFF + _push * _DAMP) * minf(delta, 0.03)
 	tilt += _push * minf(delta, 0.03)
 	if tilt.length_squared() + _push.length_squared() * 0.001 < 0.0004:

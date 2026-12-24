@@ -53,11 +53,11 @@ func _begin() -> void:
 
 ## 玩到哪一步为止。
 func _goal() -> String:
-	return "camp"
+	return "farm"
 
 
 func _finish() -> void:
-	_check(main.state.step >= Quests.index_of("camp"), "机器人能从家里醒来，开车出城，守住第一波尸潮")
+	_check(main.state.step >= Quests.index_of("farm"), "机器人能从家里醒来，开车出城，守住第一波尸潮")
 	_check(_faints <= 3, "昏倒 %d 次" % _faints)
 	_report()
 

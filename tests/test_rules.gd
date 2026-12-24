@@ -110,6 +110,9 @@ func _test_foes() -> void:
 				seen[kind] = true
 	_check(seen.size() == Foes.ALL.size(), "十种丧尸都会来：%s" % [seen.keys()])
 	_check(not "riot" in Foes.wave(0, 0, 60, false) and Foes.toughness(5) > Foes.toughness(1), "头一夜没有防暴尸，往后越来越硬")
+	var hats := range(3).map(func(wave: int) -> int: return Foes.wave(0, wave, 4, false).count("worker"))
+	_check(hats.max() <= 2 and hats.max() > 0, "头一回守车，一波最多两只安全帽：%s" % [hats])
+	_check(Quests.index_of("camp") < Quests.index_of("defend"), "先造护栏再守夜")
 	var state := _settled()
 	var first := state.night_waves()
 	state.threat = 6

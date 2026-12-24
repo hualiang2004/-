@@ -882,7 +882,8 @@ func night_waves() -> Array[int]:
 		return waves
 	var strength := maxi(2, 2 + floori(mini(danger(), 12) * 1.4) + bigger - leniency() * 2)
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
-	return [maxi(2, ceili(strength * 0.5)), strength, strength + 2]
+	# 头一回守车，最后一波也少一只。
+	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]
 
 
 func _has(id: String) -> bool:
