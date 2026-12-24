@@ -70,7 +70,7 @@ static func face(id: String) -> Texture2D:
 		return null
 	var look: String = id if ActorModel.LOOKS.has(id) else Bosses.ALL[id]["look"]
 	var beast: bool = ActorModel.LOOKS[look].get("beast", false)
-	return _booth._ask("face|" + look, SQUARE, Basis.from_euler(Vector3(-0.08, PI + (0.22 if beast else 0.45), 0)), _person.bind(look), _BUST_BEAST if beast else _BUST)
+	return _booth._ask("face|" + look, SQUARE, Basis.from_euler(Vector3(-0.08, PI + (0.22 if beast else 0.45), 0)), ActorModel.portrait.bind(look), _BUST_BEAST if beast else _BUST)
 
 
 ## 第几级的车。现在这一级拍的是自己改过的那辆，连同挂着的车厢；别的级别拍原样。
@@ -171,15 +171,6 @@ func _aim(turn: Basis, bust: float) -> void:
 	_camera.size = maxf(span.y, span.x * _room.size.y / _room.size.x) * 1.04
 	_camera.transform = Transform3D(turn, turn * ((low + high) * 0.5 + Vector3.BACK * (span.z * 0.5 + 5.0)))
 	_camera.far = span.z + 20.0
-
-
-## 人的原样，不带骨架：带着骨架会随机停在某个动作上，脸就歪了。
-static func _person(look: String) -> Node3D:
-	var title: String = ActorModel.LOOKS[look]["models"][0]
-	var body := MeshInstance3D.new()
-	body.mesh = load("res://assets/people/%s.res" % title)
-	body.material_override = ActorModel._paint(title)
-	return body
 
 
 ## 只要外壳，车厢里面不要。
