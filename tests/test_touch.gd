@@ -314,7 +314,8 @@ func _raise_car(level: int) -> void:
 
 
 func _test_change_body() -> void:
-	main.state.build.materials["steel"] = 0
+	for material: String in main.state.build.materials:
+		main.state.build.materials[material] = 0
 	await _menu("build")
 	var panel := main.hud.build_panel
 	await _pick("car:3")
@@ -322,7 +323,7 @@ func _test_change_body() -> void:
 	await _frame()
 	var covered := _covered(main.hud.ui)
 	_check(covered < 0.30, "改造界面打开详情后遮挡 %.1f%%" % (covered * 100.0))
-	_check(not panel._offer.can_act, "材料不够不能升级")
+	_check(not panel._offer.can_act, "手上一样材料都没有就不能升级")
 	await _tap(panel.button("action"))
 	_check(main.state.build.body == "taxi", "按了灰色按钮没有反应")
 	# 升级是大工程，有多少先投多少。
