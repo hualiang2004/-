@@ -89,7 +89,7 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 
 背包（含属性）、成长、地图、工坊都继承 `scripts/panels/page.gd` 的 `Page`：蓝图底、顶上一排分页、右上角的叉，中间放内容。合成和焊接要透出 3D，只有两边的侧栏。规矩都一样：只画 `GameState` 里的数据，点了什么就发信号，由 `main.gd` 去改状态再刷新。
 
-- 右边的说明卡是 `InfoCard`：标题、图、几行数字、要用的东西、最多两个按钮，整屏页都用它。
+- 右边的说明卡是 `InfoCard`：标题、图、几行数字、要用的东西、最多四个按钮，整屏页都用它。
 - 成长 `tech_panel.gd`：左边切三页。人物和工坊中间是 `LadderView`（一根轴、六角螺母、每一级的卡片），车辆中间是 `GarageView`（大图、能造什么、7 级车）。数据分别来自 `gear.gd`、`tech.gd`、`garage.gd`。`invest_pressed` 投料，编号是节点名、`Garage.CAR` 或 `Garage.WAGON`；做武器和防具直接改 `GameState`，改完发 `changed`。
 - 武器和防具的说明卡在 `gear_card.gd`，成长页和背包的“防具”共用。`TechPanel.has_news()` 管菜单上的小菱形。
 - 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
