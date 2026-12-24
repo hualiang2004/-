@@ -10,6 +10,8 @@ const _FAINT_HOURS := 2.0
 const _SLEEP_SPEED := 10.0
 ## 拆东西大约多久抡一下。
 const _CHOP_SECONDS := 0.85
+## 砍下来的材料飞出来时缩到图标模型的几成。
+const _CHUNK := 0.4
 ## 收招的时候点了一下攻击，记住这么久，收完就接着打。
 const _TAP_MEMORY := 0.3
 ## 合成机响着的时候离开研究所，过几秒就算丢下它了。
@@ -924,7 +926,7 @@ func _show_pieces(got: Dictionary, from: Vector3, receiver: Node3D) -> void:
 		for id: String in got[kind]:
 			hud.feed(id, got[kind][id])
 			if kind != "supplies":
-				effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"] if kind == "comps" else Icons.parts_of("material:" + id)), from, receiver, delay)
+				effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"] if kind == "comps" else Icons.parts_of("material:" + id)), from, receiver, delay, 1.0 if kind == "comps" else _CHUNK)
 				delay += 0.08
 
 
@@ -1024,7 +1026,7 @@ func _unload_bag() -> void:
 	for material: String in loose:
 		loose[material] -= state.chips.get(material, 0)
 		if loose[material] > 0:
-			effects.collect(Shapes.model_mesh(Icons.parts_of("material:" + material)), player.position + Vector3.UP, target, 0.0)
+			effects.collect(Shapes.model_mesh(Icons.parts_of("material:" + material)), player.position + Vector3.UP, target, 0.0, _CHUNK)
 	for material: String in before:
 		# 散料砍下来的时候已经报过一次了。
 		var more: int = state.build.materials[material] - before[material] - loose.get(material, 0)

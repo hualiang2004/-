@@ -160,6 +160,11 @@ func _do_step(id: String) -> void:
 			await _travel(WorldMap.LANDMARKS["tunnel"])
 			await _salvage_until(func() -> bool: return state.flags.has("tunnel"), ["blockade"])
 		"defend":
+			if _losses > 0:
+				# 输过就先攒料修车、补弹药，不空着手再硬守。
+				if state.is_zombie:
+					await _cure()
+				await _gather_for({"scrap": 40, "parts": 5})
 			await _prepare(1)
 			await _wait_for_night()
 			await _spend_night()
@@ -231,6 +236,10 @@ func _gather_for(cost: Dictionary) -> void:
 			if wanted.size() == 1:
 				# 料够了，等炉子炼。
 				await _close_dialogs()
+				if main.state.clock.seconds_left() < 70.0 or main.state.clock.is_night():
+					await _prepare(1)
+					await _wait_for_night()
+					await _spend_night()
 				await _seconds(9.0)
 				continue
 		var props := Props.ALL.keys().filter(func(prop: String) -> bool:

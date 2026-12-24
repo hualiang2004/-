@@ -981,9 +981,9 @@ func _run_night(delta: float) -> void:
 		foe.alert()
 	_trickle_left -= delta
 	if _trickle_left <= 0.0:
-		# 刚输过的那几夜，路过的也少一些。
+		# 刚输过的那几夜，还有搬进小屋的头一夜，路过的也少一些。
 		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.leniency() * 0.5)
-		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2, _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
+		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2 - 2 * int(state.danger() == 0), _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
 		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
 			var stray := _spawn(Foes.pick(state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)
