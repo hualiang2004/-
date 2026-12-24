@@ -1,6 +1,6 @@
 class_name Lands
 extends RefCounted
-## 十二种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
+## 十一种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
 
 ## biome 是 ZonePlan.ZONES 里最像的一种，天色、声音、丧尸种类跟着它走。
 ## dirt 泥土色    turf 草皮色    tip、dry 草尖和枯草色    lush 草皮占多少    grass 草有多密    tall 草有多高    cliff 坡上露出来的石头
