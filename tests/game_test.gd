@@ -118,8 +118,14 @@ func _tap_at(at: Vector2, finger := 5) -> void:
 
 
 func _menu(id: String) -> void:
-	# 按钮在下一帧才跟着状态更新。
+	# 按钮要等状态变完才出来，机器慢的时候不止一帧。
 	await _frame()
+	var end := clock + 2.0
+	while main.hud.button(id) == null and clock < end:
+		await _frame()
+	if main.hud.button(id) == null:
+		_check(false, "找不到按钮 %s：%s，弹窗 %s" % [id, GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open()])
+		return
 	await _tap(main.hud.button(id))
 
 

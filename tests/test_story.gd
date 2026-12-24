@@ -203,7 +203,13 @@ func _gather_for(cost: Dictionary) -> void:
 		var wanted: Array = missing.call()
 		if "steel" in wanted:
 			# 熔炉自己炼，先保证废铁和木头够。
-			wanted.append_array(["scrap", "wood"])
+			for id: String in ["scrap", "wood"]:
+				if build.materials[id] < Factory.RESERVE + 18:
+					wanted.append(id)
+			if wanted.size() == 1:
+				# 料够了，等炉子炼。
+				await _seconds(9.0)
+				continue
 		var props := Props.ALL.keys().filter(func(prop: String) -> bool:
 			return Props.ALL[prop]["cost"].keys().any(func(id: String) -> bool: return id in wanted))
 		var before := main.state.salvaged
@@ -867,6 +873,11 @@ func _travel(at: Vector3) -> void:
 		await _prepare(1)
 		await _wait_for_night()
 	await _spend_night()
+	# 车快散架了就先捡点废铁修好再上路。
+	var state := main.state
+	if state.build.is_home() and state.car_health < state.build.durability() * 0.5:
+		await _gather_for({"scrap": ceili((state.build.durability() * 0.8 - state.car_health) / 40.0) * 6})
+		await _repair(8)
 	await _go_inside()
 	await _auto_drive(at)
 

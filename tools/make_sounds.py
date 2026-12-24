@@ -89,7 +89,6 @@ def main():
     save("zap", np.sign(tone(0.3, 1400, 200)) * noise(0.3) * decay(0.3, 9), 0.6)
     save("hurt", groan(0.28, 230, 150), 0.7)
     save("groan1", groan(1.3, 70, 105), 0.6)
-    save("groan2", groan(0.9, 90, 150), 0.6)
     save("car_hit", place(0.5, [(0, clank(0.45, 130, 9)), (0, tone(0.3, 90, 45) * decay(0.3, 12) * 1.4)]), 0.8)
     save("step", smooth(noise(0.09), 16) * decay(0.09, 45), 0.35)
     save("win", place(1.6, [(i * 0.16, tone(0.9, f) * decay(0.9, 4) + tone(0.9, f * 2) * decay(0.9, 6) * 0.3) for i, f in enumerate([392, 494, 587, 784])]), 0.6)

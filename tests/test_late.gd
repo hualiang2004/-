@@ -19,6 +19,8 @@ func _begin() -> void:
 	state.nights = 4
 	state.threat = 1
 	state.fuel = 25.0
+	# 等主线自己跳过已经做完的几步。
+	await _seconds(0.5)
 
 
 func _goal() -> String:

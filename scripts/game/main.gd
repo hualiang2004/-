@@ -1382,7 +1382,7 @@ func _use_landmark(id: String) -> void:
 		"radio":
 			state.flags["radio"] = true
 			Sounds.play("tap")
-			hud.show_dialog("收音机", "停电一整夜了，只有这台收音机还在响。\n\n“……不要留在城市。重复，不要留在城市。往北走，山里的研究所还在做疫苗。天黑以后别待在外面……”\n\n后面就只剩沙沙声了。\n你背上床边的包。先弄件趁手的家伙，再想办法弄辆车。", [["出发", func() -> void: pass]])
+			hud.show_dialog("收音机", "停电一整夜了，只有这台收音机还在响。\n\n“……不要留在城市。重复，不要留在城市。往北走，山里的研究所还在做疫苗。天黑以后别待在外面……”\n\n后面就只剩沙沙声了。\n你背好包。先弄件趁手的家伙，再想办法弄辆车。", [["出发", func() -> void: pass]])
 			_save()
 		"filter":
 			_take("filter", "拿到净水滤芯。林婶一定用得上。")
