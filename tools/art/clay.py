@@ -88,10 +88,11 @@ def mix(a, b, t): return a + (b - a) * (t[:, None] if np.ndim(t) else t)
 
 class Part:
     """shape(p) 是形状；paint(p, n, bump) 返回颜色 N×3；tris 是最多多少面；skin(p) 返回 {骨头名: 权重}；
-    texel 越大分到的贴图越多；twin 为真时只捏人的左边一只，右边照着翻过去，共用贴图。"""
-    def __init__(s, name, shape, low, high, tris, paint, skin, texel=1.0, twin=False, res=.004, rough=.8, focus=None, edge=1.0):
+    texel 越大分到的贴图越多；twin 为真时只捏人的左边一只，右边照着翻过去，共用贴图；
+    loose 是会被防具换下来的，被它挡住的地方照样留着面。"""
+    def __init__(s, name, shape, low, high, tris, paint, skin, texel=1.0, twin=False, res=.004, rough=.8, focus=None, edge=1.0, loose=False):
         s.name, s.shape, s.low, s.high, s.tris, s.paint, s.skin = name, shape, np.array(low, F), np.array(high, F), tris, paint, skin
-        s.texel, s.twin, s.res, s.rough, s.focus, s.edge = texel, twin, res, rough, focus, edge
+        s.texel, s.twin, s.res, s.rough, s.focus, s.edge, s.loose = texel, twin, res, rough, focus, edge, loose
 
     def near(s, p, far=.12):
         """离得远的点不细算。"""
@@ -160,13 +161,13 @@ def _zoom(me, uv, focus):
 
 # ---- 整个人 ----
 
-def build(parts, size, out, bones):
-    """捏好、铺贴图、画，写出 <out>.json、<out>.png、<out>_n.png。"""
+def build(parts, size, out, bones, around=()):
+    """捏好、铺贴图、画，写出 <out>.json、<out>.png、<out>_n.png。around 是穿着它的身体，只用来挡住和压暗，不输出。"""
     import bpy
     from PIL import Image
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objs = [_reduce(p) for p in parts]
-    for i, o in enumerate(objs): _drop_hidden(o, parts[i], [q for j, q in enumerate(parts) if j != i])
+    for i, o in enumerate(objs): _drop_hidden(o, parts[i], [q for j, q in enumerate(parts) if j != i and not q.loose] + list(around))
     for o in objs: assert o.data.polygons, o.name + " 整块都看不见"
     for o, part in zip(objs, parts):
         bpy.context.view_layer.objects.active = o; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
@@ -192,7 +193,7 @@ def build(parts, size, out, bones):
     P = co[lv]; N = np.array([l.normal for l in me.loops], F); T = np.array([l.tangent for l in me.loops], F); S = np.array([l.bitangent_sign for l in me.loops], F)
     UV = np.zeros(n * 2, F); me.uv_layers[0].data.foreach_get('uv', UV); UV = UV.reshape(-1, 2)
     tri = np.array([list(p.loop_indices) for p in me.polygons]); ids = np.array(ids)
-    col, nor = _bake(parts, size, P, N, T, S, UV, tri, ids)
+    col, nor = _bake(parts, size, P, N, T, S, UV, tri, ids, around)
     Image.fromarray((np.clip(col, 0, 1) * 255 + .5).astype('uint8')).save(out + '.png')
     Image.fromarray((np.clip(nor * .5 + .5, 0, 1) * 255 + .5).astype('uint8')).save(out + '_n.png')
     # 相同的角合成一个顶点；一边一只的翻一份到右边
@@ -211,15 +212,17 @@ def build(parts, size, out, bones):
             V['t'].append((T[l] * m).round(4).tolist() + [float(-S[l] if flip else S[l])]); V['uv'].append([round(float(UV[l][0]), 5), round(1 - float(UV[l][1]), 5)])
             V['b'].append(b); V['w'].append([round(float(x), 4) for x in w])
         return known[key]
+    lumps = {}
     for t, i in zip(tri, ids):
-        idx += [corner(int(l), False) for l in t][::-1]
+        start = len(idx); idx += [corner(int(l), False) for l in t][::-1]
         if parts[i].twin: idx += [corner(int(l), True) for l in t]
-    json.dump({**V, 'i': idx, 'bones': [[b, *bones[b]] for b in names]}, open(out + '.json', 'w'))
+        lumps.setdefault(parts[i].name, []).extend(idx[start:])
+    json.dump({**V, 'i': idx, 'parts': lumps, 'bones': [[b, *bones[b]] for b in names]}, open(out + '.json', 'w'))
     print('PERSON', out, len(idx) // 3, '面', len(V['p']), '顶点', {p.name: c * (2 if p.twin else 1) for p, c in zip(parts, counts)})
 
 def _other(b): return b[:-1] + {'L': 'R', 'R': 'L'}[b[-1]] if b[-2:] in ('_L', '_R') else b
 
-def _bake(parts, size, P, N, T, S, UV, tri, ids):
+def _bake(parts, size, P, N, T, S, UV, tri, ids, around=()):
     H = np.full((size, size), -1); pos = np.zeros((size, size, 3), F); nn = pos.copy(); tt = pos.copy(); ss = np.zeros((size, size), F)
     for k, t in enumerate(tri):
         q = UV[t] * size - .5; lo = np.maximum(np.floor(q.min(0)).astype(int) - 1, 0); hi = np.minimum(np.ceil(q.max(0)).astype(int) + 2, size)
@@ -230,7 +233,7 @@ def _bake(parts, size, P, N, T, S, UV, tri, ids):
         a = 1 - b - c; m = (a > -.02) & (b > -.02) & (c > -.02); X, Y = x[m], y[m]; w = np.stack([a[m], b[m], c[m]], 1).astype(F)
         H[Y, X] = ids[k]; pos[Y, X] = w @ P[t]; nn[Y, X] = w @ N[t]; tt[Y, X] = w @ T[t]; ss[Y, X] = S[t[0]]
     col = np.zeros((size, size, 4), F); nor = np.zeros((size, size, 3), F); nor[..., 2] = 1
-    whole = lambda p: np.min([q.near(p) for q in parts], 0)
+    whole = lambda p: np.min([q.near(p) for q in [*parts, *around]], 0)
     for i, part in enumerate(parts):
         yy, xx = np.nonzero(H == i)
         for c in np.array_split(np.arange(len(yy)), max(1, len(yy) // 60000)):
