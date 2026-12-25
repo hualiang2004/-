@@ -79,6 +79,11 @@ func take_look() -> Vector2:
 	return result
 
 
+## 手指滑过这么多像素该转多少视角。
+func turn(relative: Vector2) -> void:
+	_look += relative * _DEGREES_PER_PIXEL * Comfort.look_speed
+
+
 func _press(finger: int, at: Vector2) -> void:
 	# 按钮在黑屏时由 Hud 自己屏蔽，地图和改造界面里仍然要能点。
 	if hud.press_at(at, finger):
@@ -121,7 +126,7 @@ func _drag(finger: int, at: Vector2, relative: Vector2) -> void:
 		var offset := (at - stick_center) / STICK_RADIUS
 		_stick = Vector2(offset.x, -offset.y).limit_length()
 	elif finger == _look_finger:
-		_look += relative * _DEGREES_PER_PIXEL
+		turn(relative)
 	elif finger == _point_finger or finger == _pinch_finger:
 		if _pinch_finger == _NO_FINGER:
 			_point_at = at

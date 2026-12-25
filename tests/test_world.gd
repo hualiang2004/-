@@ -7,6 +7,7 @@ func run() -> void:
 	_test_world_is_playable()
 	_test_convoy()
 	_test_lairs()
+	_test_sights()
 
 
 ## 整张地图：东西不重叠，任务地点和绝大多数东西都走得到。
@@ -146,6 +147,46 @@ func _test_convoy() -> void:
 		_check(hits.is_empty(), "挂着两节车厢能开过%s，撞到 %s" % [WorldMap.title(index), hits.keys().slice(0, 5)])
 		for id in closest:
 			_check(closest[id] < 7.0, "长车能停到%s旁边，差 %.1f 米" % [id, closest[id]])
+
+
+## 路边的小景点：每种野外地形两三处，从马路走得到每一样东西，给的料不多，前期路过的地方没有。
+func _test_sights() -> void:
+	var lands: Dictionary[String, int] = {}
+	var crates := 0
+	for cell in Sights.WHERE:
+		var index := WorldMap.index_of(cell)
+		_check(WorldMap.land(index) != "C" and cell != Vector2i(2, 4), "%s 第一次守车前不会路过小景点" % cell)
+		var plan := ZonePlan.new(index)
+		var grid := WalkGrid.new()
+		var patch := WalkGrid.Patch.new(index)
+		for wall in plan.walls:
+			patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+		for spot in plan.spots:
+			if not Props.ALL[spot.prop].get("walk", false):
+				patch.block(spot.foot(), 1)
+		for bank in plan.banks() + Water.banks(index):
+			patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+		grid.add_patch(index, patch)
+		for site: Array in Sights.WHERE[cell]:
+			lands[WorldMap.land(index)] = lands.get(WorldMap.land(index), 0) + 1
+			var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(site[3])), plan.origin + Vector3(site[1], 0, site[2]))
+			var box := pose * AABB(Vector3(-Sights.SIZE.x * 0.5, 0, -Sights.SIZE.y * 0.5), Vector3(Sights.SIZE.x, 1, Sights.SIZE.y))
+			var here := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return box.has_point(spot.position + Vector3.UP * 0.5))
+			var stuff := 0
+			var full := 0
+			var stuck: Array[String] = []
+			for spot: ZonePlan.Spot in here:
+				for count: int in Props.ALL[spot.prop]["cost"].values():
+					stuff += count
+				full += 1 if Props.ALL[spot.prop].has("holds") else 0
+				crates += 1 if spot.prop == "gun_crate" else 0
+				var way := grid.path(WorldMap.nearest_on_road(pose.origin, index), spot.position)
+				if way.is_empty() or way[-1].distance_to(Vector2(spot.position.x, spot.position.z)) > 2.4:
+					stuck.append(spot.prop)
+			_check(here.size() >= 2 and here.size() <= 4 and full == 1 and stuff >= 7 and stuff <= 15, "%s%d 有 %d 样东西、%d 份料，%d 样装着补给" % [site[0], site[4], here.size(), stuff, full])
+			_check(stuck.is_empty(), "%s%d 从马路走得到每样东西，够不着 %s" % [site[0], site[4], stuck])
+	_check(lands.size() == 10 and lands.values().min() >= 2 and lands.values().max() <= 3, "十种野外地形各有两三处：%s" % lands)
+	_check(crates <= 4, "小景点里一共 %d 个军用箱" % crates)
 
 
 ## 首领的地盘：中间空得开、三个方向走得进去、离马路不远不近，边上有撞得晕它的东西。

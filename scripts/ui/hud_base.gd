@@ -13,6 +13,8 @@ var data: UiData
 
 var _buttons: Dictionary[String, TouchButton] = {}
 var _bars: Array[StatBar] = []
+var _groups: Array[KeyGroup] = []
+var _layout: TouchLayout
 
 
 func _ready() -> void:
@@ -31,6 +33,40 @@ func bind(new_data: UiData) -> void:
 	top.data = new_data
 	data.changed.connect(_on_changed)
 	refresh_all()
+
+
+## 能让玩家自己挪、自己放大的按键，子类各自列出来。
+func _key_groups() -> Array[KeyGroup]:
+	return []
+
+
+## 照玩家调好的样子摆按键，以后一改就跟着变。
+func follow(layout: TouchLayout) -> void:
+	if _layout != null:
+		_layout.changed.disconnect(_place_keys)
+	else:
+		_groups = _key_groups()
+		resized.connect(_place_keys)
+		for group in _groups:
+			for node in group.nodes:
+				# 字数、个数变了，大小也会变。
+				node.resized.connect(_place_group.bind(group))
+	_layout = layout
+	_layout.changed.connect(_place_keys)
+	_place_keys()
+
+
+func key_groups() -> Array[KeyGroup]:
+	return _groups
+
+
+func _place_keys() -> void:
+	for group in _groups:
+		_place_group(group)
+
+
+func _place_group(group: KeyGroup) -> void:
+	group.apply(_layout, size)
 
 
 ## 把每个字段都刷新一遍，刚绑定时用。
