@@ -6,9 +6,9 @@ extends SceneTree
 const _KINDS: Dictionary[String, Shapes.Kind] = {
 	"plain": Shapes.Kind.PLAIN, "wood": Shapes.Kind.WOOD, "woodv": Shapes.Kind.WOOD, "paint": Shapes.Kind.PAINT,
 	"metal": Shapes.Kind.METAL, "cloth": Shapes.Kind.CLOTH, "rubber": Shapes.Kind.RUBBER, "glass": Shapes.Kind.GLASS,
-	"stone": Shapes.Kind.STONE, "skin": Shapes.Kind.SKIN, "leaf": Shapes.Kind.LEAF}
+	"stone": Shapes.Kind.STONE, "skin": Shapes.Kind.SKIN, "leaf": Shapes.Kind.LEAF, "lacquer": Shapes.Kind.LACQUER, "chrome": Shapes.Kind.CHROME}
 ## 游戏里正面朝 -Z 的，要转半圈。
-const _FLIPPED: Array[String] = ["cab_", "tow_", "old_trailer", "wreck_fire", "hut_armor"]
+const _FLIPPED: Array[String] = ["cab_", "tow_", "old_trailer", "wreck_fire"]
 
 
 func _initialize() -> void:

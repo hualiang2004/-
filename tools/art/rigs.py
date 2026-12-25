@@ -216,37 +216,6 @@ def blast_plate(m):
         for s in(-1,1): m.tube([at(s*.9,h/2-.02,0),at(s*.9,h/2+.09,0),at(s*.9+.14,h/2+.09,0),at(s*.9+.14,h/2-.02,0)],[.022]*4,IRON,n=5) if k==0 else None
     for s in(-1,1): m.tube([(s*.75,-.42,.55),(s*.75,.05,.42),(s*.75,.50,.60)],[.02]*3,'cloth:c9b27a',n=4)
 
-def hut_armor(m):
-    """3 级加固小屋：套在七排长的铁皮小屋外面。y 是游戏里车的 z。"""
-    x0,F,B,T=1.045,-2.2,3.45,2.51
-    for s in(-1,1):
-        x=s*x0
-        # 腰下一圈钢板，三块接起来，颜色不一样
-        for (a,b,c) in((F+.02,-.62,STEEL),(-.58,1.66,'metal:747c80'),(1.70,B,STEEL)):
-            m.box((.05,b-a,.40),(x,(a+b)/2,1.06),c,bev=.012,sub=0); k=max(2,round((b-a)/.42)); rivets(m,[(x+s*.03,a+.08+(b-a-.16)*i/k,1.06+t*.14) for i in range(k+1) for t in(-1,1)],mt=IRON)
-        for i in range(5): m.box((.02,.10,.40),(x+s*.022,F+.24+i*.24,1.06),YEL,rot=(.5,0,0),bev=0)
-        # 窗间的立柱和斜撑
-        for y in(-.32,1.57):
-            m.box((.05,.62,1.10),(x,y,1.86),'metal:747c80' if y>0 else STEEL,bev=.012,sub=0); rivets(m,[(x+s*.03,y+a*.25,1.86+b*.46) for a in(-1,1) for b in(-1,0,1)],mt=IRON)
-            for t in(-1,1): m.box((.035,.07,1.15),(x+s*.035,y,1.86),IRON,rot=(t*.44,0,0),bev=.006,sub=0)
-        # 窗上的铁栏
-        for y in(-1.258,.625,2.508):
-            for k in(-1,0,1): m.box((.025,.025,.74),(s*1.11,y+k*.21,1.84),IRON,bev=0)
-            for z in(1.55,2.18): m.box((.10,.92,.045),(s*1.075,y,z),IRON,bev=.008,sub=0)
-        for y in(F,B): m.box((.17,.17,T-.88),(s*.985,y,(T+.88)/2),STEEL,bev=.02,sub=0); rivets(m,[(s*1.08,y,1.1+k*.4) for k in range(4)],mt=IRON)
-        m.box((.07,B-F+.3,.12),(s*1.13,(F+B)/2,T+.045),STEEL,bev=.012,sub=0)
-        # 门两边和挡风窗两边的护板
-        m.box((.42,.05,1.3),(s*.68,B+.06,1.60),STEEL,bev=.012,sub=0); rivets(m,[(s*(.68+a*.14),B+.095,1.6+b*.5) for a in(-1,1) for b in(-1,0,1)],mt=IRON,face='y')
-        m.box((.10,.05,1.0),(s*.86,F-.10,1.78),STEEL,bev=.012,sub=0)
-    for y in(F-.14,B+.15): m.box((2.32,.07,.12),(0,y,T+.045),STEEL,bev=.012,sub=0)
-    for z in(1.52,1.76,2.0): m.box((1.7,.03,.03),(0,F-.13,z),IRON,bev=0,sub=0)
-    for x in(-.42,.42): m.box((.03,.03,.86),(x,F-.145,1.78),IRON,bev=0)
-    # 车头的防撞架
-    y=-3.14
-    for z in(.46,.98): rod(m,(-.92,y,z),(.92,y,z),.055,STEEL,8)
-    for x in(-.90,-.34,.34,.90): rod(m,(x,y,.36),(x,y+(.06 if abs(x)>.5 else 0),1.10),.05,STEEL,8)
-    m.box((1.02,.04,.42),(0,y+.02,.72),IRON,bev=.01); [m.box((.11,.02,.42),((i-2)*.21,y-.006,.72),YEL,rot=(0,.5,0),bev=0) for i in range(5)]
-    for s in(-1,1): rod(m,(s*.62,y,.60),(s*.55,-2.45,.60),.045,IRON,6); m.cyl(.085,.08,(s*.62,y-.06,.80),STEEL,rot=(PI/2,0,0),n=10,bev=.012); m.cyl(.065,.03,(s*.62,y-.105,.80),LAMP,rot=(PI/2,0,0),n=10,bev=0)
 def wreck_fire(m,bare=False):
     """报废消防车。bare 是车壳已经被切走，只剩底盘。"""
     P='paint:9c4334'; D=-.62; B=4.12; W=2.90; back=-1.96
@@ -295,7 +264,7 @@ def wreck_fire(m,bare=False):
         for y in(-.35,.55,3.5,4.0): m.box((2.7,.12,.10),(0,y,.84),IRON,bev=0,sub=0)
         rod(m,(-.55,-2.05,1.0),(-.55,-1.82,1.55),.03,IRON,6); m.tube([(-.55+math.cos(t)*.24,-1.80+math.sin(t)*.10,1.58+math.sin(t)*.2) for t in [i*PI/6 for i in range(13)]],[.022]*13,RUB,n=5)
         m.box((1.1,.8,.03),(.6,1.7,.92),P,rot=(.05,.08,.4),bev=0); m.box((W,.20,.20),(0,B,.62),STEEL,bev=.03)
-ALL=dict(tow_cart=tow_cart,tow_load=tow_load,tow_cabin=cabin,tow_armor=tow_armor,old_trailer=lambda m:cabin(m,True,.45),cooler=cooler,big_gen=big_gen,roof_kit=roof_kit,blast_plate=blast_plate,hut_armor=hut_armor,wreck_fire=wreck_fire,wreck_fire_bare=lambda m:wreck_fire(m,True))
+ALL=dict(tow_cart=tow_cart,tow_load=tow_load,tow_cabin=cabin,tow_armor=tow_armor,old_trailer=lambda m:cabin(m,True,.45),cooler=cooler,big_gen=big_gen,roof_kit=roof_kit,blast_plate=blast_plate,wreck_fire=wreck_fire,wreck_fire_bare=lambda m:wreck_fire(m,True))
 if __name__=='__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for n in sys.argv[2:] or ALL: m=Model(n); ALL[n](m); m.export(OUT+n+'.glb',rays=28,low=.5,cull=True) # 大块平面的角常压在立柱里，不留底就整面发黑

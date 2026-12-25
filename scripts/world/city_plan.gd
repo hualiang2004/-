@@ -10,7 +10,7 @@ const _PAINTS: Array[Color] = [
 	Color(0.70, 0.62, 0.50), Color(0.58, 0.40, 0.32), Color(0.62, 0.61, 0.57), Color(0.48, 0.56, 0.55),
 	Color(0.74, 0.62, 0.42), Color(0.56, 0.50, 0.46), Color(0.66, 0.52, 0.44)]
 const _HOUSE := Color(0.80, 0.74, 0.60)
-const _TILES := Color(0.62, 0.33, 0.24)
+const _TILES := _S.ROOF_RED
 const _SHUTTER := Color(0.30, 0.47, 0.46)
 const _TRIM := Color(0.86, 0.84, 0.78)
 const _STOREY := 3.0
@@ -92,14 +92,14 @@ func _house() -> void:
 	var middle := ZonePlan.SHOP.get_center()
 	var size := ZonePlan.SHOP.size
 	for side: float in [-1.0, 1.0]:
-		_part(Vector3(middle.x + side * (size.x * 0.5 + 0.10), 0.28, middle.y), Vector3(0.14, 0.56, size.y + 0.34), _S.ROCK)
+		_part(Vector3(middle.x + side * (size.x * 0.5 + 0.10), 0.28, middle.y), Vector3(0.14, 0.56, size.y + 0.34), _S.PALE_BRICK)
 		for end: float in [-1.0, 1.0]:
 			_part(Vector3(middle.x + side * (size.x * 0.5 + 0.06), 1.5, middle.y + end * (size.y * 0.5 + 0.06)), Vector3(0.26, 3.0, 0.26), _TRIM)
 		_part(Vector3(middle.x + side * (size.x * 0.5 + 0.16), 4.0, middle.y), Vector3(0.10, 0.9, 0.9), _TRIM)
 		_part(Vector3(middle.x + side * (size.x * 0.5 + 0.20), 4.0, middle.y), Vector3(0.08, 0.68, 0.68), _S.GLASS)
-	_part(Vector3(middle.x, 0.28, a.y - 0.10), Vector3(size.x + 0.34, 0.56, 0.14), _S.ROCK)
-	_part(Vector3(-10.1, 0.28, b.y + 0.10), Vector3(5.2, 0.56, 0.14), _S.ROCK)
-	_part(Vector3(-4.0, 0.28, b.y + 0.10), Vector3(3.2, 0.56, 0.14), _S.ROCK)
+	_part(Vector3(middle.x, 0.28, a.y - 0.10), Vector3(size.x + 0.34, 0.56, 0.14), _S.PALE_BRICK)
+	_part(Vector3(-10.1, 0.28, b.y + 0.10), Vector3(5.2, 0.56, 0.14), _S.PALE_BRICK)
+	_part(Vector3(-4.0, 0.28, b.y + 0.10), Vector3(3.2, 0.56, 0.14), _S.PALE_BRICK)
 	# 门廊：两级台阶，一片小雨棚，门边一盏灯。
 	_porch(Vector2(-6.4, b.y), 2.7)
 	_part(Vector3(-4.7, 1.9, b.y + 0.18), Vector3(0.16, 0.30, 0.16), _S.WARM_GLOW)
@@ -405,6 +405,7 @@ func _tower(area: Rect2, floors: int, shops := false, front := Vector2.ZERO) -> 
 		_broken_top(area, tall, paint)
 	else:
 		_flat_top(area, tall, paint)
+	_corners(area, tall - 0.1, paint)
 	# 朝街的那面：雨棚、空调外机、阳台。
 	var faces: Array[Vector2] = [front]
 	if front == Vector2.ZERO:
@@ -419,23 +420,80 @@ func _tower(area: Rect2, floors: int, shops := false, front := Vector2.ZERO) -> 
 			for i in floori(wide / 5.4):
 				if _random.randf() < 0.72:
 					var at := wall + along * ((i + 0.5) / floorf(wide / 5.4) - 0.5) * wide + face * 0.8
-					_part(Vector3(at.x, 2.50, at.y), Vector3(4.0, 0.07, 1.8), tone, _S.SLAB, Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, 0.30))
+					_awning(at, yaw, tone)
 		for i in floors:
 			var at := wall + along * _random.randf_range(-0.36, 0.36) * wide
 			if _random.randf() < 0.5:
 				var box := at + face * 0.25
-				_part(Vector3(box.x, i * _STOREY + 3.55, box.y), Vector3(0.9, 0.62, 0.5), _S.STEEL, _S.BOX, Vector3(0, yaw, 0))
+				_cooler(Vector3(box.x, i * _STOREY + 3.55, box.y), yaw)
 			elif i > 0 and _random.randf() < 0.55:
 				var deck := at + face * 0.55
 				var up := i * _STOREY + 0.55
-				_part(Vector3(deck.x, up, deck.y), Vector3(2.7, 0.14, 1.2), _S.CONCRETE, _S.SLAB, Vector3(0, yaw, 0))
-				_part(Vector3(deck.x + face.x * 0.55, up + 0.5, deck.y + face.y * 0.55), Vector3(2.7, 0.86, 0.06), _S.RUST, _S.SLAB, Vector3(0, yaw, 0))
+				_balcony(Vector3(deck.x, up, deck.y), yaw)
+
+
+## 雨棚：一条深一条浅的布，前面垂下一圈边，两根斜撑。
+func _awning(at: Vector2, yaw: float, tone: Color) -> void:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	var tilt := turn * Basis(Vector3.RIGHT, 0.36)
+	var middle := Vector3(at.x, 2.50, at.y)
+	for i in 6:
+		var x := -1.67 + i * 0.667
+		var strip := tone if i % 2 == 0 else _S.CREAM
+		_part(middle + turn * Vector3(x, 0, 0), Vector3(0.667, 0.07, 1.8), strip, _S.SLAB, tilt)
+		_part(middle + turn * Vector3(x, -0.46, 0.84), Vector3(0.667, 0.30, 0.05), strip, _S.SLAB, turn)
+	for x: float in [-1.9, 1.9]:
+		_part(middle + turn * Vector3(x, -0.32, 0.02), Vector3(0.05, 0.05, 1.6), _S.DARK_STEEL, _S.SLAB, turn)
+
+
+## 空调外机：铁架子托着，正面一个风扇。
+func _cooler(at: Vector3, yaw: float) -> void:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	_part(at, Vector3(0.95, 0.64, 0.42), _S.CREAM.darkened(0.12), _S.SLAB, turn)
+	_part(at + turn * Vector3(-0.14, 0, 0.22), Vector3(0.50, 0.05, 0.50), _S.DARK_STEEL, _S.ROD, turn * Basis(Vector3.RIGHT, PI * 0.5))
+	_part(at + turn * Vector3(-0.14, 0, 0.25), Vector3(0.14, 0.04, 0.14), _S.STEEL, _S.SLAB, turn * Basis(Vector3.RIGHT, PI * 0.5))
+	for x: float in [-0.34, 0.34]:
+		_part(at + turn * Vector3(x, -0.36, -0.02), Vector3(0.06, 0.06, 0.52), _S.RUST, _S.SLAB, turn)
+
+
+## 阳台：楼板下两道托梁，一圈铁栏杆。
+func _balcony(at: Vector3, yaw: float) -> void:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	_part(at, Vector3(2.8, 0.16, 1.2), _S.CONCRETE, _S.SLAB, turn)
+	for x: float in [-1.0, 1.0]:
+		_part(at + turn * Vector3(x, -0.17, -0.12), Vector3(0.20, 0.20, 0.90), _S.CONCRETE.darkened(0.15), _S.SLAB, turn)
+	_part(at + turn * Vector3(0, 0.98, 0.55), Vector3(2.8, 0.07, 0.08), _S.DARK_STEEL, _S.SLAB, turn)
+	for i in 11:
+		_part(at + turn * Vector3(-1.35 + i * 0.27, 0.52, 0.55), Vector3(0.04, 0.90, 0.04), _S.DARK_STEEL, _S.SLAB, turn)
+	for x: float in [-1.36, 1.36]:
+		_part(at + turn * Vector3(x, 0.98, 0), Vector3(0.07, 0.07, 1.14), _S.DARK_STEEL, _S.SLAB, turn)
+		_part(at + turn * Vector3(x, 0.52, 0), Vector3(0.04, 0.90, 0.04), _S.DARK_STEEL, _S.SLAB, turn)
+	# 栏杆上搭着一条毯子。
+	_part(at + turn * Vector3(0.7, 0.70, 0.60), Vector3(0.80, 0.62, 0.04), _S.CLOTH if int(at.x) % 2 == 0 else _S.DENIM, _S.SLAB, turn)
+
+
+## 墙角凸出来的壁柱，下面垫一块石头。
+func _corners(area: Rect2, tall: float, paint: Color) -> void:
+	for x: float in [area.position.x, area.end.x]:
+		for z: float in [area.position.y, area.end.y]:
+			_part(Vector3(x, tall * 0.5, z), Vector3(0.62, tall, 0.62), paint.lightened(0.18), _S.SLAB)
+			_part(Vector3(x, 0.35, z), Vector3(0.80, 0.70, 0.80), _S.CONCRETE.darkened(0.12), _S.SLAB)
 
 
 ## 完好的平顶：挑檐、女儿墙、水箱和天线。
 func _flat_top(area: Rect2, tall: float, paint: Color) -> void:
 	var middle := area.get_center()
-	_part(Vector3(middle.x, tall, middle.y), Vector3(area.size.x + 0.7, 0.26, area.size.y + 0.7), paint.lightened(0.12), _S.SLAB)
+	_part(Vector3(middle.x, tall, middle.y), Vector3(area.size.x + 1.0, 0.24, area.size.y + 1.0), paint.lightened(0.30), _S.SLAB)
+	_part(Vector3(middle.x, tall - 0.24, middle.y), Vector3(area.size.x + 0.5, 0.26, area.size.y + 0.5), paint.lightened(0.12), _S.SLAB)
+	# 檐口底下一个个托块。
+	for axis in 2:
+		var count := roundi(area.size[axis] / 1.6)
+		for i in count:
+			for side: float in [-1.0, 1.0]:
+				var at := middle
+				at[axis] += ((i + 0.5) / count - 0.5) * area.size[axis]
+				at[1 - axis] += side * (area.size[1 - axis] * 0.5 + 0.30)
+				_part(Vector3(at.x, tall - 0.22, at.y), Vector3(0.24, 0.24, 0.24), paint.lightened(0.30), _S.SLAB)
 	for side: float in [-1.0, 1.0]:
 		_part(Vector3(middle.x + side * area.size.x * 0.5, tall + 0.45, middle.y), Vector3(0.26, 0.8, area.size.y + 0.26), paint, _S.SLAB)
 		_part(Vector3(middle.x, tall + 0.45, middle.y + side * area.size.y * 0.5), Vector3(area.size.x + 0.26, 0.8, 0.26), paint, _S.SLAB)
@@ -550,25 +608,8 @@ func _road_sign(at: Vector2, yaw: float) -> void:
 
 ## 横在街上的公交车，撤离时抛下的。
 func _bus(at: Vector2, yaw: float, tone: Color) -> void:
-	var parts: Array = [
-		[Vector3(0, 0.95, 0), Vector3(2.5, 1.1, 10.4), tone],
-		[Vector3(0, 2.0, 0), Vector3(2.42, 1.1, 10.2), _S.GLASS],
-		[Vector3(0, 2.75, 0), Vector3(2.5, 0.5, 10.4), tone.darkened(0.06), _S.ROUND],
-		[Vector3(0, 0.62, 0), Vector3(2.54, 0.14, 10.44), _S.BLACK],
-		[Vector3(0, 1.38, 0), Vector3(2.55, 0.10, 10.42), _S.CREAM],
-		[Vector3(0, 0.55, 5.2), Vector3(2.4, 0.3, 0.2), _S.DARK_STEEL],
-		[Vector3(0, 2.62, 5.16), Vector3(1.7, 0.34, 0.12), _S.BLACK]]
-	for i in 6:
-		for side: float in [-1.0, 1.0]:
-			parts.append([Vector3(side * 1.215, 2.0, -4.6 + i * 1.8), Vector3(0.05, 1.12, 0.22), tone, _S.SLAB])
-	for z: float in [-3.4, 3.3]:
-		for side: float in [-1.0, 1.0]:
-			parts.append([Vector3(side * 1.1, 0.48, z), Vector3(0.96, 0.36, 0.96), _S.BLACK, _S.ROD, Vector3(0, 0, 90)])
-			parts.append([Vector3(side * 1.29, 0.48, z), Vector3(0.46, 0.04, 0.46), _S.STEEL, _S.ROD, Vector3(0, 0, 90)])
-	for side: float in [-1.0, 1.0]:
-		parts.append([Vector3(side * 0.85, 0.95, 5.22), Vector3(0.34, 0.24, 0.06), _S.CREAM])
 	var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x, 0, at.y))
-	_plan.details.append_array(Shapes.posed(parts, _plan._plot * pose))
+	_plan.details.append_array(Shapes.posed([Sculpts.part("bus", tone)], _plan._plot * pose))
 	# 斜着停，挡路的方块按车身一段段放。
 	for i in 6:
 		var spot := pose * Vector3(0, 1.4, -4.3 + i * 1.72)

@@ -59,7 +59,13 @@ void fragment() {
 		layer = 4.0;
 		tile = vec2(1.25, 1.5);
 		power = vec2(1.15, 1.1);
-	} else if (kind == 6 || kind == 8 || kind == 9) {
+	} else if (kind == 13) { // 新刷的车漆，几乎没有锈
+		layer = 7.0;
+		tile = vec2(2.6);
+		power = vec2(0.10, 0.06);
+	} else if (kind == 15) { // 瓦
+		power = vec2(0.7, 0.4);
+	} else if (kind == 6 || kind == 8 || kind == 9 || kind == 14) {
 		power = vec2(0.0);
 	}
 	vec2 uv = at / tile;
@@ -92,6 +98,12 @@ void fragment() {
 		float fade = clamp(1.3 - soft.y * 1.6, 0.0, 1.0);
 		c *= mix(1.0, 0.84 + 0.30 * hash(floor(cell) + paint.z), fade);
 		c = mix(c, c * 0.62 + 0.05, max(seam.x, seam.y) * fade * 0.8);
+	} else if (kind == 15) { // 一片片瓦：每片深浅不同，中间鼓、两边有缝
+		float run = UV.x / 0.42 + paint.z * 7.0;
+		float soft = fwidth(run);
+		float fade = clamp(1.3 - soft * 1.6, 0.0, 1.0);
+		float mid = abs(fract(run) - 0.5) * 2.0;
+		c *= mix(1.0, (0.74 + 0.46 * hash(vec2(floor(run), paint.z))) * (1.06 - 0.30 * mid * mid) * (1.0 - 0.45 * smoothstep(0.86 - soft * 2.0, 0.96, mid)), fade);
 	} else if (kind == 2 || kind == 3) { // 掉漆的地方露出锈，凹处多一些
 		float eaten = smoothstep(-0.16, -0.42, value + (COLOR.a - 0.75) * 0.25);
 		c = mix(c, rust * (0.8 + 0.5 * paint.z), eaten * 0.85);
@@ -99,8 +111,14 @@ void fragment() {
 		float dash = hash(floor(vec2(UV.y * 5.0 + paint.z * 9.0, UV.x * 3.0)));
 		c = mix(c, vec3(0.035, 0.028, 0.030), step(0.86, dash) * smoothstep(0.5, 0.2, abs(fract(UV.y * 5.0 + paint.z * 9.0) - 0.5)));
 	}
+	if (kind == 13 || kind == 14) { // 漆面和镀铬映出一点天和地，不用真的反射
+		vec3 toward = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz;
+		vec3 around = toward.y > 0.0 ? mix(vec3(0.80, 0.86, 0.90), vec3(0.24, 0.42, 0.66), smoothstep(0.0, 0.7, toward.y)) : mix(vec3(0.05), dust * 0.55, smoothstep(0.0, 0.8, -toward.y));
+		float graze = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+		c = mix(c, around, kind == 14 ? 0.72 : 0.05 + 0.40 * graze);
+	}
 	// 沙子只积在朝上的面，低洼处多。
-	float laid = smoothstep(0.55, 0.90, up) * dust_share * (kind == 6 || kind == 8 || kind == 9 || kind == 4 ? 0.0 : 1.0);
+	float laid = smoothstep(0.55, 0.90, up) * dust_share * (kind == 6 || kind == 8 || kind == 9 || kind == 4 || kind == 13 || kind == 14 ? 0.0 : 1.0);
 	c = mix(c, dust, clamp(laid * (1.0 - value * 1.5), 0.0, 0.8));
 	// 棱边磨亮一线，凹处偏暗偏冷。
 	c *= 1.0 + paint.y * 0.30;

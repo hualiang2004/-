@@ -15,7 +15,7 @@ const _RIM := 30.0
 const _WHITE := Color(0.88, 0.86, 0.80)
 const _BLUE := Color(0.50, 0.59, 0.65)
 const _CREAM := Color(0.80, 0.72, 0.58)
-const _ROOF := Color(0.42, 0.31, 0.22)
+const _ROOF := _S.ROOF_BROWN
 const _POST := Color(0.44, 0.34, 0.25)
 
 ## 大的坡：[中心, 半径, 多高]，都是缓而长的。
@@ -317,7 +317,7 @@ func _roof(area: Rect2, wall: Color, base: float) -> void:
 		parts.append([ridge + down * long * 0.5, Vector3(area.size.x + 1.0, 0.13, long), _ROOF, _S.SLAB, turn])
 		# 一排排叠着的木瓦，每排深浅不同，缺了几块。
 		for i in 7:
-			parts.append([ridge + down * long * (i + 0.62) / 7.0 + turn * Vector3(0, 0.085, 0), Vector3(area.size.x + 1.04, 0.05, long / 7.0 - 0.10), _ROOF.lightened(0.05 * (i % 3)), _S.SLAB, turn])
+			parts.append([ridge + down * long * (i + 0.62) / 7.0 + turn * Vector3(0, 0.085, 0), Vector3(area.size.x + 1.04, 0.05, long / 7.0 - 0.10), _ROOF, _S.SLAB, turn])
 		for end: float in [-1.0, 1.0]:
 			parts.append([ridge + down * long * 0.5 + Vector3(end * (area.size.x * 0.5 + 0.48), -0.12, 0), Vector3(0.10, 0.34, long), _WHITE.darkened(0.08), _S.SLAB, turn])
 	for end: float in [-1.0, 1.0]:

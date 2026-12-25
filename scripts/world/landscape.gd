@@ -311,6 +311,7 @@ static func _grass_material(land: String) -> ShaderMaterial:
 ## 在主线程里先把共用的东西准备好，别的线程只读：几个线程一起往里写会丢数据。
 static func warm_up() -> void:
 	Sculpts.warm_up()
+	Facades.warm_up()
 	Hill.warm_up()
 	Steppe.warm_up()
 	WorldMap.arms(0)

@@ -24,7 +24,7 @@ const _TRAILS: Dictionary[String, Array] = {
 	"spiral": [Vector2(0.0, 0.0), Vector2(1.15, 0.27), Vector2(2.4, 0.53), Vector2(3.7, 0.78), Vector2(5.1, 1.0)],
 }
 const _WALL_PAINT := Color(0.86, 0.80, 0.66)
-const _ROOF_PAINT := Color(0.72, 0.25, 0.16)
+const _ROOF_PAINT := _S.ROOF_RED
 
 ## 走得到的地方，见 Relief.open_from。
 var _open: Dictionary[Vector2i, bool] = {}

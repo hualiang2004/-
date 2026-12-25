@@ -53,6 +53,17 @@ const _SPOTS: Dictionary[String, Array] = {
 	"birch_side": [16.0, Vector2(130, -480), -90.0, -3.0],
 	"steppe_road": [11.0, Vector2(96, -236), -40.0, -4.0],
 	"steppe_dusk": [18.2, Vector2(118, -180), 25.0, -2.0],
+	"home_front": [10.0, Vector2(-9, -9), -90.0, 4.0],
+	"home_side": [15.0, Vector2(2, 14), -40.0, 4.0],
+	"shop_row": [11.0, Vector2(3, 114), 40.0, 8.0],
+	"block": [15.0, Vector2(-2, 158), -160.0, 8.0],
+	"house": [10.0, Vector2(0, 41), -73.0, 6.0],
+	"barn": [10.0, Vector2(1, -365), 106.0, 6.0],
+	"cabin": [10.0, Vector2(2, -805), -72.0, 6.0],
+	"station": [15.0, Vector2(356, 117), -70.0, 4.0],
+	"motel": [15.0, Vector2(363, 176), -71.0, 5.0],
+	"clinic": [15.0, Vector2(-1, 135), -74.0, 6.0],
+	"bus": [11.0, Vector2(-2, 160), 60.0, 0.0],
 	"steppe_night": [22.0, Vector2(118, -180), 25.0, -2.0],
 }
 

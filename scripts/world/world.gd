@@ -31,6 +31,8 @@ const _CARS: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 const _CAR_NEAR := 20.0
 ## 比这还细的零碎不投影。
 const _THIN := 0.35
+## 楼房的窗框离这么远以外不画。
+const _WINDOW_DISTANCE := 75.0
 ## 零碎从街区中心算起，这么远以外不画。
 const _TRIM_DISTANCE := 165.0
 
@@ -106,6 +108,7 @@ class Draft:
 	var flat: ArrayMesh
 	var trims: ArrayMesh
 	var facades: ArrayMesh
+	var windows: Array[MultiMesh] = []
 	var hills: ArrayMesh
 	## 隧道顶上那块山。
 	var cap: ArrayMesh
@@ -320,6 +323,7 @@ static func _prepare(draft: Draft) -> void:
 	if not flat.is_empty():
 		draft.flat = Shapes.merge(flat, false)
 	draft.facades = Facades.build(plan.facades)
+	draft.windows = Facades.windows(plan.facades)
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if plan.relief != null or not plan.hills.is_empty():
@@ -520,6 +524,12 @@ func _assemble(draft: Draft, budget: float) -> void:
 		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.pillars, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
+		for frames in draft.windows:
+			var model := MultiMeshInstance3D.new()
+			model.multimesh = frames
+			model.visibility_range_end = _WINDOW_DISTANCE
+			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fresh.body.add_child(model)
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
 		Landscape.add_reeds(fresh.body, draft.reeds)
 	var cell := draft.cell

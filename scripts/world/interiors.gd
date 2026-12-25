@@ -205,6 +205,7 @@ func _shell(wall: Color, gap: float) -> void:
 	_plan._wall_line(Vector2(-_half, -_long), Vector2(_half, -_long), [[_half + gap, 2.0, "gap"]], wall)
 	for side: float in [-1.0, 1.0]:
 		_plan._wall_line(Vector2(side * _half, -_long), Vector2(side * _half, 0), [[_long * 0.2, 1.6, "window"], [_long * 0.68, 1.8, "window"]], wall)
+	_plan._dress_walls(area, wall, [[_half - 0.9, 1.8, "door"]], [[_half + gap, 2.0, "gap"]], _TALL)
 	var roof := ZonePlan.Roof.new()
 	roof.pose = _plan._plot
 	roof.closed = true
