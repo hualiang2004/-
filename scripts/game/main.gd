@@ -193,6 +193,7 @@ func _ready() -> void:
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
 	battle.boss_fell.connect(_on_boss_fell)
 
+	sky.car = car
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	Comfort.load_dict(_settings())
 	hud.keys_changed.connect(_save_settings)
@@ -277,7 +278,7 @@ func _process(delta: float) -> void:
 	controls.mode = _touch_mode()
 	if _title_open:
 		$TitleCamera.global_transform = _title_view()
-		sky.show_time(state.clock.hour, WorldMap.biome(WorldMap.index_at(car.position)), car.position)
+		sky.show_time(state.clock.hour, Lands.of(WorldMap.index_at(car.position))["row"], car.position)
 		shop.tick(delta, player.position)
 		cart.visible = false
 		return
@@ -346,9 +347,11 @@ func _look_around(delta: float) -> void:
 	world.watch = here + Vector3.UP * (1.2 if flow.is_on_foot() else 1.0)
 	world.on_foot = flow.is_on_foot()
 	player.shelter = world.roof_over(player.position) if world.on_foot else null
+	sky.day = state.clock.day
+	sky.horde = _is_under_siege()
 	sky.indoors = player.shelter != null and player.shelter.closed
 	var index := WorldMap.index_at(here)
-	sky.show_time(state.clock.hour, WorldMap.biome(index), car.position)
+	sky.show_time(state.clock.hour, Lands.of(index)["row"], car.position)
 	_look_left -= delta
 	if _look_left > 0.0:
 		return

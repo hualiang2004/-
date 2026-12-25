@@ -2,7 +2,6 @@
 // 颜色贴图的透明度存粗糙度，画成 0 的地方自己发光。
 
 uniform sampler2D look : source_color, filter_linear_mipmap;
-uniform sampler2D bumps : hint_normal, filter_linear_mipmap;
 // 首领才改这两个：发光的地方有多亮；身上破了多少，0 是完好，1 是到处是伤。
 uniform float glow = 1.0;
 uniform float hurt = 0.0;
@@ -34,7 +33,9 @@ void fragment() {
 #endif
 	vec4 c = texture(look, UV);
 	float lit = smoothstep(0.10, 0.02, c.a);
-	vec3 tone = c.rgb;
+	// 贴图里的细笔触抹平，只留大色块；深浅差得多的地方是五官和缝线，照原样留着。
+	vec3 broad = textureLod(look, UV, 2.6).rgb;
+	vec3 tone = mix(broad, c.rgb, smoothstep(0.08, 0.22, length(c.rgb - broad))) * 1.22;
 	if (hurt > 0.0) {
 		float wound = 0.7 * blot(at * 1.3) + 0.5 * blot(at * 3.7 + 2.0) - mix(0.80, 0.36, hurt);
 		float rim = smoothstep(0.0, 0.05, wound) * (1.0 - lit);
@@ -42,10 +43,11 @@ void fragment() {
 		tone = mix(tone, vec3(0.13, 0.010, 0.009) * (0.5 + c.g), smoothstep(0.07, 0.14, wound) * (1.0 - lit));
 	}
 	ALBEDO = mix(tone, tone * (0.30 + 0.70 * min(glow, 1.0)), lit);
-	ROUGHNESS = max(c.a, 0.15);
+	ROUGHNESS = 1.0;
 	EMISSION = c.rgb * lit * 1.3 * glow;
-	SPECULAR = 0.3;
-	NORMAL_MAP = texture(bumps, UV).rgb;
-	RIM = 0.10;
-	RIM_TINT = 0.6;
+	// 每个三角面自己一个朝向，和车、房子、树一个画法；留两成圆滑，脸上不会太碎。
+	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = normalize(mix(NORMAL, dot(n, VIEW) < 0.0 ? -n : n, 0.8));
+	// 暗部偏蓝紫。
+	ALBEDO *= mix(vec3(0.86, 0.84, 1.02), vec3(1.0), smoothstep(0.02, 0.20, dot(tone, vec3(0.33))));
 }

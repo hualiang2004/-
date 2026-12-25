@@ -6,7 +6,7 @@
 
 | 专员 | 管的文件 | 典型任务 |
 |---|---|---|
-| 美术 | `assets/models`、`assets/people`、`assets/paint`、`assets/sounds`、`assets/icons.png`，`scripts/art`、`scripts/shaders`，`tools/art`、`tools/bake_models.gd`、`tools/bake_people.gd`、`tools/render_*.gd`、`tools/make_sounds.py`、`tools/icon_order.txt`，`tests/test_art.gd` | 建模、贴图、材质、人物动作、特效、图标、音效 |
+| 美术 | `assets/models`、`assets/people`、`assets/paint`、`assets/sounds`、`assets/icons.png`，`scripts/art`、`scripts/shaders`，`tools/art`、`tools/bake_models.gd`、`tools/bake_people.gd`、`tools/bake_plants.gd`、`tools/render_*.gd`、`tools/make_sounds.py`、`tools/icon_order.txt`，`tests/test_art.gd` | 建模、贴图、材质、人物动作、特效、图标、音效 |
 | 界面 | `scenes/ui`、`scripts/ui`、`scripts/panels`，`assets/fonts`，`docs/ui.md`，`tests/test_ui.gd` | HUD、弹窗、背包、改造、地图和成长等整屏页面、触摸、字体 |
 | 地图 | `scripts/world`，`tests/test_world.gd` | 大地图、每格摆什么、马路、地貌、天光、能拆的东西 |
 | 玩法 | `scripts/core`、`scripts/game`，`scenes/main.tscn`，其余 `tests/` | 战斗、造车、开车、修车铺、解锁树、工坊、任务、难度、存档 |
@@ -58,7 +58,7 @@
 
 **和本项目的约定冲突时，听本项目的。** 会碰到的几处：
 
-- 画风已经定了：手绘质感、蓝图加路牌黄的界面（见 docs/ui.md 的“样式”）。skill 里“先定方向、换配色、换字体”的步骤跳过。
+- 画风已经定了：低多边形废土（花凉 2026-12-25 定，地面颜色在 `tools/art/palette.py`，光影在 `scripts/art/moods.gd`）、蓝图加路牌黄的界面（见 docs/ui.md 的“样式”）。skill 里“先定方向、换配色、换字体”的步骤跳过。
 - 按钮用自写的多指按钮，不用 Godot 的 `Button` 和 `VirtualJoystick`。游戏没有手柄，焦点导航那几节跳过。
 - 渲染器是 Mobile：没有 SSAO、SSR、SDFGI 和体积雾。
 - 模型由 `tools/art` 的脚本生成，没有 UV；人物例外，带骨骼、UV 和一套贴图，单个不超过 4500 个三角面。skill 里的面数、材质数和 UV 要求不算数。

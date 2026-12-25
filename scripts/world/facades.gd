@@ -9,8 +9,6 @@ static func paint() -> ShaderMaterial:
 	if _paint == null:
 		_paint = ShaderMaterial.new()
 		_paint.shader = preload("res://scripts/shaders/facade.gdshader")
-		_paint.set_shader_parameter("strokes", preload("res://assets/paint/paint.png"))
-		_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
 	return _paint
 
 
