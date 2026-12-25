@@ -20,10 +20,10 @@ const _POST := Color(0.44, 0.34, 0.25)
 
 ## 大的坡：[中心, 半径, 多高]，都是缓而长的。
 const _MOUNDS: Array[Array] = [
-	[Vector2(126, -212), 52.0, 5.6], [Vector2(136, -322), 48.0, 5.0], [Vector2(92, -272), 34.0, 2.8], [Vector2(104, -118), 36.0, 2.2]]
+	[Vector2(118, -212), 50.0, 5.6], [Vector2(130, -322), 46.0, 5.0], [Vector2(92, -272), 34.0, 2.8], [Vector2(104, -118), 36.0, 2.2]]
 ## 木屋：[中心, 朝向的角度, 外墙, 山墙, 哪一种布置]。0 度朝南，墙是正方块，只能朝四个正方向。
 const HOUSES: Array[Array] = [
-	[Vector2(126, -214), -90.0, _BLUE, _WHITE, 0], [Vector2(140, -324), 0.0, _CREAM, _CREAM, 1], [Vector2(98, -120), 180.0, _WHITE, _CREAM, 2]]
+	[Vector2(122, -214), -90.0, _BLUE, _WHITE, 0], [Vector2(132, -324), 0.0, _CREAM, _CREAM, 1], [Vector2(98, -120), 180.0, _WHITE, _CREAM, 2]]
 ## 屋子周围多大一圈是平的，再往外多远接回坡面。
 const _PAD := 8.5
 const _SKIRT := 20.0
@@ -31,15 +31,15 @@ const _SKIRT := 20.0
 const TRACKS: Array[Array] = [
 	[Vector3(5, -160, 4.4), Vector3(34, -161, 4.0), Vector3(62, -157, 3.6), Vector3(84, -168, 4.6), Vector3(97, -188, 3.4), Vector3(103, -208, 3.8),
 		Vector3(96, -232, 4.8), Vector3(101, -256, 3.4), Vector3(118, -276, 3.8), Vector3(122, -300, 4.4), Vector3(108, -330, 3.4), Vector3(84, -344, 3.0), Vector3(62, -346, 2.4)],
-	[Vector3(84, -168, 3.4), Vector3(108, -160, 3.4), Vector3(132, -168, 3.0), Vector3(158, -158, 3.2), Vector3(178, -160, 2.6)],
-	[Vector3(102, -220, 3.0), Vector3(109, -216, 3.4), Vector3(117, -214, 5.0)],
-	[Vector3(122, -300, 3.0), Vector3(130, -309, 3.4), Vector3(139, -314, 5.0)],
+	[Vector3(84, -168, 3.4), Vector3(108, -160, 3.4), Vector3(132, -168, 3.0), Vector3(148, -160, 3.2), Vector3(161, -157, 2.6)],
+	[Vector3(102, -220, 3.0), Vector3(107, -216, 3.4), Vector3(113, -214, 5.0)],
+	[Vector3(122, -300, 3.0), Vector3(126, -308, 3.4), Vector3(132, -314, 5.0)],
 	[Vector3(84, -168, 3.0), Vector3(86, -148, 2.8), Vector3(97, -131, 5.0)]]
 ## 大树丛：[中心, 几棵]。留开沙地和屋子前面的视野。
 const _GROVES: Array[Array] = [
 	[Vector2(112, -186), 4], [Vector2(142, -196), 3], [Vector2(150, -226), 4], [Vector2(82, -210), 3], [Vector2(76, -246), 4], [Vector2(120, -250), 3],
-	[Vector2(156, -264), 5], [Vector2(92, -302), 4], [Vector2(152, -300), 3], [Vector2(118, -344), 4], [Vector2(80, -366), 3], [Vector2(164, -346), 3],
-	[Vector2(136, -142), 5], [Vector2(168, -186), 3], [Vector2(70, -128), 3], [Vector2(118, -102), 4], [Vector2(158, -108), 4], [Vector2(72, -182), 2]]
+	[Vector2(146, -264), 5], [Vector2(92, -302), 4], [Vector2(152, -300), 3], [Vector2(118, -344), 4], [Vector2(80, -366), 3], [Vector2(160, -350), 3],
+	[Vector2(136, -142), 5], [Vector2(154, -178), 3], [Vector2(70, -128), 3], [Vector2(118, -102), 4], [Vector2(158, -108), 4], [Vector2(72, -182), 2]]
 
 static var _broad: FastNoiseLite
 static var _patch: FastNoiseLite
@@ -52,10 +52,13 @@ var _taken: Array[Vector3] = []
 
 func _init(plan: ZonePlan) -> void:
 	super(plan, 8800 + plan.index)
+	warm_up()
 
 
 ## 在主线程里先准备好，别的线程只读。
 static func warm_up() -> void:
+	if not _tracks.is_empty():
+		return
 	_broad = FastNoiseLite.new()
 	_broad.seed = 58
 	_broad.frequency = 0.013
@@ -89,6 +92,8 @@ static func rolls(index: int) -> bool:
 ## 世界坐标的一点有多高。
 static func lift(at: Vector2) -> float:
 	var edge := minf(minf(at.x - _SPACE.position.x, _SPACE.end.x - at.x), minf(at.y - _SPACE.position.y, _SPACE.end.y - at.y))
+	# 到湖边也落回平地，露出水面。
+	edge = minf(edge, -Water.depth(at) - 1.0)
 	if edge <= 0.0:
 		return 0.0
 	var up := _open_lift(at)
@@ -218,7 +223,7 @@ func _spot(room: float, low: float, high: float) -> Vector2:
 	for i in 60:
 		var at := area.position + Vector2(_random.randf(), _random.randf()) * area.size
 		var ground := Steppe.cover(at)
-		if ground.g < low or ground.g > high or _off_track(at) < room + 0.8 or _is_taken(at, room):
+		if ground.g < low or ground.g > high or _off_track(at) < room + 0.8 or Water.depth(at) > -3.0 or _is_taken(at, room):
 			continue
 		return at
 	return Vector2.INF
@@ -248,7 +253,7 @@ func _grove(middle: Vector2, count: int) -> void:
 		for attempt in 12:
 			var at := middle + Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(0.0, 7.5 if big else 9.0)
 			var room := 1.5 if big else 0.8
-			if _owns(at) and _off_track(at) > room + 0.6 and not _is_taken(at, room):
+			if _owns(at) and _off_track(at) > room + 0.6 and Water.depth(at) < -3.0 and not _is_taken(at, room):
 				_drop("tree" if big else "bush", at, room)
 				break
 
