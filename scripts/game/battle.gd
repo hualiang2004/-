@@ -228,7 +228,7 @@ func run_over(speed: float) -> int:
 	return killed
 
 
-## 装大件的动静引来的一群：在周围冒出来，直接扑过来。
+## 装大件的动静引来的一群：在人周围冒出来，直接扑过来。车可能停在二十米外，围着车出来的话，远处那几只看不见人，当场就不追了。
 func ambush() -> void:
 	for i in _AMBUSH:
 		_chaser(TAU * (i + _random.randf_range(-0.3, 0.3)) / _AMBUSH, _AMBUSH_DISTANCE)
@@ -250,7 +250,7 @@ func _run_chase(delta: float) -> void:
 func _chaser(angle: float, distance: float) -> void:
 	# 那儿正好有墙有树就近一点出来，免得地方挤时只来一两只。
 	for nearer: float in [1.0, 0.85, 0.7]:
-		var at := car.position + Vector3(cos(angle), 0, sin(angle)) * distance * nearer
+		var at := focus() + Vector3(cos(angle), 0, sin(angle)) * distance * nearer
 		if world.grid.is_free(at):
 			_spawn("runner" if _random.randf() < 0.7 else "walker", at).alert()
 			return
