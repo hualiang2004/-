@@ -2,10 +2,24 @@ class_name Summits
 extends Staging
 ## 能爬上去的山和山上的东西。放在每一格最后：原来的树和矿石留在原处、只是跟着地面抬高，编号不变，旧存档还对得上。
 
-## 哪一格有山：山顶离格子中心的 x、z，半径，高，小路的拐弯（见 Peak）。
+## 哪一格有山：山顶离格子中心的 x、z，半径，高，小路怎么绕（见 _TRAILS），路口朝哪边（弧度，0 朝东，朝着马路），山顶上是什么（见 Tops）。
+## 都在没有马路的格子里，挨着马路，开车老远就看得见。
 const WHERE: Dictionary[Vector2i, Dictionary] = {
-	Vector2i(1, 4): {"at": Vector2(4, -4), "radius": 53.0, "tall": 24.0,
-		"bends": [Vector2(0.62, 0.0), Vector2(-0.70, 0.40), Vector2(0.62, 0.74), Vector2(-0.95, 0.94), Vector2(-1.35, 1.0)]},
+	Vector2i(1, 4): {"at": Vector2(4, -4), "radius": 53.0, "tall": 24.0, "trail": "zig", "facing": 0.0, "top": "lookout"},
+	Vector2i(1, 1): {"at": Vector2(3, 6), "radius": 53.0, "tall": 23.0, "trail": "spiral", "facing": 0.3, "top": "hunters"},
+	Vector2i(1, 3): {"at": Vector2(3, -8), "radius": 52.0, "tall": 19.0, "trail": "zag", "facing": 0.0, "top": "mill"},
+	Vector2i(4, 0): {"at": Vector2(0, 10), "radius": 53.0, "tall": 22.0, "trail": "zig", "facing": PI * 0.5, "top": "chapel"},
+	Vector2i(7, 1): {"at": Vector2(3, 0), "radius": 54.0, "tall": 27.0, "trail": "spiral", "facing": 0.0, "top": "radar"},
+	Vector2i(9, 1): {"at": Vector2(-3, 6), "radius": 54.0, "tall": 26.0, "trail": "zag", "facing": PI, "top": "cable"},
+	Vector2i(4, 6): {"at": Vector2(3, 2), "radius": 53.0, "tall": 25.0, "trail": "spiral", "facing": 0.2, "top": "arch"},
+	Vector2i(6, 5): {"at": Vector2(-2, -4), "radius": 53.0, "tall": 24.0, "trail": "zig", "facing": PI, "top": "dish"},
+	Vector2i(8, 5): {"at": Vector2(0, -6), "radius": 53.0, "tall": 24.0, "trail": "zag", "facing": PI, "top": "battery"},
+}
+## 小路拐弯的地方，从山脚到山顶：[偏离路口多少弧度, 爬到几成高]。zag 是 zig 照镜子。
+const _TRAILS: Dictionary[String, Array] = {
+	"zig": [Vector2(0.62, 0.0), Vector2(-0.70, 0.40), Vector2(0.62, 0.74), Vector2(-0.95, 0.94), Vector2(-1.35, 1.0)],
+	"zag": [Vector2(-0.62, 0.0), Vector2(0.70, 0.40), Vector2(-0.62, 0.74), Vector2(0.95, 0.94), Vector2(1.35, 1.0)],
+	"spiral": [Vector2(0.0, 0.0), Vector2(1.15, 0.27), Vector2(2.4, 0.53), Vector2(3.7, 0.78), Vector2(5.1, 1.0)],
 }
 const _WALL_PAINT := Color(0.86, 0.80, 0.66)
 const _ROOF_PAINT := Color(0.72, 0.25, 0.16)
@@ -18,21 +32,39 @@ func _init(plan: ZonePlan) -> void:
 	super(plan, 4100 + plan.index)
 
 
-func settle() -> void:
+## 这一格该有山就把山立起来，压在底下的小坡不要了。没有山返回空。
+func raise() -> Peak:
 	var where := WorldMap.cell(_plan.index)
 	if not WHERE.has(where):
-		return
+		return null
 	var info := WHERE[where]
 	var bends: Array[Vector2] = []
-	bends.assign(info["bends"])
+	for bend: Vector2 in _TRAILS[info["trail"]]:
+		bends.append(bend + Vector2(info["facing"], 0))
 	var center: Vector2 = info["at"]
 	var peak := Peak.new(center + _corner(), info["radius"], info["tall"], bends)
 	_plan.hills = _plan.hills.filter(func(hill: Hill) -> bool: return hill.middle.distance_to(peak.middle) > hill.reach() + peak.half.x)
 	_plan.hills.append(peak)
-	_plan.relief = Relief.new(WorldMap.area(_plan.index), _plan.lift)
+	_plan.scenery = _plan.scenery.filter(func(thing: Array) -> bool: return _plan.lift(Vector2(thing[1].origin.x, thing[1].origin.z) + _corner()) > 0.0)
+	return peak
+
+
+## 高低量好以后叫：原来的东西抬高，山顶和山路上摆东西。
+func settle(peak: Peak) -> void:
 	_open = _plan.relief.open_from(Vector2(peak.trail[0].x, peak.trail[0].z))
 	_reseat(peak)
-	_lookout(peak)
+	var top: String = WHERE[WorldMap.cell(_plan.index)]["top"]
+	if top == "lookout":
+		_lookout(peak)
+	else:
+		# 正面朝着小路上来的那一边。
+		var center := peak.middle - _corner()
+		var last := peak.trail[-1]
+		_plan._plot = Transform3D(Basis(Vector3.UP, atan2(last.x - peak.middle.x, last.z - peak.middle.y)), Vector3(center.x, peak.tall + 0.02, center.y))
+		Tops.new(_plan).build(top)
+		var view := _plan._plot * Vector3(0, 0, 5.4)
+		view.y = _ground(Vector2(view.x, view.z))
+		_plan.lookouts.append(view)
 	_trail_side(peak)
 	_plan._plot = Transform3D.IDENTITY
 
@@ -49,9 +81,11 @@ func _ground(at: Vector2) -> float:
 
 ## 原来就在这一格的东西跟着地面抬高；挡在小路和山顶上的挪到旁边。
 func _reseat(peak: Peak) -> void:
+	var taken: Array[Rect2] = []
 	for spot in _plan.spots:
-		var at := _perch(peak, Vector2(spot.position.x, spot.position.z), 6.0 if Lands.TREES.has(spot.prop) else 1.6)
+		var at := _perch(peak, spot, taken)
 		spot.position = Vector3(at.x, _ground(at), at.y)
+		taken.append(spot.foot())
 	var walls: Array[ZonePlan.Block] = []
 	for block in _plan.walls:
 		var at := Vector2(block.box.get_center().x, block.box.get_center().z)
@@ -81,28 +115,36 @@ func _aside(peak: Peak, at: Vector2, room: float) -> Vector2:
 	return here - _corner()
 
 
-## 附近最近的一处放得稳、走得到的地方。top 是离山顶空地至少多远，树要远些，不挡屋子。
-func _perch(peak: Peak, at: Vector2, top: float) -> Vector2:
+## 附近最近的一处放得稳、走得到、又没被 taken 占着的地方。树离山顶空地远一些，不挡屋子。
+func _perch(peak: Peak, spot: ZonePlan.Spot, taken: Array[Rect2]) -> Vector2:
+	var at := Vector2(spot.position.x, spot.position.z)
+	var top := 6.0 if Lands.TREES.has(spot.prop) else 1.6
 	var out := at + _corner() - peak.middle
 	if out.length() < Peak.TOP + top:
 		at = peak.middle - _corner() + (out.normalized() if out.length() > 0.1 else Vector2.LEFT) * (Peak.TOP + top + 0.5)
-	for i in 60:
-		var here := at + Vector2.from_angle(i * 2.4) * sqrt(i) * 1.1
-		if _is_steady(peak, here, 1.6, top):
+	var foot := spot.foot()
+	foot.position -= Vector2(spot.position.x, spot.position.z)
+	# 先找四周宽敞的，实在没有再将就。
+	for i in 600:
+		var here := at + Vector2.from_angle(i * 2.4) * sqrt(i % 300) * 1.1
+		if absf(here.x) > 57.0 or absf(here.y) > 72.0 or not _is_steady(peak, here, 1.6, top, 2 if i < 300 else 1):
+			continue
+		var room := Rect2(foot.position + here, foot.size)
+		if not taken.any(func(other: Rect2) -> bool: return other.intersects(room)):
 			return here
 	return at
 
 
-## 站得稳、走得到，又不挡小路和山顶。
-func _is_steady(peak: Peak, at: Vector2, room: float, top: float) -> bool:
+## 站得稳、走得到，又不挡小路和山顶。free 是四周几格以内都得走得到，两米一格。
+func _is_steady(peak: Peak, at: Vector2, room: float, top: float, free := 1) -> bool:
 	var here := at + _corner()
 	if not _plan.relief.area.grow(-3.0).has_point(here):
 		return true
 	if here.distance_to(peak.middle) < Peak.TOP + top or peak.beside(here).x < Peak.TRAIL + room:
 		return false
 	var slot := _plan.relief.slot(here)
-	for x in [-1, 0, 1]:
-		for y in [-1, 0, 1]:
+	for x in range(-free, free + 1):
+		for y in range(-free, free + 1):
 			if not _open.has(slot + Vector2i(x, y)):
 				return false
 	return true
@@ -178,14 +220,15 @@ func _trail_side(peak: Peak) -> void:
 		_stand(at)
 		_put("bench", Vector2.ZERO, rad_to_deg(atan2(out.x, out.y)))
 	# 山上的矿石比山下多，爬一趟不白爬。
-	for kind: Array in [["ore", 7, 1.6], ["pine", 16, 2.4], ["bush", 8, 1.4]]:
+	var trees: Array = Lands.of(_plan.index)["hill_trees"]
+	for kind: Array in [["ore", 7 if WorldMap.cell(_plan.index) == Vector2i(1, 4) else 4, 1.6], [trees[0] if not trees.is_empty() else "bush", 16, 2.4], ["bush", 8, 1.4]]:
 		var left: int = kind[1]
 		for attempt in 200:
 			if left == 0:
 				break
 			var at := Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(Peak.TOP + 4.0, peak.half.x - 4.0) + peak.middle - _corner()
 			var room := Rect2(at - Vector2.ONE * kind[2], Vector2.ONE * kind[2] * 2.0)
-			if not _is_steady(peak, at, kind[2], 6.0) or _plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return spot.area().intersects(room)):
+			if not _is_steady(peak, at, kind[2], 6.0, 2) or _plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return spot.area().intersects(room)):
 				continue
 			_stand(at)
 			_put(kind[0], Vector2.ZERO, _random.randf() * 360.0)

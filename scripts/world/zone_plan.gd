@@ -221,10 +221,10 @@ var roofs: Array[Roof] = []
 var details: Array = []
 ## 进不去的楼的外墙，画法见 Facades。
 var facades: Array[Facade] = []
-## 土坡，还有长在坡上的树：[物件名, 姿势]。Peak 能走上去，其余的挡路。
+## 土坡，还有长在石壁上、够不着的树：[物件名, 姿势]。山脊挡路，其余的都能走上去。
 var hills: Array[Hill] = []
 var scenery: Array[Array] = []
-## 有能走上去的山时，这一格地面的高低。
+## 走得上去的坡有多高低，一座都没有时是空的。
 var relief: Relief
 ## 麦田，走得进去。
 var crops: Array[Rect2] = []
@@ -308,6 +308,7 @@ func _finish_zone(info: Dictionary) -> void:
 	_place_foes(info["foes"])
 	Sights.new(self).settle()
 	Interiors.new(self).settle()
+	Slopes.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -343,7 +344,7 @@ func _fill_wild() -> void:
 		WildPlan.new(self).camp_stock()
 	Sights.new(self).settle()
 	Interiors.new(self).settle()
-	Summits.new(self).settle()
+	Slopes.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -390,7 +391,7 @@ func lift(at: Vector2) -> float:
 	return best
 
 
-## 人和丧尸脚下的地面有多高。走不上去的坡不算，那儿站不了人。
+## 人和丧尸脚下的地面有多高。山脊不算，那儿站不了人。
 func height(at: Vector3) -> float:
 	return relief.at(Vector2(at.x, at.z)) if relief != null else 0.0
 
@@ -399,8 +400,7 @@ func height(at: Vector3) -> float:
 func worn(at: Vector2) -> float:
 	var best := 0.0
 	for hill in hills:
-		if hill is Peak:
-			best = maxf(best, hill.worn(at))
+		best = maxf(best, hill.worn(at))
 	return best
 
 
@@ -428,11 +428,11 @@ func obstruct(patch: WalkGrid.Patch) -> void:
 			patch.block(cliff, 1)
 
 
-## 走不上去的土坡挡路的地方，一条条的方块，世界坐标。
-func banks() -> Array[AABB]:
+## 山脊挡路的地方，一条条的方块，世界坐标。all 为真时所有的坡都算，车开不上去。
+func banks(all := false) -> Array[AABB]:
 	var result: Array[AABB] = []
 	for hill in hills:
-		if hill is Peak:
+		if hill.kind != Hill.Kind.RIDGE and not all:
 			continue
 		var space := Rect2(hill.middle - Vector2.ONE * hill.reach(), Vector2.ONE * hill.reach() * 2.0).intersection(WorldMap.area(index))
 		var from := space.position
@@ -891,7 +891,7 @@ func _raise_hills(info: Dictionary) -> void:
 				or roofs.any(func(roof: Roof) -> bool: return Vector2((roof.pose * roof.box).get_center().x, (roof.pose * roof.box).get_center().z).distance_to(at) < room + 10.0):
 			continue
 		_raise(at, half, _random.randf() * TAU, _random.randf_range(want[3], want[4]) * half.x / float(want[2]) + 1.0, kind)
-	# 坡上的树只是看的，砍不到。
+	# 坡上的树先记下来，最后由 Slopes 换成砍得到的。
 	var trees: Array = info["hill_trees"]
 	if trees.is_empty():
 		return

@@ -309,6 +309,16 @@ static func nearest_on_road(at: Vector3, index: int) -> Vector3:
 	return middle + Vector3(best.x, 0, best.y)
 
 
+## 离这儿最近的一段马路，自己这一格没有路就往最近有路的那一格看。坐标是世界坐标的 x、z。
+static func toward_road(at: Vector2) -> Vector2:
+	var here := Vector3(at.x, 0, at.y)
+	var road := index_at(here)
+	if arms(road) == 0:
+		road = _nearest_road_cell(here)
+	var spot := nearest_on_road(here, road)
+	return Vector2(spot.x, spot.z)
+
+
 static func _nearest_road_cell(at: Vector3) -> int:
 	var here := index_at(at)
 	if arms(here) != 0:
