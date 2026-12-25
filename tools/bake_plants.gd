@@ -300,7 +300,7 @@ func _round(info: Dictionary) -> void:
 		var turn := i * 2.4 + _random.randf() * 0.5
 		var out: float = lerpf(1.0 if info.has("pale") else 1.75, 0.0, t * t)
 		var at := Vector3(cos(turn) * out, lerpf(3.1 if info.has("pale") else 3.4, 6.0, t), sin(turn) * out) + bend * 1.3
-		_tube([[Vector3(0, at.y - 1.5, 0) + bend, 0.09], [at, 0.04]], 4, bark, kind)
+		_tube([[Vector3(0, at.y - 1.5, 0) + bend, 0.09 * thin], [at, 0.03]], 4, Color("7a6a5c") if info.has("pale") else bark, Shapes.Kind.BARK)
 		_clump(at, Vector3(1.25, 1.0, 1.25) * lerpf(1.0, 0.8, t) * _random.randf_range(0.9, 1.1), info["tones"], t, 13)
 
 

@@ -84,7 +84,7 @@ const _KINDS: Dictionary[Color, Kind] = {
 }
 
 ## 刷了漆的木板墙，颜色和上面的都不一样，只认这几种，不拿去给别的颜色做参照。
-const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58)]
+const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58), Color(0.50, 0.21, 0.16)]
 
 static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}

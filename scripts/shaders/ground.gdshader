@@ -131,7 +131,7 @@ void fragment() {
 		float band = floor(level);
 		vec3 low = tone(int(mod(band * 2.0 + floor(band * 0.37), 4.0)), row, share);
 		vec3 high = tone(int(mod((band + 1.0) * 2.0 + floor((band + 1.0) * 0.37), 4.0)), row, share);
-		vec3 rock = mix(low, high, smoothstep(0.35, 0.65, fract(level))) * (1.0 + (stone.b - 0.5) * 1.9);
+		vec3 rock = mix(mix(low, high, smoothstep(0.15, 0.85, fract(level))), mix(tone(1, row, share), tone(2, row, share), broad.g), 0.62) * (1.0 + (stone.b - 0.5) * 1.9);
 		c = mix(c, rock, cliff * (1.0 - trodden * 0.7));
 		vec3 side = abs(normal.x) > abs(normal.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec2 lean = (stone.rg * 2.0 - 1.0) * cliff;
