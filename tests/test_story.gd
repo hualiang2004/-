@@ -97,7 +97,7 @@ func _do_step(id: String) -> void:
 			await _drop_off()
 			await _salvage_until(func() -> bool: return Quests.step(state)["id"] != "unload")
 			await _drop_off()
-		"bench", "stone", "board", "crowbar", "wrench", "power":
+		"bench", "stone", "pick", "board", "crowbar", "wrench", "power":
 			await _light(id)
 		"turret":
 			while state.build.armed_slots().is_empty() and clock < _LIMIT and failures < 12:
@@ -442,12 +442,13 @@ func _pass_door(limit: float) -> void:
 ## 够得着就站住打。返回正在打。
 func _fight_nearby() -> bool:
 	var player := main.player.position
-	var foe := main.battle.nearest(player, main.state.weapon().reach() + 0.8, false)
+	var foe := main.battle.nearest(player, main.state.own_weapon().reach() + 0.8, false)
 	if foe == null or main.state.is_zombie or not foe.hunting \
 			or not main.battle.can_see(player + Vector3.UP * 1.1, foe.chest()):
 		_hold_attack(false)
 		return false
 	_push_stick(Vector3.ZERO)
+	_take_weapon()
 	_hold_attack(true)
 	return true
 
@@ -566,6 +567,8 @@ func _salvage_until(done: Callable, props: Array = []) -> void:
 			continue
 		var target := main.world.spot(best)
 		var reached := await _walk_to(target.position, func() -> bool:
+			if main.player.position.distance_to(target.position) < 4.0 and not main._has_foe():
+				_take_tool(target.prop)
 			return main._target_spot() == best, 40.0)
 		if not reached:
 			if main.flow.state == GameFlow.State.EXPLORING:
@@ -574,6 +577,7 @@ func _salvage_until(done: Callable, props: Array = []) -> void:
 		var before := state.salvaged
 		await _frame()
 		main.player.face(target.position)
+		_take_tool(target.prop)
 		_hold_attack(true)
 		var end := clock + 14.0
 		while main._target_spot() == best and clock < end:
@@ -925,6 +929,7 @@ func _spend_night() -> void:
 		lowest = minf(lowest, state.health)
 		var player := main.player.position
 		var foe := main.battle.nearest(player, 30.0, false)
+		_take_weapon()
 		var ready := foe != null and foe.position.distance_to(player) < state.weapon().reach() + foe.radius + 0.2
 		_hold_attack(foe != null and (ready or state.weapon().is_gun() and main.battle.locked_target() != null))
 		var goal := foe.position if foe != null and foe.position.distance_to(main.car.position) < 14.0 and not main.car.camp.separates(player, foe.position) else main.car.to_global(Vector3(3.5, 0, 0))
@@ -968,6 +973,7 @@ func _sleep_in_shop() -> void:
 		var foe := main.battle.nearest(main.player.position, 7.0, true)
 		if foe != null and foe.hunting and not main.shop.separates(main.player.position, foe.position):
 			var way := foe.position - main.player.position
+			_take_weapon()
 			if not _fight_nearby():
 				_push_stick(way if way.length() > state.weapon().reach() else Vector3.ZERO)
 			await _frame()

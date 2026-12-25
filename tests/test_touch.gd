@@ -40,6 +40,7 @@ func _test_bare_hands() -> void:
 
 ## 站到旁边按住，直到拿下来。
 func _take(id: int) -> void:
+	_take_tool(main.world.spot(id).prop)
 	await _stand_by(id)
 	_hold_attack(true)
 	var end := clock + 20.0
@@ -68,7 +69,7 @@ func _test_tree() -> void:
 	for id in Tech.NODES:
 		await _tap(panel.tile(id))
 		_check(panel.chosen() == id, "点得到 " + id)
-	for id: String in ["stone", "spear", "board", "fire_pit", "straw", "crowbar"]:
+	for id: String in ["stone", "pick", "spear", "board", "fire_pit", "straw", "crowbar"]:
 		_fill_stock(state)
 		await _tap(panel.tile(id))
 		await _tap(panel.action_button())
@@ -79,19 +80,27 @@ func _test_tree() -> void:
 	await _tap(panel.tile(Garage.WAGON))
 	_check(panel.chosen() == Garage.WAGON, "点得到下一节车厢")
 	await _tap(panel.close_button())
-	_check(not panel.visible and not state.weapon().is_empty(), "关掉以后手上有一根木矛")
+	_check(not panel.visible and not state.own_weapon().is_empty() and state.tool == "crowbar", "关掉以后有一根木矛，手上是刚做好的撬棍")
 	# 边砍边得：树还没倒，木头已经进了包，放倒时给剩下的，一共正好一棵。
 	var tree := _nearest("tree")
 	await _stand_by(tree)
+	for wrong: Callable in [func() -> void: pass, _take_weapon, main._on_action.bind("tool:pick")]:
+		wrong.call()
+		_hold_attack(true)
+		await _seconds(0.5)
+		_hold_attack(false)
+		await _frame()
+		_check(main._salvaging < 0 and state.chips.is_empty() and state.hand_problem("tree") == "要拿铁斧才砍得动", "拿着%s砍不了树" % (state.tool if state.tool != "" else "武器"))
+	main._on_action("tool:axe")
+	_check(state.tool == "axe" and state.hand_problem("tree") == "" and state.hand_problem("ore") != "", "斧头砍树，敲不了矿")
 	_hold_attack(true)
 	var end := clock + 20.0
 	while state.chips.is_empty() and clock < end:
 		await _frame()
-	_check(main.player.model._swings == main.player.model._SWINGS["axe"], "砍树时手里是斧头")
 	_hold_attack(false)
 	await _frame()
 	await _frame()
-	_check(main.player.model._swings == main.player.model._SWINGS[state.weapon().kind()], "砍完换回自己的武器")
+	_check(state.tool == "axe", "砍完斧头还在手上")
 	var early: int = state.chips.get("wood", 0)
 	_check(main.world.has_spot(tree) and early > 0 and state.cut[tree] < 1.0, "树没倒就先拿到木头：%d" % early)
 	await _take(tree)
@@ -346,6 +355,7 @@ func _test_two_fingers() -> void:
 	_push_stick(Vector3.ZERO)
 
 	# 按住攻击键就能拆；拆到一半走开，回来接着拆。旁边有丧尸追过来会先打丧尸。
+	_take_tool("bench")
 	await _stand_by(spot)
 	main.battle.clear()
 	var parts := main.state.parts.size()
