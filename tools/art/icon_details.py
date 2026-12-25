@@ -467,20 +467,129 @@ def handle(long, r=0.05, color=TIMBER):
     return [turned((0, 0, 0), [(0, 0), (r * 0.9, 0), (r * 1.15, 0.03), (r, 0.10), (r * 0.95, long * 0.4), (r * 1.05, long * 0.7), (r * 0.95, long), (0, long)], color, WOOD, spokes=20)]
 
 
-def stone_tool():
-    axe = [(-0.16, -0.10), (0.10, -0.12), (0.34, -0.24), (0.46, -0.12), (0.50, 0.06), (0.44, 0.24), (0.14, 0.14), (-0.18, 0.12), (-0.26, 0.0)]
-    head = [plate((0, 0, 0), axe, 0.17, ROCK, STONE, bevel=0.055), plate((0.40, 0, 0), [(-0.06, -0.16), (0.055, -0.10), (0.085, 0.05), (0.03, 0.18), (-0.04, 0.14)], 0.05, (0.66, 0.62, 0.57), STONE, bevel=0.018)]
-    rope = [tube([(-0.09, 0.12, 0.105), (0.02, 0.0, 0.115), (0.10, -0.14, 0.09), (0.0, -0.16, -0.09), (-0.10, -0.12, 0.09), (0.0, 0.0, 0.12), (0.10, 0.14, 0.09)], 0.026, CREAM, CLOTH), tube([(-0.06, 0.15, 0.10), (0.05, 0.03, 0.12), (0.13, -0.11, 0.09)], 0.026, (0.72, 0.62, 0.42), CLOTH)]
-    return moved(handle(1.25, 0.055) + moved(head + rope, (0, 1.02, 0)) + wrap((0, 0.86, 0), 0.062, 0.12, 3, CREAM) + wrap((0, 0.24, 0), 0.062, 0.26, 6, LEATHER) + [tube([(0.05, 0.86, 0.05), (0.10, 0.76, 0.08), (0.09, 0.66, 0.06)], 0.016, CREAM, CLOTH)], turn=(0, 0, 38))
+def ribbon(at, color=CLOTH_RED, long=0.30):
+    """柄上系的破布条。"""
+    x, y, z = at
+    return [plate((x, y, z), [(-0.045, 0.0), (0.045, 0.0), (0.06, -long * 0.75), (0.02, -long * 0.66), (-0.01, -long), (-0.06, -long * 0.72)], 0.014, color, CLOTH, (0, 18, 8), bevel=0.003),
+        tube([(x - 0.07, y, z - 0.05), (x, y + 0.012, z + 0.02), (x + 0.07, y, z - 0.05)], 0.018, color, CLOTH)]
 
 
-def iron_tool():
-    blade = [(-0.10, -0.10), (0.08, -0.10), (0.26, -0.22), (0.36, -0.26), (0.42, -0.10), (0.43, 0.08), (0.38, 0.24), (0.26, 0.16), (0.08, 0.10), (-0.10, 0.10), (-0.16, 0.07), (-0.16, -0.07)]
-    axe = handle(1.20, 0.05, DARK_TIMBER) + [plate((0, 1.05, 0), blade, 0.11, (0.58, 0.60, 0.64), METAL, bevel=0.02), plate((0.375, 1.05, 0), [(-0.04, -0.24), (0.02, -0.20), (0.055, -0.08), (0.06, 0.07), (0.02, 0.20), (-0.02, 0.21)], 0.05, (0.88, 0.90, 0.95), METAL, bevel=0.02),
-        P((0, 1.05, 0), (0.14, 0.24, 0.13), RED, PAINT, plain=True)] + bolt((0, 1.05, 0.067), 0.028) + wrap((0, 0.24, 0), 0.056, 0.28, 7, LEATHER)
-    path = arc((0, 0.62, 0), 0.62, 38, 142, 24)
-    pick = handle(1.20, 0.05) + [tube(path, 0.065, (0.50, 0.52, 0.56), METAL, [0.15 + 0.85 * min(1.0, 2.6 * min(i, 23 - i) / 23) for i in range(24)], 10), P((0, 1.23, 0), (0.17, 0.15, 0.17), DARK, METAL, plain=True)] + bolt((0, 1.23, 0.087), 0.030) + wrap((0, 0.24, 0), 0.056, 0.28, 7, DENIM)
-    return moved(pick, (0.42, -0.6, -0.10), (0, 0, 32)) + moved(axe, (-0.46, -0.6, 0.12), (0, 0, -32))
+def lashing(center, wide, tall, deep, color=CREAM, thin=0.024):
+    """十字捆的麻绳，正面看得见的一面。"""
+    x, y, z = center
+    made = []
+    for side in (-1, 1):
+        for k in (-1, 0, 1):
+            o = k * thin * 1.9
+            made.append(tube([(x - wide * side + o, y - tall, z - deep), (x - wide * side * 0.9 + o, y - tall * 0.9, z + deep * 0.8), (x + o, y, z + deep + thin * (0.6 + 0.8 * (side > 0))), (x + wide * side * 0.9 + o, y + tall * 0.9, z + deep * 0.8), (x + wide * side + o, y + tall, z - deep)], thin, color, CLOTH))
+    return made
+
+
+def stone_axe():
+    rough = [(-0.17, -0.13), (0.02, -0.16), (0.20, -0.20), (0.36, -0.33), (0.47, -0.27), (0.51, -0.10), (0.52, 0.08), (0.48, 0.24), (0.38, 0.32), (0.22, 0.17), (0.02, 0.15), (-0.16, 0.15), (-0.24, 0.02)]
+    edge = [(-0.075, -0.24), (0.02, -0.21), (0.075, -0.07), (0.085, 0.07), (0.04, 0.23), (-0.05, 0.28), (-0.03, 0.12), (-0.055, 0.02), (-0.03, -0.10)]
+    flint = (0.40, 0.42, 0.45)
+    head = [plate((0, 0, 0), rough, 0.20, flint, STONE, bevel=0.06), plate((0.45, 0, 0), edge, 0.075, (0.70, 0.72, 0.74), STONE, bevel=0.028)]
+    # 打石头留下的一片片茬口
+    for x, y, w, turn, tone in ((0.24, 0.05, 0.13, 20, 0.52), (0.30, -0.13, 0.11, -30, 0.47), (0.36, 0.18, 0.08, 60, 0.56)):
+        head.append(plate((x, y, 0.094), [(-w, -w * 0.4), (w * 0.2, -w * 0.7), (w, 0.0), (w * 0.3, w * 0.6), (-w * 0.7, w * 0.5)], 0.024, (tone, tone + 0.01, tone + 0.03), STONE, (0, 0, turn), bevel=0.011))
+    return moved(handle(1.28, 0.058) + moved(head + lashing((0, 0, 0), 0.10, 0.15, 0.105), (0, 1.02, 0)) + wrap((0, 0.80, 0), 0.066, 0.13, 4, CREAM) + wrap((0, 0.27, 0), 0.064, 0.30, 7, LEATHER) + ribbon((0.03, 0.72, 0.07)), turn=(0, 0, 38))
+
+
+def stone_pick():
+    flint = (0.40, 0.42, 0.45)
+    long = [(-0.52, -0.16), (-0.40, -0.15), (-0.18, -0.11), (0.0, -0.10), (0.20, -0.13), (0.44, -0.26), (0.62, -0.40), (0.56, -0.24), (0.42, -0.04), (0.20, 0.10), (0.0, 0.14), (-0.20, 0.11), (-0.40, 0.03), (-0.54, 0.0)]
+    head = [plate((0, 0, 0), long, 0.19, flint, STONE, bevel=0.058), plate((0.50, -0.28, 0), [(-0.10, 0.06), (0.0, -0.05), (0.14, -0.15), (0.09, 0.02), (0.0, 0.12)], 0.10, (0.70, 0.72, 0.74), STONE, bevel=0.035),
+        plate((-0.50, -0.08, 0), [(-0.07, -0.085), (0.05, -0.075), (0.03, 0.09), (-0.07, 0.085)], 0.075, (0.70, 0.72, 0.74), STONE, bevel=0.028)]
+    for x, y, w, turn, tone in ((0.26, -0.03, 0.12, -35, 0.52), (-0.27, -0.03, 0.12, 10, 0.50), (0.38, -0.16, 0.08, -50, 0.57)):
+        head.append(plate((x, y, 0.090), [(-w, -w * 0.4), (w * 0.2, -w * 0.6), (w, 0.0), (w * 0.3, w * 0.5), (-w * 0.7, w * 0.4)], 0.024, (tone, tone + 0.01, tone + 0.03), STONE, (0, 0, turn), bevel=0.011))
+    return moved(handle(1.24, 0.058) + moved(head + lashing((0, 0.01, 0), 0.11, 0.14, 0.10), (0, 1.02, 0)) + wrap((0, 0.80, 0), 0.066, 0.13, 4, CREAM) + wrap((0, 0.27, 0), 0.064, 0.30, 7, LEATHER) + ribbon((0.03, 0.72, 0.07), (0.30, 0.38, 0.27)), turn=(0, 0, 34))
+
+
+def iron_axe():
+    blade = [(-0.13, -0.11), (0.09, -0.11), (0.24, -0.19), (0.34, -0.27), (0.42, -0.12), (0.43, 0.08), (0.36, 0.25), (0.24, 0.16), (0.09, 0.11), (-0.13, 0.11), (-0.18, 0.08), (-0.18, -0.08)]
+    head = [plate((0, 0, 0), blade, 0.13, DARK, METAL, bevel=0.022), plate((0.20, 0, 0), [(-0.05, -0.115), (0.02, -0.14), (0.13, -0.225), (0.19, -0.10), (0.20, 0.07), (0.15, 0.20), (0.02, 0.135), (-0.05, 0.115)], 0.142, RED, PAINT, bevel=0.012),
+        plate((0.40, 0, 0), [(-0.045, -0.31), (0.03, -0.26), (0.085, -0.13), (0.10, 0.03), (0.075, 0.18), (0.01, 0.30), (-0.055, 0.28), (-0.02, 0.10), (-0.015, -0.10)], 0.055, (0.88, 0.90, 0.95), METAL, bevel=0.022),
+        plate((-0.19, 0, 0), [(-0.04, -0.10), (0.04, -0.10), (0.04, 0.10), (-0.04, 0.10)], 0.16, (0.42, 0.44, 0.48), METAL, bevel=0.022), P((0, 0.15, 0), (0.06, 0.10, 0.07), BRASS, METAL, plain=True)]
+    for x, y in ((0.17, -0.07), (0.17, 0.07)):
+        head += bolt((x, y, 0.073), 0.020)
+    head += bolt((0, 0, 0.068), 0.036) + [tube([(0.30, -0.13, 0.074), (0.345, 0.0, 0.075), (0.31, 0.12, 0.074)], 0.007, CREAM, PAINT)]
+    return moved(handle(1.26, 0.052, DARK_TIMBER) + moved(head, (0, 1.05, 0)) + wrap((0, 0.86, 0), 0.058, 0.08, 2, BLACK, RUBBER) + wrap((0, 0.28, 0), 0.058, 0.32, 8, LEATHER) + [turned((0, 0.68, 0), [(0.05, 0), (0.066, 0), (0.066, 0.05), (0.05, 0.05)], COPPER, METAL)]
+        + ribbon((0.03, 0.80, 0.06), YELLOW, 0.26), turn=(0, 0, 38))
+
+
+def iron_pick():
+    path = arc((0, 0.50, 0), 0.72, 36, 144, 28)
+    head = [tube(path, 0.072, (0.36, 0.38, 0.42), METAL, [0.22 + 0.78 * min(1.0, 2.6 * min(i, 27 - i) / 27) for i in range(28)], 10), P((0, 1.22, 0), (0.20, 0.19, 0.20), YELLOW, PAINT, plain=True), P((0, 1.22, 0), (0.215, 0.045, 0.215), DARK, METAL, plain=True), P((0, 1.35, 0), (0.06, 0.07, 0.07), BRASS, METAL, plain=True)]
+    head += [tube(path[:6], 0.074, (0.88, 0.90, 0.95), METAL, [0.08, 0.26, 0.42, 0.55, 0.68, 0.80], 10), plate((path[-1][0] + 0.02, path[-1][1] + 0.02, 0), [(-0.11, -0.10), (-0.03, -0.12), (0.09, 0.05), (0.02, 0.10)], 0.10, (0.88, 0.90, 0.95), METAL, bevel=0.03)]
+    for x in (-0.062, 0.062):
+        for y in (1.165, 1.275):
+            head += bolt((x, y, 0.102), 0.018)
+    return moved(handle(1.24, 0.052) + head + wrap((0, 0.28, 0), 0.058, 0.32, 8, DENIM) + [turned((0, y, 0), [(0.05, 0), (0.066, 0), (0.066, 0.04), (0.05, 0.04)], COPPER, METAL) for y in (0.84, 0.94)] + ribbon((0.03, 0.80, 0.06), CLOTH_RED, 0.26), turn=(0, 0, 34))
+
+
+def air_pick():
+    """风镐，尖朝下。"""
+    made = [turned((0, 0, 0), [(0, 0.0), (0.012, 0.0), (0.075, 0.17), (0.075, 0.24), (0.055, 0.26), (0.055, 0.62), (0, 0.62)], (0.80, 0.82, 0.86), METAL, spokes=6), turned((0, 0.60, 0), [(0, 0), (0.09, 0), (0.105, 0.03), (0.105, 0.10), (0.13, 0.14), (0.13, 0.18), (0, 0.18)], STEEL, METAL)]
+    made += [turned((0, 0.78 + i * 0.045, 0), [(0, 0), (0.15, 0), (0.165, 0.014), (0.15, 0.030), (0, 0.030)], BLACK, RUBBER) for i in range(4)]
+    made += [turned((0, 0.96, 0), [(0, 0), (0.17, 0), (0.195, 0.03), (0.195, 0.44), (0.17, 0.47), (0, 0.47)], YELLOW, PAINT), turned((0, 1.43, 0), [(0, 0), (0.205, 0), (0.215, 0.015), (0.215, 0.13), (0.17, 0.17), (0, 0.17)], DARK, METAL)]
+    made += [turned((0, y, 0), [(0.18, 0), (0.21, 0), (0.21, 0.035), (0.18, 0.035)], DARK, METAL) for y in (0.99, 1.36)]
+    for i in range(6):
+        a = math.tau * i / 6 + 0.4
+        made += [tube([(math.cos(a) * 0.197, 1.08, math.sin(a) * 0.197), (math.cos(a + 0.5) * 0.198, 1.30, math.sin(a + 0.5) * 0.198)], 0.020, BLACK, PLAIN)]
+    # 横把手、扳机和气瓶
+    made += [tube([(-0.44, 1.66, 0), (-0.20, 1.70, 0), (0.20, 1.70, 0), (0.44, 1.66, 0)], 0.040, DARK, METAL), tube([(-0.47, 1.655, 0), (-0.26, 1.69, 0)], 0.058, BLACK, RUBBER), tube([(0.47, 1.655, 0), (0.26, 1.69, 0)], 0.058, BLACK, RUBBER), P((0, 1.65, 0), (0.18, 0.12, 0.16), DARK, METAL, ROUND)]
+    made += [plate((0.33, 1.60, 0.03), [(-0.12, -0.02), (0.10, -0.03), (0.12, 0.0), (-0.10, 0.025)], 0.03, RED, PAINT, bevel=0.006)]
+    can = [(0, 0), (0.07, 0), (0.095, 0.03), (0.095, 0.36), (0.07, 0.42), (0.03, 0.44), (0.03, 0.49), (0, 0.49)]
+    made += [turned((0.29, 0.97, 0.06), can, (0.30, 0.45, 0.40), PAINT)] + [tube(arc((0.27, y, 0.05), 0.125, 0, 360, 28, "xz"), 0.016, COPPER, METAL) for y in (1.06, 1.28)]
+    made += [tube([(0.29, 1.45, 0.06), (0.30, 1.54, 0.08), (0.20, 1.58, 0.13), (0.10, 1.52, 0.16)], 0.020, BLACK, RUBBER)] + [turned((-0.02, 1.17, 0.18), [(0, 0), (0.075, 0), (0.075, 0.03), (0.06, 0.04), (0, 0.04)], STEEL, METAL, (90, 0, 0)), plate((-0.02, 1.17, 0.225), [(-0.006, 0), (0.006, 0), (0.030, 0.04), (0.022, 0.048)], 0.006, RED, PLAIN, bevel=0)]
+    return moved(made, turn=(0, 0, 34))
+
+
+def crowbar_tool():
+    hook = [(0, 1.20, 0), (0.0, 1.32, 0), (0.05, 1.43, 0), (0.15, 1.47, 0), (0.25, 1.42, 0), (0.29, 1.32, 0)]
+    made = [tube([(0, 0.02, 0), (0, 1.22, 0)], 0.058, RED, PAINT, spokes=6), tube(hook, 0.062, DARK, METAL, [1, 1.05, 1.08, 1.05, 1.0, 0.95], 6), tube([(0, 0.03, 0), (0.01, -0.10, 0)], 0.058, DARK, METAL, spokes=6),
+        plate((0.012, -0.10, 0), [(-0.06, 0.04), (-0.075, -0.17), (0.075, -0.17), (0.06, 0.04)], 0.055, (0.86, 0.88, 0.93), METAL, (0, 0, 6), bevel=0.02)]
+    for z in (-0.045, 0.045): # 羊角
+        made.append(plate((0.30, 1.28, z), [(-0.045, 0.06), (0.045, 0.07), (0.040, -0.06), (0.015, -0.16), (-0.035, -0.05)], 0.042, (0.86, 0.88, 0.93), METAL, (0, z * 300, 8), bevel=0.012))
+    # 磨掉漆的地方、胶带和绳子
+    for y, h in ((0.72, 0.05), (1.02, 0.035), (0.58, 0.02)):
+        made.append(turned((0, y, 0), [(0.055, 0), (0.0615, 0), (0.0615, h), (0.055, h)], (0.45, 0.46, 0.50), METAL, spokes=6))
+    return moved(made + wrap((0, 0.30, 0), 0.062, 0.32, 8, BLACK, RUBBER) + wrap((0, 0.86, 0), 0.062, 0.12, 4, CREAM), turn=(0, 0, 36))
+
+
+def cutter_tool():
+    """切割机：油锯的机身，换成大锯片和半边护罩。"""
+    body = power_tool()[:13]
+    outline = []
+    for i in range(22):
+        for part, r in ((0.0, 0.45), (0.10, 0.385), (0.62, 0.40)):
+            a = math.tau * (i + part) / 22
+            outline.append((math.cos(a) * r, math.sin(a) * r))
+    c = (0.56, 0.32)
+    made = [part if part.get("color") != ORANGE else {**part, "color": RED} for part in body] + [P((0.12, 0.42, 0.07), (0.42, 0.12, 0.09), DARK, METAL, ROUND), plate((*c, 0), outline, 0.030, (0.70, 0.72, 0.76), METAL, bevel=0.004), turned((*c, 0.0), [(0, -0.05), (0.16, -0.05), (0.16, 0.03), (0.145, 0.045), (0, 0.045)], DARK, METAL, (90, 0, 0))]
+    made += [turned((c[0], c[1], 0.016), [(r, 0), (r, 0.006), (r + 0.014, 0.006), (r + 0.014, 0)], (0.48, 0.50, 0.54), METAL, (90, 0, 0)) for r in (0.24, 0.31)] + bolt((*c, 0.05), 0.05)
+    cover = [(c[0] + math.cos(a) * 0.475, c[1] + math.sin(a) * 0.475) for a in np.linspace(math.radians(20), math.radians(178), 26)] + [(c[0] + math.cos(a) * 0.20, c[1] + math.sin(a) * 0.20) for a in np.linspace(math.radians(178), math.radians(20), 16)]
+    made += [plate((0, 0, 0), cover, 0.13, YELLOW, PAINT, bevel=0.018)]
+    for a in (48, 88, 128): # 警示条
+        u, v = math.cos(math.radians(a)), math.sin(math.radians(a))
+        made.append(plate((c[0] + u * 0.335, c[1] + v * 0.335, 0.066), [(-0.10, -0.030), (0.10, -0.030), (0.10, 0.030), (-0.10, 0.030)], 0.006, BLACK, PLAIN, (0, 0, a + 14), bevel=0))
+    for a in (28, 68, 108, 148, 172):
+        made += bolt((c[0] + math.cos(math.radians(a)) * 0.43, c[1] + math.sin(math.radians(a)) * 0.43, 0.068), 0.016)
+    return made
+
+
+def pipe_wrench():
+    """大管钳。"""
+    made = [plate((0, 0, 0), [(-0.075, 0.0), (0.075, 0.0), (0.065, 0.30), (0.075, 0.78), (0.15, 0.90), (0.16, 1.08), (0.36, 1.12), (0.37, 1.20), (-0.02, 1.20), (-0.10, 1.10), (-0.12, 0.90), (-0.075, 0.78), (-0.065, 0.30)], 0.12, RED, PAINT, bevel=0.022),
+        turned((0, 0.0, 0), [(0.05, -0.06), (0.10, -0.06), (0.11, -0.045), (0.11, 0.045), (0.10, 0.06), (0.05, 0.06), (0.05, -0.06)], RED, PAINT, (90, 0, 0)), plate((0, 0.62, 0.060), [(-0.035, -0.14), (0.035, -0.14), (0.04, 0.14), (-0.04, 0.14)], 0.014, (0.52, 0.09, 0.07), PAINT, bevel=0.005),
+        plate((-0.02, 1.16, 0), [(-0.05, -0.30), (0.03, -0.30), (0.03, 0.20), (0.42, 0.24), (0.42, 0.36), (0.30, 0.40), (0.0, 0.40), (-0.05, 0.34)], 0.085, DARK, METAL, bevel=0.018), turned((-0.03, 0.90, 0), [(0, 0), (0.115, 0), (0.125, 0.012), (0.125, 0.09), (0.115, 0.10), (0, 0.10)], STEEL, METAL, spokes=18)]
+    for i in range(6):
+        made += [plate((0.09 + i * 0.048, 1.205, 0), [(-0.024, -0.01), (0.024, -0.01), (0.012, 0.035)], 0.10, (0.88, 0.90, 0.95), METAL, bevel=0), plate((0.09 + i * 0.048, 1.392, 0), [(-0.024, 0.01), (-0.012, -0.035), (0.024, 0.01)], 0.080, (0.88, 0.90, 0.95), METAL, bevel=0)]
+    for i in range(18): # 螺母上的滚花
+        a = math.tau * i / 18
+        made.append(P((-0.03 + math.cos(a) * 0.125, 0.95, math.sin(a) * 0.125), (0.014, 0.075, 0.014), DARK, METAL, plain=True))
+    return moved(made + wrap((0, 0.30, 0), 0.088, 0.30, 7, BLACK, RUBBER), turn=(0, 0, 34))
 
 
 def power_tool():
@@ -1409,7 +1518,7 @@ def beanbag():
 WHOLE = {
     "supply:food": food, "supply:medkit": medkit, "supply:serum": serum, "supply:fuel": fuel, "supply:ammo": ammo, "supply:bag": bag, "supply:repair": repair, "supply:attack": hammer, "supply:swap": swap,
     "material:wood": wood, "material:stone": stone, "material:steel": steel, "material:scrap": scrap, "material:parts": parts, "material:plastic": plastic, "material:cloth": cloth, "material:glass": glass, "material:electronics": electronics,
-    "tool:stone": stone_tool, "tool:iron": iron_tool, "tool:wrench": lambda: moved(wrench(), turn=(0, 0, -40)), "tool:power": power_tool, "tool:spear": spear, "tool:pack": lambda: bag(DENIM, (0.20, 0.27, 0.42), CLOTH_RED),
+    "tool:axe1": stone_axe, "tool:axe2": iron_axe, "tool:axe3": lambda: moved(power_tool(), turn=(0, 0, 28)), "tool:pick1": stone_pick, "tool:pick2": iron_pick, "tool:pick3": air_pick, "tool:crowbar": crowbar_tool, "tool:cutter": lambda: moved(cutter_tool(), turn=(0, 0, 14)), "tool:wrench": pipe_wrench, "tool:spear": spear, "tool:pack": lambda: bag(DENIM, (0.20, 0.27, 0.42), CLOTH_RED),
     "stat:body": heart, "stat:power": fist, "stat:aim": target, "stat:speed": boot, "stat:will": shield, "stat:luck": clover,
     "crystal:white": lambda: crystal((0.80, 0.88, 0.95)), "crystal:blue": lambda: crystal((0.16, 0.50, 0.95)), "crystal:purple": lambda: crystal((0.55, 0.22, 0.90)), "crystal:gold": lambda: crystal((0.98, 0.66, 0.10)),
     "track:campfire": campfire, "track:engine": engine, "track:battery": battery,
@@ -1434,5 +1543,5 @@ VIEWS = {
     "part:receiver": (-0.25, 1.05, 0), "part:burner": (-0.30, 0.90, 0), "part:gas_can": (-0.25, 0.30, 0), "part:hydrant_cap": (-0.45, 0.40, 0), "part:tank_lid": (-0.75, 0.40, 0), "part:tv": (-0.28, 0.45, 0),
     "stat:body": (-0.12, 0.30, 0), "stat:power": (-0.20, 0.40, 0), "stat:aim": (-0.20, 0.50, 0), "stat:will": (-0.15, 0.40, 0), "stat:luck": (-0.12, 0.20, 0), "stat:speed": (-0.25, 0.35, 0),
     "material:parts": (-0.30, 0.35, 0), "material:electronics": (-0.85, 0.50, 0), "material:glass": (-0.25, 0.25, 0),
-    "tool:stone": (-0.15, 0.30, 0), "tool:iron": (-0.12, 0.20, 0), "tool:wrench": (-0.15, 0.30, 0), "tool:power": (-0.30, 0.35, 0), "tool:spear": (-0.15, 0.25, 0), "supply:repair": (-0.12, 0.22, 0), "supply:attack": (-0.20, 0.40, 0), "supply:swap": (-0.20, 0.35, 0), "supply:serum": (-0.20, 0.30, 0),
+    "tool:axe1": (-0.15, 0.30, 0), "tool:axe2": (-0.15, 0.30, 0), "tool:axe3": (-0.30, 0.35, 0), "tool:pick1": (-0.15, 0.30, 0), "tool:pick2": (-0.15, 0.30, 0), "tool:pick3": (-0.20, 0.35, 0), "tool:crowbar": (-0.15, 0.35, 0), "tool:cutter": (-0.25, 0.35, 0), "tool:wrench": (-0.15, 0.30, 0), "tool:spear": (-0.15, 0.25, 0), "supply:repair": (-0.12, 0.22, 0), "supply:attack": (-0.20, 0.40, 0), "supply:swap": (-0.20, 0.35, 0), "supply:serum": (-0.20, 0.30, 0),
 }

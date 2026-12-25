@@ -1062,6 +1062,7 @@ func _earn(spot: ZonePlan.Spot) -> void:
 	if now >= 1.0:
 		return
 	state.cut[spot.id] = now
+	world.crack_spot(spot.id)
 	_show_pieces(state.chip(spot.prop, spot.loot_seed, before, now), spot.position + Vector3.UP * 0.8, player)
 
 

@@ -1222,36 +1222,35 @@ func _test_quick_bar() -> void:
 		state.gain_weapon(made)
 	state.supplies["serum"] = 0
 	bar.refresh(state)
-	_check(range(6).map(func(i: int) -> String: return bar.key(state, i)) == ["weapon:0", "weapon:1", "weapon:2", "weapon:3", "supply:medkit", "supply:food"], "武器占左边四格，急救包和食物有固定的格子")
-	_check(bar.key(state, 6) == "" and bar.key(state, 7) == "", "没有别的就空着")
-	bar.put(state, 6, "weapon:4")
+	_check(range(8).map(func(i: int) -> String: return bar.key(state, i)) == ["weapon:0", "weapon:1", "", "", "", "", "supply:medkit", "supply:food"], "第一排放两把武器、急救包和食物，中间四格留给工具")
+	_check(range(8, 12).map(func(i: int) -> String: return bar.key(state, i)) == ["weapon:2", "weapon:3", "weapon:4", "weapon:5"], "多的武器去第二排")
+	bar.put(state, 12, "weapon:4")
 	bar.put(state, 0, "weapon:4")
-	_check(bar.key(state, 0) == "weapon:4" and bar.key(state, 6) == "weapon:0", "挪到别的格子上，两格对调")
+	_check(bar.key(state, 0) == "weapon:4" and bar.key(state, 12) == "weapon:0", "挪到别的格子上，两格对调")
 	var third := state.weapons[3]
 	state.scrap_weapon(1)
 	bar.refresh(state)
-	_check(bar.key(state, 1) == "" and state.weapons[int(bar.key(state, 3).get_slice(":", 1))] == third and bar.key(state, 0) == "weapon:3", "拆了一把，别的格子还是原来那几把")
-	bar.clear(state, 4)
+	_check(bar.key(state, 1) == "" and state.weapons[int(bar.key(state, 9).get_slice(":", 1))] == third and bar.key(state, 0) == "weapon:3", "拆了一把，别的格子还是原来那几把")
+	bar.clear(state, 6)
 	bar.refresh(state)
 	_check(bar.find(state, "supply:medkit") == -1, "拿掉的不会自己回来")
 	state.supplies["food"] = 0
 	bar.refresh(state)
-	_check(bar.key(state, 5) == "supply:food", "吃完了格子留着")
+	_check(bar.key(state, 7) == "supply:food", "吃完了格子留着")
 	# 做好等着摆的排队进来，摆出去就让位。
 	for id: String in ["bench", "fire", "furnace"]:
 		state.lit[Homestead.ITEMS[id]["node"]] = true
-	bar.clear(state, 6)
 	state.build.homestead.place("bench", Vector3.ZERO, 0.0)
 	bar._noted.clear()
 	bar.refresh(state)
 	var waiting := state.build.packed().keys()
-	_check(bar.key(state, 6) == "kit:" + waiting[0] and QuickBar.count(state, bar.key(state, 6)) == 1, "做好的先进快捷栏：%s" % [waiting])
+	_check(bar.key(state, 5) == "kit:" + waiting[0] and QuickBar.count(state, bar.key(state, 5)) == 1, "做好的先进快捷栏：%s" % [waiting])
 	state.supplies["serum"] = 1
 	bar.refresh(state)
 	_check(bar.find(state, "supply:serum") >= 0, "血清一定有格子")
 	var again := GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict())))
 	again.quick.refresh(again)
-	_check(range(8).all(func(i: int) -> bool: return again.quick.key(again, i) == bar.key(state, i)), "存档以后还是这样排")
+	_check(range(QuickBar.SIZE).all(func(i: int) -> bool: return again.quick.key(again, i) == bar.key(state, i)), "存档以后还是这样排")
 	var old := state.to_dict()
 	old.erase("quick")
 	again = GameState.from_dict(old)
@@ -1262,39 +1261,72 @@ func _test_quick_bar() -> void:
 	again.quick.refresh(again)
 	_check(again.quick.key(again, 0) == "weapon:%d" % again.equipped, "坏掉的快捷栏重新排")
 	_check(not QuickBar.fits("junk:fridge") and not QuickBar.fits("supply:ammo") and QuickBar.fits("kit:home:bench"), "大件和子弹不能放")
-	# 四格满了，拿起不在栏里的那把：只顶自己排进来的，玩家亲手放的不动。
+	# 武器格满了，拿起不在栏里的那把：只顶自己排进来的，玩家亲手放的不动。
 	state = GameState.new()
 	bar = state.quick
-	for i in 7:
+	for i in 8:
 		var made := Weapon.new()
 		made.ids.assign(["pipe"])
 		state.gain_weapon(made)
 	bar.refresh(state)
 	_check(bar.left_out, "武器放不下会记着提醒")
 	state.take_up(1)
-	_check(state.take_up(4) and not bar.left_out, "第五把拿在手上能进快捷栏")
-	var layout := func() -> Array: return range(8).map(func(i: int) -> String: return bar.key(state, i))
-	_check(layout.call().slice(0, 4) == ["weapon:0", "weapon:4", "weapon:2", "weapon:3"], "顶掉刚才手上那把：%s" % [layout.call()])
-	bar.put(state, 1, "weapon:4")
-	state.take_up(5)
-	_check(layout.call().slice(0, 4) == ["weapon:0", "weapon:4", "weapon:2", "weapon:5"], "刚才那把是亲手放的，就顶最右边那把：%s" % [layout.call()])
+	_check(state.take_up(6) and not bar.left_out, "放不下的那把拿在手上就能进快捷栏")
+	_check(bar.key(state, 0) == "weapon:0" and bar.key(state, 1) == "weapon:6" and bar.key(state, 12) == "weapon:1", "占刚才手上那把的格子，那把挪到第二排")
+	bar.put(state, 1, "weapon:6")
+	state.take_up(7)
+	_check(bar.key(state, 1) == "weapon:6" and bar.key(state, 0) == "weapon:7", "刚才那把是亲手放的，就顶另一把")
 	bar = GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict()))).quick
 	_check(bar._mine.size() == 1 and bar._mine.has(bar._slots[1]), "哪格是亲手放的也存着")
 	bar = state.quick
-	for i: int in [0, 2, 3]:
-		bar.put(state, i, bar.key(state, i))
-	state.take_up(6)
-	_check(bar.key(state, 6) == "weapon:6", "左边都是亲手放的，就用右边的空格")
-	bar.put(state, 6, "weapon:6")
-	bar.put(state, 7, "supply:serum")
+	for i in QuickBar.SIZE:
+		if bar.key(state, i) == "":
+			bar._slots[i] = "supply:serum"
+		bar._mine[bar._slots[i]] = true
+	bar._slots[0] = "supply:serum"
+	var layout := func() -> Array: return range(QuickBar.SIZE).map(func(i: int) -> String: return bar.key(state, i))
 	var full: Array = layout.call()
-	_check(not state.take_up(1) and layout.call() == full and state.equipped == 1, "全是亲手放的就一格不动，由界面请玩家挑一格")
-	bar.clear(state, 0)
-	_check(state.take_up(3) and bar.key(state, 0) == "weapon:3", "有空格先用空格")
-	state.scrap_weapon(3)
+	state.equipped = 0
+	_check(not state.take_up(7) and layout.call() == full and state.equipped == 7, "全是亲手放的就一格不动，由界面请玩家挑一格")
+	bar.clear(state, 14)
+	_check(state.take_up(7) and bar.key(state, 14) == "weapon:7", "有空格先用空格")
+	state.scrap_weapon(7)
 	bar.refresh(state)
 	_check(bar.find(state, "weapon:%d" % state.equipped) >= 0, "手上那把拆了，换上来的那把也在栏里")
 	_check(state.hold(1) and state.equipped == 1 and not state.hold(1) and not state.hold(50), "点哪把拿哪把")
+	_test_quick_tools()
+
+
+## 工具默认在第一排，借走格子的摆设让位，玩家亲手放的不动，旧存档里原来的东西也不动。
+func _test_quick_tools() -> void:
+	var state := GameState.new()
+	var bar := state.quick
+	state.lit["bench"] = true
+	bar.refresh(state)
+	_check(bar.key(state, 5) == "kit:home:bench", "工具没做出来以前，格子借给等着摆的")
+	for id: String in Tech.TOOLS:
+		for node: String in ["stone", "pick", "crowbar", "wrench"]:
+			state.lit[node] = true
+	bar.refresh(state)
+	_check(range(2, 6).map(func(i: int) -> String: return bar.key(state, i)) == ["tool:axe", "tool:pick", "tool:crowbar", "tool:wrench"], "四件工具排在第一排中间：%s" % [bar.to_dict(state)["slots"]])
+	_check(bar.find(state, "kit:home:bench") >= QuickBar.ROW, "让位的摆设去第二排接着等")
+	bar.clear(state, 3)
+	bar.refresh(state)
+	_check(bar.find(state, "tool:pick") == -1 and state.has_tool("pick"), "拿掉的工具不自己回来，也没有丢")
+	# 1.4.0 以前只有八格：四把武器、药、吃的、两件摆设。
+	var old := GameState.new()
+	for i in 4:
+		var made := Weapon.new()
+		made.ids.assign(["pipe"])
+		old.gain_weapon(made)
+	old.lit["stone"] = true
+	old.lit["bench"] = true
+	var saved := old.to_dict()
+	saved["quick"] = {"slots": ["weapon:0", "weapon:1", "weapon:2", "weapon:3", "supply:medkit", "supply:food", "", ""], "noted": [], "mine": [0, 1, 2, 3]}
+	old = GameState.from_dict(saved)
+	old.quick.refresh(old)
+	_check(range(6).map(func(i: int) -> String: return old.quick.key(old, i)) == saved["quick"]["slots"].slice(0, 6), "旧存档里原来的格子不动")
+	_check(old.quick.find(old, "tool:axe") in [6, 7], "旧存档的斧头也在第一排")
 
 
 func _test_random_building_never_breaks() -> void:

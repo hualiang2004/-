@@ -73,6 +73,19 @@ const _SWINGS: Dictionary[String, Array] = {
 	"chainsaw": ["reap"], "spear": ["stab"], "staff": ["stab", "reap"],
 }
 
+## 工具：拿着打丧尸时怎么挥，左手扶在哪（在手里的坐标，+Z 是往前伸的方向）。按 tool_ 后面的名字找，先找全名再找前半截。
+const _TOOLS: Dictionary[String, Dictionary] = {
+	"axe": {"swings": ["heavy", "slash"], "grip": Vector3(0, 0, -0.17)},
+	"axe_3": {"swings": ["reap"], "grip": Vector3(0, 0.145, 0.32)},
+	"pick": {"swings": ["heavy"], "grip": Vector3(0, 0, -0.18)},
+	"pick_3": {"swings": ["stab"], "grip": Vector3(0.16, -0.02, 0.32)},
+	"crowbar": {"swings": ["chop", "slash"], "grip": Vector3(0, 0, -0.16)},
+	"wrench": {"swings": ["chop", "slash"], "grip": Vector3(0, 0, -0.14)},
+	"cutter": {"swings": ["reap"], "grip": Vector3(0, 0.145, 0.32)},
+}
+## 干活的动作，一下接一下时首尾相连。左手会扶到工具上。
+const _LABOUR: Array[String] = ["chop_tree", "mine", "pry", "grind"]
+
 const _HIPS := 0
 const _SPINE := 1
 const _CHEST := 2
@@ -114,6 +127,8 @@ var _swings: Array = _DEFAULT["claws"]
 var _swing: Dictionary = {}
 var _swing_index := 0
 var _swing_left := 0.0
+var _toil := 0.0 ## 干活的姿势摆到几成，连着干时一直是 1
+var _tool: Dictionary = {} ## 手里拿的是工具时，_TOOLS 里的那一条
 var _swing_total := 1.0
 var _flinch := 1.0
 var _flinch_clip := "hit"
@@ -320,10 +335,23 @@ func hold(weapon: Weapon) -> void:
 		child.queue_free()
 	_swings = _look["claws"]
 	_armed = false
+	_tool = {}
 	if weapon != null and not weapon.is_empty():
 		hand.add_child(WeaponModels.build(weapon))
 		_swings = _SWINGS.get(weapon.kind(), _look["claws"])
 		_armed = true
+
+
+## 手里换成干活的工具，title 是模型名，如 tool_axe_1。传空文字就是空手，要拿回武器调 hold。
+func hold_tool(title: String) -> void:
+	hold(null)
+	if title == "":
+		return
+	hand.add_child(Shapes.add_mesh(null, Shapes.merge([Sculpts.part(title)], false)))
+	var kind := title.trim_prefix("tool_")
+	_tool = _TOOLS[kind if _TOOLS.has(kind) else kind.get_slice("_", 0)]
+	_swings = _tool["swings"]
+	_armed = true
 
 
 ## 脚踩着地没有。跳起来以后每帧报 false，落地报 true，腾空和落地的动作自己会接上。不报就一直算踩着。
@@ -420,6 +448,8 @@ func animate(delta: float, speed: float) -> void:
 	if _boss != null:
 		_boss.carry(self)
 	_place_hand()
+	if _toil > 0.0 and not _tool.is_empty():
+		_reach_tool(smoothstep(0.0, 1.0, _toil))
 	_fade_flash(delta)
 
 
@@ -579,6 +609,10 @@ func _point_arm(i: int, weight: float, aim: Vector3, bent: float) -> void:
 
 ## 挥武器：起手、打中、收招。走动时腿不停，站着时全身一起使劲。
 func _strike(delta: float) -> void:
+	if _swing.get("name", "") in _LABOUR:
+		_work(delta)
+		return
+	_toil = 0.0
 	if _swing_left <= 0.0:
 		return
 	_swing_left -= delta
@@ -599,6 +633,59 @@ func _strike(delta: float) -> void:
 	_play(_swing["name"], time, legs, _HIPS, _SPINE)
 	_play(_swing["name"], time, legs, _LEG[0], _ARM[1])
 	_play(_swing["name"], time, legs, _LEG[1], _BONES)
+
+
+## 拿工具干活。下一下接着来时姿势不放下，停手了再慢慢收回去；走动时腿照走。
+func _work(delta: float) -> void:
+	if _swing_left <= 0.0 and _toil <= 0.0:
+		return
+	_swing_left -= delta
+	_toil = move_toward(_toil, 1.0 if _swing_left > 0.0 else 0.0, delta * 7.0)
+	var t := 1.0 - maxf(_swing_left, 0.0) / _swing_total
+	var land: float = _swing["land"]
+	var at := t / HIT_AT * land if t < HIT_AT else lerpf(land, 1.0, pow((t - HIT_AT) / (1.0 - HIT_AT), 1.2))
+	if not _kicked and t >= HIT_AT:
+		_kicked = true
+		if _sway != null:
+			_sway.shove(Vector3(0, 0, -1.2))
+	var weight := smoothstep(0.0, 1.0, _toil)
+	var legs := weight * (1.0 - smoothstep(0.3, 1.4, _speed))
+	var time: float = at * _swing["seconds"]
+	_play(_swing["name"], time, weight, _SPINE, _LEG[0])
+	_play(_swing["name"], time, weight, _ARM[1], _LEG[1])
+	_play(_swing["name"], time, legs, _HIPS, _SPINE)
+	_play(_swing["name"], time, legs, _LEG[0], _ARM[1])
+	_play(_swing["name"], time, legs, _LEG[1], _BONES)
+
+
+## 左手扶到工具上：肩膀到把手之间，照两截胳膊的长短定肘子弯多少，肘子朝外下方。
+func _reach_tool(weight: float) -> void:
+	var shoulder := _skeleton.get_bone_global_pose(_ARM[0]).origin
+	var upper := _skeleton.get_bone_rest(_FORE[0]).origin.length()
+	var fore := _skeleton.get_bone_rest(_HAND[0]).origin.length()
+	var reach := (upper + fore) * 0.985
+	# 手心离手腕还有一截。够不着柄尾时，左手顺着柄往右手那边滑，滑到刚好够得着。
+	var to := hand.position - shoulder
+	var along_grip: Vector3 = hand.transform * (_tool["grip"] as Vector3) - hand.position
+	var half := to.dot(along_grip) / along_grip.length_squared()
+	var rest := (to.length_squared() - pow(reach + 0.04, 2.0)) / along_grip.length_squared()
+	to += along_grip * clampf(-half + sqrt(maxf(half * half - rest, 0.0)), 0.12, 1.0)
+	var far := clampf(to.length() - 0.04, 0.10, reach)
+	var aim := to.normalized()
+	var along := (upper * upper - fore * fore + far * far) / (2.0 * far)
+	var pole := Vector3(-0.8, -1.0, 0.25)
+	pole = (pole - aim * pole.dot(aim)).normalized()
+	var elbow := aim * along + pole * sqrt(maxf(upper * upper - along * along, 0.0))
+	_aim_bone(_ARM[0], _CHEST, elbow.normalized(), weight)
+	_aim_bone(_FORE[0], _ARM[0], (aim * far - elbow).normalized(), weight)
+
+
+## 把胳膊的一截转到 aim 指的方向，aim 是在骨架里的方向。
+func _aim_bone(bone: int, parent: int, aim: Vector3, weight: float) -> void:
+	var now := _skeleton.get_bone_global_pose(bone).basis.get_rotation_quaternion()
+	var turned := Quaternion((now * _DOWN).normalized(), aim) * now
+	var local := _skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion().inverse() * turned
+	_skeleton.set_bone_pose_rotation(bone, _skeleton.get_bone_pose_rotation(bone).slerp(local, weight))
 
 
 ## 挨打往后一缩，叠在别的动作上面。
@@ -688,7 +775,8 @@ func _grip() -> Transform3D:
 	return Transform3D((wrist.basis * held).orthonormalized(), wrist * (out * 0.052 + palm * 0.020))
 
 
-## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。skill 是丧尸的本事，有专门动作的就用那个。
+## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。skill 是丧尸的本事，有专门动作的就用那个；
+## 主角干活时是 _LABOUR 里的一个：chop_tree 横着砍，mine 举过头往下刨，pry 撬，grind 端着机器一直抵着。
 func swing(seconds: float, skill := "") -> void:
 	if _boss != null and _boss.is_busy():
 		return
@@ -699,6 +787,8 @@ func swing(seconds: float, skill := "") -> void:
 	_swing = _move(_swings[_swing_index % _swings.size()])
 	if _look["skills"].has(skill):
 		_swing = _move(_look["skills"][skill])
+	elif skill in _LABOUR:
+		_swing = _move(skill)
 	elif _swing_total >= _SLAM_SECONDS and not _armed and not _look["beast"]:
 		_swing = _move("heavy")
 	# 出手要让人看见，马上算。

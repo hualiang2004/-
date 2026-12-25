@@ -143,7 +143,7 @@ def between(a, b): # 从 a 转到 b
 def acted(title, seconds, make, loop=False, pace=0.0, fps=30):
     """make(t) 返回一个字典，角度都是度：hip 胯的位移，lean、yaw、roll 是胯的前倾、左右扭、左右斜；
     bend、twist、tip 是上身比胯多出来的；look 是头最后低多少，turn、cant 是头最后左右转、左右歪多少；foot_L、foot_R 是 (脚踝比站着时挪了多少, 脚尖往下压多少, 脚尖往外撇多少)；
-    arm_L、arm_R 是 (上臂往前摆, 往外张, 肘弯, 小臂往里收)。"""
+    arm_L、arm_R 是 (上臂往前摆, 往外张, 肘弯, 小臂往里收)；wrist 是右手腕再往上翘多少。"""
     N = round(seconds * fps) + 1; t = np.linspace(0, 1, N); m = make(t); one = np.ones(N); g = lambda k: np.broadcast_to(np.asarray(m.get(k, 0), float), N); L = {}
     L['hips'] = mul(spin([0, 1, 0], d2(g('yaw'))), mul(spin([0, 0, 1], d2(g('roll'))), spin([1, 0, 0], -d2(g('lean')))))
     for b, k in (('spine', .45), ('chest', .55)): L[b] = mul(spin([0, 1, 0], d2(g('twist') * k)), mul(spin([0, 0, 1], d2(g('tip') * k)), spin([1, 0, 0], -d2(g('bend') * k))))
@@ -158,7 +158,7 @@ def acted(title, seconds, make, loop=False, pace=0.0, fps=30):
         L['foot' + s] = mul(inv(V), mul(spin([0, 1, 0], -k * d2(np.broadcast_to(np.asarray(out_, float), N))), spin([1, 0, 0], -d2(np.broadcast_to(np.asarray(dip, float), N)))))
         sw, wide, elbow, inn = (np.broadcast_to(np.asarray(v, float), N) for v in m['arm' + s]); down = np.array([.6157 * k, -.7880, 0])
         # 上臂先放到贴身垂着，再绕肩膀前后摆；肘子的弯朝前，再往里收一点
-        L['arm' + s] = mul(mul(spin([1, 0, 0], d2(sw)), spin([0, 0, 1], -k * d2(38 - wide))), spin(down, -k * d2(inn))); L['fore' + s] = spin(np.cross(down, [0, 0, -1]), d2(elbow)); L['hand' + s] = spin(np.cross(down, [0, 0, -1]), one * d2(8))
+        L['arm' + s] = mul(mul(spin([1, 0, 0], d2(sw)), spin([0, 0, 1], -k * d2(38 - wide))), spin(down, -k * d2(inn))); L['fore' + s] = spin(np.cross(down, [0, 0, -1]), d2(elbow)); L['hand' + s] = spin(np.cross(down, [0, 0, -1]), one * d2(8 + (g('wrist') if s == '_R' else 0)))
     print(f'{title:8} {seconds}s 腿伸到 {far:.3f} 步速 {pace:.2f}')
     for v in L.values():
         for i in range(1, N): v[i] *= 1 if v[i] @ v[i - 1] >= 0 else -1
@@ -218,6 +218,38 @@ acted('leap', .50, leap); acted('air', 1.2, aloft, True); acted('land', .60, set
 
 import undead # 丧尸的动作
 undead.add(UAL)
+
+# ---- 拿工具干活。一下的头尾是同一个姿势，连着干时接得上；左手在游戏里再扶到工具上（actor_model.gd 的 _reach_tool）----
+def begin(title, frame, hit): # 砍树搬自 Universal Animation Library 二，从收完斧子那一格起头，第 hit 格砍中
+    c = out[title]; n = c['frames'] - 1; q = np.array(c['turns']).reshape(c['frames'], -1, 4); h = np.array(c['hips']).reshape(-1, 3); roll = lambda a: np.concatenate([np.roll(a[:-1], -frame, 0), a[frame:frame + 1]]); q, h = roll(q), roll(h)
+    for i in range(1, len(q)): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) >= 0, 1, -1)
+    c.update(turns=np.round(q, 4).reshape(-1).tolist(), hips=np.round(h, 4).reshape(-1).tolist(), loop=False, land=round(((hit - frame) % n) / n, 3))
+begin('chop_tree', 12, 5)
+def level(title, shaft, edge): # 原来的手腕把斧子竖着递出去，拧一拧：砍中时柄朝 shaft、刃朝 edge，抡起来时少拧一些
+    c = out[title]; n = c['frames']; q = np.array(c['turns']).reshape(n, -1, 4); hit = round(c['land'] * (n - 1)); up = [0, 0, 0, 1.]
+    for k in ('hips', 'spine', 'chest', 'arm_R', 'fore_R'): up = mul(up, q[hit, names.index(k)])
+    z = unit(np.array(shaft, float)); e = np.array(edge, float); y = -unit(e - z * (e @ z)); want = np.stack([np.cross(y, z), y, z], 1)
+    down = np.array([.6157, -.7880, 0]); zz = np.array([0, 0, -1.]); held = np.stack([np.cross(-down, zz), -down, zz], 1); from scipy.spatial.transform import Rotation as R
+    wrist = R.from_quat(inv(up)) * R.from_matrix(want @ held.T); was = R.from_quat(q[:, names.index('hand_R')]); more = was[hit].inv() * wrist; t = np.linspace(0, 1, n); a = c['land']
+    k = once({0: .85, a * .5: .45, a - .12: .6, a: 1, 1: .85}, t); new = (was * R.from_rotvec(more.as_rotvec()[None] * k[:, None])).as_quat(); print(title, '手腕拧了', round(np.degrees(more.magnitude())), '度')
+    for i in range(1, n): new[i] *= 1 if new[i] @ new[i - 1] >= 0 else -1
+    q[:, names.index('hand_R')] = new; c['turns'] = np.round(q, 4).reshape(-1).tolist()
+level('chop_tree', (-.45, .05, -1), (-1, -.35, .3))
+FEET = lambda t, wide=.05, long=.09: {'foot_L': (still(t, -wide, -long), 0, 10), 'foot_R': (still(t, wide, long), 0, 16)}
+def mine(t): # 刨石头：抡过头顶，身子先往后仰，再连腰带膝盖一起砸下去，镐尖啃在石头上停一下，撬起来
+    k = lambda *v: once(dict(zip((0, .22, .40, .56, .68, .84, 1), v + v[:1])), t)
+    return {'hip': np.stack([t * 0, k(-.05, -.03, -.015, -.105, -.115, -.07), k(0, .02, .03, -.03, -.03, -.01)], 1), 'lean': k(8, -2, -7, 24, 25, 14), 'bend': k(10, -4, -14, 30, 32, 18), 'twist': k(4, 12, 14, -6, -7, 0), 'look': k(10, 2, -4, 22, 24, 16), **FEET(t),
+        'arm_R': (k(46, 112, 158, 62, 54, 48), k(10, 14, 16, 8, 8, 9), k(62, 84, 92, 24, 26, 46), k(30, 24, 20, 32, 32, 30)), 'arm_L': (k(40, 100, 146, 60, 52, 44), k(10, 14, 16, 8, 8, 9), k(66, 88, 96, 24, 26, 48), 22)}
+def pry(t): # 撬：先捅进缝里，再整个人往后坐着往下压，咔地一下松开
+    k = lambda *v: once(dict(zip((0, .18, .34, .56, .70, 1), v + v[:1])), t)
+    return {'hip': np.stack([t * 0, k(-.05, -.06, -.075, -.125, -.09), k(0, -.035, -.04, .05, .03)], 1), 'lean': k(12, 18, 20, 8, 8), 'bend': k(12, 18, 18, 8, 10), 'twist': k(8, -8, -10, 12, 10), 'tip': k(0, 0, 0, -5, -3), 'look': k(14, 18, 18, 14, 14), 'wrist': k(-22, -40, -40, -14, -18), **FEET(t, .055, .11),
+        'arm_R': (k(18, 52, 56, 18, 16), k(6, 5, 5, 8, 7), k(52, 32, 30, 48, 52), 38), 'arm_L': (k(24, 58, 60, 24, 22), k(10, 9, 9, 14, 12), k(46, 24, 22, 40, 44), 20)}
+def grind(t): # 端着机器抵上去：整个人往前压，手一直在抖，每一下往里送一截
+    k = lambda *v: once(dict(zip((0, .5, 1), v + v[:1])), t); j = np.sin(2 * np.pi * t * 9); h = np.cos(2 * np.pi * t * 7)
+    return {'hip': np.stack([.003 * j, -.075 + .003 * h, k(-.01, -.05)], 1), 'lean': k(13, 19) + .5 * j, 'bend': k(13, 17) + .8 * h, 'twist': k(15, 7), 'look': k(20, 23) + 1.2 * j, 'wrist': -14, **FEET(t, .06, .11),
+        'arm_R': (k(-22, -4) + 1.4 * j, 15 + h, k(52, 44) + 2.0 * h, 8), 'arm_L': (k(30, 40), 14, 50, 24)}
+acted('mine', 1.1, mine); acted('pry', 1.0, pry); acted('grind', .8, grind)
+for a, b in (('mine', .56), ('pry', .56), ('grind', .5)): out[a]['land'] = b
 
 # ---- 狼。骨头见 crowd.py 的 wolf_frame，前腿就是胳膊。动作照真狼小跑和飞奔的步序写 ----
 import crowd

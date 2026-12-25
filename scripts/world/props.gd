@@ -210,24 +210,13 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
 			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
 	"vein_stone": {"name": "石头矿", "time": 3.0, "noise": 14, "cost": {"stone": 8}, "comps": ["brick"],
-		"parts": [[Vector3(-0.20, 0.42, 0), Vector3(1.20, 0.96, 1.00), _S.ROCK, _S.BALL],
-			[Vector3(0.46, 0.32, 0.18), Vector3(0.80, 0.72, 0.76), _S.CONCRETE, _S.BALL],
-			[Vector3(-0.44, 0.22, 0.42), Vector3(0.50, 0.44, 0.46), _S.ROCK, _S.BALL]]},
+		"parts": [[Vector3(-0.043, 0.555, -0.020), Vector3(1.789, 1.311, 1.411), Color.WHITE, "ore_stone"]]},
 	"vein_iron": {"name": "铁矿", "time": 3.4, "noise": 14, "cost": {"scrap": 5, "stone": 2}, "comps": [],
-		"parts": [[Vector3(-0.20, 0.42, 0), Vector3(1.20, 0.96, 1.00), _S.ROCK, _S.BALL],
-			[Vector3(0.46, 0.32, 0.18), Vector3(0.80, 0.72, 0.76), _S.ROCK, _S.BALL],
-			[Vector3(-0.24, 0.70, 0.34), Vector3(0.34, 0.30, 0.30), _S.RUST, _S.BALL],
-			[Vector3(0.40, 0.50, 0.46), Vector3(0.30, 0.26, 0.24), _S.RUST, _S.BALL]]},
+		"parts": [[Vector3(0.006, 0.610, -0.005), Vector3(1.705, 1.420, 1.459), Color.WHITE, "ore_iron"]]},
 	"vein_copper": {"name": "铜矿", "time": 3.8, "noise": 14, "cost": {"parts": 2, "electronics": 1, "stone": 2}, "comps": [],
-		"parts": [[Vector3(-0.20, 0.42, 0), Vector3(1.20, 0.96, 1.00), _S.ROCK, _S.BALL],
-			[Vector3(0.46, 0.32, 0.18), Vector3(0.80, 0.72, 0.76), _S.ROCK, _S.BALL],
-			[Vector3(-0.24, 0.70, 0.34), Vector3(0.34, 0.30, 0.30), Color(0.30, 0.62, 0.52), _S.BALL],
-			[Vector3(0.40, 0.50, 0.46), Vector3(0.30, 0.26, 0.24), Color(0.78, 0.44, 0.22), _S.BALL]]},
+		"parts": [[Vector3(-0.052, 0.559, 0.064), Vector3(1.788, 1.318, 1.382), Color.WHITE, "ore_copper"]]},
 	"vein_sulfur": {"name": "硫磺矿", "time": 3.8, "noise": 14, "cost": {"stone": 2}, "comps": [], "holds": ["ammo"],
-		"parts": [[Vector3(-0.20, 0.42, 0), Vector3(1.20, 0.96, 1.00), _S.ROCK, _S.BALL],
-			[Vector3(0.46, 0.32, 0.18), Vector3(0.80, 0.72, 0.76), _S.ROCK, _S.BALL],
-			[Vector3(-0.24, 0.80, 0.26), Vector3(0.22, 0.40, 0.22), Color(0.90, 0.78, 0.22), _S.CONE, Vector3(24, 0, 10)],
-			[Vector3(0.40, 0.60, 0.40), Vector3(0.18, 0.34, 0.18), Color(0.90, 0.78, 0.22), _S.CONE, Vector3(20, 0, -26)]]},
+		"parts": [[Vector3(-0.059, 0.561, 0.033), Vector3(1.834, 1.322, 1.410), Color.WHITE, "ore_sulfur"]]},
 	"rubble": {"name": "塌墙碎块", "time": 2.4, "noise": 14, "cost": {"scrap": 4, "stone": 3}, "comps": ["brick"],
 		"parts": [[Vector3(-0.30, 0.26, 0.05), Vector3(1.10, 0.40, 0.70), _S.CONCRETE, _S.SLAB, Vector3(10, 24, -16)],
 			[Vector3(0.42, 0.22, -0.18), Vector3(0.80, 0.42, 0.62), _S.BRICK, _S.SLAB, Vector3(-12, -30, 12)],
@@ -364,6 +353,8 @@ const TOOL: Dictionary[String, int] = {
 	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3,
 	"vein_copper": 2, "vein_sulfur": 2,
 }
+## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
+const VEINS: Dictionary[String, String] = {"vein_stone": "ore_stone", "vein_iron": "ore_iron", "vein_copper": "ore_copper", "vein_sulfur": "ore_sulfur"}
 ## 要用镐子敲的。
 const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant"]
 ## 要用扳手拆的。
