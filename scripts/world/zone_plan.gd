@@ -22,6 +22,8 @@ const _COLUMNS: Array[float] = [7.0, 31.0]
 const _WALL := 0.24
 ## 墙有多高，门和窗的上沿在哪里。
 const WALL_HEIGHT := 3.0
+## 晒褪了色的谷仓红，在 Shapes._BOARDS 里登记成木板。
+const _BARN_RED := Color(0.50, 0.21, 0.16)
 const _BARN_HEIGHT := 3.6
 ## 土坡高过这么多就走不上去；挡路的方块一条多宽。
 const _STEP := 0.3
@@ -675,9 +677,9 @@ func _fill_plot(kind: String) -> void:
 			_put("potatoes", 1.8, -14.6)
 		"barn":
 			_tall = _BARN_HEIGHT
-			_ruin(Rect2(-7, -15, 14, 12), _S.RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
+			_ruin(Rect2(-7, -15, 14, 12), _BARN_RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
 			_tall = WALL_HEIGHT
-			_roof(Rect2(-7, -15, 14, 12), "gable", _S.RED, 0, _S.DARK_STEEL, _BARN_HEIGHT)
+			_roof(Rect2(-7, -15, 14, 12), "gable", _BARN_RED, 0, _S.DARK_STEEL, _BARN_HEIGHT)
 			_put("tractor", 3.6, -9.0, 200)
 			_put("farm_tools", -5.0, -14)
 			_put("pallet", -5.4, -10.6)
