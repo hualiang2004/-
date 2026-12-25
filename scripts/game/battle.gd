@@ -1023,8 +1023,10 @@ func _run_spikes(delta: float) -> void:
 			damage(foe, state.build.camp_value("spikes", "damage") * 0.5, Vector3.ZERO, false, true)
 
 
-## 丧尸啃护栏。
+## 丧尸啃护栏。抬手到咬下来之间营地收起来了，那一片就没了，咬空。
 func fence_bitten(foe: Zombie, index: int, amount: float) -> void:
+	if not camp.has_panel(index):
+		return
 	Sounds.play_at("bang%d" % randi_range(1, 3), camp.panel_point(index, foe.position) + Vector3.UP * 0.7, -5.0, 0.2)
 	effects.burst(camp.panel_point(index, foe.position) + Vector3.UP * 0.7, Shapes.WOOD if state.build.levels["fence"] == 1 else Shapes.STEEL, 3, 0.06)
 	camp.hit_panel(index, amount)
