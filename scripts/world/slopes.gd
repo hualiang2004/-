@@ -181,4 +181,4 @@ func _seat(plain: bool) -> void:
 		_put("bench", Vector2(0, -0.3))
 	else:
 		_put("sofa", Vector2(0, -0.4))
-		_put("suitcase", Vector2(-1.8, 0.5), 20)
+		_put("potatoes", Vector2(-1.8, 0.5), 20)

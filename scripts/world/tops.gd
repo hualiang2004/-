@@ -133,7 +133,7 @@ func _chapel() -> void:
 	_put("bench", Vector2(1.9, -3.4), 180)
 	_put("bench", Vector2(-1.9, -1.4), 180)
 	_put("cabinet", Vector2(2.3, -6.2), 0)
-	_put("medcab", Vector2(-2.4, -6.2), 0)
+	_put("bookcase", Vector2(-2.3, -6.2), 0)
 	_put("suitcase", Vector2(2.0, -0.6), 40)
 
 
@@ -212,7 +212,7 @@ func _radar() -> void:
 	_part(HUT + Vector3(1.8, 7.65, -1.2), Vector3(0.16, 0.16, 0.16), _S.BAD_GLOW, _S.BALL)
 	_put("server", Vector2(3.4, -4.1))
 	_put("desk", Vector2(5.2, -4.0))
-	_put("locker", Vector2(6.3, -2.4), -90)
+	_put("fridge", Vector2(6.1, -2.4), -90)
 	_put("generator", Vector2(1.6, -4.0), 90)
 	_put("gun_crate", Vector2(-3.4, 1.0), 24)
 
@@ -250,8 +250,8 @@ func _cable() -> void:
 		_part(Vector3(3.2 - i * 0.24, 1.2, -5.7), Vector3(0.14, 1.9, 0.05), [_S.RED, _S.BLUE, _S.YELLOW, _S.LEAF][i], _S.SLAB, Vector3(10, 0, i * 3 - 4))
 	_put("bench", Vector2(-1.2, -5.2))
 	_put("bench", Vector2(1.6, -5.2))
-	_put("medcab", Vector2(3.0, -3.6), -90)
-	_put("vending", Vector2(-3.0, -5.3))
+	_put("sofa", Vector2(2.9, -3.2), -90)
+	_put("fridge", Vector2(-3.0, -5.3))
 	_put("generator", Vector2(5.8, -3.4), 0)
 	_put("suitcase", Vector2(4.8, 0.8), 30)
 
@@ -315,7 +315,7 @@ func _dish() -> void:
 	_put("server", Vector2(-4.6, -3.0), 90)
 	_put("generator", Vector2(5.2, -0.8), 90)
 	_put("toolbox", Vector2(-3.8, -0.6), 40)
-	_put("locker", Vector2(-4.9, -4.6), 90)
+	_put("table", Vector2(-4.8, -4.8), 90)
 	_put("chair", Vector2(2.6, 0.4), 200)
 	_put("backpack", Vector2(1.6, -0.6), 15)
 
@@ -351,7 +351,7 @@ func _battery() -> void:
 	_beam(Vector3(4.8, 0, -4.4), Vector3(4.8, 7.4, -4.4), 0.10, _S.STEEL, _S.ROD)
 	_part(Vector3(5.6, 6.8, -4.4), Vector3(1.5, 0.9, 0.04), _S.RED.darkened(0.1), _S.SLAB, Vector3(0, 0, -6))
 	_put("gun_crate", Vector2(-5.6, -1.0), 90)
-	_put("locker", Vector2(-4.0, -1.4), 0)
+	_put("tires", Vector2(-3.9, -1.3), 0)
 	_put("pallet", Vector2(4.2, 0.8), 20)
 	_put("toolbox", Vector2(3.0, -3.0), -90)
 	_put("barrel", Vector2(5.8, -1.2))
