@@ -29,5 +29,5 @@ void vertex() {
 void fragment() {
 	ALBEDO = tone;
 	ROUGHNESS = 1.0;
-	BACKLIGHT = tone * 0.4;
+	BACKLIGHT = tone * 0.25;
 }

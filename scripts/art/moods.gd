@@ -40,7 +40,7 @@ const _DAYS: Array[Array] = [
 	[["4e96cc", "9ccadc", "e0e8de"], "c0d6d6", ["42726e", "94b8b4"], "8698ac", "a49468"], # 湖边、江滩
 	[["7ba4c8", "aac4d2", "d8dcd6"], "aec4ca", ["42727c", "93b4bc"], "8c98ae", "a07c5c"], # 干草荒原
 ]
-const _DAY := {"sun": "fff0d2", "sun_power": 1.9, "shade_power": 1.05, "cloud": "f6f4ee", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.36, "stars": 0.0,
+const _DAY := {"sun": "fff0d2", "sun_power": 2.0, "shade_power": 0.88, "cloud": "f6f4ee", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.36, "stars": 0.0,
 	"near": 42.0, "far": 310.0, "saturation": 1.04, "glow": 0.40, "corner": 0.06, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
 
 ## 一天里的次序：[几点, 哪一套, 太阳高度角, 方位角]，中间的时刻两头混合。

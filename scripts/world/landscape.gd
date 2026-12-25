@@ -19,7 +19,7 @@ const _GRASS_SIGHT := 40.0
 const _GRASS_FINE := 17.0
 ## 每平方米试着种几丛。
 const _THICK := 8.0
-const _BLADES := 12
+const _BLADES := 9
 const _REED_BED := 14.0
 const _REED_SIGHT := 40.0
 
@@ -393,7 +393,7 @@ static func _tuft_mesh(plain := false) -> ArrayMesh:
 	for i in 5 if plain else _BLADES:
 		var turn := i * 2.39996 + random.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.009, 0.016) * (2.3 if plain else 1.0)
+		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.011, 0.018) * (2.3 if plain else 1.0)
 		var foot := out * random.randf_range(0.02, 0.21)
 		var tall := random.randf_range(0.28, 0.62)
 		var knee := foot + out * 0.05 + Vector3.UP * tall * 0.55
