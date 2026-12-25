@@ -12,6 +12,8 @@ signal store_all_requested(category: String)
 signal keys_changed
 
 const _TOAST_SECONDS := 3.6
+## 感染到这么多就提醒打血清。
+const _SICK := 70.0
 const _TOAST_Y := 268.0
 const _ALERT_Y := 158.0
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
@@ -343,7 +345,12 @@ func show_status(state: GameState, stats: String) -> void:
 	if ui.build.siting:
 		ui.build.bar.show_slots(items, _quick_keys.find(_siting))
 	var held := "tool:" + state.tool if state.tool != "" else "weapon:%d" % state.equipped
-	ui.explore.bar.show_slots(items, -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find(held), _quick_keys.find(_called_tool))
+	ui.explore.bar.show_slots(items, -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find(held), _quick_keys.find(_called_tool if _called_tool != "" else _called_cure(state)))
+
+
+## 变成丧尸或者快要变了，手上又有血清，就让那一格闪，在第二排也翻过来。
+static func _called_cure(state: GameState) -> String:
+	return "supply:serum" if state.supplies["serum"] > 0 and (state.is_zombie or state.infection >= _SICK) else ""
 
 
 ## 左上角的“正在攒”：最近投过料的那样，投满了就换成差得最少的。车辆的下一级和工坊的节点都算。只列还没投满的料，最多三样。

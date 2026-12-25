@@ -320,6 +320,7 @@ func _test_rows(bar: Hotbar) -> void:
 	_check(bar.row == 1, "该换的工具在第二排就翻过去")
 	await _tap(_middle(bar.flip_button()))
 	bar.show_slots(items, 1)
+	bar.show_row(0)
 	bar.hover(_middle(bar.flip_button()))
 	await _frames(24)
 	bar.hover(null)

@@ -56,6 +56,8 @@ var _fitting := false
 var _gem := ""
 ## 按了“放进快捷栏”，可是格子都满了，等玩家点一格换掉。
 var _picking := ""
+## 快捷栏已经为哪一件翻过排。
+var _shown := ""
 ## 离车够近，或者人在车里，才能动储物箱。
 var _near_car := true
 var _grid := TileGrid.new()
@@ -667,6 +669,11 @@ func show_bar_row(row: int) -> void:
 func _show_bar(hover := -1) -> void:
 	var chosen := hover if _ghost_item != null else state.quick.find(state, _picking if _picking != "" else _chosen)
 	_quick.show_slots(quick_items(state), chosen)
+	# 新选中的东西在另一排，就翻过去给人看。
+	if _ghost_item == null and _shown != _chosen:
+		_shown = _chosen
+		if chosen >= 0:
+			_quick.show_row(floori(float(chosen) / Hotbar.ROW))
 	_quick_note.queue_redraw()
 
 
@@ -727,6 +734,7 @@ func _offer_quick() -> void:
 			refresh()
 			return
 		state.quick.put(state, index, _chosen)
+		_shown = ""
 		_done(), _picking == "")
 
 

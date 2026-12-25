@@ -1110,7 +1110,7 @@ func _test_quick_bar() -> void:
 	await _tap(panel.action_button(0))
 	await _tap(panel.action_button(0))
 	_check(state.weapons.size() == owned, "连点两下不会把刚拿起来的武器拆了")
-	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) in range(QuickBar.ROW), "拿在手上就进第一排")
+	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) >= 0, "拿在手上的一定在快捷栏里")
 	await _tap(panel.close_button())
 	await _seconds(0.3)
 	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
