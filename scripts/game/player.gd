@@ -199,23 +199,28 @@ func is_high() -> bool:
 
 func set_look(state: GameState) -> void:
 	model.set_look("zombie_hero" if state.is_zombie else "hero")
-	model.hold(null if state.is_zombie else state.weapon())
+	if state.tool != "" and not state.is_zombie:
+		_show_tool(state.tool, Tech.tool_level(state.lit, state.tool))
+	else:
+		model.hold(null if state.is_zombie else state.weapon())
 	model.wear(state.worn.get("head", ""), state.worn.get("body", ""))
 
 
-## 砍树时手里换成斧头，有了电锯就换电锯，砍完再拿回自己的武器。level 是工具几级。
-func take_axe(level: int) -> void:
+## 手上换成第 level 档的这件工具。
+func _show_tool(id: String, level: int) -> void:
+	# 等美术的工具模型，先拿现成的顶着。
 	var parts: Array[String] = ["engine" if level >= 3 else "plank", "saw_blade"]
-	model.hold(Weapon.of(parts))
+	model.hold(Weapon.of(parts if id in ["axe", "pick"] else ["pipe"] as Array[String]))
 
 
 func set_flashlight(on: bool) -> void:
 	_torch.visible = on
 
 
-func swing(seconds: float) -> void:
+## skill 是干活的招式，空的就是打架。
+func swing(seconds: float, skill := "") -> void:
 	_swing_left = seconds * Battle.HIT_AT
-	model.swing(seconds)
+	model.swing(seconds, skill)
 
 
 func face(target: Vector3) -> void:

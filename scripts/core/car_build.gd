@@ -798,11 +798,12 @@ func move(index: int, at: Vector3, turn: float) -> bool:
 	if move_problem(index, at, turn) != "":
 		return false
 	var item := placed[index]
-	var change := Placement.new(item.id, at, turn).pose() * item.pose().affine_inverse()
+	var target := Placement.new(item.id, at, turn)
+	var change := target.pose() * item.pose().affine_inverse()
 	for i in riders(index):
 		placed[i].at = change * placed[i].at
 		placed[i].turn = fposmod(placed[i].turn + turn - item.turn, 360.0)
-	item.at = at
+	item.at = target.at
 	item.turn = fposmod(turn, 360.0)
 	return true
 

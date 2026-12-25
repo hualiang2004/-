@@ -20,7 +20,8 @@ var storey := 0
 
 func _init(facility: String, where: Vector3, degrees: float, on_storey := 0) -> void:
 	id = facility
-	at = where
+	# 和存档一样精确到毫米，摆得下的读档以后一定还摆得下。
+	at = where.snappedf(0.001)
 	turn = fposmod(degrees, 360.0)
 	storey = on_storey
 

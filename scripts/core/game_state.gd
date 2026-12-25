@@ -20,6 +20,8 @@ const EARLY_BITE := 0.35
 const FOOD_VALUE := 30.0
 ## 空手能背几件，走到车边或者修车铺会自动倒进料堆。
 const POCKETS := 6
+## 抡工具打丧尸，算成拿着哪一件部件在打。
+const _TOOL_HITS: Dictionary[String, String] = {"axe": "rebar", "pick": "rebar", "crowbar": "pipe", "wrench": "pipe"}
 const CART_ROOM := 14
 const PACK_ROOM := 8
 ## 修一次车，每片护栏顺带补多少。
@@ -86,6 +88,8 @@ var saved_at := 0.0
 var parts: Dictionary[String, int] = {}
 var weapons: Array[Weapon] = []
 var equipped := -1
+## 手上拿着的工具，编号见 Tech.TOOLS。空的是拿着武器，equipped 一直记着换回哪一把。
+var tool := ""
 ## 屏幕底部那排快捷格放着什么。
 var quick := QuickBar.new()
 ## 装到炮台上的武器，-1 用自带的机枪。
@@ -151,6 +155,7 @@ var taken: Dictionary[int, int] = {}
 var cut: Dictionary[int, float] = {}
 
 var _random := RandomNumberGenerator.new()
+var _tool_hits: Dictionary[String, Weapon] = {}
 
 
 func _init() -> void:
@@ -162,10 +167,44 @@ static func bay_pose() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, PI * 0.5), WorldMap.LANDMARKS["bay"])
 
 
+## 现在拿什么打：拿着工具就抡工具，单手一件，一下只打得到一个。
 func weapon() -> Weapon:
+	if tool != "" and not is_zombie:
+		if not _tool_hits.has(tool):
+			_tool_hits[tool] = Weapon.of([_TOOL_HITS[tool]])
+		return _tool_hits[tool]
+	return own_weapon()
+
+
+## 不管手上是不是工具，配着的那把武器。
+func own_weapon() -> Weapon:
 	if is_zombie or equipped < 0 or equipped >= weapons.size():
 		return Weapon.fists()
 	return weapons[equipped]
+
+
+func has_tool(id: String) -> bool:
+	return Tech.TOOLS.has(id) and Tech.tool_level(lit, id) > 0
+
+
+## 把工具拿在手上，空文字是换回武器。返回换成了没有。
+func hold_tool(id: String) -> bool:
+	if is_zombie or id == tool or id != "" and not has_tool(id):
+		return false
+	tool = id
+	return true
+
+
+## 拆这件东西现在该换成哪件工具。手上这件就行、徒手能拆，或者那件还没做出来，都是空的。
+func tool_for(prop: String) -> String:
+	var wanted := Props.tool_of(prop)
+	return "" if is_zombie or wanted == tool or Tech.tool_problem(lit, prop) != "" else wanted
+
+
+## 手上拿的不对时说一句该拿什么，不缺工具才问这个。
+func hand_problem(prop: String) -> String:
+	var wanted := tool_for(prop)
+	return "" if wanted == "" else "要拿%s才%s" % [Tech.tool_name(self, wanted), Tech.TOOLS[wanted]["verb"]]
 
 
 ## 装到炮台上的武器，没有就是 null。
@@ -175,7 +214,7 @@ func turret_gun() -> Weapon:
 
 ## 把第几把武器拿在手上，返回换成了没有。
 func hold(index: int) -> bool:
-	if is_zombie or index == equipped or index < 0 or index >= weapons.size():
+	if is_zombie or index == equipped and tool == "" or index < 0 or index >= weapons.size():
 		return false
 	take_up(index)
 	return true
@@ -185,6 +224,7 @@ func hold(index: int) -> bool:
 func take_up(index: int) -> bool:
 	var before := "weapon:%d" % equipped
 	equipped = index
+	tool = ""
 	return quick.take_up(self, before)
 
 
@@ -380,9 +420,9 @@ func swing_seconds() -> float:
 	return (0.78 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
 
 
-## 用现在的工具拆这件东西要几秒。好武器、大力气、睡得饱都更快，丧尸力气大。
+## 用做得出的最好的工具拆这件东西要几秒。大力气、睡得饱都更快，丧尸力气大。
 func salvage_seconds(prop: String) -> float:
-	var helped := 1.5 if is_zombie else maxf(1.0, weapon().break_speed() * 0.6)
+	var helped := 1.5 if is_zombie else 1.0
 	return Tech.salvage_seconds(lit, prop, helped * (1.0 + hero.bonus("power") + vigor * VIGOR_SPEED))
 
 
@@ -471,7 +511,7 @@ func _pieces(prop: String, loot_seed: int) -> Array[Array]:
 func _raw_yield(prop: String) -> Dictionary:
 	var made := {}
 	for material: String in Props.ALL[prop]["cost"]:
-		made[material] = maxi(1, roundi(Props.ALL[prop]["cost"][material] * Tech.YIELDS[Tech.tier(lit)]))
+		made[material] = maxi(1, roundi(Props.ALL[prop]["cost"][material] * Tech.YIELDS[Tech.level_for(lit, prop)]))
 	return made
 
 
@@ -959,7 +999,7 @@ func to_dict() -> Dictionary:
 	return {
 		"car": build.to_dict(), "parts": parts,
 		"weapons": weapons.map(func(item: Weapon) -> Dictionary: return item.to_dict()),
-		"equipped": equipped, "turret": turret_weapon,
+		"equipped": equipped, "tool": tool, "turret": turret_weapon,
 		"health": health, "food": food, "infection": infection, "zombie": is_zombie,
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
 		"factory": factory.to_dict(), "bag": bag, "chips": chips, "chip_load": chip_load, "cut": cut, "saved_at": Time.get_unix_time_from_system(),
@@ -1023,6 +1063,10 @@ static func from_dict(data: Dictionary) -> GameState:
 		if not weapon.is_empty() and state.weapons.size() < MAX_WEAPONS:
 			state.weapons.append(weapon)
 	state.equipped = clampi(int(data.get("equipped", -1)), -1, state.weapons.size() - 1)
+	# 以前石斧石镐是一起做的。
+	if not data.has("tool") and state.lit.has("stone"):
+		state.lit["pick"] = true
+	state.hold_tool(str(data.get("tool", "")))
 	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
 	state.hero.load_dict(data.get("hero"))
 	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
