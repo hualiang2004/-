@@ -3,8 +3,8 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 // 麦田：一垄一垄的金色色块，风吹过去有一道道亮。UV.x 是 1 的是侧面。
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-uniform vec3 ripe : source_color = vec3(0.90, 0.68, 0.30);
-uniform vec3 shade : source_color = vec3(0.62, 0.42, 0.20);
+uniform vec3 ripe : source_color = vec3(0.76, 0.59, 0.36);
+uniform vec3 shade : source_color = vec3(0.52, 0.38, 0.23);
 
 varying vec3 place;
 

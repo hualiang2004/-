@@ -31,8 +31,12 @@ const _CARS: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 const _CAR_NEAR := 20.0
 ## 比这还细的零碎不投影。
 const _THIN := 0.35
+## 楼房的窗框离这么远以外不画。
+const _WINDOW_DISTANCE := 75.0
 ## 零碎从街区中心算起，这么远以外不画。
 const _TRIM_DISTANCE := 165.0
+## 分成四块的，每块离得多远就不画。
+const _QUARTER_DISTANCE := 112.0
 
 ## 一张桌子，上面摊着发光的图纸。
 const _PLAN: Array = [
@@ -104,8 +108,9 @@ class Draft:
 	var patch: WalkGrid.Patch
 	var walls: ArrayMesh
 	var flat: ArrayMesh
-	var trims: ArrayMesh
+	var trims: Array[ArrayMesh] = []
 	var facades: ArrayMesh
+	var windows: Array[MultiMesh] = []
 	var hills: ArrayMesh
 	## 隧道顶上那块山。
 	var cap: ArrayMesh
@@ -303,11 +308,20 @@ static func _prepare(draft: Draft) -> void:
 				part.append(Shapes.SLAB)
 			elif part[3] is int and part[3] == Shapes.BOX:
 				part[3] = Shapes.SLAB
+		# 补上去的铁皮、沙袋这些贴着墙，不投影也看不出来；棚屋和水箱站在楼顶，要投影。
+		if part.size() > 3 and part[3] is String and part[3].begins_with("scrap_") and part[3] not in ["scrap_hut", "scrap_tank"]:
+			trims.append(part)
+			continue
 		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
-	if not trims.is_empty():
-		draft.trims = Shapes.merge(trims, false)
+	# 城里的零碎多，一格分成四块，远处和身后的那几块就不用画。
+	var quarters: Array[Array] = [[], [], [], []]
+	for part: Array in trims:
+		quarters[(int(part[0].x > plan.origin.x) + 2 * int(part[0].z > plan.origin.z)) if plan.facades.size() > 2 else 0].append(part)
+	for quarter in quarters:
+		if not quarter.is_empty():
+			draft.trims.append(Shapes.merge(quarter, false))
 	for inside in plan.insides:
 		draft.insides.append(Shapes.merge(inside.parts, false))
 	for roof in plan.roofs:
@@ -320,9 +334,10 @@ static func _prepare(draft: Draft) -> void:
 	if not flat.is_empty():
 		draft.flat = Shapes.merge(flat, false)
 	draft.facades = Facades.build(plan.facades)
+	draft.windows = Facades.windows(plan.facades)
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
-	if not plan.hills.is_empty():
+	if plan.relief != null or not plan.hills.is_empty():
 		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.lift, true, plan.worn)
 		draft.banks = plan.banks()
 		if plan.relief != null:
@@ -460,9 +475,9 @@ static func _far_key(spot: ZonePlan.Spot) -> String:
 	return _look_key(spot) + ":far"
 
 
-## 同一种树大小略有不同。
+## 同一种树大小略有不同。往地里栽一点，长在坡上树脚也不悬空。
 static func _tree_pose(spot: ZonePlan.Spot) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.yaw)).scaled(Vector3.ONE * (0.82 + 0.07 * (spot.loot_seed % 6))), spot.position)
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.yaw)).scaled(Vector3.ONE * (0.82 + 0.07 * (spot.loot_seed % 6))), spot.position + Vector3.DOWN * 0.15)
 
 
 ## 把算好的一格摆进场景，超过 budget 毫秒就留到下一帧。摆完了才一起露面。
@@ -480,10 +495,10 @@ func _assemble(draft: Draft, budget: float) -> void:
 		draft.cell = fresh
 		if draft.walls != null:
 			Shapes.add_mesh(fresh.body, draft.walls)
-		if draft.trims != null:
-			var trims := Shapes.add_mesh(fresh.body, draft.trims)
+		for mesh in draft.trims:
+			var trims := Shapes.add_mesh(fresh.body, mesh)
 			trims.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			trims.visibility_range_end = _TRIM_DISTANCE
+			trims.visibility_range_end = _TRIM_DISTANCE if draft.trims.size() == 1 else _QUARTER_DISTANCE
 		if draft.flat != null:
 			Shapes.add_mesh(fresh.body, draft.flat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in plan.roofs.size():
@@ -520,6 +535,12 @@ func _assemble(draft: Draft, budget: float) -> void:
 		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.pillars, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
+		for frames in draft.windows:
+			var model := MultiMeshInstance3D.new()
+			model.multimesh = frames
+			model.visibility_range_end = _WINDOW_DISTANCE
+			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fresh.body.add_child(model)
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
 		Landscape.add_reeds(fresh.body, draft.reeds)
 	var cell := draft.cell

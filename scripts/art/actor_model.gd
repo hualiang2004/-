@@ -129,6 +129,8 @@ var _aura: ShaderMaterial
 ## 离得远，攒着还没算的时间和还要跳过几次。
 var _late := 0.0
 var _skip := randi() % 4
+## 丧尸跑的成分有多少，慢慢变；负数是还没算过。
+var _running := -1.0
 ## 主角才有的惯性，别人是空的。
 var _sway: BodySway
 var _kicked := true
@@ -447,6 +449,10 @@ func _walk(delta: float) -> void:
 	var shift: Vector2 = _look["shift"]
 	var moving := smoothstep(0.05, 0.7, _speed)
 	var running := smoothstep(shift.x, shift.y, _speed)
+	if _look["undead"]:
+		# 丧尸忽然停下时速度掉得快，走和跑的腿差得多，一帧就换过去膝盖会跳一下。
+		_running = running if _running < 0.0 else move_toward(_running, running, delta * 8.0)
+		running = _running
 	var length := lerpf(walk["pace"] * walk["seconds"], run["pace"] * run["seconds"], running)
 	# 大个子一步迈得远，步子就慢。
 	var size := scale.y * (get_parent() as Node3D).scale.y if _look["undead"] and get_parent() is Node3D else 1.0

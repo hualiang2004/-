@@ -8,7 +8,7 @@ extends Staging
 const _VERGE := 8.4
 const _GAP := 25.0
 const _CROSSING := 20.0
-const _POLE_LANDS := "XFR"
+const _POLE_LANDS := "XFRJ"
 const _TURBINE_LANDS := "FR"
 const _TANK_LANDS := "CQM"
 const _BOARD_LANDS := "FXR"
@@ -23,7 +23,7 @@ func _init(plan: ZonePlan) -> void:
 func settle() -> void:
 	var land := WorldMap.land(_plan.index)
 	var cell := WorldMap.cell(_plan.index)
-	if cell in _PLAIN:
+	if cell in _PLAIN or Ground.raw:
 		return
 	var odd := (cell.x + cell.y) % 2 == 1
 	if land in _BOARD_LANDS and _plan._arms != 0 and odd:
@@ -48,9 +48,9 @@ func _somewhere(size: Vector2, near: float, far: float, build: Callable) -> void
 	for i in 260:
 		var at := Vector2(_random.randf_range(-50.0, 50.0), _random.randf_range(-65.0, 65.0))
 		var road := WorldMap.local_road_distance(_plan._arms, at)
-		if _plan._arms != 0 and (road < near or road > far) or view and absf(at.y) < 30.0 or not _is_free(Rect2(at - size * 0.5, size)):
+		if _plan._arms != 0 and (road < near or road > far) or view and absf(at.y) < 30.0 or not _is_free(Rect2(at - size * 0.5, size)) or not _is_level(Rect2(at - size * 0.5, size)):
 			continue
-		_plan._plot = _pose(at, 0.0)
+		_plan._plot = _seat(Rect2(at - size * 0.5, size), 0.0)
 		_plan._clear.append(Rect2(at - size * 0.5, size))
 		build.call()
 		return
@@ -61,6 +61,26 @@ func _is_free(area: Rect2) -> bool:
 	return _plan.is_open(area) and not _plan.roofs.any(func(roof: ZonePlan.Roof) -> bool:
 		var box := roof.pose * roof.box
 		return area.intersects(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)))
+
+
+## 四角的高低差得不多，大件立得稳。
+func _is_level(area: Rect2) -> bool:
+	var ups := _corners(area)
+	return ups.max() - ups.min() < 0.7
+
+
+func _corners(area: Rect2) -> Array[float]:
+	var ups: Array[float] = []
+	for at: Vector2 in [area.get_center(), area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
+		ups.append(_plan.relief.at(at + Vector2(_plan.origin.x, _plan.origin.z)) if _plan.relief != null else 0.0)
+	return ups
+
+
+## 立在 area 正中，按最低的那个角落地，不会悬空。
+func _seat(area: Rect2, yaw: float) -> Transform3D:
+	var pose := _pose(area.get_center(), yaw)
+	pose.origin.y = _corners(area).min()
+	return pose
 
 
 # ---- 电线杆 ----
@@ -84,7 +104,7 @@ func _pole_lines() -> void:
 			if not wanted or not _is_free(Rect2(at - Vector2.ONE * 0.5, Vector2.ONE)):
 				before = Vector2.INF
 				continue
-			_plan._plot = _pose(at, 0.0 if upright else 90.0)
+			_plan._plot = _seat(Rect2(at, Vector2.ZERO), 0.0 if upright else 90.0)
 			_pole(_random.randf_range(-4.0, 4.0))
 			if before != Vector2.INF:
 				_wires(at.distance_to(before))
@@ -163,7 +183,7 @@ func _board_by_road() -> void:
 			continue
 		var here := Vector2(_plan.origin.x, _plan.origin.z)
 		var way := WorldMap.toward_road(at + here) - at - here
-		_plan._plot = _pose(at, rad_to_deg(atan2(way.x, way.y)) + (62.0 if _random.randf() < 0.5 else -62.0))
+		_plan._plot = _seat(Rect2(at - Vector2(2.6, 2.6), Vector2(5.2, 5.2)), rad_to_deg(atan2(way.x, way.y)) + (62.0 if _random.randf() < 0.5 else -62.0))
 		_plan._clear.append(Rect2(at - Vector2.ONE * 3.4, Vector2.ONE * 6.8))
 		_board()
 		return

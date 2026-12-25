@@ -71,7 +71,7 @@ class Model:
         dg=bpy.context.evaluated_depsgraph_get(); ev=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bpy.data.objects.remove(o)
         ev.materials.clear(); ev.materials.append(mat(m)); ev.polygons.foreach_set('use_smooth',[True]*len(ev.polygons))
         q=bpy.data.objects.new('p',ev); bpy.context.collection.objects.link(q); s.parts.append(q); return q
-    def export(s,path,rays=40,dist=.9,ground=True,low=0,cull=False):
+    def export(s,path,rays=40,dist=.9,ground=True,low=0,cull=False,weigh=False):
         random.seed(1)
         bm=bmesh.new(); mats=[]; isl=[]
         for o in s.parts:
@@ -116,6 +116,7 @@ class Model:
         for o in s.parts: bpy.data.objects.remove(o)
         ob=bpy.data.objects.new(s.name,me); bpy.context.collection.objects.link(ob)
         bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active=ob
+        if weigh: q=ob.modifiers.new('w','WEIGHTED_NORMAL'); q.keep_sharp=True; q.weight=80 # 大面保持平，只有倒角是圆的
         me.color_attributes.active_color_index=0; me.color_attributes.render_color_index=0
         tri=sum(len(p.vertices)-2 for p in me.polygons)
         bpy.ops.export_scene.gltf(filepath=path,use_selection=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_apply=True,export_animations=False)

@@ -5,6 +5,8 @@ extends RefCounted
 ## 湖：中心和两个方向的半径。
 const _LAKE := Vector2(226, -245)
 const _LAKE_HALF := Vector2(90, 126)
+## 湖的西岸大概在哪儿。
+const _WEST := 163.0
 ## 江从南边横着流过去。
 const _BANK := 337.0
 const _FAR_BANK := 371.0
@@ -24,6 +26,8 @@ static func depth(at: Vector2) -> float:
 	if absf(off.x) < 150.0 and absf(off.y) < 190.0:
 		var far := (off / _LAKE_HALF).length()
 		best = (1.0 - far) * 95.0 + Hill.rough(at * 0.42) * 17.0 + Hill.rough(at * 1.7) * 2.4
+		# 西岸收在荒原边上，不往那边漫。
+		best = minf(best, at.x - _WEST + Hill.rough(at * 0.7) * 9.0)
 	if at.y > 300.0:
 		var bank := _BANK + Hill.rough(Vector2(at.x * 0.55, 40.0)) * 8.0 + Hill.rough(at * 1.7) * 1.6
 		best = maxf(best, minf(at.y - bank, _FAR_BANK - at.y))

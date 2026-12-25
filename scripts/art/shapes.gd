@@ -1,6 +1,6 @@
 class_name Shapes
 extends RefCounted
-## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个低多边形材质 painted.gdshader，
+## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个材质 painted.gdshader，
 ## 所以手机上画得快。
 ##
 ## 一个部分写作 [中心, 大小, 颜色, 形状, 旋转]，后两项可以省略。旋转写角度，也可以直接给 Basis。
@@ -11,7 +11,7 @@ extends RefCounted
 enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE, SOFT, ROUND }
 
 ## 材质种类，决定画成什么质感，和 painted.gdshader 里的编号一致。
-enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK, BIRCH }
+enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK, BIRCH, BARK, LACQUER, CHROME, TILES }
 
 const SAND := Color(0.62, 0.52, 0.37)
 const GRAVEL := Color(0.50, 0.47, 0.43)
@@ -20,6 +20,8 @@ const GRASS := Color(0.45, 0.46, 0.27)
 const ASPHALT := Color(0.27, 0.26, 0.27)
 const CONCRETE := Color(0.60, 0.57, 0.52)
 const BRICK := Color(0.58, 0.33, 0.25)
+## 墙脚砌的黄砖，比整面的红砖浅。
+const PALE_BRICK := Color(0.72, 0.49, 0.32)
 const PLASTER := Color(0.74, 0.67, 0.54)
 const TILE := Color(0.50, 0.58, 0.57)
 const RUST := Color(0.56, 0.31, 0.19)
@@ -31,6 +33,11 @@ const CAR_BODY := Color(0.30, 0.42, 0.43)
 const GLASS := Color(0.13, 0.17, 0.20)
 const INTERIOR := Color(0.62, 0.55, 0.45)
 const PLAYER := Color(0.75, 0.70, 0.60)
+
+## 屋顶的瓦：红陶瓦、青灰石板瓦、褐色木瓦。
+const ROOF_RED := Color(0.63, 0.31, 0.21)
+const ROOF_SLATE := Color(0.32, 0.37, 0.41)
+const ROOF_BROWN := Color(0.47, 0.31, 0.21)
 
 const WOOD := Color(0.60, 0.41, 0.24)
 const DARK_WOOD := Color(0.38, 0.25, 0.16)
@@ -79,9 +86,17 @@ const _KINDS: Dictionary[Color, Kind] = {
 	YELLOW: Kind.PAINT, ORANGE: Kind.PAINT, RED: Kind.PAINT, BLUE: Kind.PAINT, WHITE: Kind.PAINT,
 	GLASS: Kind.GLASS, WATER: Kind.GLASS, PANEL: Kind.GLASS, BLACK: Kind.RUBBER,
 	CONCRETE: Kind.STONE, PLASTER: Kind.STONE, ROCK: Kind.STONE, ASPHALT: Kind.STONE, GRAVEL: Kind.STONE,
-	SAND: Kind.STONE, SOIL: Kind.STONE, BRICK: Kind.BRICK, TILE: Kind.STONE,
+	ROOF_RED: Kind.TILES, ROOF_SLATE: Kind.TILES, ROOF_BROWN: Kind.TILES,
+	SAND: Kind.STONE, SOIL: Kind.STONE, BRICK: Kind.BRICK, PALE_BRICK: Kind.BRICK, TILE: Kind.STONE,
 	LEAF: Kind.LEAF, DARK_LEAF: Kind.LEAF, GRASS: Kind.LEAF, SKIN: Kind.SKIN, ZOMBIE_SKIN: Kind.SKIN, HAIR: Kind.SKIN,
 }
+
+## 刷了漆的木板墙，颜色和上面的都不一样，只认这几种，不拿去给别的颜色做参照。
+const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58), Color(0.42, 0.17, 0.13)]
+
+## 诊所、旅店这些刷白的外墙：发黄的白灰，楼上一层比一层暗一点。也是只认这几个。
+const CHALK := Color(0.74, 0.70, 0.61)
+static var _chalks: Array[Color] = [CHALK, CHALK.darkened(0.05), CHALK.darkened(0.10)]
 
 static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}
@@ -177,6 +192,10 @@ static func part_is_sculpt(part: Array) -> bool:
 static func kind_of(color: Color) -> Kind:
 	if _KINDS.has(color):
 		return _KINDS[color]
+	if _BOARDS.has(color):
+		return Kind.WOOD
+	if _chalks.has(color):
+		return Kind.STONE
 	_lock.lock()
 	if not _kinds.has(color):
 		var best := Kind.PLAIN
@@ -184,7 +203,7 @@ static func kind_of(color: Color) -> Kind:
 		var tone := Vector3(color.r, color.g, color.b)
 		for known in _KINDS:
 			var other := Vector3(known.r, known.g, known.b)
-			if tone.length() < 0.05 or other.length() < 0.05:
+			if _KINDS[known] == Kind.TILES or known == PALE_BRICK or tone.length() < 0.05 or other.length() < 0.05:
 				continue
 			# 比色相，明暗差得不多才算同一种东西。
 			var gap := tone.normalized().distance_to(other.normalized())
@@ -253,6 +272,7 @@ static func material(look: String) -> Material:
 			"solid":
 				var paint := ShaderMaterial.new()
 				paint.shader = preload("res://scripts/shaders/painted.gdshader")
+				paint.set_shader_parameter("surfaces", preload("res://assets/paint/surfaces.webp"))
 				_materials[look] = paint
 			"leaf":
 				_materials[look] = foliage(preload("res://assets/paint/leaves.png"))

@@ -3,7 +3,7 @@ extends RefCounted
 ## 整张大地图的地面、土坡，还有草丛、麦子和远处的树片。土坡挡不挡路由 ZonePlan 管，其余只是好看。
 
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
-const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b"]
+const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b", "yucca_a", "yucca_b", "yucca_c"]
 ## 画片比树本身高出多少，给两边的枝条留地方。
 const FAR_MARGIN := 1.14
 ## 多远以外换成树片。
@@ -14,10 +14,12 @@ const GROUND := 0.02
 const CROP_TALL := 0.55
 
 const _CELL := 18.0
-const _GRASS_SIGHT := 28.0
+const _GRASS_SIGHT := 40.0
+## 多近以内画细的草，再远换成几片粗的，省面数。按小块的中心算。
+const _GRASS_FINE := 17.0
 ## 每平方米试着种几丛。
-const _THICK := 3.4
-const _BLADES := 6
+const _THICK := 8.0
+const _BLADES := 9
 const _REED_BED := 14.0
 const _REED_SIGHT := 40.0
 
@@ -26,7 +28,7 @@ static var high_quality := true
 static var _far: Dictionary[String, ArrayMesh] = {}
 static var _far_material: ShaderMaterial
 static var _border_material: ShaderMaterial
-static var _tuft: ArrayMesh
+static var _tufts: Dictionary[bool, ArrayMesh] = {}
 static var _grass_paint: Dictionary[String, ShaderMaterial] = {}
 static var _ground_paint: ShaderMaterial
 static var _crop_paint: ShaderMaterial
@@ -48,6 +50,7 @@ static func add_ground(parent: Node3D) -> MeshInstance3D:
 static func ground_paint() -> ShaderMaterial:
 	if _ground_paint != null:
 		return _ground_paint
+	Steppe.warm_up()
 	var rows := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	for i in WorldMap.count():
@@ -63,12 +66,17 @@ static func ground_paint() -> ShaderMaterial:
 	_ground_paint = ShaderMaterial.new()
 	_ground_paint.shader = preload("res://scripts/shaders/ground.gdshader")
 	_ground_paint.set_shader_parameter("palette", preload("res://assets/paint/palette.png"))
+	_ground_paint.set_shader_parameter("surfaces", preload("res://assets/paint/surfaces.webp"))
 	_ground_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
 	_ground_paint.set_shader_parameter("rows", ImageTexture.create_from_image(rows))
 	_ground_paint.set_shader_parameter("roads", ImageTexture.create_from_image(roads))
 	_ground_paint.set_shader_parameter("corner", WorldMap.bounds().position)
 	_ground_paint.set_shader_parameter("cell", WorldMap.CELL)
 	_ground_paint.set_shader_parameter("bend", WorldMap.BEND)
+	# 哪儿是土路、哪儿长草、哪儿露沙，和草丛用的是同一份。
+	_ground_paint.set_shader_parameter("cover", ImageTexture.create_from_image(Ground.picture()))
+	_ground_paint.set_shader_parameter("cover_corner", WorldMap.bounds().position)
+	_ground_paint.set_shader_parameter("cover_size", WorldMap.bounds().size)
 	return _ground_paint
 
 
@@ -202,8 +210,12 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 				# 小片的疏密再叠上大片的疏密：有的地方齐膝深，有的地方只剩几根。
 				var broad := Hill.rough(at * 0.34 + Vector2(500, 0))
 				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5 + broad * 0.55
-				if kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
-					continue
+				if kind == 0:
+					# 照底图长：一片密、一片光。
+					var cover := Ground.cover(at)
+					thick = 0.30 + cover.g * 0.5
+					if cover.r > 0.4 or random.randf() > cover.g * look["grass"] + 0.01:
+						continue
 				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * clampf(lerpf(0.6, 1.15, thick), 0.45, 1.5)
 				var dry := clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0)
 				var up: float = lift.call(at)
@@ -240,13 +252,17 @@ static func add_grass(parent: Node3D, index: int, patches: Array) -> void:
 		var field: MultiMesh = entry[1]
 		# 画质调低时只留一半的草。
 		field.visible_instance_count = -1 if high_quality else field.instance_count / 2
-		var patch := MultiMeshInstance3D.new()
-		patch.multimesh = field
-		patch.material_override = _grass_material(WorldMap.land(index))
-		patch.position = entry[0]
-		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		patch.visibility_range_end = _GRASS_SIGHT
-		parent.add_child(patch)
+		var plain := field.duplicate() as MultiMesh
+		plain.mesh = _tuft_mesh(true)
+		for far: bool in [false, true]:
+			var patch := MultiMeshInstance3D.new()
+			patch.multimesh = plain if far else field
+			patch.material_override = _grass_material(WorldMap.land(index))
+			patch.position = entry[0]
+			patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			patch.visibility_range_begin = _GRASS_FINE if far else 0.0
+			patch.visibility_range_end = _GRASS_SIGHT if far else _GRASS_FINE
+			parent.add_child(patch)
 
 
 ## 芦苇丛按小块合在一起画，返回 [[小块中心, MultiMesh]]。
@@ -295,15 +311,25 @@ static func _grass_material(land: String) -> ShaderMaterial:
 ## 在主线程里先把共用的东西准备好，别的线程只读：几个线程一起往里写会丢数据。
 static func warm_up() -> void:
 	Sculpts.warm_up()
+	Facades.warm_up()
 	Hill.warm_up()
+	Steppe.warm_up()
 	WorldMap.arms(0)
 	for prop in Props.ALL:
 		Props.bounds(prop)
 	_tuft_mesh()
+	_tuft_mesh(true)
 	for title in FAR_TREES:
 		far_tree(title)
 	for look in Shapes.LOOKS:
 		Shapes.material(look)
+
+
+## 画片有多高。枝条伸得比树还宽的，按宽来定，免得两边被切掉。
+static func far_tall(title: String) -> float:
+	var box := Sculpts.mesh(title).get_aabb()
+	var reach := maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z))
+	return maxf(box.end.y * FAR_MARGIN, reach * 4.1)
 
 
 ## 远处的树：两片交叉的画片。
@@ -313,7 +339,7 @@ static func far_tree(title: String) -> ArrayMesh:
 			_far_material = Shapes.foliage(preload("res://assets/paint/far_trees.png"))
 			_far_material.set_shader_parameter("picture", 1.0)
 			_far_material.set_shader_parameter("near", NEAR)
-		var tall := Sculpts.mesh(title).get_aabb().end.y * FAR_MARGIN
+		var tall := far_tall(title)
 		var cell := FAR_TREES.find(title)
 		var points := PackedVector3Array()
 		var normals := PackedVector3Array()
@@ -357,25 +383,29 @@ static func far_woods(title: String, places: Array[Transform3D]) -> MultiMesh:
 	return field
 
 
-## 一丛草：几片弯的草叶，每片三个三角形。
-static func _tuft_mesh() -> ArrayMesh:
-	if _tuft != null:
-		return _tuft
+## 一丛草：几片细长的弯草叶，每片三个三角形；远处用的只有几片粗的，每片一个。UV.x 是这片叶子的随机数。
+static func _tuft_mesh(plain := false) -> ArrayMesh:
+	if _tufts.has(plain):
+		return _tufts[plain]
 	var random := RandomNumberGenerator.new()
 	random.seed = 7
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in _BLADES:
-		var turn := TAU * i / _BLADES + random.randf_range(-0.4, 0.4)
+	for i in 5 if plain else _BLADES:
+		var turn := i * 2.39996 + random.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.022, 0.034)
-		var foot := out * random.randf_range(0.02, 0.13)
-		var tall := random.randf_range(0.34, 0.62)
+		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.011, 0.018) * (2.3 if plain else 1.0)
+		var foot := out * random.randf_range(0.02, 0.21)
+		var tall := random.randf_range(0.28, 0.62)
 		var knee := foot + out * 0.05 + Vector3.UP * tall * 0.55
-		var end := foot + out * random.randf_range(0.14, 0.26) + Vector3.UP * tall
-		for corner: Array in [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.55], [foot - side, 0.0], [knee + side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee + side * 0.8, 0.55], [end, 1.0]]:
+		var end := foot + out * random.randf_range(0.10, 0.28) + Vector3.UP * tall
+		var lot := random.randf()
+		var corners: Array = [[foot - side, 0.0], [foot + side, 0.0], [end, 1.0]]
+		if not plain:
+			corners = [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.55], [foot - side, 0.0], [knee + side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee + side * 0.8, 0.55], [end, 1.0]]
+		for corner: Array in corners:
 			tool.set_normal(out)
-			tool.set_uv(Vector2(0, corner[1]))
+			tool.set_uv(Vector2(lot, corner[1]))
 			tool.add_vertex(corner[0])
-	_tuft = tool.commit()
-	return _tuft
+	_tufts[plain] = tool.commit()
+	return _tufts[plain]

@@ -1,5 +1,5 @@
 shader_type sky;
-// 三段渐变的天空、一个大太阳、几条平涂的长云。云只读一次噪声贴图。
+// 三段渐变的天空、一个太阳、几片软边的云。云读两次噪声贴图。
 
 uniform vec3 top : source_color;
 uniform vec3 middle : source_color;
@@ -24,13 +24,15 @@ void sky() {
 		float spark = fract(sin(dot(floor(cell), vec2(12.98, 78.23))) * 43758.5);
 		c += stars * step(0.988, spark) * smoothstep(0.30, 0.05, length(fract(cell) - 0.5)) * up;
 	}
-	// 长条云：左右拉长、上下压扁，三档平涂。
+	// 左右拉长、上下压扁的软云，底下暗一点，朝太阳的一边亮。
 	float round_way = atan(EYEDIR.x, EYEDIR.z) * 0.4774648; // 绕一圈正好三遍，接缝对得上
-	float body = textureLod(noise, vec2(round_way + TIME * 0.0004, up * 3.4 + 0.2), 1.0).r;
-	float edge = 0.70 - cover * 0.30;
-	float mass = smoothstep(edge, edge + 0.012, body) * smoothstep(0.03, 0.10, up) * (1.0 - smoothstep(0.42, 0.62, up));
-	float core = smoothstep(edge + 0.07, edge + 0.082, body);
-	c = mix(c, mix(cloud, mix(cloud, middle, 0.55), core), mass * 0.85 * (1.0 - exp(-angle * 6.0)));
+	vec2 drift = vec2(round_way + TIME * 0.0004, up * 1.5 + 0.2);
+	float body = textureLod(noise, drift, 1.0).r * 0.72 + textureLod(noise, drift * vec2(3.0, 2.6), 1.0).g * 0.28;
+	float below = textureLod(noise, drift - vec2(0.0, 0.035), 2.0).r;
+	float edge = 0.66 - cover * 0.28;
+	float mass = smoothstep(edge, edge + 0.13, body) * smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.45, 0.75, up));
+	vec3 puff = mix(cloud, mix(cloud, middle, 0.65), smoothstep(-0.06, 0.10, below - body + 0.02));
+	c = mix(c, puff + disc * 0.10 * exp(-angle * 2.5), mass * 0.90);
 	c = mix(haze, c, smoothstep(0.0, 0.03, EYEDIR.y));
 	COLOR = c;
 }

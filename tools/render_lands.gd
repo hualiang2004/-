@@ -16,6 +16,9 @@ const _VIEWS: Dictionary[String, Array] = {
 	"snow_day": ["S", 12.0, Vector3(5, 0, 30), 10.0, false],
 	"quarry_day": ["Q", 15.0, Vector3(5, 0, 30), 20.0, false],
 	"canyon_day": ["X", 12.0, Vector3(0, 0, 40), 0.0, true],
+	"burnt_day": ["D", 11.0, Vector3(5, 0, 30), 10.0, false],
+	"pine_day": ["N", 11.0, Vector3(5, 0, 30), 10.0, false],
+	"canyon_walk": ["X", 11.0, Vector3(9, 0, 30), 20.0, false],
 	"canyon_dusk": ["X", 18.3, Vector3(0, 0, 40), 0.0, true],
 	"river_day": ["R", 9.0, Vector3(5, 0, 30), 180.0, false],
 	"road_night": ["F", 22.0, Vector3(0, 0, 40), 0.0, true],
@@ -31,6 +34,39 @@ const _VIEWS: Dictionary[String, Array] = {
 	"day_square": [Vector2i(2, 6), 11.0, Vector3(6, 0, 2), 90.0, false],
 }
 
+## 直接写世界坐标的：[几点, 站在哪儿, 朝哪边, 抬头几度]
+const _SPOTS: Dictionary[String, Array] = {
+	"steppe_trees": [9.5, Vector2(118, -180), 25.0, -2.0],
+	"steppe_house": [15.0, Vector2(107, -209), -70.0, 0.0],
+	"steppe_lake": [16.0, Vector2(126, -200), -120.0, -4.0],
+	"steppe_porch": [16.0, Vector2(97, -134), 180.0, -3.0],
+	"steppe_camp": [11.0, Vector2(40, -161), -90.0, -2.0],
+	"steppe_gate": [11.0, Vector2(10, -150), -60.0, -2.0],
+	"meadow_road": [10.0, Vector2(-140, -352), 100.0, -6.0],
+	"meadow_city": [10.0, Vector2(225, 0), 60.0, -3.0],
+	"pine_deep": [16.0, Vector2(-230, -130), -160.0, -3.0],
+	"farm_barn": [16.0, Vector2(-20, -370), 90.0, -4.0],
+	"lake_side": [8.5, Vector2(300, -90), -20.0, -3.0],
+	"river_side": [10.0, Vector2(150, 280), -30.0, -3.0],
+	"mesa": [16.0, Vector2(560, -10), 120.0, -3.0],
+	"snow_side": [10.0, Vector2(830, -420), 180.0, -3.0],
+	"birch_side": [16.0, Vector2(130, -480), -90.0, -3.0],
+	"steppe_road": [11.0, Vector2(96, -236), -40.0, -4.0],
+	"steppe_dusk": [18.2, Vector2(118, -180), 25.0, -2.0],
+	"home_front": [10.0, Vector2(-9, -9), -90.0, 4.0],
+	"home_side": [15.0, Vector2(2, 14), -40.0, 4.0],
+	"shop_row": [11.0, Vector2(3, 114), 40.0, 8.0],
+	"block": [15.0, Vector2(-2, 158), -160.0, 8.0],
+	"house": [10.0, Vector2(0, 41), -73.0, 6.0],
+	"barn": [10.0, Vector2(1, -365), 106.0, 6.0],
+	"cabin": [10.0, Vector2(2, -805), -72.0, 6.0],
+	"station": [15.0, Vector2(356, 117), -70.0, 4.0],
+	"motel": [15.0, Vector2(363, 176), -71.0, 5.0],
+	"clinic": [15.0, Vector2(-1, 135), -74.0, 6.0],
+	"bus": [11.0, Vector2(-2, 160), 60.0, 0.0],
+	"steppe_night": [22.0, Vector2(118, -180), 25.0, -2.0],
+}
+
 
 func _initialize() -> void:
 	var words := OS.get_cmdline_user_args()
@@ -38,15 +74,35 @@ func _initialize() -> void:
 	root.disable_3d = true
 	var game: RefCounted = load("res://tests/game_test.gd").new()
 	game.tree = self
-	for title in _VIEWS:
+	for title: String in _VIEWS.keys() + _SPOTS.keys():
 		if words.size() > 1 and not title in words:
 			continue
 		seed(7)
 		await game._start_game()
-		await _take(game, title, words[0])
+		# 云端画得慢，别让它自己换成流畅画质。
+		game.main._slow_seconds = -1e9
+		if _SPOTS.has(title):
+			await _stand(game, _SPOTS[title])
+			await _shoot(title, words[0])
+		else:
+			await _take(game, title, words[0])
 	SaveFile.new(game.TEST_SAVE).erase()
 	# 刚拍完时引擎还在后台忙，正常退出会卡住。
 	OS.kill(OS.get_process_id())
+
+
+func _stand(game: RefCounted, spot: Array) -> void:
+	var main: Main = game.main
+	var at := Vector3(spot[1].x, 0, spot[1].y)
+	main.battle.clear()
+	main.state.clock.hour = spot[0]
+	for i in 2:
+		main.world.watch = at
+		main.world.finish_loading()
+		main.player.teleport(at + Vector3.UP * (main.world.height(at) + 0.05), spot[2], spot[3])
+		await game._seconds(3.0)
+		main.state.clock.hour = spot[0]
+	await game._seconds(0.2)
 
 
 func _take(game: RefCounted, title: String, folder: String) -> void:
@@ -88,6 +144,10 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 		for i in 6:
 			await game._frame()
 		main.battle.process_mode = Node.PROCESS_MODE_DISABLED
+	await _shoot(title, folder)
+
+
+func _shoot(title: String, folder: String) -> void:
 	root.disable_3d = false
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var times: Array[float] = []

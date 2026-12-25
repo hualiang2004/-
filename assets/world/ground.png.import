@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d4mbsb0l0qg3s"
+path="res://.godot/imported/ground.png-ed83d48c31b88f8fd50cd32ad89572f0.image"
+
+[deps]
+
+source_file="res://assets/world/ground.png"
+dest_files=["res://.godot/imported/ground.png-ed83d48c31b88f8fd50cd32ad89572f0.image"]
+
+[params]
+

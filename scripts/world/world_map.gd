@@ -20,8 +20,8 @@ const _LANDS: Array[String] = [
 	"NNNNDDMSSS",
 	"NNNBDDMSSS",
 	"NNBBBLMSSS",
-	"NFFFLLMMMM",
-	"NFFFLLQQQQ",
+	"NFFJLLMMMM",
+	"NFJJLLQQQQ",
 	"NCCCFXXQQQ",
 	"NCCCXXXXQQ",
 	"RRRRRXXXXX",
@@ -47,7 +47,7 @@ const _RIDGE: Array[Vector2i] = [
 const TUNNEL := Vector2i(8, 3)
 
 ## 地图改过几版。物件编号或者房子位置变了就加一，旧存档里拆过什么会清掉，车和人挪到安全的地方。
-const EDITION := 3
+const EDITION := 4
 
 ## 任务地点和家里各处的世界坐标，test_world 会核对它们和平面图一致。
 const LANDMARKS: Dictionary[String, Vector3] = {

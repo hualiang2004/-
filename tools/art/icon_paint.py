@@ -373,6 +373,8 @@ def _gear(title):
 _MAKERS = {PLAIN: _plain, WOOD: _wood, PAINT: _paint, METAL: _metal, CLOTH: _cloth, RUBBER: _rubber, GLASS: _glass,
     STONE: _stone, SKIN: _skin, LEAF: _leaf, BRICK: _brick, BIRCH: _birch, GLOW: _glow, GEM: _gem, BARK: _bark, PRINT: _print}
 _made = {}
+# 游戏里 12 到 15 号材质是树皮、新车漆、镀铬、瓦片，和这里的编号对不上，换成最像的。
+GAME = {12: BARK, 13: PAINT, 14: METAL, 15: BRICK}
 
 
 def material(kind):
@@ -763,7 +765,7 @@ def draw_sculpt(part, scale, shift, heap):
             wear = paint[:, 1] / 255.0 * 0.4
             kinds = paint[faces[:, 0], 3] // 16
             for slot, kind in enumerate(np.unique(kinds)):
-                mesh.materials.append(material(int(kind)))
+                mesh.materials.append(material(GAME.get(int(kind), int(kind))))
                 index[kinds == kind] = slot
         elif look["look"] == "bright":
             mesh.materials.append(material(GLOW))

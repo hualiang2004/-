@@ -802,7 +802,7 @@ func _use_station(id: String) -> void:
 		"bench":
 			_on_action("tree")
 		"straw":
-			var bed := state.build.homestead.placed["straw"]
+			var bed := shop.seat("straw", state.build.homestead.placed["straw"])
 			_stop_salvage()
 			_unload_bag()
 			player.lie_down(bed * Vector3(0, 0.50, 0.85), rad_to_deg(bed.basis.get_euler().y))
@@ -969,7 +969,7 @@ func _on_station_placed(id: String, placed: bool) -> void:
 	Sounds.play("weld" if placed else "tap", -6.0)
 	if placed:
 		Sounds.buzz(40)
-		var at := state.build.homestead.placed[id].origin
+		var at := shop.seat(id, state.build.homestead.placed[id]).origin
 		effects.ring(at + Vector3.UP * 0.1, 1.4, Shapes.BLUE_GLOW)
 		if player.is_outside() and player._is_blocked(player.position):
 			player.position = world.grid.way_out(player.position)

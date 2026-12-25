@@ -10,7 +10,7 @@ const HALF_X := 54.0
 const HALF_Z := 72.0
 const ROAD_HALF := WorldMap.ROAD_HALF
 ## 门框和窗框。
-const _FRAME := Color(0.80, 0.76, 0.68)
+const _FRAME := Color(0.66, 0.60, 0.50)
 ## 大地方的正中间留一块空地好停车。
 const PARKING := Rect2(-7, -13, 14, 26)
 ## 物件编号是格子编号乘这个数，再加上格子里的第几件。
@@ -22,7 +22,11 @@ const _COLUMNS: Array[float] = [7.0, 31.0]
 const _WALL := 0.24
 ## 墙有多高，门和窗的上沿在哪里。
 const WALL_HEIGHT := 3.0
+## 晒褪了色的谷仓红，在 Shapes._BOARDS 里登记成木板。
+const _BARN_RED := Color(0.42, 0.17, 0.13)
 const _BARN_HEIGHT := 3.6
+## 健身房褪了色的蓝木板，同样登记过。
+const _GYM_BLUE := Color(0.50, 0.59, 0.65)
 ## 土坡高过这么多就走不上去；挡路的方块一条多宽。
 const _STEP := 0.3
 const _BANK := 1.5
@@ -201,6 +205,7 @@ class Facade:
 	var color: Color
 	var seed_value: float
 	var shops := false ## 底层是铺面
+	var broken := false ## 楼顶塌了
 
 
 ## 一栋打开了底层的楼里那些只是看的东西，走近才画。写法和 details 一样。
@@ -311,6 +316,7 @@ func _init(cell_index: int) -> void:
 		_fill_zone(ZONES[zone])
 	else:
 		_fill_wild()
+	Scrap.towers(self)
 	_shift()
 
 
@@ -357,7 +363,12 @@ func _finish_zone(info: Dictionary) -> void:
 
 
 func _fill_wild() -> void:
+	if Steppe.rolls(index):
+		Steppe.new(self).fill()
+		return
 	var info := Lands.of(index)
+	if WorldMap.land(index) == "J":
+		Steppe.keep_track_clear(self)
 	var ridge := WorldMap.ridge(index)
 	if ridge != 0:
 		WildPlan.new(self).ridge(ridge)
@@ -434,8 +445,13 @@ func spot(id: int) -> Spot:
 	return spots[id % ID_STEP]
 
 
-## 世界坐标的一点有多高，平地是 0。
+## 世界坐标的一点有多高：坡叠在平地的起伏上。
 func lift(at: Vector2) -> float:
+	return mound(at) + Ground.swell(at)
+
+
+## 只算坡，平地的起伏不算，坡外面是 0。
+func mound(at: Vector2) -> float:
 	var best := 0.0
 	for hill in hills:
 		best = maxf(best, hill.lift(at))
@@ -513,7 +529,7 @@ func is_open(area: Rect2, shore := false) -> bool:
 		return false
 	var here := Vector2(origin.x, origin.z)
 	for at: Vector2 in [area.get_center(), area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
-		if lift(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
+		if mound(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
 			return false
 	for wall in walls:
 		if area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)):
@@ -595,8 +611,8 @@ func _fill_plot(kind: String) -> void:
 			_put("vending", 7.3, -7.4, -90)
 			_put("trash", 2.2, -14.2)
 		"gym":
-			_ruin(Rect2(-8, -14, 16, 11), _S.BLUE, _S.ASPHALT, [[-1.6, 3.2, "door"], [3.0, 3.4, "window"]])
-			_roof(Rect2(-8, -14, 16, 11), "broken", _S.BLUE)
+			_ruin(Rect2(-8, -14, 16, 11), _GYM_BLUE, _S.ASPHALT, [[-1.6, 3.2, "door"], [3.0, 3.4, "window"]])
+			_roof(Rect2(-8, -14, 16, 11), "broken", _GYM_BLUE)
 			_put("dumbbells", -5.6, -6.0, 90)
 			_put("dumbbells", -5.6, -9.0, 90)
 			_put("locker", 5.6, -13.2)
@@ -665,9 +681,9 @@ func _fill_plot(kind: String) -> void:
 			_put("potatoes", 1.8, -14.6)
 		"barn":
 			_tall = _BARN_HEIGHT
-			_ruin(Rect2(-7, -15, 14, 12), _S.RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
+			_ruin(Rect2(-7, -15, 14, 12), _BARN_RED, _S.DARK_WOOD, [[-2.4, 4.8, "door"]])
 			_tall = WALL_HEIGHT
-			_roof(Rect2(-7, -15, 14, 12), "gable", _S.RED, 0, _S.DARK_STEEL, _BARN_HEIGHT)
+			_roof(Rect2(-7, -15, 14, 12), "gable", _BARN_RED, 0, _S.DARK_STEEL, _BARN_HEIGHT)
 			_put("tractor", 3.6, -9.0, 200)
 			_put("farm_tools", -5.0, -14)
 			_put("pallet", -5.4, -10.6)
@@ -813,7 +829,16 @@ func _fill_wild_plot(kind: String) -> void:
 			_wall_line(Vector2(2.9, -14.6), Vector2(2.9, -9.5), [], _S.PLASTER)
 			_roof(Rect2(-8.8, -16, 17.6, 6.5), "gable", _S.PLASTER, 0, _S.RUST)
 			_sign(Vector3(7.6, 2.4, -3.4), Vector3(0.24, 4.8, 0.24), _S.STEEL)
-			_sign(Vector3(7.6, 4.6, -3.4), Vector3(2.4, 1.2, 0.3), _S.PINK_GLOW)
+			# 旅馆的霓虹牌：深色底板镶一圈亮边，里面几道当文字的灯管，下面挂一块小牌。
+			_sign(Vector3(7.6, 4.7, -3.4), Vector3(2.6, 1.3, 0.22), _S.DARK_STEEL)
+			_sign(Vector3(7.6, 3.75, -3.4), Vector3(1.7, 0.42, 0.16), _S.CREAM)
+			_sign(Vector3(7.6, 3.75, -3.4), Vector3(1.2, 0.14, 0.20), _S.RED)
+			for hand: float in [-1.0, 1.0]:
+				_sign(Vector3(7.6, 4.7 + hand * 0.55, -3.4), Vector3(2.4, 0.06, 0.28), _S.PINK_GLOW)
+				_sign(Vector3(7.6 + hand * 1.17, 4.7, -3.4), Vector3(0.06, 1.1, 0.28), _S.PINK_GLOW)
+			for i in 5:
+				_sign(Vector3(6.8 + i * 0.4, 4.78, -3.4), Vector3(0.24, 0.40 - 0.1 * (i % 2), 0.28), _S.WARM_GLOW)
+			_sign(Vector3(7.6, 4.36, -3.4), Vector3(1.6, 0.06, 0.28), _S.PINK_GLOW)
 			for i in 3:
 				_put("bed", -7.4 + i * 5.9, -14.2)
 				_put("tv" if i != 1 else "wardrobe", -4.6 + i * 5.9, -14.9)
@@ -987,15 +1012,18 @@ func _scatter(counts: Dictionary, rocks: int) -> void:
 	for prop: String in counts:
 		var reach := maxf(Props.bounds(prop).size.x, Props.bounds(prop).size.z) * (0.36 if Props.TRUNKS.has(prop) else 0.5) + 0.5
 		for i: int in counts[prop]:
-			var at := _open_spot(reach)
+			var at := _open_spot(reach, Lands.TREES.has(prop))
 			if at != Vector2.INF:
 				_put(prop, at.x, at.y, _random.randf_range(0, 360))
 
 
 ## 找一块空地，reach 是要空出多大。找不到返回 INF。
-func _open_spot(reach: float) -> Vector2:
-	for attempt in 14:
+## clump 是真的时候往树丛里挤，留出一片片空地；一直没地方再随便找。
+func _open_spot(reach: float, clump := false) -> Vector2:
+	for attempt in 24 if clump else 14:
 		var at := Vector2(_random.randf_range(-HALF_X, HALF_X), _random.randf_range(-HALF_Z, HALF_Z))
+		if clump and attempt < 14 and Ground.grove(at + Vector2(origin.x, origin.z)) < 0.12:
+			continue
 		var area := Rect2(at - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
 		if WorldMap.local_road_distance(_arms, at) > ROAD_HALF + 1.4 + reach * 0.7 and is_open(area) \
 				and not roofs.any(func(roof: Roof) -> bool:
@@ -1019,7 +1047,7 @@ func _place_first_wrecks() -> void:
 
 ## 平房有的加盖了一层。
 func _house(wall: Color, inside: Color) -> void:
-	_roof(Rect2(-7, -14, 14, 11), "gable", wall, 1 if spots.size() % 3 == 0 else 0, _S.RUST if wall == _S.PLASTER else _S.DARK_STEEL)
+	_roof(Rect2(-7, -14, 14, 11), "gable", wall, 1 if spots.size() % 3 == 0 else 0, _S.ROOF_RED if wall == _S.PLASTER else _S.ROOF_SLATE)
 	_ruin(Rect2(-7, -14, 14, 11), wall, inside, [[-0.9, 1.8, "door"], [-5.6, 2.2, "window"], [2.8, 2.4, "window"]])
 	_wall_line(Vector2(-7, -9.4), Vector2(7, -9.4), [[2.6, 1.6, "door"], [8.8, 1.4, "door"]], wall)
 	_wall_line(Vector2(1.0, -14), Vector2(1.0, -9.4), [], wall)
@@ -1028,6 +1056,7 @@ func _house(wall: Color, inside: Color) -> void:
 ## 四面墙的房间，正面墙可以开门窗，背面留一个豁口，免得被堵在里面。屋顶另外用 _roof 盖。
 ## 门窗位置从地块中线算起。
 func _ruin(area: Rect2, wall: Color, inside: Color, front: Array) -> void:
+	wall = _S.CHALK if wall == _S.WHITE else wall
 	_floor(area, inside)
 	var a := area.position
 	var b := area.end
@@ -1038,6 +1067,37 @@ func _ruin(area: Rect2, wall: Color, inside: Color, front: Array) -> void:
 	_wall_line(Vector2(a.x, a.y), Vector2(b.x, a.y), [[area.size.x * 0.5 - 0.2, 2.0, "gap"]], wall)
 	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[area.size.y * 0.55, 1.8, "window"]], wall)
 	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [[area.size.y * 0.3, 1.8, "window"]], wall)
+	_dress_walls(area, wall, shifted, [[area.size.x * 0.5 - 0.2, 2.0, "gap"]])
+	Scrap.shell(self, area, _tall, [shifted, [[area.size.x * 0.5 - 0.2, 2.0, "gap"]], [[area.size.y * 0.55, 1.8, "window"]], [[area.size.y * 0.3, 1.8, "window"]]])
+
+
+## 外墙脚一圈砖，四个墙角钉上木条。门和豁口的地方断开。
+func _dress_walls(area: Rect2, wall: Color, front: Array, back: Array, tall := 0.0) -> void:
+	const HIGH := 0.52
+	const OUT := 0.07
+	var top := tall if tall > 0.0 else _tall
+	var brick := _S.ROCK if wall == _S.BRICK else _S.PALE_BRICK
+	var a := area.position
+	var b := area.end
+	for side: Array in [[Vector2(a.x, b.y), Vector2.RIGHT, area.size.x, Vector2.DOWN, front], [a, Vector2.RIGHT, area.size.x, Vector2.UP, back],
+			[a, Vector2.DOWN, area.size.y, Vector2.LEFT, []], [Vector2(b.x, a.y), Vector2.DOWN, area.size.y, Vector2.RIGHT, []]]:
+		var way: Vector2 = side[1]
+		var out: Vector2 = side[3] * (_WALL * 0.5 + OUT * 0.5)
+		var cursor := -_WALL * 0.5 - OUT
+		for opening: Array in side[4] + [[side[2] + _WALL * 0.5 + OUT, 0.0, "door"]]:
+			if opening[2] == "window":
+				continue
+			var middle: Vector2 = side[0] + way * (cursor + opening[0]) * 0.5 + out
+			var long: float = opening[0] - cursor
+			if long > 0.05:
+				var size: Vector2 = way.abs() * long + side[3].abs() * OUT
+				var lip: Vector2 = way.abs() * long + side[3].abs() * (OUT + 0.06)
+				details.append([_plot * Vector3(middle.x, HIGH * 0.5, middle.y), Vector3(size.x, HIGH, size.y), brick, _S.SLAB, _plot.basis])
+				details.append([_plot * Vector3(middle.x, HIGH + 0.03, middle.y), Vector3(lip.x, 0.07, lip.y), _FRAME.darkened(0.2), _S.SLAB, _plot.basis])
+			cursor = opening[0] + opening[1]
+	for x: float in [a.x, b.x]:
+		for z: float in [a.y, b.y]:
+			details.append([_plot * Vector3(x, (top + HIGH) * 0.5, z), Vector3(_WALL + 0.13, top - HIGH, _WALL + 0.13), _FRAME, _S.SLAB, _plot.basis])
 
 
 ## 一段墙。openings 是 [离起点多远, 多宽, door / window / gap]，要按顺序写。
@@ -1072,8 +1132,8 @@ func _lintel(from: Vector2, direction: Vector2, start: float, end: float, color:
 
 ## 门窗四周一圈木框，比墙厚一点；窗户下面有窗台。
 func _frame(from: Vector2, direction: Vector2, start: float, end: float, low: float, high: float) -> void:
-	const THICK := 0.12
-	var deep := _WALL + 0.10
+	const THICK := 0.16
+	var deep := _WALL + 0.14
 	var add := func(along: float, up: float, wide: float, tall: float, out: float) -> void:
 		var at := from + direction * along
 		var size := direction.abs() * wide + direction.orthogonal().abs() * out
@@ -1082,8 +1142,14 @@ func _frame(from: Vector2, direction: Vector2, start: float, end: float, low: fl
 		add.call(along, (low + high) * 0.5, THICK, high - low, deep)
 	add.call((start + end) * 0.5, high - THICK * 0.5, end - start, THICK, deep)
 	if low > 0.0:
-		add.call((start + end) * 0.5, low + 0.02, end - start + 0.24, 0.10, deep + 0.18)
-		add.call((start + end) * 0.5, (low + high) * 0.5, 0.06, high - low, 0.06)
+		add.call((start + end) * 0.5, low + 0.02, end - start + 0.30, 0.12, deep + 0.22)
+		# 窗棂，宽的窗多分几格。
+		var panes := maxi(2, roundi((end - start) / 0.8))
+		for i in range(1, panes):
+			add.call(start + (end - start) * i / panes, (low + high) * 0.5, 0.07, high - low, 0.07)
+		add.call((start + end) * 0.5, lerpf(low, high, 0.62), end - start, 0.06, 0.07)
+	# 门窗顶上多一道挑出来的木檐。
+	add.call((start + end) * 0.5, high + 0.06, end - start + 0.30, 0.14, deep + 0.12)
 
 
 # ---- 屋顶 ----
@@ -1091,6 +1157,7 @@ func _frame(from: Vector2, direction: Vector2, start: float, end: float, low: fl
 ## 盖屋顶。floors 是下面还有几层进不去的楼。
 ## kind：gable 人字顶    flat 平顶    broken 塌了几块的平顶    canopy 加油棚    hut 哨塔上的小屋
 func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST, base := WALL_HEIGHT) -> void:
+	wall = _S.CHALK if wall == _S.WHITE else wall
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([_seed, roofs.size()])
 	var roof := Roof.new()
@@ -1108,10 +1175,11 @@ func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST,
 		parts.append([Vector3(center.x, y + _FLOOR * 0.5, center.y), Vector3(size.x, _FLOOR, size.y), wall.darkened(0.05 * (i + 1)), _S.SLAB])
 		parts.append([Vector3(center.x, y + 0.06, center.y), Vector3(size.x + 0.16, 0.16, size.y + 0.16), wall.darkened(0.3), _S.SLAB])
 		_upper_windows(parts, random, center, size, y + 1.35)
+		Scrap.storey(parts, center, size, y + 1.35, hash([_seed, roofs.size(), i]))
 		y += _FLOOR
 	match kind:
 		"gable":
-			_gable(parts, center, size, y, wall, tile)
+			_gable(parts, center, size, y, wall, tile, hash([_seed, roofs.size(), 7]))
 		"hut":
 			parts.append([Vector3(center.x, y, center.y), Vector3(size.x, 0.2, size.y), _S.WOOD, _S.SLAB])
 			for side: float in [-1.0, 1.0]:
@@ -1143,6 +1211,7 @@ func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST,
 				parts.append([Vector3(center.x + side * (size.x * 0.5), y + 0.34, center.y), Vector3(0.22, 0.42, size.y + 0.2), wall, _S.SLAB])
 				parts.append([Vector3(center.x, y + 0.34, center.y + side * (size.y * 0.5)), Vector3(size.x + 0.2, 0.42, 0.22), wall, _S.SLAB])
 			_roof_clutter(parts, random, center, size, y + 0.17)
+			Scrap.roof_top(parts, center, size, y + 0.17, hash([_seed, roofs.size(), 8]))
 	roof.box = AABB(Vector3(area.position.x, base - 0.1, area.position.y), Vector3(area.size.x, y - base + (2.6 if kind == "gable" else 1.2), area.size.y))
 	roofs.append(roof)
 
@@ -1172,26 +1241,51 @@ static func _ceiling(parts: Array, center: Vector2, size: Vector2, y: float, wal
 
 
 ## 两片斜面加两头的三角墙。屋脊顺着房子的长边。
-static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall: Color, tile: Color) -> void:
+static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall: Color, tile: Color, lot := 0) -> void:
 	var rise := size.y * 0.24
 	var half := size.y * 0.5
 	var angle := rad_to_deg(atan2(rise, half))
 	var reach := Vector2(half, rise).length() + 0.5
+	var random := RandomNumberGenerator.new()
+	random.seed = lot
 	for side: float in [-1.0, 1.0]:
 		var turn := Basis(Vector3.RIGHT, deg_to_rad(angle * side))
 		var down := turn * Vector3(0, 0, side)
-		parts.append([Vector3(center.x, y + rise + 0.10, center.y) + down * reach * 0.5, Vector3(size.x + 0.7, 0.14, reach), tile, _S.SLAB, turn])
-		# 几道横纹，看得出是瓦片。
-		for i in 4:
-			parts.append([Vector3(center.x, y + rise + 0.18, center.y) + down * reach * (0.14 + i * 0.25), Vector3(size.x + 0.72, 0.06, 0.12), tile.darkened(0.22), _S.SLAB, turn])
+		var ridge := Vector3(center.x, y + rise + 0.10, center.y)
+		parts.append([ridge + down * reach * 0.5, Vector3(size.x + 0.7, 0.12, reach), _S.DARK_WOOD, _S.SLAB, turn])
+		# 一排压着一排的瓦，每排的下沿翘起来一点，看得见厚度。
+		var rows := roundi(reach / 0.62)
+		var tip := Basis(Vector3.RIGHT, deg_to_rad(angle * side) - side * 0.13)
+		var torn := Scrap.torn_tiles(parts, random, ridge, turn, side, size.x, reach, rows)
+		for i in rows:
+			for run in Scrap.runs(torn, i, size.x * 0.5 + 0.42):
+				var lean := tip * Basis(Vector3.UP, random.randf_range(-0.012, 0.012)) if lot != 0 else tip
+				parts.append([ridge + down * reach * (i + 0.56) / rows + turn * Vector3((run.x + run.y) * 0.5, 0.12, 0), Vector3(run.y - run.x, 0.09, reach / rows + 0.10), tile, _S.SLAB, lean])
+		# 檐口：封檐板、天沟和伸出来的椽子头。
+		var eave := ridge + down * (reach - 0.04)
+		parts.append([eave + Vector3(0, -0.10, 0), Vector3(size.x + 0.7, 0.24, 0.07), _FRAME, _S.SLAB])
+		parts.append([eave + Vector3(0, -0.04, side * 0.12), Vector3(size.x + 0.8, 0.12, 0.15), _S.STEEL, _S.SLAB])
+		var rafters := roundi(size.x / 1.5)
+		for i in rafters:
+			parts.append([ridge + down * (reach - 0.36) + Vector3(size.x * ((i + 0.5) / rafters - 0.5), -0.15, 0), Vector3(0.12, 0.16, 0.66), _S.WOOD, _S.SLAB, turn])
 		for i in 5:
 			var wide := size.y * (1.0 - (i + 0.5) / 5.0)
 			parts.append([Vector3(center.x + side * (size.x * 0.5 - _WALL * 0.5), y + rise * (i + 0.5) / 5.0, center.y), Vector3(_WALL, rise / 5.0 + 0.01, wide), wall, _S.SLAB])
 		# 山墙两头的封檐板，盖住一级级的墙头。
 		for end: float in [-1.0, 1.0]:
-			parts.append([Vector3(center.x + end * (size.x * 0.5 + 0.12), y + rise - 0.10, center.y) + down * reach * 0.5, Vector3(0.10, 0.34, reach), _FRAME, _S.SLAB, turn])
-	parts.append([Vector3(center.x, y + rise + 0.16, center.y), Vector3(size.x + 0.74, 0.16, 0.34), tile.darkened(0.3), _S.SLAB])
-	parts.append([Vector3(center.x + size.x * 0.28, y + rise + 0.3, center.y - half * 0.35), Vector3(0.7, 1.5, 0.7), _S.BRICK, _S.SLAB])
+			parts.append([Vector3(center.x + end * (size.x * 0.5 + 0.34), y + rise - 0.03, center.y) + down * reach * 0.5, Vector3(0.10, 0.34, reach), _FRAME, _S.SLAB, turn])
+	parts.append([Vector3(center.x, y + rise + 0.27, center.y), Vector3(size.x + 0.90, 0.14, 0.40), tile, _S.SLAB])
+	# 山墙上的百叶气窗。
+	for side: float in [-1.0, 1.0]:
+		var at := Vector3(center.x + side * size.x * 0.5, y + rise * 0.42, center.y)
+		parts.append([at, Vector3(0.14, 0.80, 0.80), _FRAME, _S.SLAB])
+		for i in 4:
+			parts.append([at + Vector3(side * 0.06, -0.24 + i * 0.16, 0), Vector3(0.08, 0.10, 0.60), _S.DARK_WOOD, _S.SLAB, Vector3(0, 0, side * -30.0)])
+	# 砖烟囱，顶上一圈压顶和陶管。
+	var stack := Vector3(center.x + size.x * 0.28, y + rise, center.y - half * 0.35)
+	parts.append([stack + Vector3(0, 0.35, 0), Vector3(0.78, 1.7, 0.78), _S.BRICK, _S.SLAB])
+	parts.append([stack + Vector3(0, 1.22, 0), Vector3(0.98, 0.16, 0.98), _S.CONCRETE, _S.SLAB])
+	parts.append([stack + Vector3(0, 1.45, 0), Vector3(0.34, 0.36, 0.34), _S.ROOF_RED, _S.ROD])
 
 
 ## 楼上的窗户，有的钉了木板。
@@ -1206,10 +1300,17 @@ static func _upper_windows(parts: Array, random: RandomNumberGenerator, center: 
 				var at := Vector3(center.x + along, y, center.y + out) if axis == 0 else Vector3(center.x + out, y, center.y + along)
 				var wide := Vector3(1.3, 1.2, 0.08) if axis == 0 else Vector3(0.08, 1.2, 1.3)
 				parts.append([at, wide, _S.GLASS, _S.SLAB])
-				parts.append([at + Vector3(0, -0.66, 0), wide * Vector3(1.0, 0, 1.0) + Vector3(0.14, 0.12, 0.14), _S.CONCRETE, _S.SLAB])
+				# 窗框、窗棂、窗台和窗檐。
+				var flat := wide * Vector3(1, 0, 1)
+				var way := Vector3.RIGHT if axis == 0 else Vector3.BACK
+				for hand: float in [-1.0, 0.0, 1.0]:
+					parts.append([at + way * hand * 0.65, wide.min(Vector3(0.14, 9, 0.14)) + (Vector3.ONE - way - Vector3.UP) * 0.12 - way * (0.07 if hand == 0.0 else 0.0), _FRAME, _S.SLAB])
+				parts.append([at + Vector3(0, 0.12, 0), flat + Vector3(0, 0.07, 0) + (Vector3.ONE - way - Vector3.UP) * 0.06, _FRAME, _S.SLAB])
+				parts.append([at + Vector3(0, 0.66, 0), flat + Vector3(0.24, 0.16, 0.24), _FRAME, _S.SLAB])
+				parts.append([at + Vector3(0, -0.66, 0), flat + Vector3(0.28, 0.13, 0.28), _FRAME, _S.SLAB])
 				if random.randf() < 0.3:
 					for j in 2:
-						parts.append([at + Vector3(0, -0.25 + j * 0.5, 0), wide * Vector3(1.0, 0, 1.0) + Vector3(0.12, 0.20, 0.12), _S.WOOD, _S.SLAB])
+						parts.append([at + Vector3(0, -0.25 + j * 0.5, 0), flat + Vector3(0.18, 0.20, 0.18), _S.WOOD, _S.SLAB])
 
 
 ## 平顶上的水箱、空调外机和天线。
