@@ -19,14 +19,14 @@ func settle() -> void:
 	var summits := Summits.new(_plan)
 	var peak := summits.raise()
 	var easy := _plan.hills.filter(func(hill: Hill) -> bool: return hill.kind != Hill.Kind.RIDGE)
-	if easy.is_empty():
+	if easy.is_empty() and WorldMap.land(_plan.index) == "C":
 		return
 	for hill: Hill in easy:
 		if not hill is Peak:
 			hill.ease(WorldMap.toward_road(hill.middle))
 	var measure := func() -> Relief:
 		return Relief.new(WorldMap.area(_plan.index), func(at: Vector2) -> float:
-			return easy.reduce(func(best: float, hill: Hill) -> float: return maxf(best, hill.lift(at)), 0.0))
+			return Ground.swell(at) + easy.reduce(func(best: float, hill: Hill) -> float: return maxf(best, hill.lift(at)), 0.0))
 	_plan.relief = measure.call()
 	var open := _plan.relief.open_from(here + _way_in())
 	# 坡道口被别的坡堵住了，就换到另一头。
@@ -56,7 +56,7 @@ func settle() -> void:
 func _way_in() -> Vector2:
 	for i in 200:
 		var at := Vector2.from_angle(i * 2.4) * sqrt(i) * 4.0
-		if absf(at.x) < 56.0 and absf(at.y) < 70.0 and _ground(Vector3(at.x, 0, at.y)) <= 0.0 and _plan.lift(at + Vector2(_plan.origin.x, _plan.origin.z)) <= 0.0:
+		if absf(at.x) < 56.0 and absf(at.y) < 70.0 and _plan.mound(at + Vector2(_plan.origin.x, _plan.origin.z)) <= 0.0:
 			return at
 	return Vector2.ZERO
 
@@ -83,7 +83,7 @@ func _plant(open: Dictionary[Vector2i, bool]) -> void:
 		var at: Vector3 = thing[1].origin
 		var flat := Vector2(at.x + _plan.origin.x, at.z + _plan.origin.z)
 		at.y = _ground(at)
-		if at.y <= 0.0 and _plan.lift(flat) <= 0.0 or _plan.worn(flat) > 0.0:
+		if _plan.mound(flat) <= 0.0 or _plan.worn(flat) > 0.0:
 			continue
 		if at.y <= 0.0 or not _is_steady(at, open):
 			if at.y > 0.0:

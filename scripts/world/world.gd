@@ -322,7 +322,7 @@ static func _prepare(draft: Draft) -> void:
 	draft.facades = Facades.build(plan.facades)
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
-	if not plan.hills.is_empty():
+	if plan.relief != null or not plan.hills.is_empty():
 		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.lift, true, plan.worn)
 		draft.banks = plan.banks()
 		if plan.relief != null:

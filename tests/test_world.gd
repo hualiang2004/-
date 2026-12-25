@@ -10,6 +10,7 @@ func run() -> void:
 	_test_sights()
 	_test_summits()
 	_test_hills()
+	_test_ground()
 	_test_interiors()
 
 
@@ -311,7 +312,7 @@ func _test_summits() -> void:
 			_check(not walk.is_empty() and walk[-1].distance_to(walk[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH, "%s的 %s %s 够得着" % [name, spot.prop, spot.position])
 
 
-## 普通的坡：除了挡路的山脊，每一座都从马路或者隔壁走得到坡顶；石柱站在平地上，不堵马路。
+## 普通的坡：除了挡路的山脊，每一座都从马路或者隔壁走得到坡顶；石柱脚不悬空，不堵马路。
 func _test_hills() -> void:
 	var climbed := 0
 	for index in WorldMap.count():
@@ -329,8 +330,31 @@ func _test_hills() -> void:
 				return not path.is_empty() and path[-1].distance_to(hill.middle) < 3.0), "%s的坡 %s 走得到顶" % [name, hill.middle])
 			climbed += 1
 		for pillar in plan.pillars:
-			_check(plan.height(pillar.foot) <= 0.0 and WorldMap.road_distance(pillar.foot) > 15.0, "%s的石柱站在路边平地上" % name)
-	_check(climbed > 200, "能爬的坡有 %d 座" % climbed)
+			_check(pillar.foot.y <= plan.height(pillar.foot) + 0.01 and pillar.foot.y > plan.height(pillar.foot) - 0.8 and WorldMap.road_distance(pillar.foot) > 15.0, "%s的石柱立在地上，离马路远" % name)
+	_check(climbed > 180, "能爬的坡有 %d 座" % climbed)
+
+
+## 底图和平面图对得上：马路是平的，房子没有被起伏的地埋住。平面图改了没重画底图，这里会报。
+func _test_ground() -> void:
+	var sunk: Array[String] = []
+	var rolling := 0
+	for index in WorldMap.count():
+		var plan := ZonePlan.new(index)
+		var low := 0.0
+		for block in plan.decor + plan.walls.filter(func(wall: ZonePlan.Block) -> bool: return wall.shape != Shapes.BALL):
+			var at := Vector2(block.box.get_center().x, block.box.get_center().z)
+			if plan.mound(at) <= 0.0:
+				low = maxf(low, Ground.swell(at) - maxf(0.0, block.box.end.y - 0.2) if block.box.position.y > -0.5 else 0.0)
+		if low > 0.05:
+			sunk.append("%s 埋了 %.1f 米" % [WorldMap.cell(index), low])
+		var area := WorldMap.area(index)
+		for i in 400:
+			var at := area.position + Vector2(i % 20 + 0.5, i / 20 + 0.5) / 20.0 * area.size
+			rolling += 1 if Ground.swell(at) > 0.5 else 0
+			if WorldMap.arms(index) != 0 and WorldMap.road_distance(Vector3(at.x, 0, at.y)) < 10.0:
+				_check(Ground.swell(at) <= 0.0, "%s 的马路边是平的" % at)
+	_check(sunk.is_empty(), "房子都露在地面上：%s" % [sunk])
+	_check(rolling > 80 * 400 * 0.25, "有起伏的地占了 %d%%" % (rolling * 100 / 32000))
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。

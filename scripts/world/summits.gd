@@ -47,7 +47,7 @@ func raise() -> Peak:
 	var peak := Peak.new(center + _corner(), info["radius"], info["tall"], bends)
 	_plan.hills = _plan.hills.filter(func(hill: Hill) -> bool: return hill.middle.distance_to(peak.middle) > hill.reach() + peak.half.x)
 	_plan.hills.append(peak)
-	_plan.scenery = _plan.scenery.filter(func(thing: Array) -> bool: return _plan.lift(Vector2(thing[1].origin.x, thing[1].origin.z) + _corner()) > 0.0)
+	_plan.scenery = _plan.scenery.filter(func(thing: Array) -> bool: return _plan.mound(Vector2(thing[1].origin.x, thing[1].origin.z) + _corner()) > 0.0)
 	return peak
 
 

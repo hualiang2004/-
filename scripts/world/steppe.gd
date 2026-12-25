@@ -2,14 +2,14 @@ class_name Steppe
 extends Staging
 ## 干草荒原：出城往北那片开阔地，参照 Zeverland 的样子。整片地自己起伏，不是平地上加几个土包；
 ## 一条宽窄不一的土路弯弯绕绕串起几栋木屋；干草一片一片地长，中间露出大块沙地；大树三五棵一丛。
-## 高低、土路、草密不密都只看世界坐标，相邻两格接得上，地面材质和草丛也从这里问，颜色对得上。
+## 高低、土路、草密不密都只看世界坐标，相邻两格接得上，全图的底图 Ground 也照这里画。
 
 ## 自己起伏的两格。旁边有马路和营地的 (2,4) 只换地貌，还是平的。
 const ROLLING: Array[Vector2i] = [Vector2i(3, 3), Vector2i(3, 4)]
-## 地面材质那张图盖住多大地方，世界坐标，一米一个像素。
-const COVER := Rect2(-60, -375, 240, 300)
 
 const _SPACE := Rect2(60, -375, 120, 300)
+## 草有多密，见 Ground.paint。
+const LUSH := 0.46
 ## 四周多宽以内慢慢落回平地。
 const _RIM := 30.0
 const _WHITE := Color(0.88, 0.86, 0.80)
@@ -42,7 +42,6 @@ const _GROVES: Array[Array] = [
 	[Vector2(136, -142), 5], [Vector2(154, -178), 3], [Vector2(70, -128), 3], [Vector2(118, -102), 4], [Vector2(158, -108), 4], [Vector2(72, -182), 2]]
 
 static var _broad: FastNoiseLite
-static var _patch: FastNoiseLite
 ## 磨圆了的土路，每条是 [外框, 一串点]。
 static var _tracks: Array[Array] = []
 
@@ -59,16 +58,12 @@ func _init(plan: ZonePlan) -> void:
 static func warm_up() -> void:
 	if not _tracks.is_empty():
 		return
+	Ground.warm_up()
 	_broad = FastNoiseLite.new()
 	_broad.seed = 58
 	_broad.frequency = 0.013
 	_broad.fractal_octaves = 2
 	_broad.fractal_gain = 0.35
-	_patch = FastNoiseLite.new()
-	_patch.seed = 19
-	_patch.frequency = 0.021
-	_patch.fractal_octaves = 3
-	_patch.fractal_gain = 0.45
 	var tracks: Array[Array] = []
 	for line in TRACKS:
 		var points := PackedVector3Array()
@@ -116,11 +111,11 @@ static func _open_lift(at: Vector2) -> float:
 
 ## 是不是土路，1 是路中间，路边毛毛的。
 static func track(at: Vector2) -> float:
-	return smoothstep(0.5, -0.6, _off_track(at) + _patch.get_noise_2dv(at * 9.0) * 1.1)
+	return smoothstep(0.5, -0.6, off_track(at) + Ground.patch.get_noise_2dv(at * 9.0) * 1.1)
 
 
 ## 离土路的边多远，路上是负的，远过七八米就不细算了。
-static func _off_track(at: Vector2) -> float:
+static func off_track(at: Vector2) -> float:
 	var best := 20.0
 	for track in _tracks:
 		if not (track[0] as Rect2).has_point(at):
@@ -138,22 +133,10 @@ static func _off_track(at: Vector2) -> float:
 
 ## 这一点地上是什么，0 到 1：r 土路，g 干草有多密，b 裸沙。
 static func cover(at: Vector2) -> Color:
-	var bend := Vector2(_patch.get_noise_2dv(at * 0.8 + Vector2(900, 0)), _patch.get_noise_2dv(at * 0.8 - Vector2(0, 900))) * 3.0
-	var off := _off_track(at + bend)
-	var path := smoothstep(0.5, -0.6, off + _patch.get_noise_2dv(at * 9.0) * 1.1)
-	var lush := _patch.get_noise_2dv(at) * 1.7 + 0.46
+	var lush := LUSH
 	for house in HOUSES:
 		lush -= smoothstep(12.0, 5.0, at.distance_to(house[0])) * 0.9
-	var grass := smoothstep(0.24, 0.86, lush) * smoothstep(0.2, 4.5, off)
-	return Color(path, grass, smoothstep(0.34, -0.10, lush) * (1.0 - path))
-
-
-static func cover_image() -> Image:
-	var image := Image.create(int(COVER.size.x), int(COVER.size.y), false, Image.FORMAT_RGB8)
-	for y in image.get_height():
-		for x in image.get_width():
-			image.set_pixel(x, y, cover(COVER.position + Vector2(x + 0.5, y + 0.5)))
-	return image
+	return Ground.paint(at, lush, off_track(at + Ground.bend(at)))
 
 
 ## 整片起伏的地当成一座铺满全格的坡，画坡面、踩地和寻路都照旧。
@@ -235,7 +218,7 @@ func _spot(room: float, low: float, high: float) -> Vector2:
 	for i in 60:
 		var at := area.position + Vector2(_random.randf(), _random.randf()) * area.size
 		var ground := Steppe.cover(at)
-		if ground.g < low or ground.g > high or _off_track(at) < room + 0.8 or Water.depth(at) > -3.0 or _is_taken(at, room):
+		if ground.g < low or ground.g > high or off_track(at) < room + 0.8 or Water.depth(at) > -3.0 or _is_taken(at, room):
 			continue
 		return at
 	return Vector2.INF
@@ -265,7 +248,7 @@ func _grove(middle: Vector2, count: int) -> void:
 		for attempt in 12:
 			var at := middle + Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(0.0, 7.5 if big else 9.0)
 			var room := 1.5 if big else 0.8
-			if _owns(at) and _off_track(at) > room + 0.6 and Water.depth(at) < -3.0 and not _is_taken(at, room):
+			if _owns(at) and off_track(at) > room + 0.6 and Water.depth(at) < -3.0 and not _is_taken(at, room):
 				_drop("tree" if big else "bush", at, room)
 				break
 

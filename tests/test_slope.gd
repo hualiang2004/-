@@ -46,7 +46,7 @@ func _find_ways() -> Array[Way]:
 				way.hill = hill
 				way.toward = Vector3.FORWARD.rotated(Vector3.UP, TAU * turn / 8.0)
 				way.from = way.at(hill.reach() + 9.0)
-				if not inner.has_point(Vector2(way.from.x, way.from.z)) or plan.height(way.from) > 0.0 or not _is_clear(plan, way):
+				if not inner.has_point(Vector2(way.from.x, way.from.z)) or plan.mound(Vector2(way.from.x, way.from.z)) > 0.0 or not _is_clear(plan, way):
 					continue
 				var out := hill.reach() + 4.0
 				while out > 0.0:
@@ -83,7 +83,7 @@ func _line_up(from: Vector3, toward: Vector3) -> void:
 	await _close_dialogs()
 	main.world.watch = from
 	main.world.finish_loading()
-	await _park_at(from, atan2(-toward.x, -toward.z))
+	await _park_at(main.car.settled(Transform3D(Basis.IDENTITY, from)).origin, atan2(-toward.x, -toward.z))
 	main.state.trail.reset(Footing.flat(main.car.transform))
 	main.car.tow.arrange()
 	main.battle.clear()

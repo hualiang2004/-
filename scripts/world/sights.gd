@@ -77,7 +77,12 @@ func _make_room(pose: Transform3D) -> void:
 		return wall.shape != _S.BALL or not area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)))
 	for spot in _plan.spots:
 		if spot.area().intersects(area) or Lands.TREES.has(spot.prop) and spot.area().intersects(front):
-			var at := _plan._open_spot(maxf(spot.area().size.x, spot.area().size.y) * 0.5)
+			var at := Vector2.INF
+			# 林子密的地方多找几回。
+			for attempt in 6:
+				at = _plan._open_spot(maxf(spot.area().size.x, spot.area().size.y) * 0.5)
+				if at != Vector2.INF:
+					break
 			if at != Vector2.INF:
 				spot.position = Vector3(at.x, 0, at.y)
 	for foe in _plan.foes:

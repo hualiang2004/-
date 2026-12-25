@@ -439,8 +439,13 @@ func spot(id: int) -> Spot:
 	return spots[id % ID_STEP]
 
 
-## 世界坐标的一点有多高，平地是 0。
+## 世界坐标的一点有多高：坡叠在平地的起伏上。
 func lift(at: Vector2) -> float:
+	return mound(at) + Ground.swell(at)
+
+
+## 只算坡，平地的起伏不算，坡外面是 0。
+func mound(at: Vector2) -> float:
 	var best := 0.0
 	for hill in hills:
 		best = maxf(best, hill.lift(at))
@@ -518,7 +523,7 @@ func is_open(area: Rect2, shore := false) -> bool:
 		return false
 	var here := Vector2(origin.x, origin.z)
 	for at: Vector2 in [area.get_center(), area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
-		if lift(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
+		if mound(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
 			return false
 	for wall in walls:
 		if area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)):
@@ -992,15 +997,18 @@ func _scatter(counts: Dictionary, rocks: int) -> void:
 	for prop: String in counts:
 		var reach := maxf(Props.bounds(prop).size.x, Props.bounds(prop).size.z) * (0.36 if Props.TRUNKS.has(prop) else 0.5) + 0.5
 		for i: int in counts[prop]:
-			var at := _open_spot(reach)
+			var at := _open_spot(reach, Lands.TREES.has(prop))
 			if at != Vector2.INF:
 				_put(prop, at.x, at.y, _random.randf_range(0, 360))
 
 
 ## 找一块空地，reach 是要空出多大。找不到返回 INF。
-func _open_spot(reach: float) -> Vector2:
-	for attempt in 14:
+## clump 是真的时候往树丛里挤，留出一片片空地；一直没地方再随便找。
+func _open_spot(reach: float, clump := false) -> Vector2:
+	for attempt in 24 if clump else 14:
 		var at := Vector2(_random.randf_range(-HALF_X, HALF_X), _random.randf_range(-HALF_Z, HALF_Z))
+		if clump and attempt < 14 and Ground.grove(at + Vector2(origin.x, origin.z)) < 0.12:
+			continue
 		var area := Rect2(at - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
 		if WorldMap.local_road_distance(_arms, at) > ROAD_HALF + 1.4 + reach * 0.7 and is_open(area) \
 				and not roofs.any(func(roof: Roof) -> bool:
