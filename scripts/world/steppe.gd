@@ -187,6 +187,7 @@ func fill() -> void:
 			foe.position = _local(at)
 			_plan.foes.append(foe)
 	_plan._plot = Transform3D.IDENTITY
+	Mines.new(_plan).settle()
 
 
 ## 土路经过的地方不长树、不放东西。旁边那格是平的，照老办法摆，先叫这个。
@@ -239,6 +240,8 @@ func _drop(prop: String, at: Vector2, room: float) -> void:
 	_taken.append(Vector3(at.x, at.y, room))
 	_stand(at, 0.0)
 	_put(prop, Vector2.ZERO, _random.randf() * 360.0)
+	if prop == "ore":
+		_plan.loose_ore.append(_plan.spots[-1])
 
 
 ## 三五棵大树一丛，脚边长几蓬灌木。

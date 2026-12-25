@@ -288,6 +288,10 @@ var caps: Array[Rect2] = []
 var foes: Array[Foe] = []
 ## 高处的瞭望点，世界坐标。走到跟前就看清了附近几格。
 var lookouts: Array[Vector3] = []
+## 矿点，见 Mines。世界坐标。
+var mines: Array[Vector3] = []
+## 随便撒在地上的矿石，Mines 会把它们归到矿点里。
+var loose_ore: Array[Spot] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
 
@@ -360,6 +364,7 @@ func _finish_zone(info: Dictionary) -> void:
 	Interiors.new(self).settle()
 	Slopes.new(self).settle()
 	Waymarks.new(self).settle()
+	Mines.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -402,6 +407,7 @@ func _fill_wild() -> void:
 	Interiors.new(self).settle()
 	Slopes.new(self).settle()
 	Waymarks.new(self).settle()
+	Mines.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -409,6 +415,8 @@ func _shift() -> void:
 	var move := Transform3D(Basis.IDENTITY, origin)
 	for spot in spots:
 		spot.position += origin
+	for i in mines.size():
+		mines[i] += origin
 	for block in walls + decor:
 		block.box.position += origin
 	for part: Array in details:
@@ -1015,6 +1023,8 @@ func _scatter(counts: Dictionary, rocks: int) -> void:
 			var at := _open_spot(reach, Lands.TREES.has(prop))
 			if at != Vector2.INF:
 				_put(prop, at.x, at.y, _random.randf_range(0, 360))
+				if prop == "ore" and spots[-1].prop == prop:
+					loose_ore.append(spots[-1])
 
 
 ## 找一块空地，reach 是要空出多大。找不到返回 INF。
