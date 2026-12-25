@@ -10,7 +10,7 @@ const HALF_X := 54.0
 const HALF_Z := 72.0
 const ROAD_HALF := WorldMap.ROAD_HALF
 ## 门框和窗框。
-const _FRAME := Color(0.80, 0.76, 0.68)
+const _FRAME := Color(0.66, 0.60, 0.50)
 ## 大地方的正中间留一块空地好停车。
 const PARKING := Rect2(-7, -13, 14, 26)
 ## 物件编号是格子编号乘这个数，再加上格子里的第几件。
@@ -23,7 +23,7 @@ const _WALL := 0.24
 ## 墙有多高，门和窗的上沿在哪里。
 const WALL_HEIGHT := 3.0
 ## 晒褪了色的谷仓红，在 Shapes._BOARDS 里登记成木板。
-const _BARN_RED := Color(0.50, 0.21, 0.16)
+const _BARN_RED := Color(0.42, 0.17, 0.13)
 const _BARN_HEIGHT := 3.6
 ## 健身房褪了色的蓝木板，同样登记过。
 const _GYM_BLUE := Color(0.50, 0.59, 0.65)
@@ -205,6 +205,7 @@ class Facade:
 	var color: Color
 	var seed_value: float
 	var shops := false ## 底层是铺面
+	var broken := false ## 楼顶塌了
 
 
 ## 一栋打开了底层的楼里那些只是看的东西，走近才画。写法和 details 一样。
@@ -315,6 +316,7 @@ func _init(cell_index: int) -> void:
 		_fill_zone(ZONES[zone])
 	else:
 		_fill_wild()
+	Scrap.towers(self)
 	_shift()
 
 
@@ -1054,6 +1056,7 @@ func _house(wall: Color, inside: Color) -> void:
 ## 四面墙的房间，正面墙可以开门窗，背面留一个豁口，免得被堵在里面。屋顶另外用 _roof 盖。
 ## 门窗位置从地块中线算起。
 func _ruin(area: Rect2, wall: Color, inside: Color, front: Array) -> void:
+	wall = _S.CHALK if wall == _S.WHITE else wall
 	_floor(area, inside)
 	var a := area.position
 	var b := area.end
@@ -1065,6 +1068,7 @@ func _ruin(area: Rect2, wall: Color, inside: Color, front: Array) -> void:
 	_wall_line(Vector2(a.x, a.y), Vector2(a.x, b.y), [[area.size.y * 0.55, 1.8, "window"]], wall)
 	_wall_line(Vector2(b.x, a.y), Vector2(b.x, b.y), [[area.size.y * 0.3, 1.8, "window"]], wall)
 	_dress_walls(area, wall, shifted, [[area.size.x * 0.5 - 0.2, 2.0, "gap"]])
+	Scrap.shell(self, area, _tall, [shifted, [[area.size.x * 0.5 - 0.2, 2.0, "gap"]], [[area.size.y * 0.55, 1.8, "window"]], [[area.size.y * 0.3, 1.8, "window"]]])
 
 
 ## 外墙脚一圈砖，四个墙角钉上木条。门和豁口的地方断开。
@@ -1153,6 +1157,7 @@ func _frame(from: Vector2, direction: Vector2, start: float, end: float, low: fl
 ## 盖屋顶。floors 是下面还有几层进不去的楼。
 ## kind：gable 人字顶    flat 平顶    broken 塌了几块的平顶    canopy 加油棚    hut 哨塔上的小屋
 func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST, base := WALL_HEIGHT) -> void:
+	wall = _S.CHALK if wall == _S.WHITE else wall
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([_seed, roofs.size()])
 	var roof := Roof.new()
@@ -1170,10 +1175,11 @@ func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST,
 		parts.append([Vector3(center.x, y + _FLOOR * 0.5, center.y), Vector3(size.x, _FLOOR, size.y), wall.darkened(0.05 * (i + 1)), _S.SLAB])
 		parts.append([Vector3(center.x, y + 0.06, center.y), Vector3(size.x + 0.16, 0.16, size.y + 0.16), wall.darkened(0.3), _S.SLAB])
 		_upper_windows(parts, random, center, size, y + 1.35)
+		Scrap.storey(parts, center, size, y + 1.35, hash([_seed, roofs.size(), i]))
 		y += _FLOOR
 	match kind:
 		"gable":
-			_gable(parts, center, size, y, wall, tile)
+			_gable(parts, center, size, y, wall, tile, hash([_seed, roofs.size(), 7]))
 		"hut":
 			parts.append([Vector3(center.x, y, center.y), Vector3(size.x, 0.2, size.y), _S.WOOD, _S.SLAB])
 			for side: float in [-1.0, 1.0]:
@@ -1205,6 +1211,7 @@ func _roof(area: Rect2, kind: String, wall: Color, floors := 0, tile := _S.RUST,
 				parts.append([Vector3(center.x + side * (size.x * 0.5), y + 0.34, center.y), Vector3(0.22, 0.42, size.y + 0.2), wall, _S.SLAB])
 				parts.append([Vector3(center.x, y + 0.34, center.y + side * (size.y * 0.5)), Vector3(size.x + 0.2, 0.42, 0.22), wall, _S.SLAB])
 			_roof_clutter(parts, random, center, size, y + 0.17)
+			Scrap.roof_top(parts, center, size, y + 0.17, hash([_seed, roofs.size(), 8]))
 	roof.box = AABB(Vector3(area.position.x, base - 0.1, area.position.y), Vector3(area.size.x, y - base + (2.6 if kind == "gable" else 1.2), area.size.y))
 	roofs.append(roof)
 
@@ -1234,11 +1241,13 @@ static func _ceiling(parts: Array, center: Vector2, size: Vector2, y: float, wal
 
 
 ## 两片斜面加两头的三角墙。屋脊顺着房子的长边。
-static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall: Color, tile: Color) -> void:
+static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall: Color, tile: Color, lot := 0) -> void:
 	var rise := size.y * 0.24
 	var half := size.y * 0.5
 	var angle := rad_to_deg(atan2(rise, half))
 	var reach := Vector2(half, rise).length() + 0.5
+	var random := RandomNumberGenerator.new()
+	random.seed = lot
 	for side: float in [-1.0, 1.0]:
 		var turn := Basis(Vector3.RIGHT, deg_to_rad(angle * side))
 		var down := turn * Vector3(0, 0, side)
@@ -1247,8 +1256,11 @@ static func _gable(parts: Array, center: Vector2, size: Vector2, y: float, wall:
 		# 一排压着一排的瓦，每排的下沿翘起来一点，看得见厚度。
 		var rows := roundi(reach / 0.62)
 		var tip := Basis(Vector3.RIGHT, deg_to_rad(angle * side) - side * 0.13)
+		var torn := Scrap.torn_tiles(parts, random, ridge, turn, side, size.x, reach, rows)
 		for i in rows:
-			parts.append([ridge + down * reach * (i + 0.56) / rows + turn * Vector3(0, 0.12, 0), Vector3(size.x + 0.84, 0.09, reach / rows + 0.10), tile, _S.SLAB, tip])
+			for run in Scrap.runs(torn, i, size.x * 0.5 + 0.42):
+				var lean := tip * Basis(Vector3.UP, random.randf_range(-0.012, 0.012)) if lot != 0 else tip
+				parts.append([ridge + down * reach * (i + 0.56) / rows + turn * Vector3((run.x + run.y) * 0.5, 0.12, 0), Vector3(run.y - run.x, 0.09, reach / rows + 0.10), tile, _S.SLAB, lean])
 		# 檐口：封檐板、天沟和伸出来的椽子头。
 		var eave := ridge + down * (reach - 0.04)
 		parts.append([eave + Vector3(0, -0.10, 0), Vector3(size.x + 0.7, 0.24, 0.07), _FRAME, _S.SLAB])

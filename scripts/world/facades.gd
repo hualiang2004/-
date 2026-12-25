@@ -33,6 +33,21 @@ static func _lot(alpha: float) -> float:
 	return fposmod(floorf(floorf(alpha * 255.0) / 255.0 * 254.0 + 0.5) / 254.0 * 2.0, 1.0)
 
 
+## 四面墙上炸开的窟窿，顺序和 build() 里的四面墙一样：[离墙左边多远, 离墙脚多高, 半宽, 半高]，没有的是零。
+## 着色器照着挖洞，Scrap 照着摆断掉的楼板。
+static func holes(facade: ZonePlan.Facade) -> Array[Vector4]:
+	var result: Array[Vector4] = []
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([roundi(facade.seed_value * 1000.0), roundi(facade.box.size.x * 10.0), roundi(facade.box.size.z * 10.0)])
+	var levels := floori(facade.box.size.y / _STOREY + 0.1)
+	for i in 4:
+		var long := facade.box.size.x if i % 2 == 0 else facade.box.size.z
+		var level := random.randi_range(1, maxi(1, levels - 1))
+		var hole := Vector4(random.randf_range(0.26, 0.74) * long, level * _STOREY + 1.45, random.randf_range(1.7, 2.6), random.randf_range(1.35, 1.75))
+		result.append(hole if random.randf() < 0.42 and levels > 1 else Vector4.ZERO)
+	return result
+
+
 ## 每栋楼一组窗框，走近了才画。窗洞的位置和大小要和 facade.gdshader 里算的一致。
 static func windows(facades: Array[ZonePlan.Facade]) -> Array[MultiMesh]:
 	var result: Array[MultiMesh] = []
@@ -41,9 +56,10 @@ static func windows(facades: Array[ZonePlan.Facade]) -> Array[MultiMesh]:
 		var alpha := clampf(facade.seed_value * 0.49 + (0.505 if facade.shops else 0.0), 0.0, 1.0)
 		var lot := _lot(alpha)
 		var make := floori(fposmod(lot * 7.31, 1.0) * 4.0)
-		var tone := facade.color.lightened(0.35).lerp(Color(0.80, 0.76, 0.68), 0.5)
+		var tone := facade.color.lightened(0.12).lerp(Color(0.62, 0.56, 0.47), 0.5)
 		var poses: Array[Transform3D] = []
-		var corners: Array[Vector2] = [Vector2(box.position.x, box.end.z), Vector2(box.end.x, box.end.z), Vector2(box.end.x, box.position.z), Vector2(box.position.x, box.position.z)]
+		var corners := corners_of(facade)
+		var gaps := holes(facade)
 		for i in 4:
 			var from := corners[i]
 			var way := (corners[(i + 1) % 4] - from).normalized()
@@ -58,6 +74,9 @@ static func windows(facades: Array[ZonePlan.Facade]) -> Array[MultiMesh]:
 			var turn := Basis(Vector3(way.x, 0, way.y), Vector3.UP, Vector3(-way.y, 0, way.x))
 			for level in range(1 if facade.shops else 0, floori(box.size.y / _STOREY + 0.1)):
 				for column in columns:
+					var gap := gaps[i]
+					if gap.z > 0.0 and Vector2(0.5 + (column + 0.5) * wide - gap.x, level * _STOREY + 1.62 - gap.y).length() < gap.z + 0.5:
+						continue
 					var at := from + way * (0.5 + (column + 0.5) * wide)
 					poses.append(Transform3D(turn * Basis.from_scale(Vector3(hole.x / _FRAME_SIZE.x, hole.y / _FRAME_SIZE.y, 1.0)), Vector3(at.x, box.position.y + level * _STOREY + 1.62, at.y)))
 		var set := MultiMesh.new()
@@ -70,6 +89,12 @@ static func windows(facades: Array[ZonePlan.Facade]) -> Array[MultiMesh]:
 			set.set_instance_color(i, tone)
 		result.append(set)
 	return result
+
+
+## 四个墙角，按顺序两两之间是一面墙，墙面朝外。
+static func corners_of(facade: ZonePlan.Facade) -> Array[Vector2]:
+	var box := facade.box
+	return [Vector2(box.position.x, box.end.z), Vector2(box.end.x, box.end.z), Vector2(box.end.x, box.position.z), Vector2(box.position.x, box.position.z)]
 
 
 ## 窗框的模型要先在主线程里合好。
@@ -93,11 +118,13 @@ static func build(facades: Array[ZonePlan.Facade]) -> ArrayMesh:
 		return null
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	for facade in facades:
 		var box := facade.box
 		var tint := facade.color
 		tint.a = clampf(facade.seed_value * 0.49 + (0.505 if facade.shops else 0.0), 0.0, 1.0)
-		var corners: Array[Vector2] = [Vector2(box.position.x, box.end.z), Vector2(box.end.x, box.end.z), Vector2(box.end.x, box.position.z), Vector2(box.position.x, box.position.z)]
+		var corners := corners_of(facade)
+		var gaps := holes(facade)
 		for i in 4:
 			var a := corners[i]
 			var b := corners[(i + 1) % 4]
@@ -106,6 +133,7 @@ static func build(facades: Array[ZonePlan.Facade]) -> ArrayMesh:
 			tool.set_normal(Vector3(-way.y, 0, way.x))
 			tool.set_uv2(Vector2(wide, box.size.y))
 			tool.set_color(tint)
+			tool.set_custom(0, Color(gaps[i].x, gaps[i].y, gaps[i].z, gaps[i].w))
 			for corner: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]:
 				var at := a + way * wide * corner.x
 				tool.set_uv(Vector2(wide * corner.x, box.size.y * corner.y))

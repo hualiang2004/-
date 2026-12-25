@@ -10,6 +10,8 @@ const _BODIES: Dictionary[String, Dictionary] = {
 	"van": {"name": "van", "seam": -1.0, "bay": 0.95, "tail": 0.40, "wheel": 0.60, "wide": 0.46, "front": 0.85, "back": 0.80},
 	"fire": {"name": "fire", "seam": -1.34, "bay": 0.95, "tail": 0.40, "wheel": 0.72, "wide": 0.54, "front": 0.95, "back": 0.90},
 }
+## 战旗的颜色。
+const _BANNER := Color(0.46, 0.11, 0.08)
 ## 楼层的模型按这个半宽和高度做的，别的车照比例拉。
 const _LOFT := Vector2(1.23, 2.16)
 
@@ -37,6 +39,7 @@ static func shell(build: CarBuild) -> Array:
 	_wheels(parts, build, low, half, paint)
 	_loft(parts, boxes, half, paint)
 	_dress(parts, build, boxes, half, paint)
+	_punk(parts, build, boxes, half, bays, info)
 	return parts
 
 
@@ -110,6 +113,95 @@ static func _dress(parts: Array, build: CarBuild, boxes: Array[AABB], half: floa
 			if build.body != "taxi" and (i + int(side > 0.0)) % 2 == 0:
 				_beside(parts, "rig_load_a" if (i + int(side > 0.0)) % 4 == 0 else "rig_load_b", Vector3(side * (edge - 0.17), top + 0.02, z), side, paint)
 	_add(parts, "cab_flag", Vector3(half - 0.16, top, roof.end.z - 0.16), paint)
+
+
+## 废土朋克的那一层，都焊在原来的车身外面：尖刺、补丁装甲、牛头骨、铁丝网、油桶、破战旗。车越大挂得越多。
+static func _punk(parts: Array, build: CarBuild, boxes: Array[AABB], half: float, bays: Array[float], info: Dictionary) -> void:
+	var low := boxes[0]
+	var roof := boxes[-1]
+	var top := roof.end.y
+	var front := low.position.z
+	var back := low.end.z
+	var hut := build.body == "taxi"
+	# 车壳比碰撞的方块宽，零件都焊在壳子外面。
+	var skin := Sculpts.mesh("cab_" + info["name"] + "_bay").get_aabb().end.x
+	# 前后轮之间，裙边上一排尖刺。
+	var radius: float = info["wheel"]
+	var from: float = (low.position.z + info["front"] + radius + 0.12) if not hut else -1.9
+	var to: float = back - info["back"] - radius - 0.12 - (radius * 2.0 + 0.12 if build.body == "fire" else 0.0)
+	var count := maxi(1, roundi(to - from))
+	for side in _SIDES:
+		for i in count:
+			_along(parts, "cab_punk_spikes", side, Vector3(skin - 0.02, low.position.y + 0.20, from + (to - from) / count * i), (to - from) / count)
+	# 每隔一两节车身焊一块补丁，左右错开，留出漆面。
+	var step := bays[1] - bays[0] if bays.size() > 1 else 1.0
+	for i in bays.size():
+		for side in _SIDES:
+			var pick := (i * 2 + int(side > 0.0) * 3) % 5
+			if pick == 0:
+				_along(parts, "cab_punk_plate_a", side, Vector3(skin + 0.01, low.position.y + 0.74, bays[i]), step * 0.96)
+			elif pick == 3:
+				_along(parts, "cab_punk_plate_b", side, Vector3(skin + 0.01, low.position.y + (1.62 if not hut else 1.40), bays[i]), step * 0.96)
+	# 车头：牛头骨和一根带獠牙的破拆梁。
+	if not build.mounted.has("nose"):
+		match build.body:
+			"taxi":
+				_add(parts, "cab_punk_ram", Vector3(0, 0.56, front - 0.22), Color.WHITE, Vector3(0.86, 1, 0.9))
+				_add(parts, "cab_punk_skull", Vector3(0, 1.10, front - 0.10), Color.WHITE, Vector3.ONE * 0.95)
+			"van":
+				_add(parts, "cab_punk_ram", Vector3(0, 0.52, front - 0.52), Color.WHITE, Vector3(1.10, 1.15, 1.0))
+				_add(parts, "cab_punk_skull", Vector3(0, 1.42, front - 0.16), Color.WHITE, Vector3.ONE * 1.15)
+			"fire":
+				_add(parts, "cab_punk_chain", Vector3(0, 1.30, front - 0.62), Color.WHITE, Vector3.ONE * 1.35)
+	if build.body == "fire":
+		_add(parts, "cab_punk_skull", Vector3(0, 1.72, front - 0.14), Color.WHITE, Vector3.ONE * 1.45)
+	# 车顶边上滚着铁丝网。
+	var start := roof.position.z + (1.5 if boxes.size() == 2 and not hut else 1.1)
+	var runs := maxi(1, floori(roof.end.z - 0.5 - start))
+	for side in _SIDES:
+		for i in runs:
+			_along(parts, "cab_punk_wire", side, Vector3(half - 0.02, top + (0.02 if hut else 0.0), start + i), 1.0)
+	# 加盖的楼层，墙根垂着一圈破布，有几扇窗焊死了。
+	var loft := Sculpts.mesh("cab_loft_bay").get_aabb().end.x * half / _LOFT.x
+	for i in range(2, boxes.size()):
+		var box := boxes[i]
+		var strips := maxi(1, floori(box.size.z - 1.2))
+		for side in _SIDES:
+			for j in strips:
+				if (j + int(side > 0.0)) % 2 == 0:
+					_along(parts, "cab_punk_rags", side, Vector3(half + 0.04, box.position.y + 0.12, box.position.z + 0.9 + j), 1.0)
+				if (j * 2 + i + int(side > 0.0) * 3) % 7 == 1:
+					_along(parts, ["cab_punk_plate_a", "cab_punk_plate_b"][(j + i) % 2], side, Vector3(loft, box.position.y + box.size.y * 0.52, box.position.z + 0.9 + j), 1.05)
+	# 车尾两边：备胎和油桶，挂了侧面的武器就让开。
+	var rear := back - 1.12
+	if not hut:
+		if not build.mounted.has("right"):
+			_along(parts, "cab_punk_tire", 1.0, Vector3(skin, low.position.y + 1.35, rear), 1.0)
+		if not build.mounted.has("left"):
+			_along(parts, "cab_punk_barrel", -1.0, Vector3(skin, low.position.y + 1.30, rear), 1.0)
+	else:
+		_along(parts, "cab_punk_barrel", -1.0, Vector3(skin, low.position.y + 0.75, rear), 1.0)
+	_add(parts, "cab_punk_banner", Vector3(-half + 0.20, top, roof.end.z - 0.75), _BANNER, Vector3.ONE * (1.0 if hut else 1.2))
+
+
+## 骨架车上的：车头牛头骨、两边尖刺和破布、车尾战旗。
+static func buggy_punk() -> Array:
+	var parts: Array = []
+	_add(parts, "cab_punk_skull", Vector3(0, 0.92, -2.42), Color.WHITE, Vector3.ONE * 0.85)
+	for side in _SIDES:
+		_along(parts, "cab_punk_spikes", side, Vector3(0.80, 0.42, -1.15), 1.0)
+		_along(parts, "cab_punk_spikes", side, Vector3(0.80, 0.42, -0.10), 1.0)
+	_add(parts, "cab_punk_banner", Vector3(-0.45, 1.55, 1.10), _BANNER, Vector3.ONE * 0.8)
+	return parts
+
+
+## 贴在车身两侧的东西，at 按右边写：x 是离中线多远，z 是前端；左边的转个身。
+static func _along(parts: Array, title: String, side: float, at: Vector3, long: float) -> void:
+	var box := Sculpts.mesh(title).get_aabb()
+	# cab_ 开头的模型烘的时候左右翻过，所以模型朝外的是 -X。
+	var turn := Basis(Vector3.UP, PI if side > 0.0 else 0.0)
+	var root := Vector3(at.x * side, at.y, at.z + (long if side > 0.0 else 0.0))
+	parts.append([root + turn * (box.get_center() * Vector3(1, 1, long)), box.size * Vector3(1, 1, long), Color.WHITE, title, turn])
 
 
 ## 放在车顶边上的东西，side 是哪一边，朝里的那面转过来。

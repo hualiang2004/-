@@ -288,6 +288,7 @@ func _house(side: Color, gable: Color, kind: int) -> void:
 	_plan._wall_line(Vector2(b.x, a.y), b, [[2.8, 1.5, "window"]], gable)
 	_roof(AREA, gable, TALL)
 	_porch(AREA, TALL)
+	Scrap.shell(_plan, AREA, TALL, [[[0.0, 10.0, "door"]], [[1.6, 1.4, "window"], [6.6, 1.6, "door"]], [[2.8, 1.5, "window"]], [[2.8, 1.5, "window"]]])
 	# 屋脚一圈石头，坡面有点不平也看不到缝。
 	for x: float in [a.x, b.x]:
 		_part(Vector3(x, -0.05, AREA.get_center().y), Vector3(0.44, 0.44, AREA.size.y + 0.4), _S.ROCK.darkened(0.1))
@@ -310,14 +311,18 @@ func _roof(area: Rect2, wall: Color, base: float) -> void:
 	var rise := half * 0.78
 	var angle := atan2(rise, half)
 	var long := Vector2(half, rise).length() + 0.62
+	var random := RandomNumberGenerator.new()
+	random.seed = hash(_plan._plot.origin.snappedf(0.1))
 	for hand: float in [-1.0, 1.0]:
 		var turn := Basis(Vector3.RIGHT, angle * hand)
 		var down := turn * Vector3(0, 0, hand)
 		var ridge := Vector3(center.x, base + rise + 0.22, center.y)
 		parts.append([ridge + down * long * 0.5, Vector3(area.size.x + 1.0, 0.13, long), _ROOF, _S.SLAB, turn])
 		# 一排排叠着的木瓦，每排深浅不同，缺了几块。
+		var torn := Scrap.torn_tiles(parts, random, ridge, turn, hand, area.size.x, long, 7)
 		for i in 7:
-			parts.append([ridge + down * long * (i + 0.62) / 7.0 + turn * Vector3(0, 0.085, 0), Vector3(area.size.x + 1.04, 0.05, long / 7.0 - 0.10), _ROOF, _S.SLAB, turn])
+			for run in Scrap.runs(torn, i, area.size.x * 0.5 + 0.52):
+				parts.append([ridge + down * long * (i + 0.62) / 7.0 + turn * Vector3((run.x + run.y) * 0.5, 0.085, 0), Vector3(run.y - run.x, 0.05, long / 7.0 - 0.10), _ROOF, _S.SLAB, turn])
 		for end: float in [-1.0, 1.0]:
 			parts.append([ridge + down * long * 0.5 + Vector3(end * (area.size.x * 0.5 + 0.48), -0.12, 0), Vector3(0.10, 0.34, long), _WHITE.darkened(0.08), _S.SLAB, turn])
 	for end: float in [-1.0, 1.0]:

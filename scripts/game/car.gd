@@ -573,6 +573,7 @@ static func frame_parts(id: String) -> Array:
 	match id:
 		"frame":
 			parts.append(Sculpts.part("cab_buggy", Catalog.PAINTS[0]["color"]))
+			parts.append_array(RideModels.buggy_punk())
 		"engine":
 			parts.append(Sculpts.part("cab_buggy_engine", Catalog.PAINTS[0]["color"]))
 		"battery":

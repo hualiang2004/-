@@ -81,6 +81,11 @@ def rig_wheel(m):
         for i in range(6): a=i*PI/3; m.box((.05,.12,.20),(t*w*.53,math.cos(a)*.17,math.sin(a)*.17),TINT,rot=(a-PI/2,0,0),bev=.015,sub=0)
         for i in range(12): a=(i+.5)*PI/6; m.box((.03,.03,.03),(t*w*.565,math.cos(a)*.295,math.sin(a)*.295),CHROME,rot=(a,0,0),bev=0)
         m.cyl(.095,.10,(t*w*.55,0,0),CHROME,rot=R,n=10,bev=.02)
+    # 轮毂上一圈尖刺，中间一根长的。
+    for k in range(6):
+        a=k*PI/3+PI/6; y,z=math.cos(a)*.20,math.sin(a)*.20; m.cyl(.034,.13,(.255,y,z),STEEL,rot=R,r2=.004,n=5,bev=0)
+    m.cyl(.055,.24,(.30,0,0),CHROME,rot=R,r2=.005,n=6,bev=0)
+
 def flare(m):
     """轮眉，罩住半径 1 的轮子；宽 0.34。"""
     pts=[(-1.16,-.34),(-1.10,.52),(-.66,1.10),(.66,1.10),(1.10,.52),(1.16,-.34)]

@@ -12,7 +12,7 @@ const _PAINTS: Array[Color] = [
 const _HOUSE := Color(0.80, 0.74, 0.60)
 const _TILES := _S.ROOF_RED
 const _SHUTTER := Color(0.30, 0.47, 0.46)
-const _TRIM := Color(0.86, 0.84, 0.78)
+const _TRIM := Color(0.70, 0.65, 0.56)
 const _STOREY := 3.0
 
 var _plan: ZonePlan
@@ -114,6 +114,9 @@ func _house() -> void:
 	# 墙上钉的横木板，把山墙和下面分开。
 	for side: float in [-1.0, 1.0]:
 		_part(Vector3(middle.x + side * (size.x * 0.5 + 0.08), 3.0, middle.y), Vector3(0.16, 0.18, size.y + 0.3), _TRIM)
+	# 家也熬过了末日：窗上钉着木板，墙上补着铁皮，墙脚堆着沙袋。
+	Scrap.shell(_plan, ZonePlan.SHOP, 3.0, [[[1.0, 2.4, "window"], [5.4, ZonePlan.DOOR_WIDE, "door"]], [[5.0, 1.8, "window"]], [[3.4, 3.2, "window"]], []])
+	Scrap.shell(_plan, Rect2(0.3, -15.4, 11.3, 11.5), 3.8, [[[0.0, 11.3, "door"]], [[0.0, 3.1, "door"]], [[0.0, 11.5, "door"]], [[4.2, 2.2, "window"]]])
 	# 屋里：床脚一块地毯，墙上挂着地图和照片。
 	_part(Vector3(-5.6, 0.04, -10.6), Vector3(2.8, 0.03, 2.0), Color(0.55, 0.24, 0.20), _S.SLAB)
 	_part(Vector3(-5.6, 0.045, -10.6), Vector3(2.4, 0.03, 1.6), Color(0.74, 0.62, 0.44), _S.SLAB)
@@ -196,6 +199,17 @@ func _yard() -> void:
 	_pickets(Vector2(-15.2, -0.6), Vector2(-11.0, -0.6))
 	_pickets(Vector2(-15.2, -26.0), Vector2(-15.2, -0.6))
 	_pickets(Vector2(14.4, -26.0), Vector2(14.4, -0.6))
+	# 篱笆上缠着铁丝网，路口立着吓人的桩子。
+	for i in 11:
+		for x: float in [-15.2, 14.4]:
+			_scrap("scrap_wire", Vector3(x, 0.62, -1.7 - i * 2.2), PI * 0.5, Vector3(1.1, 1, 1))
+	for i in 2:
+		_scrap("scrap_wire", Vector3(-14.1 + i * 2.1, 0.62, -0.6))
+	for x: float in [-10.4, 13.4]:
+		_scrap("scrap_totem", Vector3(x, 0, -0.5), -0.1 * signf(x))
+		_plan._solid(Vector3(x, 1.2, -0.5), Vector3(0.7, 2.4, 0.7))
+	for i in 2:
+		_scrap("scrap_rags", Vector3(3.2 + i * 5.5, 3.3, -3.6), 0.0, Vector3(1.38, 1, 1))
 	_part(Vector3(-13.6, 0.55, 0.2), Vector3(0.12, 1.1, 0.12), _S.WOOD)
 	_part(Vector3(-13.6, 1.2, 0.2), Vector3(0.34, 0.30, 0.55), _S.BLUE)
 	# 前院的冬青和一棵果树。
@@ -402,6 +416,7 @@ func _tower(area: Rect2, floors: int, shops := false, front := Vector2.ZERO) -> 
 	_plan._solid(facade.box.get_center(), facade.box.size)
 	_plan._clear.append(area.grow(0.6))
 	if _random.randf() < 0.36:
+		facade.broken = true
 		_broken_top(area, tall, paint)
 	else:
 		_flat_top(area, tall, paint)
@@ -437,7 +452,14 @@ func _awning(at: Vector2, yaw: float, tone: Color) -> void:
 	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
 	var tilt := turn * Basis(Vector3.RIGHT, 0.36)
 	var middle := Vector3(at.x, 2.50, at.y)
+	var lot := absi(hash(Vector2i(at * 4.0)))
+	# 三个里有一个是后来拿铁皮重搭的，布的也都缺了几条。
+	if lot % 3 == 0:
+		_plan.details.append(Scrap.thing("scrap_awning", _plan._plot * (middle + turn * Vector3(0, 0.2, -0.75)), _plan._plot.basis * turn, Vector3(1.35, 1, 1)))
+		return
 	for i in 6:
+		if (lot >> (i + 3)) % 4 == 0:
+			continue
 		var x := -1.67 + i * 0.667
 		var strip := tone if i % 2 == 0 else _S.CREAM
 		_part(middle + turn * Vector3(x, 0, 0), Vector3(0.667, 0.07, 1.8), strip, _S.SLAB, tilt)
@@ -463,8 +485,8 @@ func _balcony(at: Vector3, yaw: float) -> void:
 	for x: float in [-1.0, 1.0]:
 		_part(at + turn * Vector3(x, -0.17, -0.12), Vector3(0.20, 0.20, 0.90), _S.CONCRETE.darkened(0.15), _S.SLAB, turn)
 	_part(at + turn * Vector3(0, 0.98, 0.55), Vector3(2.8, 0.07, 0.08), _S.DARK_STEEL, _S.SLAB, turn)
-	for i in 11:
-		_part(at + turn * Vector3(-1.35 + i * 0.27, 0.52, 0.55), Vector3(0.04, 0.90, 0.04), _S.DARK_STEEL, _S.SLAB, turn)
+	for i in 7:
+		_part(at + turn * Vector3(-1.35 + i * 0.45, 0.52, 0.55), Vector3(0.04, 0.90, 0.04), _S.DARK_STEEL, _S.SLAB, turn)
 	for x: float in [-1.36, 1.36]:
 		_part(at + turn * Vector3(x, 0.98, 0), Vector3(0.07, 0.07, 1.14), _S.DARK_STEEL, _S.SLAB, turn)
 		_part(at + turn * Vector3(x, 0.52, 0), Vector3(0.04, 0.90, 0.04), _S.DARK_STEEL, _S.SLAB, turn)
@@ -487,7 +509,7 @@ func _flat_top(area: Rect2, tall: float, paint: Color) -> void:
 	_part(Vector3(middle.x, tall - 0.24, middle.y), Vector3(area.size.x + 0.5, 0.26, area.size.y + 0.5), paint.lightened(0.12), _S.SLAB)
 	# 檐口底下一个个托块。
 	for axis in 2:
-		var count := roundi(area.size[axis] / 1.6)
+		var count := roundi(area.size[axis] / 2.7)
 		for i in count:
 			for side: float in [-1.0, 1.0]:
 				var at := middle
@@ -614,6 +636,11 @@ func _bus(at: Vector2, yaw: float, tone: Color) -> void:
 	for i in 6:
 		var spot := pose * Vector3(0, 1.4, -4.3 + i * 1.72)
 		_plan._solid(spot, Vector3(2.4, 2.8, 2.4))
+
+
+## 地块坐标里的一件废土零碎，at 是模型的原点。
+func _scrap(title: String, at: Vector3, yaw := 0.0, grow := Vector3.ONE) -> void:
+	_plan.details.append(Scrap.thing(title, _plan._plot * at, _plan._plot.basis * Basis(Vector3.UP, yaw), grow))
 
 
 ## 地块坐标里的一个部分，只是好看。

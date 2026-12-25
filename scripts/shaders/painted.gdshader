@@ -14,17 +14,26 @@ uniform vec3 sky_tint : source_color = vec3(0.6);
 varying flat vec4 paint;
 varying vec3 place;
 varying vec3 facing;
+varying vec3 body; // 模型自己的坐标，车漆的锈跟着车走
 
 void vertex() {
 	paint = CUSTOM0;
 	COLOR.a = CUSTOM0.x;
 	UV2 = min(UV2, vec2(50.0));
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	body = VERTEX;
 	facing = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float cloud(vec2 p) {
+	vec2 f = fract(p);
+	vec2 i = floor(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 void fragment() {
@@ -73,6 +82,28 @@ void fragment() {
 	float value = skin.b * 2.0 - 1.0;
 	c *= 1.0 + value * power.x;
 
+	// 整面的外墙和木板墙：墙头淌下来的黑水，墙脚返潮，灰泥掉了露出砖，木板的漆剥到露底。
+	if ((kind == 7 || kind == 1) && min(UV2.x, UV2.y) > 0.42 && UV2.x < 49.0 && abs(facing.y) < 0.3) {
+		vec2 on = vec2(abs(facing.x) > abs(facing.z) ? place.z : place.x, place.y);
+		float blot = cloud(on * 0.75 + 3.0) * 0.62 + cloud(on * 2.3) * 0.38;
+		float edge = fwidth(blot) + 0.012;
+		if (kind == 7) {
+			float hold = blot + value * 0.16 - 0.655;
+			vec2 cell = vec2(on.x / 0.44, on.y / 0.16);
+			cell.x += mod(floor(cell.y), 2.0) * 0.5;
+			vec2 seam = abs(fract(cell) - 0.5);
+			vec3 brick = vec3(0.34, 0.135, 0.08) * (0.75 + 0.5 * hash(floor(cell))) * (1.0 - 0.45 * max(smoothstep(0.43, 0.48, seam.x), smoothstep(0.36, 0.45, seam.y)));
+			c *= 1.0 - 0.45 * smoothstep(0.05, 0.0, abs(hold));
+			c = mix(c, brick, smoothstep(0.0, edge, hold));
+		} else {
+			float bare = smoothstep(0.0, edge, cloud(on * vec2(0.8, 3.6)) * 0.55 + blot * 0.45 + value * 0.22 - 0.60);
+			c = mix(c, vec3(0.20, 0.15, 0.105) * (1.0 + value * 0.6), bare * 0.85);
+		}
+		float drop = UV2.y - UV.y;
+		c *= 1.0 - 0.50 * smoothstep(0.1, 0.9, cloud(vec2(on.x * 2.3, 1.0)) * 1.35 - drop * 0.42);
+		c = mix(c, c * vec3(0.46, 0.38, 0.32), 0.8 * smoothstep(0.9, 0.0, (UV2.y + UV.y) / 1.3 - cloud(vec2(on.x * 1.1, 7.0)) * 0.6));
+	}
+
 	// 没有存切线，用屏幕上相邻像素的位置和贴图坐标现算。
 	vec3 n = normalize(NORMAL);
 	if (power.y > 0.0) {
@@ -104,12 +135,26 @@ void fragment() {
 		float fade = clamp(1.3 - soft * 1.6, 0.0, 1.0);
 		float mid = abs(fract(run) - 0.5) * 2.0;
 		c *= mix(1.0, (0.74 + 0.46 * hash(vec2(floor(run), paint.z))) * (1.06 - 0.30 * mid * mid) * (1.0 - 0.45 * smoothstep(0.86 - soft * 2.0, 0.96, mid)), fade);
+		// 褪了色，长着一片片青苔和黑斑。
+		float moss = cloud(place.xz * 0.55 + place.y * 0.7) * 0.6 + cloud(place.xz * 1.9) * 0.4;
+		c = mix(c, vec3(dot(c, vec3(0.4, 0.4, 0.2))) * vec3(1.15, 1.0, 0.86), 0.42);
+		c = mix(c, vec3(0.085, 0.095, 0.045), 0.75 * smoothstep(0.54, 0.66, moss));
 	} else if (kind == 2 || kind == 3) { // 掉漆的地方露出锈，凹处多一些
 		float eaten = smoothstep(-0.16, -0.42, value + (COLOR.a - 0.75) * 0.25);
 		c = mix(c, rust * (0.8 + 0.5 * paint.z), eaten * 0.85);
 	} else if (kind == 11) { // 白桦皮：几道横着的黑疤
 		float dash = hash(floor(vec2(UV.y * 5.0 + paint.z * 9.0, UV.x * 3.0)));
 		c = mix(c, vec3(0.035, 0.028, 0.030), step(0.86, dash) * smoothstep(0.5, 0.2, abs(fract(UV.y * 5.0 + paint.z * 9.0) - 0.5)));
+	}
+	if (kind == 13) { // 车漆：石子崩掉的地方露底锈，越往下越多，下半截溅着泥，朝天的面晒褪一点
+		vec2 on = vec2(body.z, body.y) + vec2(body.x * 0.7);
+		float blot = cloud(on * 3.4) * 0.45 + cloud(on * 11.0 + 9.0) * 0.55;
+		float worn = blot + paint.y * 0.16 - 0.10 * smoothstep(0.4, 1.8, body.y) + value * 0.10;
+		float chip = smoothstep(0.690, 0.705, worn);
+		c = mix(c, c * 1.5 + 0.03, smoothstep(0.665, 0.685, worn) * (1.0 - chip) * 0.6);
+		c = mix(c, vec3(0.22, 0.075, 0.03) * (0.6 + 0.8 * cloud(on * 9.0)), chip);
+		c *= 1.0 - 0.28 * smoothstep(0.55, 0.85, cloud(vec2(body.z * 5.0 + body.x * 3.0, body.y * 0.6)));
+		c = mix(c, dust * 0.42, 0.75 * smoothstep(1.05, 0.35, body.y + (cloud(on * 1.7) - 0.5) * 0.8));
 	}
 	if (kind == 13 || kind == 14) { // 漆面和镀铬映出一点天和地，不用真的反射
 		vec3 toward = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz;

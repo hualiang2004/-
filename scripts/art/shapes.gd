@@ -92,7 +92,11 @@ const _KINDS: Dictionary[Color, Kind] = {
 }
 
 ## 刷了漆的木板墙，颜色和上面的都不一样，只认这几种，不拿去给别的颜色做参照。
-const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58), Color(0.50, 0.21, 0.16)]
+const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58), Color(0.42, 0.17, 0.13)]
+
+## 诊所、旅店这些刷白的外墙：发黄的白灰，楼上一层比一层暗一点。也是只认这几个。
+const CHALK := Color(0.74, 0.70, 0.61)
+static var _chalks: Array[Color] = [CHALK, CHALK.darkened(0.05), CHALK.darkened(0.10)]
 
 static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}
@@ -190,6 +194,8 @@ static func kind_of(color: Color) -> Kind:
 		return _KINDS[color]
 	if _BOARDS.has(color):
 		return Kind.WOOD
+	if _chalks.has(color):
+		return Kind.STONE
 	_lock.lock()
 	if not _kinds.has(color):
 		var best := Kind.PLAIN

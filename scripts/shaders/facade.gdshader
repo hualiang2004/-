@@ -12,8 +12,14 @@ const float STOREY = 3.0;
 
 varying flat vec2 wall;
 varying flat float mark;
+varying flat vec4 gap; // 炸开的窟窿：中心和半宽半高，见 Facades.holes
+varying flat vec3 out_way;
+varying vec3 sight;
 
 void vertex() {
+	gap = CUSTOM0;
+	out_way = NORMAL;
+	sight = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
 	wall = UV2;
 	// 凑成整数份，同一面墙上每个像素抽到的签才一样。
 	mark = floor(COLOR.a * 254.0 + 0.5) / 254.0;
@@ -51,7 +57,29 @@ float cover(vec2 p, vec2 half_size, vec2 soft) {
 	return edge.x * edge.y;
 }
 
+// 从墙上一点往里看，一间 3 米高、4 米深的空屋子：地板、天花板、后墙。不真的建出来。
+vec3 room(vec2 uv, vec3 ray, float lot) {
+	float side = dot(ray, vec3(out_way.z, 0.0, -out_way.x));
+	float into = max(-dot(ray, out_way), 0.02);
+	float low = floor(uv.y / STOREY) * STOREY;
+	float far = 4.0 / into;
+	float level = ray.y < 0.0 ? (low + 0.12 - uv.y) / ray.y : (low + STOREY - 0.12 - uv.y) / max(ray.y, 0.001);
+	float reach = min(far, level);
+	vec2 at = uv + vec2(side, ray.y) * reach;
+	float deep = reach * into / 4.0;
+	vec3 c;
+	if (far < level) { // 后墙：剥了一半的墙纸，一扇黑门洞
+		c = mix(vec3(0.20, 0.13, 0.08), vec3(0.13, 0.17, 0.16), step(0.5, fract(lot * 5.3)));
+		c *= 0.7 + 0.5 * step(0.45, shard(at * 0.9 + lot * 3.0));
+		c = mix(c, vec3(0.006), step(abs(fract(at.x / 4.5 + lot) - 0.5), 0.11) * step(at.y - low, 2.1));
+	} else {
+		c = ray.y < 0.0 ? vec3(0.24, 0.18, 0.13) * (0.6 + 0.6 * step(0.5, shard(vec2(at.x, reach * into) * 1.3))) : vec3(0.05, 0.045, 0.045);
+	}
+	return c * mix(0.75, 0.16, clamp(deep, 0.0, 1.0));
+}
+
 void fragment() {
+	vec3 ray = normalize(sight);
 	float lot = fract(mark * 2.0);
 	bool shops = mark >= 0.5;
 	vec2 soft = fwidth(UV) + 0.004;
@@ -76,8 +104,9 @@ void fragment() {
 		c *= 1.0 + value * 0.9;
 	}
 	float loose = shard(UV * 0.62 + lot * 17.0) + value * 0.25;
-	float bare = smoothstep(0.0, 0.03, loose - 0.86 - UV.y * 0.012) * (make == 1.0 ? 0.0 : 1.0);
-	c *= 1.0 - 0.35 * smoothstep(0.05, 0.0, abs(loose - 0.86 - UV.y * 0.012)) * (make == 1.0 ? 0.0 : 1.0); // 掉灰的边有一道厚度的影子
+	float hold = loose - 0.66 - UV.y * 0.010;
+	float bare = smoothstep(0.0, 0.03, hold) * (make == 1.0 ? 0.0 : 1.0);
+	c *= 1.0 - 0.40 * smoothstep(0.05, 0.0, abs(hold)) * (make == 1.0 ? 0.0 : 1.0); // 掉灰的边有一道厚度的影子
 	c = mix(c, vec3(0.36, 0.15, 0.095) * bricks(UV, lot), bare);
 	c *= 0.90 + 0.18 * shard(UV * 0.31 + lot * 5.0);
 	// 墙脚一圈砖，雨水从窗台往下淌的脏印子。
@@ -86,7 +115,17 @@ void fragment() {
 		c = mix(c, vec3(0.50, 0.24, 0.11) * bricks(UV, lot + 0.3), base);
 		c *= 1.0 - 0.4 * smoothstep(0.05, 0.0, abs(UV.y - 0.66));
 	}
-	c *= 1.0 - 0.16 * smoothstep(0.55, 0.9, cloud(vec2(UV.x * 3.1, UV.y * 0.22 + lot * 9.0)));
+	float drip = smoothstep(0.52, 0.85, cloud(vec2(UV.x * 3.1, UV.y * 0.22 + lot * 9.0)));
+	c = mix(c, c * vec3(0.52, 0.44, 0.38), drip * 0.75);
+	// 楼顶往下淌的黑水，铁件淌下来的锈，墙脚往上返的潮。
+	float top = wall.y - UV.y;
+	c *= 1.0 - 0.55 * smoothstep(0.0, 1.0, cloud(vec2(UV.x * 1.7 + lot * 4.0, 3.0)) * 1.5 - top * 0.22);
+	float stain = smoothstep(0.80, 0.95, hash(vec2(floor(UV.x / 0.55), floor(UV.y / 6.0) + lot * 31.0))) * smoothstep(0.5, 0.1, abs(fract(UV.x / 0.55) - 0.5)) * fract(UV.y / 6.0);
+	c = mix(c, vec3(0.20, 0.075, 0.025), stain * 0.65);
+	c = mix(c, vec3(0.10, 0.085, 0.06), 0.55 * smoothstep(1.0, 0.0, UV.y / 2.2 - shard(vec2(UV.x * 0.8, lot * 3.0)) * 0.7));
+	// 裂缝，从窗角斜着爬。
+	float crack = abs(cloud(UV * vec2(0.55, 0.42) + lot * 23.0) - 0.5 + (cloud(UV * 3.1) - 0.5) * 0.10);
+	c *= 1.0 - 0.7 * smoothstep(0.010 + soft.x * 0.25, 0.0, crack) * step(0.42, shard(UV * 0.17 + lot));
 
 	float level = floor(UV.y / STOREY);
 	float levels = floor(wall.y / STOREY + 0.1);
@@ -110,7 +149,7 @@ void fragment() {
 		vec2 hole = shop ? vec2(wide * 0.5 - 0.22, 1.05) : (make == 2.0 ? vec2(wide * 0.5 - 0.30, 0.72) : (make == 3.0 ? vec2(0.92, 0.66) : (make == 1.0 ? vec2(0.52, 0.86) : vec2(0.62 + 0.18 * step(0.6, lot), 0.78))));
 		vec2 q = shop ? p + vec2(0.0, 0.42) : p;
 		// 烧过的窗户，上面一片黑。
-		float burnt = step(0.86, pick2) * (shop ? 0.0 : 1.0);
+		float burnt = step(0.74, pick2) * (shop ? 0.0 : 1.0);
 		float soot = burnt * smoothstep(0.25, -0.10, abs(p.x) + (shard(p * 1.4 + pick * 9.0) - 0.5) * 0.7 - 0.95 + p.y * 0.25) * smoothstep(-0.6, -0.3, p.y);
 		c = mix(c, vec3(0.045, 0.038, 0.045), soot * 0.85);
 		vec3 frame = mix(paint * 1.5 + 0.04, vec3(0.62, 0.54, 0.44), 0.4) * (1.0 - soot * 0.6);
@@ -125,20 +164,20 @@ void fragment() {
 			} else { // 碎了玻璃的橱窗
 				glass = mix(glass, frame * 0.8, 1.0 - cover(vec2(abs(q.x) - hole.x * 0.5, q.y), vec2(hole.x * 0.5 - 0.05, 2.0), soft));
 			}
-		} else if (pick < 0.20) { // 钉着木板
+		} else if (pick < 0.24) { // 钉着木板
 			float board = (q.y + q.x * (pick - 0.1) * 1.4) / 0.36;
 			glass = mix(glass, vec3(0.36, 0.19, 0.09) * (0.75 + 0.5 * hash(vec2(floor(board), pick))), step(0.10, fract(board)));
 		} else if (pick < 0.42) { // 拉了一半的窗帘
 			glass = mix(glass, mix(vec3(0.52, 0.26, 0.17), vec3(0.18, 0.30, 0.34), step(0.5, pick2)), step(hole.x * (0.1 + pick2 * 0.7), abs(q.x)));
-		} else if (pick > 0.80) { // 只剩碎玻璃碴
-			glass = mix(vec3(0.014, 0.014, 0.022), glass * 1.3, step(0.62, shard(q * 2.1 + pick * 5.0) * 0.6 + max(abs(q.x) / hole.x, abs(q.y) / hole.y) * 0.45));
+		} else if (pick > 0.62) { // 只剩碎玻璃碴，看得见里面的空屋子
+			glass = mix(room(UV, ray, lot + pick), glass * 1.5, step(0.62, shard(q * 2.1 + pick * 5.0) * 0.6 + max(abs(q.x) / hole.x, abs(q.y) / hole.y) * 0.45));
 		} else if (hash(cell + lot * 13.0) < lit) {
 			glass = vec3(0.9, 0.55, 0.22);
 			glow = glass * 0.9 * open;
 		}
 		if (!shop) { // 十字窗棂
 			float bars = max(cover(vec2(q.x, 0.0), vec2(0.04, 1.0), vec2(soft.x, 1.0)), cover(vec2(0.0, q.y - 0.22), vec2(1.0, 0.04), vec2(1.0, soft.y)));
-			bars *= step(0.20, pick) * step(pick, 0.80) * (1.0 - burnt);
+			bars *= step(0.24, pick) * step(pick, 0.62) * (1.0 - burnt);
 			glass = mix(glass, frame * 0.9, bars);
 			glow *= 1.0 - bars;
 		}
@@ -152,6 +191,20 @@ void fragment() {
 			c = mix(c, c * 0.62, cover(p + vec2(0.0, hole.y + 0.30), vec2(hole.x + 0.20, 0.09), soft));
 			c = mix(c, frame * 1.15, cover(p + vec2(0.0, hole.y + 0.15), vec2(hole.x + 0.24, 0.07), soft));
 		}
+	}
+	// 炸开的窟窿：碎边露着砖，里面是空屋子和断了的楼板，四周熏黑。
+	if (gap.z > 0.0) {
+		vec2 off = (UV - gap.xy) / gap.zw;
+		float ring = max(length(off), max(abs(off.x), abs(off.y)) * 0.93) + (shard(UV * 1.5 + lot * 11.0) - 0.5) * 0.42 + (cloud(floor(UV / vec2(0.46, 0.17)) * 0.73 + lot) - 0.5) * 0.16;
+		c = mix(c, vec3(0.05, 0.042, 0.045), 0.75 * smoothstep(1.75, 1.05, ring - max(off.y, 0.0) * 0.28));
+		c = mix(c, vec3(0.40, 0.17, 0.10) * bricks(UV, lot), smoothstep(1.24, 1.21, ring));
+		vec3 deep = room(UV, ray, lot);
+		float plate = abs(UV.y - floor(UV.y / STOREY + 0.5) * STOREY);
+		deep = mix(deep, vec3(0.34, 0.30, 0.26), smoothstep(0.13, 0.11, plate));
+		deep *= mix(0.5, 1.0, smoothstep(1.0, 0.86, ring));
+		float open = smoothstep(1.02, 1.0, ring);
+		c = mix(c, deep, open);
+		glow *= 1.0 - open;
 	}
 	// 爬山虎从墙角往上长。
 	float corner = min(UV.x, wall.x - UV.x);

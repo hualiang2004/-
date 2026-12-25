@@ -35,6 +35,8 @@ const _THIN := 0.35
 const _WINDOW_DISTANCE := 75.0
 ## 零碎从街区中心算起，这么远以外不画。
 const _TRIM_DISTANCE := 165.0
+## 分成四块的，每块离得多远就不画。
+const _QUARTER_DISTANCE := 112.0
 
 ## 一张桌子，上面摊着发光的图纸。
 const _PLAN: Array = [
@@ -106,7 +108,7 @@ class Draft:
 	var patch: WalkGrid.Patch
 	var walls: ArrayMesh
 	var flat: ArrayMesh
-	var trims: ArrayMesh
+	var trims: Array[ArrayMesh] = []
 	var facades: ArrayMesh
 	var windows: Array[MultiMesh] = []
 	var hills: ArrayMesh
@@ -306,11 +308,20 @@ static func _prepare(draft: Draft) -> void:
 				part.append(Shapes.SLAB)
 			elif part[3] is int and part[3] == Shapes.BOX:
 				part[3] = Shapes.SLAB
+		# 补上去的铁皮、沙袋这些贴着墙，不投影也看不出来；棚屋和水箱站在楼顶，要投影。
+		if part.size() > 3 and part[3] is String and part[3].begins_with("scrap_") and part[3] not in ["scrap_hut", "scrap_tank"]:
+			trims.append(part)
+			continue
 		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
-	if not trims.is_empty():
-		draft.trims = Shapes.merge(trims, false)
+	# 城里的零碎多，一格分成四块，远处和身后的那几块就不用画。
+	var quarters: Array[Array] = [[], [], [], []]
+	for part: Array in trims:
+		quarters[(int(part[0].x > plan.origin.x) + 2 * int(part[0].z > plan.origin.z)) if plan.facades.size() > 2 else 0].append(part)
+	for quarter in quarters:
+		if not quarter.is_empty():
+			draft.trims.append(Shapes.merge(quarter, false))
 	for inside in plan.insides:
 		draft.insides.append(Shapes.merge(inside.parts, false))
 	for roof in plan.roofs:
@@ -484,10 +495,10 @@ func _assemble(draft: Draft, budget: float) -> void:
 		draft.cell = fresh
 		if draft.walls != null:
 			Shapes.add_mesh(fresh.body, draft.walls)
-		if draft.trims != null:
-			var trims := Shapes.add_mesh(fresh.body, draft.trims)
+		for mesh in draft.trims:
+			var trims := Shapes.add_mesh(fresh.body, mesh)
 			trims.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			trims.visibility_range_end = _TRIM_DISTANCE
+			trims.visibility_range_end = _TRIM_DISTANCE if draft.trims.size() == 1 else _QUARTER_DISTANCE
 		if draft.flat != null:
 			Shapes.add_mesh(fresh.body, draft.flat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in plan.roofs.size():
