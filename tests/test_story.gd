@@ -520,7 +520,7 @@ func _go_inside() -> void:
 		await _close_dialogs()
 		if main.flow.state in [GameFlow.State.IN_CAR, GameFlow.State.DRIVING]:
 			return
-	_check(false, "能回到车上")
+	_check(false, "能回到车上，人在 %s，地面高 %.1f，车在 %s，提示 %s，%s" % [main.player.position, main.world.height(main.player.position), main.car.position, main._context_text(), "丧尸" if main.state.is_zombie else "人"])
 
 
 # ---- 各种事 ----

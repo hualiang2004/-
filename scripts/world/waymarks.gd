@@ -42,10 +42,13 @@ func settle() -> void:
 
 ## 离马路 near 到 far 米之间找一块 size 大的平地，摆上一样。找不到就算了。
 func _somewhere(size: Vector2, near: float, far: float, build: Callable) -> void:
+	var cell := WorldMap.cell(_plan.index)
+	# 隔壁有大山，就别站在马路和山中间挡着看。
+	var view := Summits.WHERE.has(cell + Vector2i.LEFT) or Summits.WHERE.has(cell + Vector2i.RIGHT)
 	for i in 260:
 		var at := Vector2(_random.randf_range(-50.0, 50.0), _random.randf_range(-65.0, 65.0))
 		var road := WorldMap.local_road_distance(_plan._arms, at)
-		if _plan._arms != 0 and (road < near or road > far) or not _is_free(Rect2(at - size * 0.5, size)):
+		if _plan._arms != 0 and (road < near or road > far) or view and absf(at.y) < 30.0 or not _is_free(Rect2(at - size * 0.5, size)):
 			continue
 		_plan._plot = _pose(at, 0.0)
 		_plan._clear.append(Rect2(at - size * 0.5, size))
