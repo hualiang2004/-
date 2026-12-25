@@ -53,6 +53,7 @@ func _ready() -> void:
 	add_child(_body)
 	add_child(pile)
 	pile.position = at("piles")
+	world.cell_ready.connect(_on_cell_ready)
 
 
 ## 换了一份进度，全部重摆。
@@ -79,7 +80,7 @@ func reset() -> void:
 func refresh() -> void:
 	var placed := state.build.homestead.placed
 	for id: String in _stations.keys():
-		if not placed.has(id) or not _stations[id].transform.is_equal_approx(placed[id]):
+		if not placed.has(id) or not _stations[id].transform.is_equal_approx(seat(id, placed[id])):
 			_remove_station(id)
 	for id in placed:
 		if not _stations.has(id):
@@ -108,10 +109,21 @@ static func at(id: String) -> Vector3:
 
 # ---- 摆设 ----
 
+## 踩在地上的样子：存档里只记平面位置，高低和倾斜现算。
+func seat(id: String, pose: Transform3D) -> Transform3D:
+	return Footing.settle(pose, _solid_box(id), world.height)
+
+
+## 那一格的地面刚摆出来，才知道有多高。
+func _on_cell_ready(index: int) -> void:
+	if state != null and state.build.homestead.placed.values().any(func(pose: Transform3D) -> bool: return WorldMap.index_at(pose.origin) == index):
+		refresh()
+
+
 func _add_station(id: String) -> void:
 	var place := station_model(id)
 	add_child(place)
-	place.transform = state.build.homestead.placed[id]
+	place.transform = seat(id, state.build.homestead.placed[id])
 	_stations[id] = place
 	match id:
 		"fire":
@@ -129,7 +141,7 @@ func _add_station(id: String) -> void:
 	if id == "straw":
 		return
 	var size: Vector3 = Homestead.ITEMS[id]["size"]
-	_solids[id] = Shapes.add_blocker(_body, place.position + Vector3.UP * size.y * 0.5, size)
+	_solids[id] = Shapes.add_blocker(_body, place.transform * (Vector3.UP * size.y * 0.5), size)
 	_solids[id].basis = place.basis
 	_grid.block_box(place.transform, _solid_box(id), 1)
 

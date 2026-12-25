@@ -29,6 +29,7 @@ func run() -> void:
 	await _test_night(easy[0])
 	await _test_towing(easy[0])
 	await _test_squeezed()
+	await _test_station(steep[0])
 	_stop_game()
 
 
@@ -283,3 +284,72 @@ func _test_squeezed() -> void:
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## 缓坡的野地上能摆设施：跟着地面高低走，走远了再回来还在地面上；土坡的陡处摆不了。
+func _test_station(steep: Way) -> void:
+	var home := main.state.build.homestead
+	var world := main.world
+	main.state.clock.hour = 9.0
+	for id in home.placed.keys():
+		if id != "straw":
+			home.take(id)
+	main.shop.refresh()
+	var spot := _find_swell()
+	_check(spot != Vector3.ZERO, "找得到缓坡的野地")
+	main._stand_at(spot, 0.0)
+	await _seconds(1.5)
+	main._stand_at(spot, 0.0)
+	await _seconds(0.3)
+	main.battle.clear()
+	_check(await _put_out("bench"), "缓坡上摆得下工作台：%s" % main.placer.why_not())
+	if not home.placed.has("bench"):
+		return
+	var at := home.placed["bench"].origin
+	var station := main.shop._stations["bench"]
+	_check(station.position.y > 0.3 and absf(station.position.y - world.height(at)) < 0.1, "工作台踩着地面：%.2f 米，地面 %.2f 米" % [station.position.y, world.height(at)])
+	_check(main.shop.nearest(at) == "bench", "站在旁边能用")
+	_check(not world.grid.is_free(at), "工作台挡路")
+	main._save()
+	main._use_state(GameState.from_dict(SaveFile.new(TEST_SAVE).read()))
+	await _until_ready()
+	await _seconds(0.5)
+	_check(_flat(main.player.position, spot) < 3.0 and absf(main.player.position.y - world.height(main.player.position)) < 0.3, "站在缓坡上存档，读回来脚踩着地面：%s，地面 %.2f 米" % [main.player.position, world.height(main.player.position)])
+	# 走到两格外再回来，中间换一份存档。
+	main._stand_at(Shop.at("piles") + Vector3(3, 0, 0), 0.0)
+	await _seconds(1.0)
+	main._save()
+	main._use_state(GameState.from_dict(SaveFile.new(TEST_SAVE).read()))
+	await _until_ready()
+	main._stand_at(spot, 0.0)
+	await _seconds(1.0)
+	station = main.shop._stations["bench"]
+	_check(absf(station.position.y - world.height(at)) < 0.1, "读档、走远再回来，工作台还在地面上：%.2f 米，地面 %.2f 米" % [station.position.y, world.height(at)])
+	main._stand_at(steep.at(steep.hill.reach() * 0.5), 0.0)
+	await _seconds(0.5)
+	var worst := ""
+	for i in 12:
+		var why := main.placer.problem("furnace", steep.at(steep.hill.reach() * i / 12.0), 0.0)
+		if why.contains("不平"):
+			worst = why
+	_check(worst != "", "土坡的陡处摆不了")
+
+
+## 离家远、地面抬高半米以上、又没到摆不稳的一处空地。
+func _find_swell() -> Vector3:
+	for index in WorldMap.count():
+		var middle := WorldMap.area(index).get_center()
+		var plan := ZonePlan.new(index)
+		for x in range(-30, 31, 6):
+			for z in range(-30, 31, 6):
+				var at := Vector3(middle.x + x, 0, middle.y + z)
+				var high := plan.height(at)
+				if high < 0.6 or plan.mound(Vector2(at.x, at.z)) > 0.0 or WorldMap.road_distance(at) < 16.0 or _flat(at, Shop.at("piles")) < 300.0:
+					continue
+				var drops: Array[float] = []
+				for turn in 8:
+					drops.append(absf(plan.height(at + Vector3.FORWARD.rotated(Vector3.UP, TAU * turn / 8.0) * 3.0) - high))
+				if drops.max() < 0.35 and drops.max() > 0.15 and plan.spots.all(func(other: ZonePlan.Spot) -> bool: return _flat(other.position, at) > 5.0) \
+						and plan.walls.all(func(wall) -> bool: return not wall.box.grow(5.0).has_point(at)):
+					return at
+	return Vector3.ZERO
