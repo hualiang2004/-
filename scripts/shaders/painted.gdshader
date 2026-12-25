@@ -54,7 +54,7 @@ void fragment() {
 		cell.x += mod(floor(cell.y), 2.0) * 0.5;
 		c *= 0.86 + 0.26 * step(0.72, hash(floor(cell) + paint.z));
 	} else if (kind == 2 || kind == 3) { // 车漆和金属从下往上生锈
-		float eaten = step(0.80, shard(UV * 3.1 + paint.z * 7.0) + (0.5 - COLOR.a) * 0.5);
+		float eaten = step(0.94, shard(UV * 1.6 + paint.z * 7.0) + (0.5 - COLOR.a) * 0.2);
 		c = mix(c, rust * (0.8 + 0.4 * paint.z), eaten * 0.75);
 	} else if (kind == 11) { // 白桦皮：几道横着的黑疤
 		float dash = shard(vec2(UV.y * 1.6 + 3.0, UV.x * 5.0));
