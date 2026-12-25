@@ -195,7 +195,7 @@ func _lookout(peak: Peak) -> void:
 	_wall(Vector3(view.x, 0.6, view.y), Vector3(0.5, 1.2, 0.5), _S.WOOD, false)
 	_plan.lookouts.append(_plan._plot * Vector3(0, 0, 3.4))
 	_put("bed", Vector2(-2.2, -1.4))
-	_put("desk", Vector2(2.2, -2.0))
+	_put("table", Vector2(2.2, -2.0))
 	_put("locker", Vector2(0.4, -2.2))
 	_put("gun_crate", Vector2(2.4, 1.6), -90)
 	_put("log_pile", Vector2(6.6, -0.6), 80)

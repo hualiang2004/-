@@ -10,8 +10,8 @@ signal cell_gone(index: int)
 const REACH := 1.5
 const LANDMARK_REACH := 2.2
 ## 离格子边缘多近开始摆，多远收掉。
-const LOAD_DISTANCE := 88.0
-const DROP_DISTANCE := 125.0
+const LOAD_DISTANCE := 130.0
+const DROP_DISTANCE := 165.0
 ## 近到这个程度还没摆好，就停下来等它摆完，免得走进空地。
 const _MUST_DISTANCE := 14.0
 ## 一帧最多花几毫秒摆东西。
@@ -30,7 +30,7 @@ const _CAR_NEAR := 20.0
 ## 比这还细的零碎不投影。
 const _THIN := 0.35
 ## 零碎从街区中心算起，这么远以外不画。
-const _TRIM_DISTANCE := 125.0
+const _TRIM_DISTANCE := 165.0
 
 ## 一张桌子，上面摊着发光的图纸。
 const _PLAN: Array = [
@@ -107,6 +107,7 @@ class Draft:
 	var hills: ArrayMesh
 	## 隧道顶上那块山。
 	var cap: ArrayMesh
+	var pillars: ArrayMesh
 	var reeds: Array = []
 	var crops: ArrayMesh
 	var marks: ArrayMesh
@@ -325,6 +326,8 @@ static func _prepare(draft: Draft) -> void:
 		if plan.relief != null:
 			draft.slopes = ConcavePolygonShape3D.new()
 			draft.slopes.set_faces(plan.relief.faces())
+	if not plan.pillars.is_empty():
+		draft.pillars = _pillars(plan.pillars)
 	for bank in Water.banks(plan.index):
 		draft.banks.append(bank)
 	if not plan.caps.is_empty():
@@ -365,6 +368,19 @@ static func _prepare(draft: Draft) -> void:
 		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
 	if draft.with_grass:
 		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.relief.at if plan.relief != null else plan.lift)
+
+
+## 一格里的石柱合成一个网格，用地面的材质。
+static func _pillars(pillars: Array[ZonePlan.Pillar]) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	tool.set_color(Color.WHITE)
+	for pillar in pillars:
+		for corner in pillar.faces():
+			tool.add_vertex(corner)
+	tool.generate_normals()
+	return tool.commit()
 
 
 ## 城里和热闹的地方，马路两边有人行道。
@@ -498,7 +514,7 @@ func _assemble(draft: Draft, budget: float) -> void:
 			var slopes := CollisionShape3D.new()
 			slopes.shape = draft.slopes
 			fresh.body.add_child(slopes)
-		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.pillars, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)

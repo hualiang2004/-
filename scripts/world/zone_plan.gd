@@ -208,6 +208,39 @@ class Inside:
 	var parts: Array = []
 
 
+## 一根红岩石柱，只挡路，上不去。
+class Pillar:
+	var foot: Vector3
+	var wide: float
+	var tall: float
+	## 顶上缩到几成。
+	var shrink: float
+
+	## 三个点一面，地面材质自己算朝向。
+	func faces() -> PackedVector3Array:
+		const SPOKES := 11
+		var random := RandomNumberGenerator.new()
+		random.seed = hash(foot)
+		var swing := PackedVector2Array()
+		for i in SPOKES:
+			swing.append(Vector2.from_angle(TAU * (i + random.randf_range(-0.28, 0.28)) / SPOKES) * wide * random.randf_range(0.74, 1.14))
+		var rings: Array[PackedVector3Array] = []
+		# [多高, 多宽]：下面是碎石坡，上面直壁，收一级再直上去。
+		for step: Vector2 in [Vector2(0, 1.6), Vector2(0.22, 1.08), Vector2(0.60, 0.98), Vector2(0.64, 0.82), Vector2(0.97, shrink), Vector2(1.0, shrink * 0.9)]:
+			var ring := PackedVector3Array()
+			for way in swing:
+				ring.append(foot + Vector3(way.x * step.y, step.x * tall - 0.1, way.y * step.y))
+			rings.append(ring)
+		var result := PackedVector3Array()
+		for k in rings.size() - 1:
+			for i in SPOKES:
+				var j := (i + 1) % SPOKES
+				result.append_array([rings[k][i], rings[k + 1][i], rings[k][j], rings[k][j], rings[k + 1][i], rings[k + 1][j]])
+		for i in range(1, SPOKES - 1):
+			result.append_array([rings[-1][0], rings[-1][i + 1], rings[-1][i]])
+		return result
+
+
 class Foe:
 	var kind: String
 	var position: Vector3
@@ -232,6 +265,8 @@ var facades: Array[Facade] = []
 var insides: Array[Inside] = []
 ## 土坡，还有长在石壁上、够不着的树：[物件名, 姿势]。山脊挡路，其余的都能走上去。
 var hills: Array[Hill] = []
+## 红岩石柱，摆法见 Waymarks。
+var pillars: Array[Pillar] = []
 var scenery: Array[Array] = []
 ## 走得上去的坡有多高低，一座都没有时是空的。
 var relief: Relief
@@ -318,6 +353,7 @@ func _finish_zone(info: Dictionary) -> void:
 	Sights.new(self).settle()
 	Interiors.new(self).settle()
 	Slopes.new(self).settle()
+	Waymarks.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -354,6 +390,7 @@ func _fill_wild() -> void:
 	Sights.new(self).settle()
 	Interiors.new(self).settle()
 	Slopes.new(self).settle()
+	Waymarks.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -384,6 +421,8 @@ func _shift() -> void:
 		roof.pose = move * roof.pose
 	for foe in foes:
 		foe.position += origin
+	for pillar in pillars:
+		pillar.foot += origin
 	for i in lookouts.size():
 		lookouts[i] += origin
 	for id in landmarks:
