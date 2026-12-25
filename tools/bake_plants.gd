@@ -5,20 +5,20 @@ extends SceneTree
 
 ## 每样东西的外框（位置、大小）和做法。tones 从里到外、从下到上。
 const _PLANTS: Dictionary[String, Dictionary] = {
-	"pine_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["2b4440", "3c5c4c", "64805c"], "bark": "5a3b30"},
-	"pine_b": {"box": [-3.04, -0.25, -2.83, 6.01, 7.75, 5.48], "make": "fir", "tiers": 5, "tones": ["29423c", "3e604a", "6c885c"], "bark": "5a3b30"},
-	"pine_c": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["2e4a42", "456650", "768f60"], "bark": "5f4034"},
+	"pine_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["3a5846", "54785a", "86a468"], "bark": "5a4a3e"},
+	"pine_b": {"box": [-3.04, -0.25, -2.83, 6.01, 7.75, 5.48], "make": "fir", "tiers": 5, "tones": ["385644", "567c58", "8ca868"], "bark": "5a4a3e"},
+	"pine_c": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["3c5c48", "5e825c", "96ac6c"], "bark": "5e4e42"},
 	"snow_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["31586e", "3f7080", "5b8c92"], "bark": "54423e", "cap": "eef4fa"},
 	"snow_b": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["2e5268", "3d6c7c", "588890"], "bark": "54423e", "cap": "eef4fa"},
-	"tree_a": {"box": [-1.69, -0.21, -1.75, 3.45, 8.01, 3.6], "make": "round", "puffs": 6, "tones": ["66702e", "93923a", "c6b04c"], "bark": "63402f"},
-	"tree_b": {"box": [-1.91, -0.24, -2.16, 3.67, 7.01, 4.22], "make": "round", "puffs": 5, "tones": ["6e7030", "a09a3e", "d2b452"], "bark": "684434"},
-	"birch_a": {"box": [-2.47, -0.06, -2.6, 4.74, 8.34, 5.0], "make": "round", "puffs": 6, "tones": ["c67a30", "e8a23c", "f8cc5e"], "bark": "e8dfd0", "pale": true},
-	"birch_b": {"box": [-1.51, -0.11, -2.0, 3.45, 9.76, 3.9], "make": "round", "puffs": 6, "tones": ["bc6c2e", "e09638", "f4be52"], "bark": "e8dfd0", "pale": true},
+	"tree_a": {"box": [-2.7, -0.21, -2.7, 5.4, 7.6, 5.4], "make": "round", "puffs": 9, "tones": ["2c4628", "4e7034", "86a04a"], "bark": "5a4436"},
+	"tree_b": {"box": [-2.5, -0.24, -2.4, 5.0, 6.7, 4.9], "make": "round", "puffs": 8, "tones": ["384c26", "627a34", "a0a44e"], "bark": "5e4838"},
+	"birch_a": {"box": [-2.47, -0.06, -2.6, 4.74, 8.34, 5.0], "make": "round", "puffs": 6, "tones": ["8e6628", "c0923a", "dcb858"], "bark": "e8dfd0", "pale": true},
+	"birch_b": {"box": [-1.51, -0.11, -2.0, 3.45, 9.76, 3.9], "make": "round", "puffs": 6, "tones": ["8a5c26", "b88434", "d6ac50"], "bark": "e8dfd0", "pale": true},
 	"tree_dead": {"box": [-1.6, -0.21, -1.79, 3.78, 5.88, 3.54], "make": "snag", "arms": 7, "bark": "7a5a48"},
 	"burnt_a": {"box": [-1.85, -0.24, -2.08, 4.39, 6.83, 4.12], "make": "snag", "arms": 7, "bark": "3c3238"},
 	"burnt_b": {"box": [-1.1, -0.1, -1.2, 2.2, 5.95, 2.6], "make": "snag", "arms": 5, "bark": "352c34"},
-	"bush_a": {"box": [-0.74, -0.19, -0.78, 1.53, 1.27, 1.57], "make": "bush", "puffs": 4, "tones": ["6a7034", "93903e", "bfa84e"]},
-	"bush_b": {"box": [-0.65, -0.16, -0.68, 1.34, 1.11, 1.38], "make": "bush", "puffs": 3, "tones": ["8a6a32", "b48a3e", "d6ae54"]},
+	"bush_a": {"box": [-0.74, -0.19, -0.78, 1.53, 1.27, 1.57], "make": "bush", "puffs": 4, "tones": ["34502c", "587a3a", "8ea450"]},
+	"bush_b": {"box": [-0.65, -0.16, -0.68, 1.34, 1.11, 1.38], "make": "bush", "puffs": 3, "tones": ["4e5a2e", "7e8440", "b0a254"]},
 	"bush_snow": {"box": [-0.74, -0.19, -0.78, 1.53, 0.95, 1.57], "make": "bush", "puffs": 4, "tones": ["8fa6b8", "c9d8e2", "f2f6fa"]},
 	"bush_burnt": {"box": [-0.65, -0.16, -0.68, 1.34, 0.95, 1.38], "make": "bush", "puffs": 3, "tones": ["453c44", "5e5258", "7a6a62"]},
 	"yucca_a": {"make": "yucca", "arms": 4, "tall": 5.4, "lean": 1.1, "thick": 0.42},
@@ -264,12 +264,12 @@ func _tube(rings: Array, sides: int, color: Color, kind: Shapes.Kind, rough := 0
 func _fir(info: Dictionary) -> void:
 	_limb([[Vector3.DOWN * 0.3, 0.30], [Vector3(0, 0.5, 0), 0.20], [Vector3(0, 4.0, 0), 0.11], [Vector3(0, 7.5, 0), 0.02]], 7, Color(info["bark"]), Shapes.Kind.BARK)
 	var tones: Array = info["tones"]
-	var tiers := int(info["tiers"]) * 2 + 1
+	var tiers := int(info["tiers"]) * 2 + 3
 	for k in tiers:
 		var t := float(k) / (tiers - 1)
 		var high := lerpf(1.7, 7.3, pow(t, 0.92))
 		var reach := lerpf(2.5, 0.55, pow(t, 0.85)) * _random.randf_range(0.93, 1.07)
-		var count := roundi(lerpf(10.0, 5.0, t))
+		var count := roundi(lerpf(13.0, 6.0, t))
 		var spin := _random.randf() * TAU
 		for i in count:
 			var turn := spin + TAU * (i + _random.randf_range(-0.2, 0.2)) / count
@@ -298,14 +298,14 @@ func _round(info: Dictionary) -> void:
 	for i in puffs:
 		var t := float(i) / (puffs - 1)
 		var turn := i * 2.4 + _random.randf() * 0.5
-		var out := lerpf(0.95, 0.0, t * t)
-		var at := Vector3(cos(turn) * out, lerpf(3.1, 6.0, t), sin(turn) * out) + bend * 1.3
+		var out: float = lerpf(1.0 if info.has("pale") else 1.75, 0.0, t * t)
+		var at := Vector3(cos(turn) * out, lerpf(3.1 if info.has("pale") else 3.4, 6.0, t), sin(turn) * out) + bend * 1.3
 		_tube([[Vector3(0, at.y - 1.5, 0) + bend, 0.09], [at, 0.04]], 4, bark, kind)
-		_clump(at, Vector3(1.25, 1.0, 1.25) * lerpf(1.0, 0.72, t) * _random.randf_range(0.9, 1.1), info["tones"], t, 12)
+		_clump(at, Vector3(1.25, 1.0, 1.25) * lerpf(1.0, 0.8, t) * _random.randf_range(0.9, 1.1), info["tones"], t, 13)
 
 
 func _bush(info: Dictionary) -> void:
-	var puffs: int = info["puffs"]
+	var puffs: int = info["puffs"] + 1
 	for i in puffs:
 		var turn := TAU * i / puffs + _random.randf()
 		_clump(Vector3(cos(turn), 0.55 + 0.3 * (i % 2), sin(turn)) * 0.55, Vector3(0.62, 0.55, 0.62) * _random.randf_range(0.85, 1.1), info["tones"], 0.3 + 0.4 * (i % 2), 7)

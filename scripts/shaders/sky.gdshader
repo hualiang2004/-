@@ -26,13 +26,13 @@ void sky() {
 	}
 	// 左右拉长、上下压扁的软云，底下暗一点，朝太阳的一边亮。
 	float round_way = atan(EYEDIR.x, EYEDIR.z) * 0.4774648; // 绕一圈正好三遍，接缝对得上
-	vec2 drift = vec2(round_way + TIME * 0.0004, up * 2.6 + 0.2);
-	float body = textureLod(noise, drift, 1.0).r * 0.72 + textureLod(noise, drift * vec2(3.0, 3.4), 1.0).g * 0.28;
+	vec2 drift = vec2(round_way + TIME * 0.0004, up * 1.5 + 0.2);
+	float body = textureLod(noise, drift, 1.0).r * 0.72 + textureLod(noise, drift * vec2(3.0, 2.6), 1.0).g * 0.28;
 	float below = textureLod(noise, drift - vec2(0.0, 0.035), 2.0).r;
 	float edge = 0.66 - cover * 0.28;
-	float mass = smoothstep(edge, edge + 0.20, body) * smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.45, 0.75, up));
+	float mass = smoothstep(edge, edge + 0.13, body) * smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.45, 0.75, up));
 	vec3 puff = mix(cloud, mix(cloud, middle, 0.65), smoothstep(-0.06, 0.10, below - body + 0.02));
-	c = mix(c, puff + disc * 0.10 * exp(-angle * 2.5), mass * 0.80);
+	c = mix(c, puff + disc * 0.10 * exp(-angle * 2.5), mass * 0.90);
 	c = mix(haze, c, smoothstep(0.0, 0.03, EYEDIR.y));
 	COLOR = c;
 }
