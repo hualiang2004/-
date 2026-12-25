@@ -5,31 +5,31 @@ extends Staging
 ## 摆在每一格最后，前面的编号不变，旧存档还对得上。
 
 ## 一样东西写成 [名字, 靠左还是靠右（-1 到 1）, 从后墙到前墙（0 到 1）, 朝向]。things 能搜能拆，每栋六到八件，装着补给的最多一件；
-## decor 只是看的，做法见 _DECOR。rooms 按隔法的顺序写：shop 是铺面、后左、后右，flat 是前左、后左、前右、后右，hall 是大间、小隔间。
+## floor 是地板颜色，不写是木地板。decor 只是看的，做法见 _DECOR。rooms 按隔法的顺序写：shop 是铺面、后左、后右，flat 是前左、后左、前右、后右，hall 是大间、小隔间。
 const KINDS: Dictionary[String, Dictionary] = {
 	"store": {"plan": "shop", "paint": Color(0.70, 0.27, 0.16), "paper": Color(0.84, 0.72, 0.52), "rooms": [
 		{"things": [["cabinet", -0.86, 0.0, 0], ["desk", 0.62, 0.05, 0], ["bookcase", 1.0, 0.45, -90]],
-			"decor": [["counter", -0.72, 0.42, 0], ["rack", -0.72, 0.84, 90], ["rack", -0.34, 0.84, 90], ["rack_down", 0.62, 0.80, 24], ["crates", 1.0, 0.98, 0]]},
+			"decor": [["counter", -0.72, 0.42, 0], ["rack", -0.95, 0.86, 90], ["rack", -0.36, 0.66, 90], ["rack", 0.30, 0.66, 90], ["rack", 0.30, 0.30, 90], ["rack_down", 0.72, 0.76, 24], ["crates", 1.0, 0.98, 0], ["crates", 0.98, 0.0, 0]]},
 		{"things": [["bed", -0.55, 0.0, 0], ["wardrobe", 0.72, 0.0, 0]], "decor": [["nightstand", 0.10, 0.0, 0], ["rug", 0.2, 0.6, 0]]},
 		{"things": [["sofa", -0.85, 0.30, 90], ["tv", 0.9, 0.55, -90]], "decor": [["coffee", -0.15, 0.40, 0], ["rug", 0.0, 0.4, 0]]}]},
-	"diner": {"plan": "shop", "paint": Color(0.20, 0.44, 0.46), "paper": Color(0.80, 0.80, 0.70), "rooms": [
+	"diner": {"floor": Color(0.62, 0.60, 0.54), "plan": "shop", "paint": Color(0.20, 0.44, 0.46), "paper": Color(0.80, 0.80, 0.70), "rooms": [
 		{"things": [["table", 0.62, 0.30, 0], ["chair", 0.62, 0.58, 180], ["trash", 1.0, 0.0, 0]],
-			"decor": [["counter", -0.62, 0.30, 0], ["stools", -0.62, 0.50, 0], ["booth", -0.92, 0.94, 90], ["booth", 0.86, 0.92, 90], ["menu", -0.5, 0.0, 0]]},
+			"decor": [["counter", -0.62, 0.30, 0], ["stools", -0.62, 0.50, 0], ["booth", -1.0, 0.98, 0], ["booth", -0.52, 0.98, 0], ["booth", 0.55, 0.98, 0], ["booth", 1.0, 0.98, 0], ["booth", 1.0, 0.52, 0], ["menu", 0.0, 0.0, 0], ["plant", -1.0, 0.0, 0]]},
 		{"things": [["stove", -0.5, 0.0, 0], ["fridge", 0.7, 0.0, 0], ["sink", 0.1, 0.0, 0]], "decor": [["kitchen", -1.0, 0.65, 90]]},
 		{"things": [["desk", 0.95, 0.2, -90]], "decor": [["crates", -0.9, 0.05, 0], ["crates", -0.9, 0.62, 30]]}]},
-	"laundry": {"plan": "shop", "paint": Color(0.36, 0.54, 0.66), "paper": Color(0.74, 0.80, 0.80), "rooms": [
+	"laundry": {"floor": Color(0.56, 0.64, 0.64), "plan": "shop", "paint": Color(0.36, 0.54, 0.66), "paper": Color(0.74, 0.80, 0.80), "rooms": [
 		{"things": [["washer", -1.0, 0.40, 90], ["washer", -1.0, 0.62, 90], ["bench", 0.30, 0.55, 90], ["chair", 0.95, 0.75, -90]],
-			"decor": [["machines", -0.72, 0.0, 0], ["machines", 0.66, 0.0, 0], ["basket", 0.0, 0.30, 0], ["basket", 0.62, 0.86, 0]]},
+			"decor": [["machines", 0.0, 0.0, 0], ["machines", -0.28, 0.42, 0], ["machines", -0.28, 0.50, 180], ["machines", 1.0, 0.36, -90], ["basket", 0.10, 0.62, 0], ["plant", 1.0, 1.0, 0], ["basket", 0.62, 0.86, 0]]},
 		{"things": [["cabinet", -0.4, 0.0, 0], ["wardrobe", 0.6, 0.0, 0]], "decor": [["rug", 0.0, 0.5, 0]]},
 		{"things": [["sink", 0.95, 0.35, -90], ["trash", -0.9, 0.05, 0]], "decor": [["crates", 0.5, 0.05, 0]]}]},
 	"books": {"plan": "shop", "paint": Color(0.40, 0.30, 0.44), "paper": Color(0.70, 0.60, 0.46), "rooms": [
 		{"things": [["bookcase", -1.0, 0.35, 90], ["bookcase", 1.0, 0.35, -90], ["sofa", 0.42, 0.52, 180], ["desk", -0.66, 0.02, 0]],
-			"decor": [["books", -0.35, 0.86, 90], ["books", 0.86, 0.94, 0], ["rug", 0.42, 0.40, 0], ["plant", 1.0, 0.0, 0]]},
+			"decor": [["books", -0.60, 0.72, 90], ["books", -0.30, 0.72, -90], ["books", 0.86, 0.94, 0], ["books", 0.0, 0.0, 0], ["rug", 0.42, 0.40, 0], ["coffee", 0.42, 0.34, 0], ["plant", 1.0, 0.0, 0]]},
 		{"things": [["bookcase", 0.3, 0.0, 0], ["chair", -0.4, 0.45, 40]], "decor": [["books", -1.0, 0.6, 90]]},
 		{"things": [["cabinet", 0.85, 0.0, 0]], "decor": [["crates", -0.9, 0.1, 0], ["coffee", 0.2, 0.55, 0]]}]},
-	"barber": {"plan": "shop", "paint": Color(0.62, 0.20, 0.22), "paper": Color(0.86, 0.80, 0.70), "rooms": [
+	"barber": {"floor": Color(0.44, 0.40, 0.42), "plan": "shop", "paint": Color(0.62, 0.20, 0.22), "paper": Color(0.86, 0.80, 0.70), "rooms": [
 		{"things": [["sink", -1.0, 0.18, 90], ["bench", 1.0, 0.62, -90], ["fan", 0.92, 0.05, 0]],
-			"decor": [["mirror", -1.0, 0.42, 90], ["mirror", -1.0, 0.68, 90], ["mirror", -1.0, 0.94, 90], ["stool", -0.52, 0.42, 0], ["stool", -0.52, 0.68, 0], ["stool", -0.52, 0.94, 0], ["plant", 1.0, 1.0, 0]]},
+			"decor": [["mirror", -1.0, 0.42, 90], ["mirror", -1.0, 0.68, 90], ["mirror", -1.0, 0.94, 90], ["stool", -0.52, 0.42, 0], ["stool", -0.52, 0.68, 0], ["stool", -0.52, 0.94, 0], ["counter", 0.22, 0.42, 0], ["coffee", 0.62, 0.72, 90], ["plant", 1.0, 1.0, 0], ["plant", 0.0, 0.0, 0]]},
 		{"things": [["bed", -0.7, 0.0, 0], ["cabinet", 0.7, 0.0, 0]], "decor": [["rug", 0.2, 0.55, 0]]},
 		{"things": [["tv", 0.9, 0.5, -90], ["sofa", -0.9, 0.45, 90]], "decor": [["coffee", -0.1, 0.5, 0]]}]},
 	"home": {"plan": "flat", "paint": Color(0.52, 0.44, 0.30), "paper": Color(0.82, 0.74, 0.58), "rooms": [
@@ -47,20 +47,20 @@ const KINDS: Dictionary[String, Dictionary] = {
 		{"things": [["bed", -0.9, 0.0, 0], ["sink", 0.75, 0.0, 0]], "decor": [["rug", 0.1, 0.6, 0], ["nightstand", -0.25, 0.0, 0]]},
 		{"things": [["cabinet", 1.0, 0.30, -90], ["sofa", 0.2, 0.0, 0]], "decor": [["counter", 0.2, 0.62, 0]]},
 		{"things": [["bed", 0.9, 0.0, 0]], "decor": [["rug", -0.1, 0.6, 0], ["nightstand", 0.2, 0.0, 0], ["suit", -0.7, 0.0, 0]]}]},
-	"clinic": {"plan": "flat", "paint": Color(0.80, 0.82, 0.80), "paper": Color(0.70, 0.80, 0.76), "rooms": [
+	"clinic": {"floor": Color(0.62, 0.68, 0.64), "plan": "flat", "paint": Color(0.80, 0.82, 0.80), "paper": Color(0.70, 0.80, 0.76), "rooms": [
 		{"things": [["bench", -1.0, 0.35, 90], ["bench", -1.0, 0.92, 90]], "decor": [["plant", 0.9, 0.0, 0], ["coffee", 0.1, 0.5, 0]]},
 		{"things": [["bed", -0.8, 0.0, 0], ["sink", 0.7, 0.0, 0]], "decor": [["screen", 0.05, 0.25, 90]]},
 		{"things": [["medcab", 1.0, 0.25, -90], ["desk", 0.1, 0.02, 0]], "decor": [["files", 1.0, 0.72, -90]]},
 		{"things": [["bed", 0.8, 0.0, 0]], "decor": [["screen", -0.05, 0.25, 90], ["basket", -0.8, 0.0, 0]]}]},
-	"garage": {"plan": "hall", "paint": Color(0.88, 0.62, 0.16), "paper": Color(0.62, 0.60, 0.56), "rooms": [
+	"garage": {"floor": Color(0.46, 0.44, 0.41), "plan": "hall", "paint": Color(0.88, 0.62, 0.16), "paper": Color(0.62, 0.60, 0.56), "rooms": [
 		{"things": [["toolbox", -1.0, 0.12, 90], ["tires", -1.0, 0.34, 0], ["barrel", -0.45, 0.0, 0], ["cones", 0.95, 0.94, 0]],
 			"decor": [["wreck", 0.1, 0.55, 14], ["workbench", -1.0, 0.72, 90], ["oil", 0.2, 0.62, 0]]},
 		{"things": [["desk", 0.5, 0.0, 0], ["chair", 0.4, 0.5, 180]], "decor": [["files", -0.8, 0.0, 0]]}]},
-	"depot": {"plan": "hall", "paint": Color(0.36, 0.42, 0.36), "paper": Color(0.60, 0.58, 0.52), "rooms": [
+	"depot": {"floor": Color(0.50, 0.47, 0.42), "plan": "hall", "paint": Color(0.36, 0.42, 0.36), "paper": Color(0.60, 0.58, 0.52), "rooms": [
 		{"things": [["pallet", -0.9, 0.04, 0], ["pallet", -0.15, 0.52, 8], ["shelf", 1.0, 0.62, -90], ["trash", 1.0, 1.0, 0]],
-			"decor": [["tall_rack", -1.0, 0.45, 90], ["tall_rack", -1.0, 0.86, 90], ["crates", 0.28, 0.60, 20], ["crates", -0.35, 0.0, 0]]},
+			"decor": [["tall_rack", -1.0, 0.45, 90], ["tall_rack", -1.0, 0.86, 90], ["tall_rack", -0.50, 0.45, 90], ["tall_rack", 0.52, 0.70, 90], ["crates", 0.28, 0.42, 20], ["crates", -0.35, 0.0, 0], ["crates", 0.85, 0.94, 0]]},
 		{"things": [["desk", 0.6, 0.0, 0], ["bench", 1.0, 0.8, -90]], "decor": [["files", -0.8, 0.0, 0]]}]},
-	"gym": {"plan": "hall", "paint": Color(0.18, 0.36, 0.60), "paper": Color(0.66, 0.70, 0.74), "rooms": [
+	"gym": {"floor": Color(0.36, 0.38, 0.40), "plan": "hall", "paint": Color(0.18, 0.36, 0.60), "paper": Color(0.66, 0.70, 0.74), "rooms": [
 		{"things": [["dumbbells", -1.0, 0.22, 90], ["dumbbells", -1.0, 0.52, 90], ["bench", 0.15, 0.48, 0], ["fan", 0.95, 0.96, 0]],
 			"decor": [["treadmill", -0.75, 0.90, 180], ["treadmill", -0.42, 0.90, 180], ["bag", 0.55, 0.62, 0], ["mats", -0.2, 0.25, 0]]},
 		{"things": [["locker", 0.2, 0.0, 0], ["sink", 0.95, 0.35, -90]], "decor": [["basket", -0.9, 0.0, 0]]}]},
@@ -106,6 +106,7 @@ var _half: float
 var _long: float
 var _paper: Color
 var _sign: Color
+var _ground: Color
 
 
 func _init(plan: ZonePlan) -> void:
@@ -138,6 +139,7 @@ func _open(facade: ZonePlan.Facade, info: Array) -> void:
 	var kind := KINDS[info[2]]
 	_paper = kind["paper"]
 	_sign = kind["paint"]
+	_ground = kind.get("floor", _S.WOOD)
 	_shopfront(kind["plan"] != "flat", facade.color)
 	# 屋里的零碎另外收着，走近了才画。
 	var kept := _plan.details.size()
@@ -162,7 +164,7 @@ func _open(facade: ZonePlan.Facade, info: Array) -> void:
 ## 前面一间铺子，后面两间，各有一扇门。
 func _shop(wall: Color) -> Array[Rect2]:
 	var back := -_long * 0.54
-	_shell(wall, _S.WOOD, 0.0)
+	_shell(wall, 0.0)
 	_plan._wall_line(Vector2(-_half, back), Vector2(_half, back), [[_half * 0.62, 1.5, "door"], [_half * 1.5, 1.5, "door"]], _paper)
 	_plan._wall_line(Vector2(-0.6, -_long), Vector2(-0.6, back), [], _paper)
 	return [_room(-_half, back, _half, 0.0), _room(-_half, -_long, -0.6, back), _room(-0.6, -_long, _half, back)]
@@ -172,7 +174,7 @@ func _shop(wall: Color) -> Array[Rect2]:
 func _flat(wall: Color) -> Array[Rect2]:
 	const LANE := 1.0
 	var middle := -_long * 0.5
-	_shell(wall, _S.WOOD, -0.95)
+	_shell(wall, -0.95)
 	for side: float in [-1.0, 1.0]:
 		_plan._wall_line(Vector2(side * LANE, -_long), Vector2(side * LANE, 0), [[_long * 0.5 - 2.6, 1.5, "door"], [_long * 0.5 + 1.1, 1.5, "door"]], _paper)
 		_plan._wall_line(Vector2(minf(side * LANE, side * _half), middle), Vector2(maxf(side * LANE, side * _half), middle), [], _paper)
@@ -183,7 +185,7 @@ func _flat(wall: Color) -> Array[Rect2]:
 func _hall(wall: Color) -> Array[Rect2]:
 	var x := _half * 0.22
 	var z := -_long * 0.62
-	_shell(wall, _S.CONCRETE.darkened(0.2), -_half * 0.45)
+	_shell(wall, -_half * 0.45)
 	_plan._wall_line(Vector2(x, z), Vector2(_half, z), [[0.6, 1.5, "door"]], _paper)
 	_plan._wall_line(Vector2(x, -_long), Vector2(x, z), [], _paper)
 	return [Rect2(-_half + _WALL, -_long + _WALL, _half * 2.0 - _WALL * 2.0, _long - _WALL * 2.0), _room(x, -_long, _half, z)]
@@ -195,9 +197,9 @@ func _room(left: float, back: float, right: float, front: float) -> Rect2:
 
 
 ## 四面墙、地板和天花板。后墙从 gap 往右留一个豁口，免得被堵在里面。
-func _shell(wall: Color, floor_tone: Color, gap: float) -> void:
+func _shell(wall: Color, gap: float) -> void:
 	var area := Rect2(-_half, -_long, _half * 2.0, _long)
-	_plan._floor(area, floor_tone)
+	_plan._floor(area, _ground)
 	_plan._wall_line(Vector2(-_half, 0), Vector2(_half, 0), [[0.9, _half - 2.7, "window"], [_half - 0.9, 1.8, "door"], [_half + 1.8, _half - 2.7, "window"]], wall)
 	_plan._wall_line(Vector2(-_half, -_long), Vector2(_half, -_long), [[_half + gap, 2.0, "gap"]], wall)
 	for side: float in [-1.0, 1.0]:
