@@ -9,7 +9,9 @@ const _SHRINK := 0.062
 const _NEAR := 1000.0
 const _FAR := 2650.0
 const _SPOKES := 256
-const _RINGS := 13
+const _RINGS := 20
+## 最近一层山脊上有多少棵松树。
+const _PINES := 900
 
 ## 城里还在烧的几处，世界坐标的 x、z 和烟有多高。
 const _FIRES: Array[Vector3] = [Vector3(-118, 214, 300), Vector3(96, 60, 240), Vector3(150, 250, 340), Vector3(-150, 20, 210)]
@@ -18,6 +20,8 @@ static var _paint: ShaderMaterial
 static var _smoke_paint: ShaderMaterial
 
 var _noise := FastNoiseLite.new()
+## 圆山的起伏，比主峰平滑。
+var _smooth := FastNoiseLite.new()
 
 
 func _ready() -> void:
@@ -26,7 +30,11 @@ func _ready() -> void:
 	_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_noise.fractal_octaves = 4
 	_noise.fractal_gain = 0.42
-	for pair: Array in [[_mountains(), paint()], [_skyline(), paint()], [_smoke(), smoke_paint()]]:
+	_smooth.seed = 23
+	_smooth.frequency = 0.0021
+	_smooth.fractal_octaves = 2
+	_smooth.fractal_gain = 0.3
+	for pair: Array in [[_mountains(), paint()], [_pines(), paint()], [_skyline(), paint()], [_smoke(), smoke_paint()]]:
 		var part := Shapes.add_mesh(self, pair[0])
 		part.material_override = pair[1]
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -71,7 +79,7 @@ func _process(_delta: float) -> void:
 	_smoke_paint.set_shader_parameter("eye", eye)
 
 
-## 一圈山：北边和东北最高，有积雪；西边是林子覆盖的山；南边隔着江，只有低低的丘陵。
+## 一圈山，三层：最近是圆圆的矮山，中间一层高一些、也是圆的，最远才是主峰。北边和东北最高；南边隔着江，都低一些。
 func _mountains() -> ArrayMesh:
 	var center := WorldMap.bounds().get_center()
 	var points := PackedVector3Array()
@@ -111,14 +119,55 @@ func _height(at: Vector2, center: Vector2) -> float:
 	var out := off.length()
 	var way := off / out
 	var north := smoothstep(-0.55, 0.9, -way.y)
-	var peak := lerpf(110.0, 400.0, north) + 80.0 * maxf(0.0, way.x) * north
+	# 圆山看着像一个个馒头：山脊的位置里外错开，高低顺着方向慢慢变。
+	var near := _round_hill(out, _NEAR + 150.0 + 70.0 * _smooth.get_noise_2dv(way * 1900.0), 250.0) * (70.0 + 150.0 * _swell(way * 1300.0)) * lerpf(0.7, 1.0, north)
+	var middle := _round_hill(out, _NEAR + 620.0 + 110.0 * _smooth.get_noise_2dv(way * 1500.0 + Vector2(4000, 0)), 420.0) * (150.0 + 260.0 * _swell(way * 1700.0 + Vector2(0, 7000))) * lerpf(0.6, 1.0, north)
 	var ridge := _noise.get_noise_2dv(at) * 0.5 + 0.5
-	var hills := _noise.get_noise_2dv(at * 2.3 + Vector2(5000, 0)) * 0.5 + 0.5
-	# 近处一道矮的林子山，再往外是主峰。
-	var swell := Hill.rough(at * 0.11) * 0.5 + 0.5
-	var low := smoothstep(_NEAR, _NEAR + 210.0, out) * (46.0 + 70.0 * hills + 90.0 * swell)
-	var high := smoothstep(_NEAR + 420.0, _NEAR + 1200.0, out) * peak * (0.16 + 1.0 * pow(ridge, 1.35))
-	return low * lerpf(1.0, 0.45, smoothstep(_NEAR + 260.0, _NEAR + 640.0, out)) + high
+	var peak := lerpf(130.0, 430.0, north) + 80.0 * maxf(0.0, way.x) * north
+	var high := smoothstep(_NEAR + 800.0, _NEAR + 1400.0, out) * peak * (0.30 + 0.85 * pow(ridge, 1.35))
+	return maxf(maxf(near, middle), high)
+
+
+## 从山脚到山脊再下来，1 是山脊。
+static func _round_hill(out: float, crest: float, half: float) -> float:
+	return smoothstep(0.0, 1.0, 1.0 - absf(out - crest) / half)
+
+
+func _swell(at: Vector2) -> float:
+	return clampf(_smooth.get_noise_2dv(at) * 0.9 + 0.45, 0.0, 1.0)
+
+
+## 最近一层圆山的脊上，一丛丛松树的剪影。顶点色的绿是 1，着色器好认。
+func _pines() -> ArrayMesh:
+	var center := WorldMap.bounds().get_center()
+	var random := RandomNumberGenerator.new()
+	random.seed = 12
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var corners := PackedInt32Array()
+	for i in _PINES:
+		var way := Vector2.from_angle(random.randf() * TAU)
+		# 有的地方密，有的地方光。
+		if _smooth.get_noise_2dv(way * 2600.0 + Vector2(900, 900)) < random.randf_range(-0.35, 0.25):
+			continue
+		var crest := _NEAR + 150.0 + 70.0 * _smooth.get_noise_2dv(way * 1900.0)
+		var at := center + way * (crest + random.randf_range(-90.0, 12.0))
+		var foot := Vector3(at.x, _height(at, center) - 3.0, at.y)
+		var tall := random.randf_range(20.0, 44.0)
+		for tier: Vector2 in [Vector2(0.10, 0.20), Vector2(0.42, 0.14)]:
+			var first := points.size()
+			for spoke in 5:
+				var side := Vector2.from_angle(TAU * spoke / 5.0) * tall * tier.y
+				points.append(foot + Vector3(side.x, tall * tier.x, side.y))
+				normals.append(Vector3(side.x, 0.4 * tall, side.y).normalized())
+				colors.append(Color(0, 1, 0, 1))
+			points.append(foot + Vector3.UP * tall * (tier.x + 0.58))
+			normals.append(Vector3.UP)
+			colors.append(Color(0, 1, 0, 1))
+			for spoke in 5:
+				corners.append_array([first + spoke, first + 5, first + (spoke + 1) % 5])
+	return _surface(points, normals, colors, corners, PackedVector2Array())
 
 
 ## 从城外回头看，城区的楼连成一片剪影。走进城里就看不见了，换成真的楼。

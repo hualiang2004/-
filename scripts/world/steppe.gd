@@ -13,7 +13,7 @@ const _SPACE := Rect2(60, -375, 120, 300)
 ## 四周多宽以内慢慢落回平地。
 const _RIM := 30.0
 const _WHITE := Color(0.88, 0.86, 0.80)
-const _BLUE := Color(0.36, 0.52, 0.66)
+const _BLUE := Color(0.50, 0.59, 0.65)
 const _CREAM := Color(0.80, 0.72, 0.58)
 const _ROOF := Color(0.42, 0.31, 0.22)
 const _POST := Color(0.44, 0.34, 0.25)
@@ -21,9 +21,9 @@ const _POST := Color(0.44, 0.34, 0.25)
 ## 大的坡：[中心, 半径, 多高]，都是缓而长的。
 const _MOUNDS: Array[Array] = [
 	[Vector2(126, -212), 52.0, 5.6], [Vector2(136, -322), 48.0, 5.0], [Vector2(92, -272), 34.0, 2.8], [Vector2(104, -118), 36.0, 2.2]]
-## 木屋：[中心, 朝向的角度, 外墙, 山墙, 哪一种布置]。0 度朝南。
+## 木屋：[中心, 朝向的角度, 外墙, 山墙, 哪一种布置]。0 度朝南，墙是正方块，只能朝四个正方向。
 const HOUSES: Array[Array] = [
-	[Vector2(126, -214), -28.0, _BLUE, _WHITE, 0], [Vector2(140, -324), 200.0, _CREAM, _CREAM, 1], [Vector2(86, -116), 60.0, _WHITE, _CREAM, 2]]
+	[Vector2(126, -214), -90.0, _BLUE, _WHITE, 0], [Vector2(140, -324), 0.0, _CREAM, _CREAM, 1], [Vector2(98, -120), 180.0, _WHITE, _CREAM, 2]]
 ## 屋子周围多大一圈是平的，再往外多远接回坡面。
 const _PAD := 8.5
 const _SKIRT := 20.0
@@ -32,14 +32,14 @@ const TRACKS: Array[Array] = [
 	[Vector3(5, -160, 4.4), Vector3(34, -161, 4.0), Vector3(62, -157, 3.6), Vector3(84, -168, 4.6), Vector3(97, -188, 3.4), Vector3(103, -208, 3.8),
 		Vector3(96, -232, 4.8), Vector3(101, -256, 3.4), Vector3(118, -276, 3.8), Vector3(122, -300, 4.4), Vector3(108, -330, 3.4), Vector3(84, -344, 3.0), Vector3(62, -346, 2.4)],
 	[Vector3(84, -168, 3.4), Vector3(108, -160, 3.4), Vector3(132, -168, 3.0), Vector3(158, -158, 3.2), Vector3(178, -160, 2.6)],
-	[Vector3(103, -208, 3.0), Vector3(110, -204, 3.4), Vector3(117, -203, 4.6)],
-	[Vector3(122, -300, 3.0), Vector3(130, -309, 3.4), Vector3(135, -313, 4.4)],
-	[Vector3(84, -168, 3.0), Vector3(80, -144, 2.8), Vector3(90, -125, 3.6)]]
+	[Vector3(102, -220, 3.0), Vector3(109, -216, 3.4), Vector3(117, -214, 5.0)],
+	[Vector3(122, -300, 3.0), Vector3(130, -309, 3.4), Vector3(139, -314, 5.0)],
+	[Vector3(84, -168, 3.0), Vector3(86, -148, 2.8), Vector3(97, -131, 5.0)]]
 ## 大树丛：[中心, 几棵]。留开沙地和屋子前面的视野。
 const _GROVES: Array[Array] = [
 	[Vector2(112, -186), 4], [Vector2(142, -196), 3], [Vector2(150, -226), 4], [Vector2(82, -210), 3], [Vector2(76, -246), 4], [Vector2(120, -250), 3],
 	[Vector2(156, -264), 5], [Vector2(92, -302), 4], [Vector2(152, -300), 3], [Vector2(118, -344), 4], [Vector2(80, -366), 3], [Vector2(164, -346), 3],
-	[Vector2(136, -142), 5], [Vector2(168, -186), 3], [Vector2(70, -128), 3], [Vector2(112, -100), 4], [Vector2(158, -108), 4], [Vector2(72, -182), 2]]
+	[Vector2(136, -142), 5], [Vector2(168, -186), 3], [Vector2(70, -128), 3], [Vector2(118, -102), 4], [Vector2(158, -108), 4], [Vector2(72, -182), 2]]
 
 static var _broad: FastNoiseLite
 static var _patch: FastNoiseLite
@@ -313,17 +313,17 @@ func _roof(area: Rect2, wall: Color, base: float) -> void:
 	for hand: float in [-1.0, 1.0]:
 		var turn := Basis(Vector3.RIGHT, angle * hand)
 		var down := turn * Vector3(0, 0, hand)
-		var ridge := Vector3(center.x, base + rise + 0.10, center.y)
+		var ridge := Vector3(center.x, base + rise + 0.22, center.y)
 		parts.append([ridge + down * long * 0.5, Vector3(area.size.x + 1.0, 0.13, long), _ROOF, _S.SLAB, turn])
 		# 一排排叠着的木瓦，每排深浅不同，缺了几块。
 		for i in 7:
 			parts.append([ridge + down * long * (i + 0.62) / 7.0 + turn * Vector3(0, 0.085, 0), Vector3(area.size.x + 1.04, 0.05, long / 7.0 - 0.10), _ROOF.lightened(0.05 * (i % 3)), _S.SLAB, turn])
 		for end: float in [-1.0, 1.0]:
-			parts.append([ridge + down * long * 0.5 + Vector3(end * (area.size.x * 0.5 + 0.48), -0.10, 0), Vector3(0.10, 0.26, long), _WHITE.darkened(0.08), _S.SLAB, turn])
+			parts.append([ridge + down * long * 0.5 + Vector3(end * (area.size.x * 0.5 + 0.48), -0.12, 0), Vector3(0.10, 0.34, long), _WHITE.darkened(0.08), _S.SLAB, turn])
 	for end: float in [-1.0, 1.0]:
-		for i in 9:
-			var wide := (half * 2.0) * (1.0 - (i + 0.5) / 9.0)
-			parts.append([Vector3(center.x + end * area.size.x * 0.5, base + rise * (i + 0.5) / 9.0, center.y), Vector3(0.22, rise / 9.0 + 0.01, wide), wall, _S.SLAB])
+		for i in 14:
+			var wide := (half * 2.0) * (1.0 - i / 14.0)
+			parts.append([Vector3(center.x + end * area.size.x * 0.5, base + rise * (i + 0.5) / 14.0, center.y), Vector3(0.24, rise / 14.0 + 0.01, wide), wall, _S.SLAB])
 		# 阁楼的小窗。
 		parts.append([Vector3(center.x + end * (area.size.x * 0.5 + 0.10), base + rise * 0.36, center.y), Vector3(0.10, 0.86, 0.80), _S.GLASS.darkened(0.3), _S.SLAB])
 		for z: float in [-0.46, 0.46]:
@@ -343,8 +343,8 @@ func _porch(area: Rect2, tall: float) -> void:
 	_part(Vector3(0, 0.07, front + DEEP * 0.5 + 0.12), Vector3(wide, 0.14, DEEP), _S.WOOD.darkened(0.2))
 	for i in 5:
 		_part(Vector3(0, 0.15, front + 0.35 + i * 0.44), Vector3(wide, 0.03, 0.38), _S.WOOD.darkened(0.06 * (i % 3)))
-	for i in 5:
-		var x := (i / 4.0 - 0.5) * (wide - 0.3)
+	for i in 4:
+		var x := (i / 3.0 - 0.5) * (wide - 0.3)
 		_part(Vector3(x, 1.25, front + DEEP - 0.05), Vector3(0.17, 2.5, 0.17), _POST, _S.BOX)
 		_wall(Vector3(x, 1.0, front + DEEP - 0.05), Vector3(0.17, 2.0, 0.17), _POST, false)
 	_part(Vector3(0, 2.46, front + DEEP - 0.05), Vector3(wide, 0.20, 0.18), _POST.darkened(0.1), _S.BOX)
