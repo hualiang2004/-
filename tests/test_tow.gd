@@ -246,7 +246,7 @@ func _test_big_parts() -> void:
 	await _use_big("big_gen", false, "5 级车拉不动大发电机")
 	main.battle.clear()
 	await _use_big("cooler", true, "装上冷却机")
-	_check(Quests.hauling(state) == "cooler" and main.battle.hunting_count() >= 3, "装车的动静引来 %d 只丧尸" % main.battle.hunting_count())
+	_check(Quests.hauling(state) == "cooler" and main.battle.hunting_count() >= 5, "装车的动静引来 %d 只丧尸" % main.battle.hunting_count())
 	await _use_big("gen_pad", false, "冷却机接不到发电机的位置上")
 	await _use_big("cooler_pad", true, "冷却机接到合成机上")
 	for id: String in ["plan_fire", "wreck_fire"]:

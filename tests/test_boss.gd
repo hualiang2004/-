@@ -251,6 +251,16 @@ func _move(boss: Boss, smart: bool) -> void:
 	_push_stick(way if gap > reach else Vector3.ZERO)
 
 
+## 往后退；背后顶着东西就从旁边绕，免得贴着墙白挨打。
+func _way_back(back: Vector3) -> Vector3:
+	var me := main.player.position
+	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.4, -1.4]:
+		var way := back.rotated(Vector3.UP, turn)
+		if main.world.grid.is_free(me + way * 0.8) and main.world.grid.is_free(me + way * 1.6):
+			return way
+	return back
+
+
 func _tree_near(at: Vector3) -> Vector3:
 	var best := at
 	var nearest := INF
@@ -273,4 +283,4 @@ func _dodge(boss: Boss, way: Vector3, gap: float) -> void:
 			_hold_attack(gap < main.state.weapon().reach())
 			_push_stick(way if gap > main.state.weapon().reach() - 0.3 else Vector3.ZERO)
 		_:
-			_push_stick(-way)
+			_push_stick(_way_back(-way))

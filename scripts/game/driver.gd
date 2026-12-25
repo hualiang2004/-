@@ -31,7 +31,7 @@ const _CLEAR_AHEAD: Array[float] = [3.0, 6.0, 9.0, 12.0]
 const _BACK_SECONDS := 1.8
 const _BACK_TRIES := 2
 ## 车最多能停在多陡的坡上，单位是度。再陡就上不去。人能走的见 Relief.STEEP。
-const TOO_STEEP := 30.0
+const TOO_STEEP := 35.0
 ## 上坡最多慢几成；快到上不去的地方时，每秒减这么多速度，慢慢停下。
 const _CLIMB_DRAG := 0.45
 const _EASE_OFF := 14.0
