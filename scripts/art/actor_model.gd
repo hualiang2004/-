@@ -146,6 +146,7 @@ var _moving := false
 static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
+static var _edge := Vector3.ZERO
 ## 换下几块以后的网格，按谁换下了哪几块存着。
 static var _bare: Dictionary[String, ArrayMesh] = {}
 static var _flash_material: ShaderMaterial
@@ -197,6 +198,7 @@ func set_look(look: String) -> void:
 		# 一次只有一只，材质自己拿一份，亮度和伤口才能单独变。
 		var paint: ShaderMaterial = _paint(title).duplicate()
 		paint.shader = preload("res://scripts/shaders/boss.gdshader")
+		_paints["boss"] = paint
 		_mesh.material_override = paint
 		hurt(0)
 
@@ -206,8 +208,16 @@ static func _paint(title: String) -> ShaderMaterial:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scripts/shaders/person.gdshader")
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
+		paint.set_shader_parameter("edge", _edge)
 		_paints[title] = paint
 	return _paints[title]
+
+
+## 人物轮廓上的天光，SkyLight 换天色时改。
+static func show_light(edge: Color) -> void:
+	_edge = Vector3(edge.r, edge.g, edge.b)
+	for paint: ShaderMaterial in _paints.values():
+		paint.set_shader_parameter("edge", _edge)
 
 
 ## 穿上防具，编号和 scripts/core/gear.gd 的 Gear.ARMOR 一致，空的就是不穿。只有主角的身材合适，变成丧尸时先收起来，变回来还穿着。
