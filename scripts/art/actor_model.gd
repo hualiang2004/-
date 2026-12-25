@@ -10,20 +10,21 @@ const HIT_AT := 0.45
 ## models 是模型，有几个就随机挑一个；walk 是慢走和快走的动作，shift 是从慢走换到快走的速度；
 ## claws 是空手时怎么打；stoop 是驼背多少，tilt 是歪头多少；reach 是伸手时左右胳膊各往下垂多少；
 ## tuck 是胳膊往里收多少，胖子要撑开；halt 是急停的动作；carry 是拿着武器跑时右胳膊的动作；beast 是四条腿的。
+## undead 是普通丧尸，动作自带歪斜和胳膊，见 _UNDEAD；grasp 是伸手的架势压过动作里的胳膊几成。
 const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "halt": "halt", "carry": "tote", "tuck": 0.0},
 	"lin": {"models": ["lin"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"can": {"models": ["can"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
-	"zombie_hero": {"models": ["zombie_hero"], "walk": ["shamble", "run"], "shift": Vector2(1.6, 3.0), "claws": ["slash", "claw"], "stoop": 0.16, "tilt": 0.12, "reach": Vector2(0.30, 0.10)},
-	"walker": {"models": ["walker", "walker_b"], "walk": ["shamble", "lurch"], "claws": ["claw", "slash"], "stoop": 0.12, "tilt": 0.30, "reach": Vector2(0.12, 0.34)},
-	"worker": {"models": ["worker"], "walk": ["shamble", "lurch"], "claws": ["chop", "claw"], "stoop": 0.16, "tilt": -0.20, "reach": Vector2(1.60, 0.10)},
-	"runner": {"models": ["runner"], "walk": ["lurch", "run"], "shift": Vector2(1.2, 2.4), "claws": ["claw", "slash"], "stoop": 0.34, "reach": Vector2(0.55, 0.40)},
-	"spitter": {"models": ["spitter"], "walk": ["shamble", "lurch"], "claws": ["slash"], "stoop": 0.30, "tilt": 0.14, "reach": Vector2(1.90, 1.50)},
-	"screamer": {"models": ["screamer"], "walk": ["shamble", "lurch"], "claws": ["claw"], "stoop": 0.05, "tilt": -0.38, "reach": Vector2(0.55, 0.95)},
-	"bomber": {"models": ["bomber"], "walk": ["stomp", "stomp"], "claws": ["claw"], "stoop": -0.06, "tilt": 0.16, "reach": Vector2(0.60, 0.70), "tuck": 0.05},
-	"riot": {"models": ["riot"], "walk": ["shamble", "stomp"], "claws": ["chop", "slash"], "stoop": 0.10, "reach": Vector2(0.45, 1.30), "tuck": 0.08},
-	"fat": {"models": ["fat"], "walk": ["stomp", "stomp"], "claws": ["claw", "slash"], "stoop": -0.05, "tilt": 0.10, "reach": Vector2(0.80, 0.55), "tuck": -0.12},
-	"brute": {"models": ["brute"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.12, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
+	"zombie_hero": {"models": ["zombie_hero"], "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
+	"walker": {"models": ["walker", "walker_b"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
+	"worker": {"models": ["worker"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
+	"runner": {"models": ["runner"], "undead": true, "walk": ["z_chase", "z_sprint"], "shift": Vector2(1.4, 2.6), "claws": ["z_swipe", "z_swipe_m", "z_grab"], "grasp": 0.15, "reach": Vector2(0.55, 0.40)},
+	"spitter": {"models": ["spitter"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_swipe"], "stoop": 0.16, "grasp": 0.6, "reach": Vector2(1.90, 1.50)},
+	"screamer": {"models": ["screamer"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab"], "stoop": -0.10, "tilt": -0.26, "grasp": 0.2, "reach": Vector2(0.55, 0.95)},
+	"bomber": {"models": ["bomber"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab"], "stoop": -0.10, "tilt": 0.10, "grasp": 0.3, "reach": Vector2(0.60, 0.70)},
+	"riot": {"models": ["riot"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["chop", "z_swipe"], "grasp": 0.45, "reach": Vector2(0.45, 1.30)},
+	"fat": {"models": ["fat"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab", "z_swipe"], "stoop": -0.24, "grasp": 0.0, "tuck": -0.10},
+	"brute": {"models": ["brute"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_swipe", "z_swipe_m"], "stoop": 0.06, "grasp": 0.0, "tuck": -0.12},
 	"wolf": {"models": ["wolf"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
 	"captain": {"models": ["captain"], "walk": ["shamble", "stomp"], "claws": ["bash"], "stoop": 0.10, "tuck": 0.08, "reach": Vector2(0.55, 1.60)},
 	"croaker": {"models": ["croaker"], "walk": ["shamble", "stomp"], "claws": ["slash", "claw"], "stoop": 0.22, "tilt": 0.08, "reach": Vector2(1.90, 1.50)},
@@ -37,6 +38,12 @@ const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman"
 const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
 	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "halt": "", "carry": "", "beast": false,
+	"undead": false, "grasp": 1.0, "skills": {},
+}
+## 普通丧尸共用的。skills 是带名字的招式各用哪个动作，没列的按 claws 来。
+const _UNDEAD := {
+	"idle": "z_idle", "shift": Vector2(0.9, 1.5), "tuck": 0.0, "grasp": 0.3, "hits": ["z_hit", "z_hit_b"],
+	"skills": {"leap": "z_pounce", "spit": "z_spit", "scream": "z_scream"},
 }
 ## 防具的样子。models 在 assets/people，由 tools/art/gear.py 捏出来；slot 是穿在头上还是身上；off 是穿上以后要换下主角的哪几块。
 const GEAR: Dictionary[String, Dictionary] = {
@@ -54,6 +61,8 @@ const _SLAM_SECONDS := 1.4
 const _FAR := 13.0
 const _VERY_FAR := 26.0
 
+## 丧尸挨一下，从歪出去到站稳用多少秒。
+const _KNOCK_SECONDS := 0.62
 ## 起步、停下时用多少秒过渡。
 const _SWITCH := 0.20
 
@@ -108,6 +117,10 @@ var _swing_left := 0.0
 var _swing_total := 1.0
 var _flinch := 1.0
 var _flinch_clip := "hit"
+var _knock := Vector3.ZERO ## 被打得往哪边歪，长度 1 是最重
+var _knocked := 1.0 ## 歪到第几成时间，1 是完了
+var _reeling := false
+var _reel := "z_reel"
 var _facing := 0.0
 var _tilt := 0.0
 var _flash := 0.0
@@ -153,6 +166,15 @@ func _ready() -> void:
 
 func set_look(look: String) -> void:
 	_look = _DEFAULT.merged(LOOKS[look], true)
+	if _look["undead"]:
+		_look = _DEFAULT.merged(_UNDEAD, true).merged(LOOKS[look], true)
+		# 一半左右相反，起步的先后也错开，一群站在一起才不会像一个模子里出来的。
+		_stride = randf()
+		_swing_index = randi() % 3
+		if randi() % 2 == 0:
+			_look["idle"] = "z_idle_m"
+			_look["walk"] = _look["walk"].map(func(title: String) -> String: return title + "_m")
+			_look["tilt"] = -_look["tilt"]
 	if not _armed:
 		_swings = _look["claws"]
 	var models: Array = _look["models"]
@@ -417,7 +439,9 @@ func _walk(delta: float) -> void:
 	var moving := smoothstep(0.05, 0.7, _speed)
 	var running := smoothstep(shift.x, shift.y, _speed)
 	var length := lerpf(walk["pace"] * walk["seconds"], run["pace"] * run["seconds"], running)
-	_stride = fposmod(_stride + delta * _speed / length, 1.0)
+	# 大个子一步迈得远，步子就慢。
+	var size := scale.y * (get_parent() as Node3D).scale.y if _look["undead"] and get_parent() is Node3D else 1.0
+	_stride = fposmod(_stride + delta * _speed / (length * size), 1.0)
 	if moving < 1.0:
 		_play("two" if _armed else _look["idle"], _clock)
 	if moving > 0.0:
@@ -509,6 +533,7 @@ func _raise(delta: float) -> void:
 		return
 	var weight := smoothstep(0.0, 1.0, _raised)
 	if pose == Pose.REACH:
+		weight *= _look["grasp"]
 		var drop: Vector2 = _look["reach"]
 		_reach_arms(weight, drop.x + sin(_clock * 2.1) * 0.10, drop.y + sin(_clock * 1.7 + 1.0) * 0.12, 0.08)
 		_turns[_HEAD] *= Quaternion(Vector3.BACK, sin(_clock * 1.3) * 0.16 * weight)
@@ -551,7 +576,8 @@ func _strike(delta: float) -> void:
 		if _sway != null:
 			_sway.shove(Vector3(0, 0, -1.6))
 	var weight := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.76, 1.0, t))
-	var legs := weight * (1.0 - smoothstep(0.3, 1.4, _speed))
+	# 扑出去时人在半空，腿也得跟着动作走。
+	var legs := weight if _swing["name"] == "z_pounce" else weight * (1.0 - smoothstep(0.3, 1.4, _speed))
 	var time: float = at * _swing["seconds"]
 	_play(_swing["name"], time, weight, _SPINE, _LEG[0])
 	_play(_swing["name"], time, weight, _ARM[1], _LEG[1])
@@ -562,6 +588,7 @@ func _strike(delta: float) -> void:
 
 ## 挨打往后一缩，叠在别的动作上面。
 func _react(delta: float) -> void:
+	_stagger(delta)
 	if _flinch >= 1.0:
 		return
 	_flinch += delta / 0.42
@@ -573,6 +600,33 @@ func _react(delta: float) -> void:
 	for i in _LEG[1]:
 		if i < _LEG[0] or i >= _ARM[1]:
 			_turns[i] *= Quaternion.IDENTITY.slerp(turns[i].inverse() * turns[frame * _BONES + i], weight)
+
+
+## 被打得往哪边歪。胯和胸先走，头和胳膊慢半拍甩过去，再晃回来；重的还要踉跄几步。
+func _stagger(delta: float) -> void:
+	if _knocked >= 1.0:
+		return
+	_knocked += delta / _KNOCK_SECONDS
+	if _reeling:
+		var clip := _move(_reel)
+		_play(_reel, _knocked * clip["seconds"], smoothstep(0.0, 0.22, _knocked) * (1.0 - smoothstep(0.70, 1.0, _knocked)))
+	var axis := Vector3.UP.cross(_knock).normalized()
+	var power := _knock.length() * (0.45 if _reeling else 1.0)
+	var bent := _whip(_knocked) * power
+	var late := _whip(_knocked - 0.09) * power
+	_turns[_HIPS] = Quaternion(axis, bent * 0.16) * _turns[_HIPS]
+	_turns[_SPINE] = Quaternion(axis, bent * 0.26) * _turns[_SPINE]
+	_turns[_CHEST] = Quaternion(axis, bent * 0.30) * _turns[_CHEST]
+	_turns[_HEAD] = Quaternion(axis, late * 0.75 - bent * 0.55) * _turns[_HEAD]
+	for arm in _ARM:
+		_turns[arm] = Quaternion(axis, late * 0.55 - bent * 0.75) * _turns[arm]
+
+
+## 一下子到顶，再来回晃两下停住。
+static func _whip(t: float) -> float:
+	if t <= 0.0:
+		return 0.0
+	return smoothstep(0.0, 0.14, t) * exp(-maxf(t - 0.10, 0.0) * 4.2) * cos(maxf(t - 0.10, 0.0) * 8.0) * (1.0 - smoothstep(0.8, 1.0, t))
 
 
 ## 把动作在 time 秒的样子按 weight 混进来，只管 from 到 to 之间的骨头。
@@ -619,8 +673,8 @@ func _grip() -> Transform3D:
 	return Transform3D((wrist.basis * held).orthonormalized(), wrist * (out * 0.052 + palm * 0.020))
 
 
-## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。
-func swing(seconds: float) -> void:
+## seconds 是整个动作的时长，含收招。打中在 HIT_AT 那一刻。skill 是丧尸的本事，有专门动作的就用那个。
+func swing(seconds: float, skill := "") -> void:
 	if _boss != null and _boss.is_busy():
 		return
 	_swing_total = clampf(seconds, 0.3, 1.6)
@@ -628,9 +682,23 @@ func swing(seconds: float) -> void:
 	_kicked = false
 	_swing_index += 1
 	_swing = _move(_swings[_swing_index % _swings.size()])
-	if _swing_total >= _SLAM_SECONDS and not _armed and not _look["beast"]:
+	if _look["skills"].has(skill):
+		_swing = _move(_look["skills"][skill])
+	elif _swing_total >= _SLAM_SECONDS and not _armed and not _look["beast"]:
 		_swing = _move("heavy")
 	# 出手要让人看见，马上算。
+	_skip = 0
+
+
+## 丧尸被打退：push 是世界里往哪边推、多快，只有普通丧尸会按方向歪倒和踉跄。
+func knock(push: Vector3) -> void:
+	if not _look["undead"] or push.length() < 0.4 or _knocked < 0.12:
+		return
+	# 轻的也要看得出来。
+	_knock = (global_basis.orthonormalized().inverse() * (push * Vector3(1, 0, 1))).normalized() * clampf(push.length() / 4.0, 0.45, 1.0)
+	_knocked = 0.0
+	_reeling = push.length() > 2.0 and _swing_left <= 0.0
+	_reel = ["z_reel", "z_reel_m"].pick_random()
 	_skip = 0
 
 
