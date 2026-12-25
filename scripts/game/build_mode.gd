@@ -485,8 +485,10 @@ func _mount_offer(id: String) -> BuildPanel.Offer:
 		"升车、立起落地炮架会多出炮位" if build.open_slots(id).is_empty() else "位置自己选"]
 	var kit := build.best_kit(id)
 	_price(offer, "制作", info, build.mount_problem(id), func() -> void:
-		build.make_mount(id)
-		_made())
+		var gift := state.make_mount(id)
+		_made()
+		if gift > 0:
+			hud.show_toast("炮台带着一箱弹药：%d 发" % gift))
 	if kit != "":
 		_offer_kit(offer, build.fit_problem(kit), build.kits[kit], _start_siting.bind("mount:" + kit))
 	elif not used.is_empty() and not info.has("gun"):

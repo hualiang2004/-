@@ -330,6 +330,9 @@ func _fill_wild() -> void:
 		_place_foes(info["foes"])
 	else:
 		_place_foes({"walker": 3})
+	# 放在最后，前面那些东西的编号就不会变，旧存档里拆过的还对得上。
+	if WorldMap.cell(index) == Vector2i(2, 4):
+		WildPlan.new(self).camp_stock()
 
 
 ## 摆好以后整个搬到世界里的位置。

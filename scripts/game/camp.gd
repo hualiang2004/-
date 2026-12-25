@@ -265,8 +265,13 @@ func doorstep(point: Vector3) -> Vector3:
 	return car.transform * Vector3(edge.x, 0, edge.y)
 
 
+## 这片护栏还立着。
+func has_panel(index: int) -> bool:
+	return index >= 0 and index < _panels.size() and _panels[index].solid
+
+
 func hit_panel(index: int, amount: float) -> void:
-	if index < 0 or index >= _panels.size() or not _panels[index].solid:
+	if not has_panel(index):
 		return
 	var left := _panel_health(index) - amount
 	state.fence[index] = maxf(0.0, left)

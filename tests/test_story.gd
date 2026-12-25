@@ -9,6 +9,8 @@ const _KEEP: Array[String] = ["tire", "engine", "plank", "sheet"]
 
 var _losses := 0
 var _faints := 0
+## 第几秒开始第一次守车。
+var _first_guard := 0.0
 ## 正在守着车过夜。
 var _on_watch := false
 var _visited := {}
@@ -59,6 +61,7 @@ func _goal() -> String:
 func _finish() -> void:
 	_check(main.state.step >= Quests.index_of("farm"), "机器人能从家里醒来，开车出城，守住第一波尸潮")
 	_check(_faints <= 3, "昏倒 %d 次" % _faints)
+	_check(_first_guard > 0.0 and _first_guard < 20.0 * 60.0, "手快的人 20 分钟内开始第一次守车：%.1f 分" % (_first_guard / 60.0))
 	_report()
 
 
@@ -169,8 +172,18 @@ func _do_step(id: String) -> void:
 				if state.is_zombie:
 					await _cure()
 				await _gather_for({"scrap": 40, "parts": 5})
+			while _is_early() and state.supplies["ammo"] < 90 and not state.clock.is_night() and clock < _LIMIT and failures < 12:
+				await _gather_for({"scrap": 5, "parts": 1})
+				await _go_inside()
+				await _menu("build")
+				while state.recipe_problem("ammo") == "" and state.supplies["ammo"] < 90:
+					await _build_item("supply:ammo")
+				await _tap(main.hud.build_panel.button("done"))
 			await _prepare(1)
 			await _wait_for_night()
+			if _first_guard == 0.0 and state.clock.is_night():
+				_first_guard = clock
+				print("  第一次守车：第 %.1f 分钟，弹药 %d，护栏 %d 级，人 %d 级" % [clock / 60.0, state.supplies["ammo"], state.build.levels["fence"], state.hero_level()])
 			await _spend_night()
 		"roof_kit", "old_trailer", "cooler", "cooler_pad", "plan_fire", "wreck_fire", "big_gen", "gen_pad", "blast_plate", "synth":
 			await _add_guns()
@@ -251,6 +264,17 @@ func _gather_for(cost: Dictionary) -> void:
 	var missing := func() -> Array:
 		return cost.keys().filter(func(id: String) -> bool:
 			return Catalog.MATERIALS.has(id) and build.materials[id] < mini(cost[id], build.storage()))
+	# 连背着的一起算还缺什么。
+	var lacking := func() -> Array:
+		return cost.keys().filter(func(id: String) -> bool:
+			return Catalog.MATERIALS.has(id) and build.materials[id] + _carried(id) < mini(cost[id], build.storage()))
+	while _is_early() and not missing.call().is_empty() and clock < _LIMIT and failures < 12:
+		# 前半程料少，真人看着数，够了就回家，不会非把背包塞满。
+		while not lacking.call().is_empty() and not _is_full() and clock < _LIMIT and failures < 12:
+			var wanted: Array = lacking.call()
+			var count := main.state.salvaged
+			await _salvage_until(func() -> bool: return main.state.salvaged > count or _is_full(), _props_with(wanted))
+		await _drop_off()
 	# 攒料时把最后一夜守完了，就不用再攒。
 	while not missing.call().is_empty() and clock < _LIMIT and failures < 12 and not main.state.flags.has("vaccine"):
 		var wanted: Array = missing.call()
@@ -271,13 +295,30 @@ func _gather_for(cost: Dictionary) -> void:
 					await _spend_night()
 				await _seconds(9.0)
 				continue
-		var props := Props.ALL.keys().filter(func(prop: String) -> bool:
-			return Props.ALL[prop]["cost"].keys().any(func(id: String) -> bool: return id in wanted))
 		var before := main.state.salvaged
-		await _salvage_until(func() -> bool: return missing.call().is_empty() or main.state.salvaged >= before + 40 or _is_full(), props)
+		await _salvage_until(func() -> bool: return missing.call().is_empty() or main.state.salvaged >= before + 40 or _is_full(), _props_with(wanted))
 		await _drop_off()
 		if main.state.lit.has("grinder"):
 			await _seconds(4.0)
+
+
+## 能拆出这几种材料的东西。
+func _props_with(materials: Array) -> Array:
+	return Props.ALL.keys().filter(func(prop: String) -> bool:
+		return Props.ALL[prop]["cost"].keys().any(func(id: String) -> bool: return id in materials))
+
+
+## 身上背着的这种材料，倒进料堆能得多少。散料已经是材料，整件的还剩一半在壳里。
+func _carried(id: String) -> int:
+	var sum: int = main.state.chips.get(id, 0)
+	for prop in main.state.bag:
+		sum += Props.ALL[prop]["cost"].get(id, 0) - Props.chipped(prop).get(id, 0)
+	return sum
+
+
+## 还没守住第一次车。
+func _is_early() -> bool:
+	return main.state.step < Quests.index_of("farm")
 
 
 func _is_full() -> bool:
@@ -798,6 +839,27 @@ func _arm() -> void:
 
 
 func _wait_for_night() -> void:
+	var state := main.state
+	if not state.build.is_home() and state.lit.has("straw") and state.lit.has("board") and (state.clock.day == 1 or Quests.step(state)["id"] == "last_night"):
+		# 门封好了，白天就能上床，睡着时间过得快。
+		while not state.clock.is_night() and clock < _LIMIT and failures < 12:
+			if main.player.is_resting():
+				await _frame()
+				continue
+			await _go_to(_station_at("straw"), func() -> bool: return main.shop.nearest(main.player.position) == "straw")
+			await _frame()
+			if main.shop.nearest(main.player.position) == "straw":
+				await _tap(main.hud.button("context"))
+			await _seconds(0.3)
+	if state.build.is_home() and Quests.step(state)["id"] == "defend":
+		# 备好了就坐到驾驶座上等。
+		await _go_inside()
+		while not state.clock.is_night() and clock < _LIMIT and failures < 12:
+			if main.flow.state == GameFlow.State.IN_CAR and not main.player.is_resting():
+				main.player.teleport(main.car.driver_spot(), rad_to_deg(main.car.basis.get_euler().y), 0.0)
+				await _seconds(0.2)
+				await _tap(main.hud.button("use"))
+			await _seconds(0.3)
 	while not main.state.clock.is_night() and clock < _LIMIT and failures < 12:
 		var goal := main.state.salvaged + 4
 		if main.state.build.is_home() and main.state.clock.seconds_left() > 60.0 and main.world.standing_spots().size() > 20:

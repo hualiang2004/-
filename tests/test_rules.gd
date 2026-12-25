@@ -473,6 +473,7 @@ func _test_guns() -> void:
 	build.upgrade_gun("gun2")
 	var again := CarBuild.from_dict(JSON.parse_string(JSON.stringify(build.to_dict())))
 	_check(again.mounted == build.mounted and again.gun_levels == build.gun_levels, "炮台存得住")
+	_test_first_ammo()
 	build.take_camp("post1")
 	_check(build.kits == ({"scatter/1": 1} as Dictionary[String, int]) and not build.mounted.has("post1") and build.packed().has("camp:post1"), "收起炮架，上面的炮台一起进背包")
 
@@ -1639,3 +1640,21 @@ func _hut() -> CarBuild:
 	_place(build, "grinder")
 	_arm(build, "gun1", "turret")
 	return build
+
+
+## 第一座炮台带一箱弹药，只送一次；老存档里早就有炮台的不补。
+func _test_first_ammo() -> void:
+	var state := GameState.new()
+	state.build = _hut()
+	state.build.mounted.clear()
+	state.build.kits.clear()
+	state.supplies["ammo"] = 0
+	_fill(state.build)
+	_check(state.make_mount("turret") == GameState.FIRST_AMMO and state.supplies["ammo"] == GameState.FIRST_AMMO, "第一座炮台送弹药")
+	state.build.kits.clear()
+	_fill(state.build)
+	_check(state.make_mount("turret") == 0 and state.supplies["ammo"] == GameState.FIRST_AMMO, "拆掉重做也不再送")
+	var old := GameState.new()
+	old.build = _hut()
+	_fill(old.build)
+	_check(not old.build.armed_slots().is_empty() and old.make_mount("turret") == 0, "已经有炮台的旧存档不补")

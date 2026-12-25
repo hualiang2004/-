@@ -1368,7 +1368,7 @@ func _run_time(delta: float) -> void:
 		_car_before_sleep = state.car_health
 	_door_before_sleep = state.door
 	_health_before_sleep = state.health
-	match state.pass_time(delta * (_SLEEP_SPEED if asleep and _slept > 1.0 else 1.0)):
+	match state.pass_time(delta * (_SLEEP_SPEED if asleep and _slept > 1.0 or _is_idling() else 1.0)):
 		"dusk":
 			_on_dusk()
 		"dawn":
@@ -1401,6 +1401,11 @@ static func _at_lab(at: Vector3) -> bool:
 
 func _is_sleeping() -> bool:
 	return player.is_resting() and _lying and flow.state in [GameFlow.State.IN_CAR, GameFlow.State.CRUISING, GameFlow.State.EXPLORING]
+
+
+## 白天停着车，坐在座位上等：时间也过得快，天一黑就慢回来。
+func _is_idling() -> bool:
+	return player.is_resting() and not _lying and flow.state == GameFlow.State.IN_CAR and not state.clock.is_night()
 
 
 ## 夜里人在车里时，外面的丧尸照样来。
@@ -1520,7 +1525,8 @@ func _use_landmark(id: String) -> void:
 		return
 	match id:
 		"sample":
-			_take("sample", "拿到病毒样本。下一步要找草药和合成机。")
+			state.build.gain(Quests.CLINIC_GIFT)
+			_take("sample", "拿到病毒样本，顺手带走一包%s。\n下一步要找草药和合成机" % Catalog.describe(Quests.CLINIC_GIFT))
 		"radio":
 			state.flags["radio"] = true
 			Sounds.play("tap")
@@ -1736,14 +1742,13 @@ func _use_item() -> void:
 		return
 	var index := _reachable_item()
 	if index < 0:
+		if _by_wheel():
+			_settle_down(car.wheel_pose(), false)
 		return
 	var item := state.build.placed[index]
 	match Catalog.FACILITIES[item.id]["use"]:
 		"sit", "lie":
-			var pose := car.rest_pose(index)
-			player.rest(pose[0], pose[1], pose[2])
-			_lying = Catalog.FACILITIES[item.id]["use"] == "lie"
-			hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身" if _lying else "歇一会儿，生命慢慢恢复。推摇杆起身")
+			_settle_down(car.rest_pose(index), Catalog.FACILITIES[item.id]["use"] == "lie")
 		"lamp":
 			item.off = not item.off
 			car.refresh_item(index)
@@ -1768,13 +1773,28 @@ func _use_item() -> void:
 			_on_action("weapon")
 
 
+## 停着车，人站在驾驶座旁边，脸朝前面。
+func _by_wheel() -> bool:
+	return flow.state == GameFlow.State.IN_CAR and not player.is_resting() and car.near_wheel(player.position, player.look_direction())
+
+
+## 坐下或者躺下。白天停着车时，坐着躺着时间都过得快。
+func _settle_down(pose: Array, lying: bool) -> void:
+	player.rest(pose[0], pose[1], pose[2])
+	_lying = lying
+	if lying:
+		hud.show_toast("躺下睡一会儿，时间过得很快。推摇杆起身")
+	else:
+		hud.show_toast("坐下歇一会儿，%s。推摇杆起身" % ("时间过得很快" if _is_idling() else "生命慢慢恢复"))
+
+
 ## 手边的东西能做什么，写在按钮上。
 func _use_text() -> String:
 	if player.is_resting():
 		return "起身"
 	var index := _reachable_item()
 	if index < 0:
-		return ""
+		return "坐下" if _by_wheel() else ""
 	var item := state.build.placed[index]
 	var name: String = Catalog.FACILITIES[item.id]["name"]
 	match Catalog.FACILITIES[item.id]["use"]:

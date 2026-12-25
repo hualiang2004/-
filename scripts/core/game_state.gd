@@ -37,6 +37,8 @@ const QUIET_NIGHTS := 2
 const VIGOR_SPEED := 0.06
 const VIGOR_HEALTH := 6.0
 const DOOR_HEALTH := 160.0
+## 第一座炮台做好时送的弹药。
+const FIRST_AMMO := 40
 ## 车里有弹药架，炮台打得快多少、每发省多少。
 const RACK_SPEED := 1.4
 const RACK_THRIFT := 0.5
@@ -678,6 +680,18 @@ static func describe_supplies(amounts: Dictionary) -> String:
 	for kind: String in amounts:
 		texts.append("%s %d" % [Props.SUPPLIES[kind], amounts[kind]])
 	return "、".join(texts)
+
+
+## 做一件挂件或者炮台。第一座炮台带着一箱弹药，只送一次。返回送了几发。
+func make_mount(id: String) -> int:
+	var first := not flags.has("first_gun") and build.armed_slots().is_empty() and not build.kits.keys().any(func(kit: String) -> bool: return Catalog.is_gun(kit.get_slice("/", 0)))
+	if not build.make_mount(id) or not Catalog.is_gun(id):
+		return 0
+	flags["first_gun"] = true
+	if not first:
+		return 0
+	gain_supplies({"ammo": FIRST_AMMO})
+	return FIRST_AMMO
 
 
 # ---- 做补给 ----

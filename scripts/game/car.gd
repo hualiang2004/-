@@ -299,6 +299,19 @@ func rest_pose(index: int) -> Array:
 	return [pose * Vector3(0.05, 0.92 if low else 1.12, 0), pose.basis.x, -4.0]
 
 
+## 坐在驾驶座上：眼睛的位置、朝向（世界坐标）和抬头的角度。
+func wheel_pose() -> Array:
+	return [from_room(Vector3(-half_width() * 0.52, 1.15, nose() + 0.95)), -frame().basis.z, -4.0]
+
+
+## 站在 point 朝 toward 看，是不是在驾驶座旁边、脸朝车头。楼上和后面的车厢里没有驾驶座。
+func near_wheel(point: Vector3, toward: Vector3) -> bool:
+	if in_wagon() or _storey > 0:
+		return false
+	var at := to_room(point)
+	return at.z < 0.5 and toward.dot(-frame().basis.z) > 0.5
+
+
 ## 开关灯以后只换这一件的模型。
 func refresh_item(index: int) -> void:
 	var old := _furniture[index]

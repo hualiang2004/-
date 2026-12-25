@@ -228,7 +228,7 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.20, 0.11, 0.12), Vector3(0.36, 0.26, 0.32), Color(0.46, 0.44, 0.42), _S.BALL],
 			[Vector3(0.08, 0.10, -0.24), Vector3(0.30, 0.22, 0.28), _S.ROCK, _S.BALL],
 			[Vector3(0.00, 0.28, 0.02), Vector3(0.28, 0.20, 0.24), Color(0.46, 0.44, 0.42), _S.BALL]]},
-	"scrap_pile": {"name": "废铁堆", "time": 4.0, "noise": 14, "cost": {"scrap": 10, "parts": 2}, "comps": ["sheet", "pipe"], "kit": "frame",
+	"scrap_pile": {"name": "废铁堆", "time": 4.0, "noise": 14, "cost": {"scrap": 34, "stone": 10, "parts": 2}, "comps": ["sheet", "pipe"], "kit": "frame",
 		"parts": [[Vector3(-0.62, 0.42, 0), Vector3(0.12, 0.14, 3.6), _S.RUST, _S.BOX, Vector3(-7, 0, 0)],
 			[Vector3(0.62, 0.42, 0), Vector3(0.12, 0.14, 3.6), _S.RUST, _S.BOX, Vector3(-7, 0, 0)],
 			[Vector3(0, 0.62, -1.4), Vector3(1.30, 0.12, 0.12), _S.RUST],
