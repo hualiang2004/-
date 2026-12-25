@@ -34,8 +34,10 @@ func _ready() -> void:
 
 
 ## 靠近能拾取的东西时调用，例如“拾取 罐头”。空文字就隐藏。
-## progress 是按住拆到几成，0 时不显示进度。hold 是要按住才行的，右边写“按住”。
-func set_interact(text: String, progress := 0.0, hold := false) -> void:
+## progress 是按住拆到几成，0 时不显示进度。hold 是要按住才行的，右边写“按住”。icon 是换工具时那件工具的图标。
+func set_interact(text: String, progress := 0.0, hold := false, icon: Texture2D = null) -> void:
+	%Interact.icon = icon
+	%Interact.icon_size = 48 if icon == null else 68
 	%Interact.text = text
 	%Interact.badge = "按住" if hold else ""
 	%Interact.visible = text != ""
@@ -62,7 +64,7 @@ func set_gunning(on: bool) -> void:
 
 ## 排在快捷格右边的“背包”。
 func set_bag(action: UiAction) -> void:
-	set_actions(bar.tail, [action], bar.slot(0).custom_minimum_size, 22, 62, TouchButton.Shape.ROUND)
+	set_actions(bar.tail, [action], bar.cell_size(), 22, 62, TouchButton.Shape.ROUND)
 
 
 ## 攻击键上方的附加按钮，例如“开车”。
