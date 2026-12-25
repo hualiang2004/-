@@ -274,14 +274,15 @@ func _panelling() -> void:
 ## 每间屋子都有的：歪着的吊灯、墙上的旧海报、散了一地的纸，墙角钻进来的藤。
 func _litter(room: Rect2) -> void:
 	var middle := room.get_center()
-	_part(Vector3(middle.x, _TALL - 0.4, middle.y), Vector3(0.03, 0.7, 0.03), _S.BLACK)
-	_part(Vector3(middle.x, _TALL - 0.8, middle.y), Vector3(0.62, 0.22, 0.62), _sign.darkened(0.1), _S.CONE)
-	for i in 4 + int(room.get_area() / 12.0):
+	_part(Vector3(middle.x, _TALL - 0.25, middle.y), Vector3(0.03, 0.5, 0.03), _S.BLACK)
+	_part(Vector3(middle.x, _TALL - 0.56, middle.y), Vector3(0.50, 0.20, 0.50), _sign.darkened(0.1), _S.CONE)
+	for i in 2 + int(room.get_area() / 24.0):
 		var at := room.position + Vector2(_random.randf_range(0.08, 0.92), _random.randf_range(0.08, 0.92)) * room.size
 		_part(Vector3(at.x, 0.045, at.y), Vector3(0.30, 0.012, 0.22), _S.CREAM, _S.SLAB, Vector3(0, _random.randf() * 180.0, 0))
 	for i in 1 + _random.randi() % 2:
 		var tone: Color = [Color(0.24, 0.42, 0.46), Color(0.80, 0.36, 0.20), Color(0.88, 0.72, 0.30), Color(0.46, 0.34, 0.50)][_random.randi() % 4]
-		var x := lerpf(room.position.x + 0.8, room.end.x - 0.8, _random.randf())
+		# 挂在后墙中间，两边是门。
+		var x := middle.x + (i - 0.5) * 1.1 + _random.randf_range(-0.2, 0.2)
 		_part(Vector3(x, 2.0, room.position.y + 0.02), Vector3(0.7, 0.9, 0.02), tone, _S.SLAB, Vector3(0, 0, _random.randf_range(-6, 6)))
 		_part(Vector3(x, 1.9, room.position.y + 0.035), Vector3(0.5, 0.36, 0.02), _S.CREAM)
 	if _random.randf() < 0.6:
