@@ -23,7 +23,7 @@ ROWS = [
     # 7 湖边和江滩：润一点的草绿
     "6a6458 827a68 9b917a b7ab90 6f7f45 7f8f4c 90a055 a2af60 b8a474 d6c495 55535a 626064 d6a03a d6cdb6 8a6a40 b7ad58",
     # 8 干草荒原：暖褐的沙土，成片锈黄的干草
-    "6e5c50 84705f 9a846f ae9880 5a4432 694c36 7a5a3e 94704a a37b5c bd9674 5a5652 68635c d6a03a d6cdb6 8c5c40 8f6a44",
+    "6e5c50 84705f 9a846f ae9880 5a4838 6a503c 7c6046 957650 a37b5c bd9674 5a5652 68635c d6a03a d6cdb6 886048 8f6e4a",
 ]
 
 out = Path(__file__).parents[2] / "assets/paint/palette.png"

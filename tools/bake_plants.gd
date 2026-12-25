@@ -175,13 +175,13 @@ func _folds(line: Callable, foot: float, top: float, long: float) -> void:
 		spine.append([line.call(t + 0.10 / rings), wide * 1.08])
 		spine.append([line.call(t + 0.90 / rings), wide * 0.94])
 	spine.append([line.call(1.0), top * 0.9])
-	_limb(spine, 12, Color("8d7c6c"), Shapes.Kind.BARK, Color("5a4c43"))
+	_limb(spine, 10, Color("8d7c6c"), Shapes.Kind.BARK, Color("5a4c43"))
 
 
 func _crown(at: Vector3, up: Vector3, size: float) -> void:
 	var golden := PI * (3.0 - sqrt(5.0))
 	var turn := Quaternion(Vector3.UP, up)
-	const BLADES := 100
+	const BLADES := 74
 	for i in BLADES:
 		# 从正上方一直铺到斜下方，越往下叶子越旧。
 		var height := lerpf(1.0, -0.62, pow((i + 0.5) / BLADES, 0.9))
@@ -194,7 +194,7 @@ func _crown(at: Vector3, up: Vector3, size: float) -> void:
 		if age > 0.0:
 			tip = tip.lerp(Color("a88a5c"), age)
 			root = root.lerp(Color("6a543a"), age)
-		_blade(at, way, _random.randf_range(0.95, 1.25) * size * lerpf(1.0, 0.8, age), 0.078 * size, root, tip.darkened(_random.randf() * 0.15), 0.05 + age * 0.35)
+		_blade(at, way, _random.randf_range(0.95, 1.25) * size * lerpf(1.0, 0.8, age), 0.09 * size, root, tip.darkened(_random.randf() * 0.15), 0.05 + age * 0.35)
 
 
 ## 一片剑叶：中间宽两头窄，顺着中线折起一点，左右各一条。

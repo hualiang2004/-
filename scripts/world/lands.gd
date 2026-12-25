@@ -17,7 +17,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"lush": 0.95, "grass": 1.0, "tall": 1.05, "hills": [6, 11.0, 24.0, 3.0, 8.0], "hill_trees": ["tree", "tree", "pine"],
 		"scatter": {"tree": 15, "pine": 5, "bush": 20, "branches": 8, "stones": 7, "ore": 3, "backpack": 1}, "bloom": ["a98fd0", "f1ead2"], "rocks": 11,
 		"foes": {"walker": 4, "wolf": 3}},
-	"J": {"name": "干草荒原", "biome": 1, "row": 8, "dirt": "a37b5c", "turf": "6a4c36", "tip": "8f6a44", "dry": "b08a58",
+	"J": {"name": "干草荒原", "biome": 1, "row": 8, "dirt": "a37b5c", "turf": "6a503c", "tip": "937048", "dry": "b4925e",
 		"lush": 0.6, "grass": 1.0, "tall": 0.85, "hills": [4, 12.0, 24.0, 2.5, 5.5], "hill_trees": ["tree"],
 		"scatter": {"tree": 12, "pine": 5, "bush": 22, "branches": 8, "stones": 7, "ore": 3, "backpack": 1},
 		"trees": {"tree": ["yucca_a", "yucca_b", "yucca_c"], "bush": ["sage_a", "sage_b"]}, "rocks": 11,
