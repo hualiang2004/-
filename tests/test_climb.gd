@@ -7,6 +7,7 @@ func run() -> void:
 	await _test_climb()
 	await _test_zombie_climbs()
 	await _test_saved_on_top()
+	await _test_small_hills()
 	await _test_walk_in()
 	_stop_game()
 
@@ -117,6 +118,24 @@ func _test_saved_on_top() -> void:
 	await _until_ready()
 	await _seconds(0.5)
 	_check(main.player.position.distance_to(before) < 1.0, "在山顶存档，读回来还在山顶（差 %.1f 米）" % main.player.position.distance_to(before))
+
+
+## 一座土坡、一座有坡道的石头山，照丧尸认的路走上去。
+func _test_small_hills() -> void:
+	for wanted: Array in [["土坡", Vector2i(2, 2), [Hill.Kind.ROUND]], ["石头山", Vector2i(8, 4), [Hill.Kind.CRAG]], ["红岩", Vector2i(7, 6), [Hill.Kind.MESA]]]:
+		var index := WorldMap.index_of(wanted[1])
+		await _stand(WorldMap.nearest_on_road(WorldMap.origin(index), index))
+		var plan: ZonePlan = main.world.cell_at(main.player.position).plan
+		var hill: Hill = plan.hills.filter(func(one: Hill) -> bool: return one.kind in wanted[2] and not one is Peak)[0]
+		main.battle.clear()
+		var top := Vector3(hill.middle.x, 0, hill.middle.y)
+		var path: PackedVector2Array = main.world.grid.path(main.player.position, main.world.grid.way_out(top))
+		for point in path:
+			await _walk(Vector3(point.x, 0, point.y), 8.0)
+			main.battle.clear()
+		_push_stick(Vector3.ZERO)
+		await _seconds(0.3)
+		_check((main.player.position - top).slide(Vector3.UP).length() < 3.5 and main.player.position.y > plan.height(top) - 1.5, "%s走得上顶（离顶 %.1f 米，站在 %.1f 米高，顶 %.1f 米）" % [wanted[0], (main.player.position - top).slide(Vector3.UP).length(), main.player.position.y, plan.height(top)])
 
 
 func _test_walk_in() -> void:

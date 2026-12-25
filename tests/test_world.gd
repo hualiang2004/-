@@ -9,6 +9,7 @@ func run() -> void:
 	_test_lairs()
 	_test_sights()
 	_test_summits()
+	_test_hills()
 	_test_interiors()
 
 
@@ -120,7 +121,7 @@ func _test_convoy() -> void:
 		for spot in plan.spots:
 			if spot.prop != "blockade" and not Props.ALL[spot.prop].get("walk", false):
 				solid.append(spot.foot())
-		for bank in plan.banks() + Water.banks(index):
+		for bank in plan.banks(true) + Water.banks(index):
 			solid.append(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z))
 		for id in plan.landmarks:
 			if ZonePlan.BIG.has(id):
@@ -206,7 +207,7 @@ func _test_lairs() -> void:
 		for spot in plan.spots:
 			if not Props.ALL[spot.prop].get("walk", false):
 				solid.append(spot.foot())
-		for bank in plan.banks() + Water.banks(plan.index):
+		for bank in plan.banks(true) + Water.banks(plan.index):
 			solid.append(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z))
 		var middle := Vector2(at.x, at.z)
 		var closest := INF
@@ -308,6 +309,28 @@ func _test_summits() -> void:
 			_check(absf(spot.position.y - plan.height(spot.position)) < 0.35, "%s的 %s 站在地面上" % [name, spot.prop])
 			var walk := grid.path(foot, spot.position)
 			_check(not walk.is_empty() and walk[-1].distance_to(walk[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH, "%s的 %s %s 够得着" % [name, spot.prop, spot.position])
+
+
+## 普通的坡：除了挡路的山脊，每一座都从马路或者隔壁走得到坡顶；石柱站在平地上，不堵马路。
+func _test_hills() -> void:
+	var climbed := 0
+	for index in WorldMap.count():
+		var plan := ZonePlan.new(index)
+		var name := "%s %s" % [WorldMap.cell(index), WorldMap.title(index)]
+		var grid := _grid_of(plan)
+		# 没有路的格子从四边进来，中间可能是湖，也可能隔着山脊。
+		var ways := [WorldMap.nearest_on_road(plan.origin, index)] if plan._arms != 0 else [Vector3(-58, 0, 0), Vector3(58, 0, 0), Vector3(0, 0, -73), Vector3(0, 0, 73)].map(func(edge: Vector3) -> Vector3: return plan.origin + edge)
+		for hill in plan.hills:
+			if hill.kind == Hill.Kind.RIDGE or hill is Peak:
+				continue
+			var top := Vector3(hill.middle.x, 0, hill.middle.y)
+			_check(ways.any(func(start: Vector3) -> bool:
+				var path := grid.path(grid.way_out(start), grid.way_out(top))
+				return not path.is_empty() and path[-1].distance_to(hill.middle) < 3.0), "%s的坡 %s 走得到顶" % [name, hill.middle])
+			climbed += 1
+		for pillar in plan.pillars:
+			_check(plan.height(pillar.foot) <= 0.0 and WorldMap.road_distance(pillar.foot) > 15.0, "%s的石柱站在路边平地上" % name)
+	_check(climbed > 200, "能爬的坡有 %d 座" % climbed)
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。

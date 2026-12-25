@@ -160,7 +160,7 @@ func _board_by_road() -> void:
 			continue
 		var here := Vector2(_plan.origin.x, _plan.origin.z)
 		var way := WorldMap.toward_road(at + here) - at - here
-		_plan._plot = _pose(at, rad_to_deg(atan2(way.x, way.y)) + (34.0 if _random.randf() < 0.5 else -34.0))
+		_plan._plot = _pose(at, rad_to_deg(atan2(way.x, way.y)) + (62.0 if _random.randf() < 0.5 else -62.0))
 		_plan._clear.append(Rect2(at - Vector2.ONE * 3.4, Vector2.ONE * 6.8))
 		_board()
 		return
