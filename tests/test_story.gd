@@ -518,9 +518,12 @@ func _go_inside() -> void:
 			await _frame()
 			await _tap(main.hud.button(button))
 		await _close_dialogs()
+		if main.flow.state == GameFlow.State.BUILDING:
+			# 路上过了最后一夜，修车的时候弹出结局，“完成”那一下点在弹窗上了。
+			await _tap(main.hud.build_panel.button("done"))
 		if main.flow.state in [GameFlow.State.IN_CAR, GameFlow.State.DRIVING]:
 			return
-	_check(false, "能回到车上")
+	_check(false, "能回到车上，人在 %s，地面高 %.1f，车在 %s，提示 %s，%s，%s" % [main.player.position, main.world.height(main.player.position), main.car.position, main._context_text(), "丧尸" if main.state.is_zombie else "人", GameFlow.State.keys()[main.flow.state]])
 
 
 # ---- 各种事 ----

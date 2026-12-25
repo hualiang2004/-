@@ -69,11 +69,14 @@ func block_box(pose: Transform3D, box: AABB, change: int) -> void:
 	var padded := box.grow(_BODY)
 	var around := pose * padded
 	var inverse := pose.affine_inverse()
+	var up := pose.basis.y
 	for x in range(floori(around.position.x / CELL), ceili(around.end.x / CELL)):
 		for y in range(floori(around.position.z / CELL), ceili(around.end.z / CELL)):
 			var cell := Vector2i(x, y)
 			var center := middle(cell)
-			var local := inverse * Vector3(center.x, pose.origin.y, center.y)
+			# 车歪在坡上时，沿着车底那个斜面量，不然挡住的地方会比车长出一截。
+			var rise := -(up.x * (center.x - pose.origin.x) + up.z * (center.y - pose.origin.z)) / up.y
+			var local := inverse * Vector3(center.x, pose.origin.y + rise, center.y)
 			if local.x > padded.position.x and local.x < padded.end.x and local.z > padded.position.z and local.z < padded.end.z:
 				_moving[cell] = _moving.get(cell, 0) + change
 				if _moving[cell] <= 0:

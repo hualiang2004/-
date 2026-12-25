@@ -495,7 +495,7 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
 func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 	Sounds.play("flame", -10.0)
-	target.y = 0.1
+	target.y = world.height(target) + 0.1
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
 		effects.burst(target + Vector3.UP * 0.2, Shapes.GOOD_GLOW, 6, 0.12)
 		_splash(target, 1.3, amount, 6.0, true))
@@ -503,7 +503,7 @@ func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 
 ## 从 at 抛一团东西到 target，落地砸到一片。pool 是地上留几秒，0 是不留。
 func throw_at(from: Vector3, target: Vector3, color: Color, reach: float, amount: float, seconds: float, acid: bool, pool := 0.0) -> void:
-	target.y = 0.1
+	target.y = world.height(target) + 0.1
 	effects.lob(from, target, color, seconds, func() -> void:
 		if state == null:
 			return
@@ -840,7 +840,7 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	var elite := kind != "brute" and not Bosses.ALL.has(kind) and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
 	var foe := Boss.new(self, kind, tough) if Bosses.ALL.has(kind) else Zombie.new(self, kind, tough, elite)
 	add_child(foe)
-	foe.position = Vector3(at.x, 0, at.z)
+	foe.position = Vector3(at.x, world.height(at), at.z)
 	foe.home = foe.position
 	foe.rotation.y = randf() * TAU
 	foes.append(foe)
@@ -970,7 +970,7 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 			effects.flame(muzzle, at)
 			Sounds.play("flame", -12.0)
 			for foe: Zombie in foes.duplicate():
-				if foe.alive and foe.position.distance_to(Vector3(at.x, 0, at.z)) < info["blast"] + foe.radius:
+				if foe.alive and foe.position.distance_to(Vector3(at.x, world.height(at), at.z)) < info["blast"] + foe.radius:
 					foe.burning = maxf(foe.burning, 2.0)
 					damage(foe, amount, Vector3.ZERO, true)
 		"mortar":
@@ -978,7 +978,7 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 			Sounds.play("shotgun", -3.0, 0.3)
 			car.kick(slot, 0.22)
 			# 算好提前量：落地要一会儿，丧尸在走。
-			var land := Vector3(at.x, 0.1, at.z)
+			var land := Vector3(at.x, world.height(at) + 0.1, at.z)
 			if target != null and target.hunting:
 				land += (camp.doorstep(target.position) - target.position).limit_length(target.speed() * _SHELL_SECONDS * 0.8)
 			effects.lob(muzzle, land, Shapes.FIRE_GLOW, _SHELL_SECONDS, _shell_lands.bind(land, amount, float(info["blast"]), float(info["push"])))
@@ -986,7 +986,7 @@ func fire_gun(slot: String, target: Zombie, at: Vector3, boost: float) -> void:
 			Sounds.play("zap", -5.0)
 			var before := muzzle
 			var hits := 0
-			var center := target.position if target != null else Vector3(at.x, 0, at.z)
+			var center := target.position if target != null else Vector3(at.x, world.height(at), at.z)
 			for foe in _by_distance(center):
 				if hits >= int(info["chain"]) or foe.position.distance_to(center) > 5.0:
 					break
@@ -1006,7 +1006,7 @@ func _shell_lands(at: Vector3, amount: float, blast: float, push: float) -> void
 	effects.ring(at, blast, Shapes.FIRE_GLOW)
 	effects.burst(at + Vector3.UP * 0.5, Shapes.FIRE_GLOW, 10, 0.2)
 	for foe: Zombie in foes.duplicate():
-		var away := foe.position.distance_to(Vector3(at.x, 0, at.z))
+		var away := foe.position.distance_to(Vector3(at.x, world.height(at), at.z))
 		if foe.alive and away < blast + foe.radius:
 			damage(foe, amount * (1.0 if away < blast * 0.5 else 0.6), (foe.position - at + Vector3(0.01, 0, 0)).normalized() * push)
 

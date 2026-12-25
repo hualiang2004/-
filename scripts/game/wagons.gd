@@ -13,6 +13,7 @@ const _MARGIN := 0.28
 
 @export var car: Car
 
+var world: World
 var state: GameState
 ## 每节车厢的外壳，次序从前往后。
 var bodies: Array[StaticBody3D] = []
@@ -50,12 +51,17 @@ func rebuild(build: CarBuild) -> void:
 func arrange() -> void:
 	if bodies.is_empty() or state == null:
 		return
-	var poses := _towed_poses(car.transform)
+	var poses := _towed_poses(Footing.flat(car.transform))
 	if not state.build.hitched:
 		for i in mini(poses.size(), state.wagons_at.size()):
 			poses[i] = state.wagons_at[i]
 	for i in bodies.size():
-		bodies[i].transform = poses[i]
+		bodies[i].transform = _settled(i, poses[i])
+
+
+## 第几节停在这里，跟着地面抬高、歪着。
+func _settled(index: int, pose: Transform3D) -> Transform3D:
+	return Footing.settle(pose, Catalog.wagon_box(_ids[index]), car.height)
 
 
 ## 离这一点最近的是第几节，车头更近就返回 -1。
@@ -80,20 +86,20 @@ func _towed_poses(pose: Transform3D) -> Array[Transform3D]:
 
 ## 车往前开到了新位置。
 func follow() -> void:
-	state.trail.extend(car.transform)
+	state.trail.extend(Footing.flat(car.transform))
 	if is_hitched():
 		arrange()
 
 
 ## 车没挂东西，自己倒车。
 func back_free() -> void:
-	state.trail.trim(car.transform)
+	state.trail.trim(Footing.flat(car.transform))
 
 
 ## 退回去 distance 米后，车会在哪儿。会撞墙就返回 null，什么都不动。
 func retrace(distance: float) -> Variant:
 	var kept := state.trail.poses.duplicate()
-	var pose := state.trail.retrace(car.transform, distance)
+	var pose := state.trail.retrace(Footing.flat(car.transform), distance)
 	var last := _towed_poses(pose)[-1]
 	if state.trail.is_guess(last.origin) and not blocks_at(_ids.size() - 1, last).is_empty():
 		state.trail.poses = kept
@@ -101,7 +107,7 @@ func retrace(distance: float) -> Variant:
 	return pose
 
 
-## 第几节放在这里会碰到什么，返回 [碰撞体, 第几个形状]。车自己和别的车厢不算。
+## 第几节放在这里会碰到什么，返回 [碰撞体, 第几个形状]。车自己、别的车厢和脚下的地不算。
 func blocks_at(index: int, pose: Transform3D) -> Array:
 	var box := Catalog.wagon_box(_ids[index])
 	_shape.size = Vector3(box.size.x - _MARGIN * 2.0, 0.9, box.size.z - _MARGIN * 2.0)
@@ -109,10 +115,11 @@ func blocks_at(index: int, pose: Transform3D) -> Array:
 	query.shape = _shape
 	query.collision_mask = 1
 	query.exclude = car.rids()
-	query.transform = pose.translated_local(Vector3(0, 0.85, box.get_center().z))
+	query.transform = _settled(index, pose).translated_local(Vector3(0, 0.85, box.get_center().z))
 	var result: Array = []
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 16):
-		result.append([hit["collider"], hit["shape"]])
+		if world.spot_of_shape(hit["collider"], hit["shape"]) != World.GROUND:
+			result.append([hit["collider"], hit["shape"]])
 	return result
 
 

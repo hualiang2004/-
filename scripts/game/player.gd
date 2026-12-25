@@ -32,6 +32,8 @@ var sway := Vector2.ZERO
 var model: ActorModel
 ## 头顶上的屋顶，露天是 null。由 Main 每帧更新。
 var shelter: ZonePlan.Roof
+## 脚下的地面有多高，由 Main 每帧更新。
+var ground := 0.0
 
 var _inside := false
 ## 正坐着或者躺着，推摇杆就起身。
@@ -62,6 +64,10 @@ var _torch := SpotLight3D.new()
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1 | Camp.LAYER
+	# 比丧尸找路的陡坡放宽一点，走在坎边上不会卡住；上下坡一样快，下坡时脚不离地。
+	floor_max_angle = deg_to_rad(Relief.STEEP + 4.0)
+	floor_constant_speed = true
+	floor_snap_length = 0.35
 
 	_shape.height = HEIGHT
 	_shape.radius = _OUTSIDE_RADIUS
@@ -188,7 +194,7 @@ func is_outside() -> bool:
 
 ## 站在升降架上，丧尸够不着。
 func is_high() -> bool:
-	return not _inside and position.y > 1.2
+	return not _inside and position.y - ground > 1.2
 
 
 func set_look(state: GameState) -> void:

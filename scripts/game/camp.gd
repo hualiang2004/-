@@ -80,6 +80,23 @@ func is_fenced() -> bool:
 
 # ---- 展开和收起 ----
 
+## 护栏底下不能悬空，也不能埋进坡里太深。
+const _UNEVEN := 0.35
+
+
+## 停的地方够不够平，坡上展不开。
+func is_level() -> bool:
+	if Footing.tilt(car.transform) > 3.0:
+		return false
+	var space := area()
+	for x in 5:
+		for y in 5:
+			var spot := car.transform * Vector3(lerpf(space.position.x, space.end.x, x * 0.25), 0, lerpf(space.position.y, space.end.y, y * 0.25))
+			if absf(world.height(spot) - spot.y) > _UNEVEN:
+				return false
+	return true
+
+
 func deploy() -> void:
 	state.camp_out = true
 	_rebuild(true)

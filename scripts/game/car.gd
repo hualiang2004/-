@@ -34,6 +34,8 @@ const _LIGHT_COLORS: Array[Color] = [
 
 ## 挂在后面的车厢。
 var tow := Wagons.new()
+## 世界坐标的一点，地面有多高。由 Main 接到地图上。
+var height := func(_at: Vector3) -> float: return 0.0
 
 var _build: CarBuild
 var _info: Dictionary
@@ -213,6 +215,18 @@ func refresh_welds(shown: Assembly = null) -> void:
 	_exterior.add_child(_welds)
 
 
+# ---- 踩在地上 ----
+
+## 停到这里，跟着地面抬高、歪着。pose 里的高低和倾斜不算数。
+func put(pose: Transform3D) -> void:
+	transform = settled(pose)
+
+
+## 停在这里会是什么姿势。
+func settled(pose: Transform3D) -> Transform3D:
+	return Footing.settle(pose, outline_box(), height)
+
+
 # ---- 尺寸 ----
 
 ## 这一间屋子跟着谁走：车，或者后面的某一节车厢。世界坐标。
@@ -352,7 +366,8 @@ func exit_spots() -> Array[Vector3]:
 		spots.append(tow.door(_storey - CarBuild.WAGON))
 	for at: Vector3 in [Vector3(side, 0, -0.5), Vector3(-side, 0, -0.5), Vector3(side, 0, 1.2), Vector3(-side, 0, 1.2),
 			Vector3(0, 0, outer_back() + 1.0), Vector3(0, 0, outer_front() - 1.0)]:
-		spots.append(transform * at + Vector3.UP * 0.05)
+		var spot := transform * at
+		spots.append(Vector3(spot.x, height.call(spot) + 0.05, spot.z))
 	return spots
 
 

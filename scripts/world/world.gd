@@ -8,10 +8,12 @@ signal cell_ready(index: int)
 signal cell_gone(index: int)
 
 const REACH := 1.5
+## 平地和坡面的碰撞形状记的编号，见 spot_of_shape。
+const GROUND := -2
 const LANDMARK_REACH := 2.2
 ## 离格子边缘多近开始摆，多远收掉。
-const LOAD_DISTANCE := 88.0
-const DROP_DISTANCE := 125.0
+const LOAD_DISTANCE := 130.0
+const DROP_DISTANCE := 165.0
 ## 近到这个程度还没摆好，就停下来等它摆完，免得走进空地。
 const _MUST_DISTANCE := 14.0
 ## 一帧最多花几毫秒摆东西。
@@ -22,13 +24,15 @@ const CITY_EDGE := -56.0
 
 const _SHOW_DISTANCE := 58.0
 const _TALL_DISTANCE := 92.0
+## 楼里的东西离这么近才画，隔着窗子也看得见一些。
+const _INDOOR_DISTANCE := 34.0
 ## 这几种废车走远了换成简版。
 const _CARS: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 const _CAR_NEAR := 20.0
 ## 比这还细的零碎不投影。
 const _THIN := 0.35
 ## 零碎从街区中心算起，这么远以外不画。
-const _TRIM_DISTANCE := 125.0
+const _TRIM_DISTANCE := 165.0
 
 ## 一张桌子，上面摊着发光的图纸。
 const _PLAN: Array = [
@@ -105,11 +109,16 @@ class Draft:
 	var hills: ArrayMesh
 	## 隧道顶上那块山。
 	var cap: ArrayMesh
+	var pillars: ArrayMesh
 	var reeds: Array = []
 	var crops: ArrayMesh
 	var marks: ArrayMesh
 	var banks: Array[AABB] = []
+	## 能走上去的坡面。
+	var slopes: ConcavePolygonShape3D
 	var roofs: Array[ArrayMesh] = []
+	## 每栋打开了底层的楼里的零碎。
+	var insides: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
 	var known: Dictionary[String, bool] = {}
 	var looks: Dictionary[String, Mesh] = {}
@@ -149,7 +158,7 @@ func _ready() -> void:
 	add_child(body)
 	var space := WorldMap.bounds()
 	var middle := Vector3(space.get_center().x, 0, space.get_center().y)
-	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40))
+	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40)).set_meta("spot", GROUND)
 	# 地图的边：看不见的墙，外面是密林。
 	for side: float in [-1.0, 1.0]:
 		Shapes.add_blocker(body, middle + Vector3(side * (space.size.x * 0.5 - 1.0), 6, 0), Vector3(2, 14, space.size.y))
@@ -266,12 +275,11 @@ static func _prepare(draft: Draft) -> void:
 	var plan := ZonePlan.new(draft.index)
 	draft.plan = plan
 	draft.patch = WalkGrid.Patch.new(draft.index)
+	plan.obstruct(draft.patch)
 	var walls: Array = []
 	for wall in plan.walls:
 		var box := wall.box
-		# 架在头顶上的不挡路。
-		if box.position.y < 1.5:
-			draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+		var ground := plan.height(box.get_center())
 		if not wall.shown:
 			continue
 		if wall.shape == Shapes.BALL:
@@ -282,7 +290,7 @@ static func _prepare(draft: Draft) -> void:
 			walls.append([box.get_center(), box.size, wall.color, wall.shape])
 		if wall.shape == Shapes.BOX:
 			# 墙脚压一条深色，和地面分得开。
-			walls.append([box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
+			walls.append([Vector3(box.get_center().x, ground + 0.08, box.get_center().z),
 				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
 	# 窗框、电线这些细条不投影，走远了也不画，省下的面数留给近处。
 	var trims: Array = []
@@ -300,6 +308,8 @@ static func _prepare(draft: Draft) -> void:
 		draft.walls = Shapes.merge(walls, false)
 	if not trims.is_empty():
 		draft.trims = Shapes.merge(trims, false)
+	for inside in plan.insides:
+		draft.insides.append(Shapes.merge(inside.parts, false))
 	for roof in plan.roofs:
 		draft.roofs.append(Shapes.merge(roof.parts, false))
 	var flat: Array = []
@@ -313,13 +323,15 @@ static func _prepare(draft: Draft) -> void:
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if not plan.hills.is_empty():
-		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), 2.0, plan.lift)
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.lift, true, plan.worn)
 		draft.banks = plan.banks()
-		for bank in draft.banks:
-			draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+		if plan.relief != null:
+			draft.slopes = ConcavePolygonShape3D.new()
+			draft.slopes.set_faces(plan.relief.faces())
+	if not plan.pillars.is_empty():
+		draft.pillars = _pillars(plan.pillars)
 	for bank in Water.banks(plan.index):
 		draft.banks.append(bank)
-		draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
 	if not plan.caps.is_empty():
 		draft.cap = Landscape.raise_ground(plan.caps[0], 2.0, plan.cap_lift, false)
 	draft.reeds = Landscape.reed_beds(plan.reeds)
@@ -357,7 +369,20 @@ static func _prepare(draft: Draft) -> void:
 		places.assign(woods[title][0])
 		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
 	if draft.with_grass:
-		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.lift)
+		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.relief.at if plan.relief != null else plan.lift)
+
+
+## 一格里的石柱合成一个网格，用地面的材质。
+static func _pillars(pillars: Array[ZonePlan.Pillar]) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	tool.set_color(Color.WHITE)
+	for pillar in pillars:
+		for corner in pillar.faces():
+			tool.add_vertex(corner)
+	tool.generate_normals()
+	return tool.commit()
 
 
 ## 城里和热闹的地方，马路两边有人行道。
@@ -464,7 +489,14 @@ func _assemble(draft: Draft, budget: float) -> void:
 		for i in plan.roofs.size():
 			var model := Shapes.add_mesh(fresh.body, draft.roofs[i])
 			model.transform = plan.roofs[i].pose
+			if plan.roofs[i].near:
+				model.visibility_range_end = _INDOOR_DISTANCE
+				model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			fresh.roofs.append(model)
+		for inside in draft.insides:
+			var model := Shapes.add_mesh(fresh.body, inside)
+			model.visibility_range_end = _INDOOR_DISTANCE
+			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for title in draft.woods:
 			var woods := MultiMeshInstance3D.new()
 			woods.multimesh = draft.woods[title][0]
@@ -480,7 +512,12 @@ func _assemble(draft: Draft, budget: float) -> void:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
 		for bank in draft.banks:
 			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
-		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
+		if draft.slopes != null:
+			var slopes := CollisionShape3D.new()
+			slopes.shape = draft.slopes
+			slopes.set_meta("spot", GROUND)
+			fresh.body.add_child(slopes)
+		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.pillars, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
@@ -523,6 +560,24 @@ func _drop(index: int) -> void:
 
 
 # ---- 找东西 ----
+
+## 脚下的地面有多高，平地和没摆出来的格子是 0。丧尸、掉落的东西和落点都问这里。
+func height(at: Vector3) -> float:
+	var cell := cell_at(at)
+	return cell.plan.height(at) if cell != null else 0.0
+
+
+## 这里是不是大山，只能走上去。山脚那一小截不算。
+func is_mountain(at: Vector3) -> bool:
+	var cell := cell_at(at)
+	return cell != null and cell.plan.hills.any(func(hill: Hill) -> bool: return hill is Peak and hill.lift(Vector2(at.x, at.z)) > 0.5)
+
+
+## 站在高处的瞭望点上没有。
+func at_lookout(at: Vector3) -> bool:
+	var cell := cell_at(at)
+	return cell != null and cell.plan.lookouts.any(func(point: Vector3) -> bool: return point.distance_to(at) < 5.0)
+
 
 ## 按编号找一件东西；所在的格子没摆出来时是 null。
 func spot(id: int) -> ZonePlan.Spot:
@@ -658,7 +713,7 @@ func lift_car() -> void:
 	_parked = []
 
 
-## 物理形状属于哪一件东西，墙和地面返回 -1。
+## 物理形状属于哪一件东西，墙返回 -1，平地和坡面返回 GROUND。
 func spot_of_shape(body: Object, shape: int) -> int:
 	if not body is StaticBody3D:
 		return -1
@@ -706,7 +761,7 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 		if not _looks.has(key):
 			_looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
 		model.mesh = _looks[key]
-		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
+		model.visibility_range_end = _INDOOR_DISTANCE if spot.indoor else _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
 		var far := _far_key(spot)
 		if _looks.has(far):
 			# 走远了换成简版。

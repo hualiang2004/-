@@ -141,6 +141,7 @@ class Spot:
 	var loot_seed: int
 	var hidden := "" ## 藏在里面的装饰
 	var fixed := false ## 造第一辆车要用的，拆了不会再长出来
+	var indoor := false ## 在打开了底层的楼里，走近才画
 
 	## 俯视占地，转了角度就取外框。
 	func area() -> Rect2:
@@ -172,6 +173,8 @@ class Roof:
 	var ceiling := WALL_HEIGHT
 	## 四面有墙，是间屋子；加油棚、哨塔、没砌墙的楼不算。
 	var closed := false
+	## 上面还压着楼，从外面看不到，走近才画。
+	var near := false
 
 	## 世界坐标的一点在不在这个顶底下。
 	func covers(at: Vector3) -> bool:
@@ -200,6 +203,44 @@ class Facade:
 	var shops := false ## 底层是铺面
 
 
+## 一栋打开了底层的楼里那些只是看的东西，走近才画。写法和 details 一样。
+class Inside:
+	var parts: Array = []
+
+
+## 一根红岩石柱，只挡路，上不去。
+class Pillar:
+	var foot: Vector3
+	var wide: float
+	var tall: float
+	## 顶上缩到几成。
+	var shrink: float
+
+	## 三个点一面，地面材质自己算朝向。
+	func faces() -> PackedVector3Array:
+		const SPOKES := 11
+		var random := RandomNumberGenerator.new()
+		random.seed = hash(foot)
+		var swing := PackedVector2Array()
+		for i in SPOKES:
+			swing.append(Vector2.from_angle(TAU * (i + random.randf_range(-0.28, 0.28)) / SPOKES) * wide * random.randf_range(0.74, 1.14))
+		var rings: Array[PackedVector3Array] = []
+		# [多高, 多宽]：下面是碎石坡，上面直壁，收一级再直上去。
+		for step: Vector2 in [Vector2(0, 1.6), Vector2(0.22, 1.08), Vector2(0.60, 0.98), Vector2(0.64, 0.82), Vector2(0.97, shrink), Vector2(1.0, shrink * 0.9)]:
+			var ring := PackedVector3Array()
+			for way in swing:
+				ring.append(foot + Vector3(way.x * step.y, step.x * tall - 0.1, way.y * step.y))
+			rings.append(ring)
+		var result := PackedVector3Array()
+		for k in rings.size() - 1:
+			for i in SPOKES:
+				var j := (i + 1) % SPOKES
+				result.append_array([rings[k][i], rings[k + 1][i], rings[k][j], rings[k][j], rings[k + 1][i], rings[k + 1][j]])
+		for i in range(1, SPOKES - 1):
+			result.append_array([rings[-1][0], rings[-1][i + 1], rings[-1][i]])
+		return result
+
+
 class Foe:
 	var kind: String
 	var position: Vector3
@@ -221,9 +262,14 @@ var roofs: Array[Roof] = []
 var details: Array = []
 ## 进不去的楼的外墙，画法见 Facades。
 var facades: Array[Facade] = []
-## 走不上去的土坡，还有长在坡上的树：[物件名, 姿势]。
+var insides: Array[Inside] = []
+## 土坡，还有长在石壁上、够不着的树：[物件名, 姿势]。山脊挡路，其余的都能走上去。
 var hills: Array[Hill] = []
+## 红岩石柱，摆法见 Waymarks。
+var pillars: Array[Pillar] = []
 var scenery: Array[Array] = []
+## 走得上去的坡有多高低，一座都没有时是空的。
+var relief: Relief
 ## 麦田，走得进去。
 var crops: Array[Rect2] = []
 ## 地上的爪印、焦斑、拖痕，画法见 marks.gd。
@@ -235,6 +281,8 @@ var reeds: Array[Transform3D] = []
 ## 隧道顶上那块山，世界坐标的范围。
 var caps: Array[Rect2] = []
 var foes: Array[Foe] = []
+## 高处的瞭望点，世界坐标。走到跟前就看清了附近几格。
+var lookouts: Array[Vector3] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
 
@@ -303,6 +351,9 @@ func _finish_zone(info: Dictionary) -> void:
 	_hide_treasures(info["hidden"])
 	_place_foes(info["foes"])
 	Sights.new(self).settle()
+	Interiors.new(self).settle()
+	Slopes.new(self).settle()
+	Waymarks.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -337,6 +388,9 @@ func _fill_wild() -> void:
 	if WorldMap.cell(index) == Vector2i(2, 4):
 		WildPlan.new(self).camp_stock()
 	Sights.new(self).settle()
+	Interiors.new(self).settle()
+	Slopes.new(self).settle()
+	Waymarks.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -348,6 +402,9 @@ func _shift() -> void:
 		block.box.position += origin
 	for part: Array in details:
 		part[0] += origin
+	for inside in insides:
+		for part: Array in inside.parts:
+			part[0] += origin
 	for facade in facades:
 		facade.box.position += origin
 	for thing in scenery:
@@ -364,6 +421,10 @@ func _shift() -> void:
 		roof.pose = move * roof.pose
 	for foe in foes:
 		foe.position += origin
+	for pillar in pillars:
+		pillar.foot += origin
+	for i in lookouts.size():
+		lookouts[i] += origin
 	for id in landmarks:
 		landmarks[id] += origin
 
@@ -381,6 +442,19 @@ func lift(at: Vector2) -> float:
 	return best
 
 
+## 人和丧尸脚下的地面有多高。山脊不算，那儿站不了人。
+func height(at: Vector3) -> float:
+	return relief.at(Vector2(at.x, at.z)) if relief != null else 0.0
+
+
+## 世界坐标的一点是不是山上走出来的小路，1 是路中间。
+func worn(at: Vector2) -> float:
+	var best := 0.0
+	for hill in hills:
+		best = maxf(best, hill.worn(at))
+	return best
+
+
 ## 不管山上挖没挖洞，原来该有多高。隧道顶上用。
 func cap_lift(at: Vector2) -> float:
 	var best := 0.0
@@ -392,10 +466,25 @@ func cap_lift(at: Vector2) -> float:
 	return best
 
 
-## 土坡挡路的地方，一条条的方块，世界坐标。
-func banks() -> Array[AABB]:
+## 墙、陡坡和水把丧尸走路的格子挡住。
+func obstruct(patch: WalkGrid.Patch) -> void:
+	for wall in walls:
+		# 架在头顶上的不挡路。
+		if wall.box.position.y - height(wall.box.get_center()) < 1.5:
+			patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+	for bank in banks() + Water.banks(index):
+		patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+	if relief != null:
+		for cliff in relief.cliffs():
+			patch.block(cliff, 1)
+
+
+## 山脊挡路的地方，一条条的方块，世界坐标。all 为真时所有的坡都算，车开不上去。
+func banks(all := false) -> Array[AABB]:
 	var result: Array[AABB] = []
 	for hill in hills:
+		if hill.kind != Hill.Kind.RIDGE and not all:
+			continue
 		var space := Rect2(hill.middle - Vector2.ONE * hill.reach(), Vector2.ONE * hill.reach() * 2.0).intersection(WorldMap.area(index))
 		var from := space.position
 		var wide := ceili(space.size.x / _BANK)
@@ -744,9 +833,16 @@ func _fill_wild_plot(kind: String) -> void:
 		"plane":
 			# 一架摔成两截的小飞机。
 			_block(Vector3(-2.2, 1.2, -9.0), Vector3(6.6, 2.4, 2.4), _S.WHITE)
-			walls[-1].shape = _S.BALL
+			walls[-1].shown = false
 			_block(Vector3(5.2, 0.9, -11.4), Vector3(3.6, 1.8, 1.8), _S.WHITE)
-			walls[-1].shape = _S.BALL
+			walls[-1].shown = false
+			# 机身是横着的圆筒，机头和机尾收尖，断口发黑。
+			var along := _plot.basis * Basis(Vector3.BACK, PI * 0.5)
+			for part: Array in [[Vector3(-1.6, 1.25, -9.0), Vector3(2.3, 4.6, 2.3), _S.WHITE, _S.ROD], [Vector3(-4.6, 1.25, -9.0), Vector3(2.3, 1.6, 2.3), _S.WHITE, _S.CONE],
+					[Vector3(0.72, 1.25, -9.0), Vector3(2.0, 0.1, 2.0), _S.BLACK, _S.ROD], [Vector3(4.4, 0.95, -11.4), Vector3(1.8, 1.8, 1.8), _S.WHITE, _S.ROD],
+					[Vector3(3.48, 0.95, -11.4), Vector3(1.5, 0.1, 1.5), _S.BLACK, _S.ROD]]:
+				details.append([_plot * part[0], part[1], part[2], part[3], along])
+			details.append([_plot * Vector3(6.4, 1.05, -11.4), Vector3(1.8, 2.2, 1.8), _S.WHITE, _S.CONE, _plot.basis * Basis(Vector3.BACK, -PI * 0.5)])
 			_decor_box(Vector3(-2.6, 1.3, -9.0), Vector3(1.8, 0.16, 11.0), _S.STEEL)
 			_decor_box(Vector3(6.6, 2.0, -11.4), Vector3(1.0, 1.9, 0.14), _S.RED)
 			_decor_box(Vector3(-3.0, 1.9, -9.0), Vector3(2.6, 0.34, 2.44), _S.BLUE)
@@ -853,7 +949,7 @@ func _raise_hills(info: Dictionary) -> void:
 				or roofs.any(func(roof: Roof) -> bool: return Vector2((roof.pose * roof.box).get_center().x, (roof.pose * roof.box).get_center().z).distance_to(at) < room + 10.0):
 			continue
 		_raise(at, half, _random.randf() * TAU, _random.randf_range(want[3], want[4]) * half.x / float(want[2]) + 1.0, kind)
-	# 坡上的树只是看的，砍不到。
+	# 坡上的树先记下来，最后由 Slopes 换成砍得到的。
 	var trees: Array = info["hill_trees"]
 	if trees.is_empty():
 		return

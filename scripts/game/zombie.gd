@@ -426,6 +426,7 @@ func _step(offset: Vector3) -> void:
 	if not grid.is_free(position):
 		# 卡在障碍里时直接走出来。
 		position += (grid.way_out(position) - position).normalized() * offset.length()
+		position.y = _battle.world.height(position)
 		return
 	if grid.is_free(position + offset):
 		position += offset
@@ -433,6 +434,7 @@ func _step(offset: Vector3) -> void:
 		position.x += offset.x
 	elif grid.is_free(position + Vector3(0, 0, offset.z)):
 		position.z += offset.z
+	position.y = _battle.world.height(position)
 
 
 func _face(target: Vector3, delta: float) -> void:
