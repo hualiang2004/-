@@ -153,7 +153,7 @@ func _fits(at: Vector2, way: Vector2, taken: Array[Transform3D]) -> bool:
 		return false
 	# 山脊不在 relief 里，挨着的两段山脊中间别钻进去。
 	for hill in _plan.hills:
-		if hill.kind == Hill.Kind.RIDGE and [at, at + way * 2.4, at + way * 6.0].any(func(point: Vector2) -> bool: return hill.lift(point + _here) > 0.0):
+		if hill.kind == Hill.Kind.RIDGE and [at, at + way * 2.4, at + way * 6.0, at + way.orthogonal() * 3.6, at - way.orthogonal() * 3.6].any(func(point: Vector2) -> bool: return hill.lift(point + _here) > 0.0):
 			return false
 	var calm := 14.0 if _NEAR.has(WorldMap.cell(_plan.index)) else 6.0
 	if _plan.foes.any(func(foe: ZonePlan.Foe) -> bool: return Vector2(foe.position.x, foe.position.z).distance_to(at) < calm):
