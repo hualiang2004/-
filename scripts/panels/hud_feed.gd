@@ -68,6 +68,11 @@ func _show_goal() -> void:
 	_main.hud.set_marker(_main.get_viewport().get_camera_3d(), target, away)
 
 
+## 该换的那件工具怎么画，不用换是 null。
+func _tool_item(id: String) -> UiItem:
+	return BagPanel.item_of(_main.state, "tool:" + id) if id != "" else null
+
+
 ## 准星落在攻击键会打到或砸到的东西上；没有目标就不显示，免得挡着人。
 func _show_walk() -> void:
 	var camera := _main.get_viewport().get_camera_3d()
@@ -75,15 +80,17 @@ func _show_walk() -> void:
 	var foe := _main.battle.locked_target()
 	var title := ""
 	var ratio := 0.0
+	var tool := ""
 	var aim: Variant = null
 	if near >= 0:
 		var spot := _main.world.spot(near)
 		title = _verb(spot.prop) + Props.ALL[spot.prop]["name"]
+		tool = _main.state.tool_for(spot.prop)
 		ratio = _main._cracks.get(near, _main.state.cut.get(near, 0.0))
 		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
 	if foe != null:
 		aim = foe.chest()
-	_main.hud.show_walk(_main._context_text(), title, ratio, _main._near_car())
+	_main.hud.show_walk(_main._context_text(), title, ratio, _main._near_car(), "", _tool_item(tool))
 	var seen: bool = aim != null and not camera.is_position_behind(aim)
 	_main.hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
 	var target: Variant = _main._target_position()

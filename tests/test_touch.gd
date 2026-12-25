@@ -1022,6 +1022,44 @@ func _test_forge() -> void:
 
 
 ## 快捷栏：点一格就换武器，背包里能拖进来、拖出去，工作台点一下就开始摆。
+## 那样东西在另一排的话，点箭头翻过去。
+func _reveal(key: String) -> void:
+	var bar := main.hud.ui.explore.bar
+	if bar.slot(main.state.quick.find(main.state, key)) == null:
+		await _tap(bar.flip_button())
+
+
+## 工具从格子上点一下就拿起来；走近树却拿着武器，浮动按钮变成“换斧头”，点一下换好。
+func _test_tools_in_bar() -> void:
+	var state := main.state
+	var lit := state.lit.duplicate()
+	var quick := state.quick
+	state.quick = QuickBar.new()
+	for id: String in ["stone", "pick"]:
+		state.lit[id] = true
+	state.hold(0)
+	await _seconds(0.3)
+	await _reveal("tool:pick")
+	await _tap(main.hud.button("tool:pick"))
+	_check(state.tool == "pick" and main.hud.button("tool:pick").active, "点一下镐子就拿在手上")
+	await _reveal("weapon:0")
+	await _tap(main.hud.button("weapon:0"))
+	_check(state.tool == "" and main.hud.button("weapon:0").active, "点一下武器就换回来")
+	var here := main.player.position
+	await _stand_by(_nearest("tree"))
+	await _seconds(0.3)
+	var prompt := main.hud.ui.explore.interact_button()
+	_check(prompt.visible and prompt.text.begins_with("换"), "没拿斧头时提示换：%s" % prompt.text)
+	await _tap(prompt)
+	await _seconds(0.3)
+	_check(state.tool == "axe" and not prompt.text.begins_with("换"), "点一下就换上斧头：%s" % prompt.text)
+	state.hold(1)
+	state.lit = lit
+	state.quick = quick
+	main.player.teleport(here, 0.0, 0.0)
+	await _seconds(0.3)
+
+
 func _test_quick_bar() -> void:
 	var state := main.state
 	var panel := main.hud.bag_panel
@@ -1035,6 +1073,7 @@ func _test_quick_bar() -> void:
 	main.battle.clear()
 	await _seconds(0.3)
 	for index in [1, 0, 2]:
+		await _reveal("weapon:%d" % index)
 		await _tap(main.hud.button("weapon:%d" % index))
 		_check(state.equipped == index, "点一下就换成第 %d 把" % (index + 1))
 	_check(not main.hud.button("swap").is_visible_in_tree(), "没有轮着换武器的键了")
@@ -1046,6 +1085,7 @@ func _test_quick_bar() -> void:
 		state.supplies[id] = 3
 	await _seconds(0.3)
 	for id: String in ["medkit", "food"]:
+		await _reveal("supply:" + id)
 		var at := main.hud.button(id).get_global_rect().get_center()
 		var yaw := main.player._yaw
 		await _carry(at, at + Vector2(200, -60), 0.0)
@@ -1070,26 +1110,30 @@ func _test_quick_bar() -> void:
 	await _tap(panel.action_button(0))
 	await _tap(panel.action_button(0))
 	_check(state.weapons.size() == owned, "连点两下不会把刚拿起来的武器拆了")
-	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) in range(4), "拿在手上就进左边四格")
+	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) in range(QuickBar.ROW), "拿在手上就进第一排")
 	await _tap(panel.close_button())
 	await _seconds(0.3)
 	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
-	# 八格全是亲手放的：一格不动，请玩家自己点一格换。
+	await _test_tools_in_bar()
+	# 格子全是亲手放的：一格不动，请玩家自己点一格换。
+	state.quick = QuickBar.new()
 	for i in 4:
 		state.quick.put(state, i, "weapon:%d" % i)
-	for i in range(4, 8):
+	for i in range(4, QuickBar.SIZE):
 		state.quick._slots[i] = "supply:serum"
 	state.equipped = 0
 	await _menu("bag")
 	await _tap(panel.grid().button("weapon:%d" % last))
 	await _tap(panel.action_button(0))
 	_check(state.equipped == last and state.quick.key(state, 1) == "weapon:1" and panel._picking != "", "满了就等玩家挑一格")
+	panel.show_bar_row(0)
 	await _tap(panel.bar_slot(1))
 	_check(state.quick.key(state, 1) == "weapon:%d" % last, "点哪格换哪格")
 	state.quick = QuickBar.new()
 	await _tap(panel.close_button())
 	await _seconds(0.3)
 	await _menu("bag")
+	panel.show_bar_row(0)
 	var slots: Array = range(8).map(func(i: int) -> Vector2: return panel.bar_slot(i).get_global_rect().get_center())
 	# 按住一会儿拎起来，拖到第八格。
 	var from: Vector2 = panel.grid().button("weapon:0").global_position
@@ -1100,6 +1144,7 @@ func _test_quick_bar() -> void:
 	await _carry(slots[2], from, 0.0)
 	_check(state.quick.find(state, "weapon:0") == -1, "拖出去就拿掉")
 	await _tap(panel.grid().button("weapon:0"))
+	panel.show_bar_row(0)
 	await _tap_at(slots[2])
 	_check(state.quick.key(state, 2) == "weapon:0", "选中以后点空格子也能放")
 	# 大件拎不起来。
@@ -1110,7 +1155,7 @@ func _test_quick_bar() -> void:
 	# 八格都满了，按“放进快捷栏”再点一格换掉。
 	var spare := state.quick.key(state, 2)
 	state.quick.clear(state, 2)
-	for i in 8:
+	for i in QuickBar.SIZE:
 		if state.quick.key(state, i) == "":
 			state.quick._slots[i] = "supply:serum"
 	await _tap(panel.grid().button("weapon:0"))
@@ -1118,6 +1163,7 @@ func _test_quick_bar() -> void:
 	_check(buttons.size() == 1, "说明卡上有“放进快捷栏”")
 	if not buttons.is_empty():
 		await _tap(buttons[0])
+		panel.show_bar_row(0)
 		await _tap_at(slots[1])
 		_check(state.quick.key(state, 1) == spare, "满了就点一格换掉")
 	state.quick = QuickBar.new()
