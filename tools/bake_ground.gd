@@ -188,7 +188,7 @@ func _blend(at: Vector2, table: Dictionary[String, float], soft: float) -> float
 func _raise() -> PackedFloat32Array:
 	var broad := FastNoiseLite.new()
 	broad.seed = 58
-	broad.frequency = 0.012
+	broad.frequency = 0.0095
 	broad.fractal_octaves = 2
 	broad.fractal_gain = 0.35
 	var ups := PackedFloat32Array()
@@ -200,7 +200,8 @@ func _raise() -> PackedFloat32Array:
 			if free <= 0.0:
 				continue
 			var at := _corner + Vector2(x + 0.5, y + 0.5)
-			var up := _blend(at, _SWELL, 50.0) * clampf(0.52 + broad.get_noise_2dv(at) * 0.95 + broad.get_noise_2dv(at * 4.0) * 0.07, 0.04, 1.1)
+			# 低处和高处都拉平，中间才是坡：平的地方多，好扎营，看着也缓。
+			var up := _blend(at, _SWELL, 50.0) * (0.06 + 0.9 * smoothstep(-0.22, 0.34, broad.get_noise_2dv(at)) + broad.get_noise_2dv(at * 4.0) * 0.02)
 			ups[key] = minf(up * smoothstep(0.0, _RISE, free), free * _STEEP)
 	_bed_hills(ups)
 	return ups

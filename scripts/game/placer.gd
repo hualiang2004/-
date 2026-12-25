@@ -14,6 +14,8 @@ const _SNAP := 0.05
 ## 离马路中线至少多远，别挡着车。
 const _ROAD := 6.5
 const _DOOR_ROOM := 1.3
+## 底下的地高低差这么多以内都摆得稳，东西跟着地面歪一点。
+const _UNEVEN := 0.25
 ## 有丧尸追到这么近，先顾命。
 const _DANGER := 9.0
 
@@ -31,6 +33,7 @@ var _panel: BuildPanel
 var _ghost: Node3D
 var _frame: MeshInstance3D
 var _good := true
+## 只记平面位置，高低由 Shop.seat() 现算。
 var _at := Vector3.ZERO
 var _turn := 0.0
 ## 玩家自己转过方向，就不再自动朝着人。
@@ -96,7 +99,7 @@ func tick() -> void:
 		hud.show_toast("丧尸追过来了，先别摆了")
 		return
 	_choose_spot()
-	_ghost.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(_turn)), _at)
+	_ghost.transform = shop.seat(id, Transform3D(Basis(Vector3.UP, deg_to_rad(_turn)), _at))
 	if _good != (_problem == ""):
 		_good = not _good
 		_frame.mesh = Shapes.cube_mesh(Shapes.GOOD_GLOW if _good else Shapes.BAD_GLOW)
@@ -143,7 +146,8 @@ func problem(item: String, at: Vector3, degrees: float) -> String:
 		return "床要放在屋里，外面睡不踏实"
 	if item == "fire" and points.any(func(point: Vector3) -> bool: return world.roof_over(point) != null):
 		return "火要生在屋外，别把房子点了"
-	if points.any(func(point: Vector3) -> bool: return world.height(point) > 0.02):
+	var heights := points.map(world.height)
+	if heights.max() - heights.min() > _UNEVEN:
 		return "坡上不平，摆不稳"
 	var ground := Rect2(at.x, at.z, 0, 0)
 	for point in points:
@@ -158,7 +162,7 @@ func problem(item: String, at: Vector3, degrees: float) -> String:
 	for other in state.build.homestead.placed:
 		if other == "straw" and other != item and _overlaps(pose, size, state.build.homestead.placed[other], Homestead.ITEMS[other]["size"]):
 			return "和床撞上了"
-	return "有东西挡着，放不下" if _is_blocked(pose, size) else ""
+	return "有东西挡着，放不下" if _is_blocked(shop.seat(item, pose), size) else ""
 
 
 ## 墙、树、车和别的设施占着这块地方。贴着墙放是可以的。
@@ -176,7 +180,7 @@ func _is_blocked(pose: Transform3D, size: Vector3) -> bool:
 ## 人和那个地方之间隔着墙时，退到墙跟前；没隔着就是原地。
 func _before_wall(at: Vector3) -> Vector3:
 	var chest := player.position + Vector3.UP * 1.1
-	var query := PhysicsRayQueryParameters3D.create(chest, Vector3(at.x, chest.y, at.z), 1, [player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(chest, Vector3(at.x, world.height(at) + 1.1, at.z), 1, [player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return at if hit.is_empty() else Vector3(hit["position"].x, 0, hit["position"].z)
 
