@@ -357,6 +357,9 @@ func _finish_zone(info: Dictionary) -> void:
 
 
 func _fill_wild() -> void:
+	if Steppe.rolls(index):
+		Steppe.new(self).fill()
+		return
 	var info := Lands.of(index)
 	var ridge := WorldMap.ridge(index)
 	if ridge != 0:

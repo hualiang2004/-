@@ -21,11 +21,11 @@ const _PLANTS: Dictionary[String, Dictionary] = {
 	"bush_b": {"box": [-0.65, -0.16, -0.68, 1.34, 1.11, 1.38], "make": "bush", "puffs": 3, "tones": ["8a6a32", "b48a3e", "d6ae54"]},
 	"bush_snow": {"box": [-0.74, -0.19, -0.78, 1.53, 0.95, 1.57], "make": "bush", "puffs": 4, "tones": ["8fa6b8", "c9d8e2", "f2f6fa"]},
 	"bush_burnt": {"box": [-0.65, -0.16, -0.68, 1.34, 0.95, 1.38], "make": "bush", "puffs": 3, "tones": ["453c44", "5e5258", "7a6a62"]},
-	"yucca_a": {"make": "yucca", "arms": 3, "tall": 5.2, "lean": 0.9, "thick": 0.46},
-	"yucca_b": {"make": "yucca", "arms": 4, "tall": 6.0, "lean": -0.5, "thick": 0.52},
-	"yucca_c": {"make": "yucca", "arms": 1, "tall": 1.5, "lean": 0.25, "thick": 0.24},
-	"sage_a": {"make": "sage", "sprigs": 26, "size": 1.0, "tones": ["5d6a48", "8f9a68", "b9bd86"]},
-	"sage_b": {"make": "sage", "sprigs": 20, "size": 0.8, "tones": ["6b6c46", "a09c62", "c8bc80"]},
+	"yucca_a": {"make": "yucca", "arms": 4, "tall": 5.4, "lean": 1.1, "thick": 0.36},
+	"yucca_b": {"make": "yucca", "arms": 3, "tall": 6.2, "lean": -0.8, "thick": 0.40},
+	"yucca_c": {"make": "yucca", "arms": 1, "tall": 1.4, "lean": 0.25, "thick": 0.19},
+	"sage_a": {"make": "sage", "sprigs": 30, "size": 1.25, "tones": ["5d6a48", "8f9a68", "b9bd86"]},
+	"sage_b": {"make": "sage", "sprigs": 24, "size": 0.95, "tones": ["6b6c46", "a09c62", "c8bc80"]},
 	"tumble": {"make": "sage", "sprigs": 22, "size": 0.7, "tones": ["6e5638", "9c7c50", "c2a270"]},
 	"rock_a": {"box": [-0.51, 0.0, -0.35, 1.04, 0.57, 0.71], "make": "rock"},
 	"rock_b": {"box": [-0.44, 0.0, -0.37, 0.92, 0.59, 0.89], "make": "rock"},
@@ -144,17 +144,17 @@ func _yucca(info: Dictionary) -> void:
 	var middle := func(t: float) -> Vector3: return Vector3(0, tall * t, 0) + lean * (t * t * 1.3 + sin(t * 5.0) * 0.12)
 	_folds(middle, thick, thick * 0.50, tall)
 	var arms: int = info["arms"]
-	_crown(middle.call(1.0), Vector3(lean.x * 0.25, 1, lean.z * 0.25).normalized(), 1.0 if arms > 1 else 0.85)
+	_crown(middle.call(1.0), Vector3(lean.x * 0.25, 1, lean.z * 0.25).normalized(), 1.65 if arms > 1 else 1.35)
 	for i in arms - 1:
 		var from := lerpf(0.55, 0.86, float(i) / maxf(1.0, arms - 2))
 		var foot: Vector3 = middle.call(from)
 		var turn := i * 2.5 + _random.randf() * 0.7 + 0.6
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var reach := _random.randf_range(0.9, 1.4)
-		var lift := _random.randf_range(1.0, 1.7)
+		var reach := _random.randf_range(1.3, 1.9)
+		var lift := _random.randf_range(1.1, 1.9)
 		var arm := func(t: float) -> Vector3: return foot + out * reach * sin(t * PI * 0.5) + Vector3.UP * lift * t * t
 		_folds(arm, thick * 0.42, thick * 0.36, reach + lift * 0.7)
-		_crown(arm.call(1.0), (out * 0.45 + Vector3.UP).normalized(), _random.randf_range(0.78, 0.95))
+		_crown(arm.call(1.0), (out * 0.45 + Vector3.UP).normalized(), _random.randf_range(1.25, 1.5))
 
 
 ## 皱皮的树干：每一圈下面鼓、上面收，像一层层套上去的。
@@ -173,7 +173,7 @@ func _folds(line: Callable, foot: float, top: float, long: float) -> void:
 func _crown(at: Vector3, up: Vector3, size: float) -> void:
 	var golden := PI * (3.0 - sqrt(5.0))
 	var turn := Quaternion(Vector3.UP, up)
-	const BLADES := 92
+	const BLADES := 100
 	for i in BLADES:
 		# 从正上方一直铺到斜下方，越往下叶子越旧。
 		var height := lerpf(1.0, -0.62, pow((i + 0.5) / BLADES, 0.9))
@@ -181,12 +181,12 @@ func _crown(at: Vector3, up: Vector3, size: float) -> void:
 		var spin := golden * i + _random.randf_range(-0.12, 0.12)
 		var way: Vector3 = turn * Vector3(cos(spin) * flat, height, sin(spin) * flat)
 		var age := smoothstep(0.05, -0.55, height)
-		var tip := Color("a3ad78").lerp(Color("c0ac74"), _random.randf() * 0.4)
-		var root := Color("44584a")
+		var tip := Color("a9b488").lerp(Color("c4b684"), _random.randf() * 0.4)
+		var root := Color("56705f")
 		if age > 0.0:
 			tip = tip.lerp(Color("a88a5c"), age)
 			root = root.lerp(Color("6a543a"), age)
-		_blade(at, way, _random.randf_range(0.95, 1.25) * size * lerpf(1.0, 0.8, age), 0.085 * size, root, tip.darkened(_random.randf() * 0.15), 0.05 + age * 0.35)
+		_blade(at, way, _random.randf_range(0.95, 1.25) * size * lerpf(1.0, 0.8, age), 0.078 * size, root, tip.darkened(_random.randf() * 0.15), 0.05 + age * 0.35)
 
 
 ## 一片剑叶：中间宽两头窄，顺着中线折起一点，左右各一条。

@@ -32,6 +32,8 @@ void fragment() {
 	vec3 c = mix(near_tone, far_tone, layer);
 	// 朝太阳的坡慢慢亮起来，背光的坡沉一点。
 	c *= mix(vec3(0.90, 0.92, 0.96), 1.04 + light * 0.20, smoothstep(0.05, 0.75, dot(n, normalize(sunward))));
+	// 山脊上的松树比山深一档。
+	c *= mix(1.0, 0.74, step(0.5, COLOR.a) * COLOR.g);
 	float rise = (place.y - eye.y) / away;
 	ALBEDO = mix(haze, c, smoothstep(0.0, 0.075, rise));
 }

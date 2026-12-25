@@ -9,6 +9,10 @@ static var _meshes: Dictionary[String, ArrayMesh] = {}
 static var _surfaces: Dictionary[String, Array] = {}
 
 
+static func has(title: String) -> bool:
+	return _meshes.has(title) or ResourceLoader.exists(FOLDER.path_join(title + ".res"))
+
+
 static func mesh(title: String) -> ArrayMesh:
 	if not _meshes.has(title):
 		var result: ArrayMesh = load(FOLDER.path_join(title + ".res"))

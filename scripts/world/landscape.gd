@@ -3,7 +3,7 @@ extends RefCounted
 ## 整张大地图的地面、土坡，还有草丛、麦子和远处的树片。土坡挡不挡路由 ZonePlan 管，其余只是好看。
 
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
-const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b"]
+const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b", "yucca_a", "yucca_b", "yucca_c"]
 ## 画片比树本身高出多少，给两边的枝条留地方。
 const FAR_MARGIN := 1.14
 ## 多远以外换成树片。
@@ -16,8 +16,8 @@ const CROP_TALL := 0.55
 const _CELL := 18.0
 const _GRASS_SIGHT := 40.0
 ## 每平方米试着种几丛。
-const _THICK := 5.0
-const _BLADES := 9
+const _THICK := 6.0
+const _BLADES := 12
 const _REED_BED := 14.0
 const _REED_SIGHT := 40.0
 
@@ -48,6 +48,7 @@ static func add_ground(parent: Node3D) -> MeshInstance3D:
 static func ground_paint() -> ShaderMaterial:
 	if _ground_paint != null:
 		return _ground_paint
+	Steppe.warm_up()
 	var rows := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	for i in WorldMap.count():
@@ -70,6 +71,10 @@ static func ground_paint() -> ShaderMaterial:
 	_ground_paint.set_shader_parameter("corner", WorldMap.bounds().position)
 	_ground_paint.set_shader_parameter("cell", WorldMap.CELL)
 	_ground_paint.set_shader_parameter("bend", WorldMap.BEND)
+	# 干草荒原哪儿是土路、哪儿长草、哪儿露沙，和草丛用的是同一份。
+	_ground_paint.set_shader_parameter("cover", ImageTexture.create_from_image(Steppe.cover_image()))
+	_ground_paint.set_shader_parameter("cover_corner", Steppe.COVER.position)
+	_ground_paint.set_shader_parameter("cover_size", Steppe.COVER.size)
 	return _ground_paint
 
 
@@ -182,6 +187,7 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 	var random := RandomNumberGenerator.new()
 	random.seed = 900 + index
 	var blooms := look.has("bloom")
+	var steppe := WorldMap.land(index) == "J"
 	var patchy := FastNoiseLite.new()
 	patchy.seed = 77
 	patchy.frequency = 0.09
@@ -203,7 +209,13 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 				# 小片的疏密再叠上大片的疏密：有的地方齐膝深，有的地方只剩几根。
 				var broad := Hill.rough(at * 0.34 + Vector2(500, 0))
 				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5 + broad * 0.55
-				if kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
+				if steppe and kind == 0:
+					# 荒原上照那张图长：一片密、一片光。
+					var cover := Steppe.cover(at)
+					thick = 0.30 + cover.g * 0.5
+					if cover.r > 0.4 or random.randf() > cover.g * look["grass"] + 0.01:
+						continue
+				elif kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
 					continue
 				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * clampf(lerpf(0.6, 1.15, thick), 0.45, 1.5)
 				var dry := clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0)
@@ -297,6 +309,7 @@ static func _grass_material(land: String) -> ShaderMaterial:
 static func warm_up() -> void:
 	Sculpts.warm_up()
 	Hill.warm_up()
+	Steppe.warm_up()
 	WorldMap.arms(0)
 	for prop in Props.ALL:
 		Props.bounds(prop)
@@ -369,7 +382,7 @@ static func _tuft_mesh() -> ArrayMesh:
 	for i in _BLADES:
 		var turn := i * 2.39996 + random.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.011, 0.019)
+		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.007, 0.013)
 		var foot := out * random.randf_range(0.02, 0.21)
 		var tall := random.randf_range(0.28, 0.62)
 		var knee := foot + out * 0.05 + Vector3.UP * tall * 0.55

@@ -31,6 +31,17 @@ const _VIEWS: Dictionary[String, Array] = {
 	"day_square": [Vector2i(2, 6), 11.0, Vector3(6, 0, 2), 90.0, false],
 }
 
+## 直接写世界坐标的：[几点, 站在哪儿, 朝哪边, 抬头几度]
+const _SPOTS: Dictionary[String, Array] = {
+	"steppe_house": [11.0, Vector2(103, -196), -30.0, 1.0],
+	"steppe_trees": [11.0, Vector2(103, -172), 0.0, -4.0],
+	"steppe_road": [11.0, Vector2(96, -236), -40.0, -4.0],
+	"steppe_porch": [11.0, Vector2(112, -214), -90.0, 0.0],
+	"steppe_city": [16.0, Vector2(97, -134), 180.0, -3.0],
+	"steppe_dusk": [18.2, Vector2(103, -172), 0.0, -4.0],
+	"steppe_night": [22.0, Vector2(103, -196), -30.0, 1.0],
+}
+
 
 func _initialize() -> void:
 	var words := OS.get_cmdline_user_args()
@@ -38,15 +49,35 @@ func _initialize() -> void:
 	root.disable_3d = true
 	var game: RefCounted = load("res://tests/game_test.gd").new()
 	game.tree = self
-	for title in _VIEWS:
+	for title: String in _VIEWS.keys() + _SPOTS.keys():
 		if words.size() > 1 and not title in words:
 			continue
 		seed(7)
 		await game._start_game()
-		await _take(game, title, words[0])
+		# 云端画得慢，别让它自己换成流畅画质。
+		game.main._slow_seconds = -1e9
+		if _SPOTS.has(title):
+			await _stand(game, _SPOTS[title])
+			await _shoot(title, words[0])
+		else:
+			await _take(game, title, words[0])
 	SaveFile.new(game.TEST_SAVE).erase()
 	# 刚拍完时引擎还在后台忙，正常退出会卡住。
 	OS.kill(OS.get_process_id())
+
+
+func _stand(game: RefCounted, spot: Array) -> void:
+	var main: Main = game.main
+	var at := Vector3(spot[1].x, 0, spot[1].y)
+	main.battle.clear()
+	main.state.clock.hour = spot[0]
+	for i in 2:
+		main.world.watch = at
+		main.world.finish_loading()
+		main.player.teleport(at + Vector3.UP * (main.world.height(at) + 0.05), spot[2], spot[3])
+		await game._seconds(3.0)
+		main.state.clock.hour = spot[0]
+	await game._seconds(0.2)
 
 
 func _take(game: RefCounted, title: String, folder: String) -> void:
@@ -88,6 +119,10 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 		for i in 6:
 			await game._frame()
 		main.battle.process_mode = Node.PROCESS_MODE_DISABLED
+	await _shoot(title, folder)
+
+
+func _shoot(title: String, folder: String) -> void:
 	root.disable_3d = false
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var times: Array[float] = []

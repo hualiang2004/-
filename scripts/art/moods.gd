@@ -28,7 +28,7 @@ const _LOOKS: Dictionary[String, Dictionary] = {
 		"haze": "43213a", "near": 12.0, "far": 150.0, "hills": ["150f26", "4a2036"],
 		"saturation": 0.95, "glow": 0.85, "corner": 0.52, "beam": 0.26, "lamp": 9.0, "round": 2.4, "edge": 2.2, "air": 0.12},
 }
-## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]。
+## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]，后面还可以改 _DAY 里的几项。
 const _DAYS: Array[Array] = [
 	[["2394bc", "90d2c4", "ffe0a8"], "f0cd98", ["a65c50", "e4b086"], "9a94c6", "d98a4e"], # 荒漠
 	[["3490b8", "98ccc8", "f0dcb8"], "ddd0b2", ["6d707c", "bdb8a6"], "8e9ccc", "b8a27e"], # 城区、采石场
@@ -38,7 +38,7 @@ const _DAYS: Array[Array] = [
 	[["288cbc", "9cc4b4", "ffe2a0"], "ecd296", ["7a7460", "d0b880"], "9498c8", "c89a48"], # 桦树林
 	[["5a6c86", "a8a8a8", "e4c8a4"], "c4b4a4", ["57505e", "a4968e"], "8c8cb4", "7c706a"], # 焦林
 	[["2592d0", "8ecbd0", "f4ecc4"], "d8e0c0", ["4f8280", "b0ccb4"], "8aa4d4", "b0a468"], # 湖边、江滩
-	[["6f9cc4", "a9c4d4", "dfe2dc"], "b4c8cc", ["4f7f84", "9fbcc2"], "93a4c0", "b8906c"], # 干草荒原
+	[["5c8cba", "9fbccf", "d6dcd8"], "aec4ca", ["42727c", "93b4bc"], "8294b8", "a07c5c", {"sun_power": 1.85, "saturation": 1.0, "cloud": "f2efe6", "cover": 0.34, "near": 45.0, "far": 330.0}], # 干草荒原
 ]
 const _DAY := {"sun": "fff0cc", "sun_power": 2.25, "shade_power": 1.05, "cloud": "fff6e2", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.45, "stars": 0.0,
 	"near": 34.0, "far": 230.0, "saturation": 1.14, "glow": 0.40, "corner": 0.16, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
@@ -94,7 +94,9 @@ static func _look(title: String, row: int) -> Dictionary:
 		var source := _LOOKS.get(title, {}) as Dictionary
 		if title == "day":
 			var place := _DAYS[row]
-			source = _DAY.merged({"sky": place[0], "haze": place[1], "hills": place[2], "shade": place[3]})
+			source = _DAY.merged({"sky": place[0], "haze": place[1], "hills": place[2], "shade": place[3]}, true)
+			if place.size() > 5:
+				source = source.merged(place[5], true)
 		var look := {}
 		for each: String in source:
 			var value: Variant = source[each]
