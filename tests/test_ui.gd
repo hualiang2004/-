@@ -23,8 +23,11 @@ func run() -> void:
 	await _test_build()
 	await _test_event()
 	await _test_inventory()
+	await _test_key_layout()
 	_test_letters()
 	demo.free()
+	_test_saved_keys()
+	await _test_key_page()
 
 
 func _frames(count := 2) -> void:
@@ -299,6 +302,131 @@ func _test_inventory() -> void:
 	for command: String in ["fuel", "hull", "hp", "power", "stage", "storm", "cruise", "explore", "build"]:
 		mock.run(command)
 	await _frames()
+
+
+## 挪过、放大过的键：不出屏幕，换一台宽窄不同的手机还在手边，没动过的和场景里一样。
+func _test_key_layout() -> void:
+	var layout := TouchLayout.new()
+	ui.event_popup.close()
+	mock.run("explore")
+	await _frames()
+	var hud := ui.explore
+	var before := {}
+	for group: Control in [hud.attack_button(), hud.jump_button(), hud.bar, hud.light_button()]:
+		before[group] = group.get_global_rect()
+	ui.follow_keys(layout)
+	await _frames()
+	_check(before.keys().all(func(node: Control) -> bool: return node.get_global_rect().is_equal_approx(before[node])), "没调过就和原来一样")
+	var area := hud.size
+	layout.move("attack", Vector2(area.x - 300.0, area.y - 400.0), area)
+	layout.set_size("attack", 1.5)
+	var attack := hud.attack_button().get_global_rect()
+	_check(attack.get_center().is_equal_approx(hud.global_position + area - Vector2(300, 400)) and is_equal_approx(attack.size.x, 232.0 * 1.5), "挪到哪就在哪，放大以后中心不动：%s" % attack)
+	var pressed: Array = []
+	hud.attack_changed.connect(func(on: bool) -> void: pressed.append(on))
+	await _tap(attack.position + Vector2(12, attack.size.y * 0.5))
+	_check(pressed == [true, false], "放大出来的边上也按得到")
+	_check(ui.build.get_node("%Confirm").get_global_rect().is_equal_approx(attack), "摆东西的“放下”跟着攻击键走")
+	# 往四个角外面拖，都停在屏幕里，也不挡上边。
+	for corner: Vector2 in [Vector2(-900, -900), Vector2(9000, -900), Vector2(-900, 9000), Vector2(9000, 9000)]:
+		for id: String in ["attack", "jump", "bar", "interact", "extra"]:
+			layout.move(id, corner, area)
+			layout.set_size(id, TouchLayout.LARGEST)
+		await _frames(1)
+		for group in hud.key_groups():
+			var box := group.box(area)
+			_check(box.position.x >= -0.5 and box.position.y >= TouchLayout.TOP - 0.5 and box.end.x <= area.x + 0.5 and box.end.y <= area.y + 0.5, "%s不出边：%s" % [group.title, box])
+	layout.reset()
+	await _frames()
+	_check(before.keys().all(func(node: Control) -> bool: return node.get_global_rect().is_equal_approx(before[node])), "恢复默认就回到原来的样子")
+	# 右下角的键记的是离右下角多远。
+	layout.move("jump", Vector2(1700, 900), Vector2(1864, 1040))
+	_check(layout.spot("jump", Vector2.ZERO, Vector2(2300, 1040)) == Vector2(2136, 900), "屏幕变宽，键还贴着右边")
+	layout.move("bar", Vector2(932, 1040), Vector2(1864, 1040))
+	_check(layout.spot("bar", Vector2.ZERO, Vector2(2300, 1040)) == Vector2(1150, 1040), "中间的还在中间")
+	ui.follow_keys(TouchLayout.new())
+
+
+## 设置存得住，坏掉的不影响别的。
+func _test_saved_keys() -> void:
+	Comfort.keys.move("attack", Vector2(1500, 700), Vector2(1864, 1040))
+	Comfort.keys.set_size("bar", 0.9)
+	Comfort.look_speed = 1.4
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Comfort.to_dict()))
+	Comfort.load_dict({})
+	_check(Comfort.keys.is_default() and Comfort.look_speed == 1.0 and Comfort.shaking, "老版本的设置里没有这几样，就用默认")
+	Comfort.load_dict(saved)
+	_check(Comfort.keys.spot("attack", Vector2.ZERO, Vector2(1864, 1040)).is_equal_approx(Vector2(1500, 700)) and is_equal_approx(Comfort.keys.size_of("bar"), 0.9) and is_equal_approx(Comfort.look_speed, 1.4), "存了再读一样")
+	Comfort.load_dict({"look": "坏的", "keys": {"attack": {"side": [1, "x"], "gap": [0, 0], "size": 50}, "jump": 3}})
+	_check(not Comfort.keys.is_moved("attack") and Comfort.keys.size_of("attack") == TouchLayout.LARGEST and Comfort.look_speed == 1.0, "坏掉的当作没调过")
+	Comfort.load_dict({})
+	var controls := TouchControls.new()
+	controls.turn(Vector2(100, 0))
+	var normal := controls.take_look().x
+	Comfort.look_speed = 2.0
+	controls.turn(Vector2(100, 0))
+	_check(is_equal_approx(controls.take_look().x, normal * 2.0), "视角调快一倍就转快一倍")
+	controls.free()
+	Comfort.load_dict({})
+
+
+## 在真的游戏里走一遍：标题页进去调，背包页也能进去，调完马上生效，重开还在。
+func _test_key_page() -> void:
+	var game: RefCounted = load("res://tests/game_test.gd").new()
+	game.tree = tree
+	await game._start_game(true)
+	var hud: Hud = game.main.hud
+	var page := hud.key_page
+	var at := range(5).filter(func(i: int) -> bool: return hud.dialog_button(i).visible and hud.dialog_text(i) == "调按键")
+	_check(at.size() == 1, "标题页有“调按键”")
+	await game._tap(hud.dialog_button(at[0]))
+	_check(page.visible and hud.is_blocking() and page.button("larger").disabled, "打开了，还没选键不能放大")
+	await _pull(game, page.box_of("attack").get_center(), Vector2(-150, -120))
+	var moved := page.box_of("attack")
+	_check(page.chosen() == "attack" and Comfort.keys.is_moved("attack"), "拖着挪")
+	await game._tap(page.button("larger"))
+	_check(page.box_of("attack").size.x > moved.size.x and page.box_of("attack").get_center().is_equal_approx(moved.get_center()), "放大")
+	await game._tap(page.button("faster"))
+	_check(is_equal_approx(Comfort.look_speed, 1.1), "视角调快一格")
+	await game._tap(page.button("reset"))
+	_check(Comfort.keys.is_default() and Comfort.look_speed == 1.0, "恢复默认")
+	await game._tap(page.button("reset"))
+	_check(Comfort.keys.is_moved("attack") and is_equal_approx(Comfort.look_speed, 1.1), "按错了还能撤销")
+	var wanted := page.box_of("attack")
+	await game._tap(page.button("done"))
+	_check(not page.visible and hud.dialog_button(0).is_visible_in_tree(), "调完回到标题页")
+	await game._tap(hud.dialog_button(0))
+	await game._seconds(0.5)
+	_check(hud.button("attack").get_global_rect().is_equal_approx(wanted), "游戏里的攻击键就在调好的地方：%s，要 %s" % [hud.button("attack").get_global_rect(), wanted])
+	# 游戏里从背包进去，在空白处划动能试视角。
+	await game._menu("bag")
+	await game._tap(hud.bag_panel.keys_button())
+	_check(page.visible and not hud.bag_panel.visible, "背包右上角也能进来")
+	var yaw: float = game.main.player.view_yaw()
+	await _pull(game, Vector2(900, 500), Vector2(200, 0))
+	_check(absf(angle_difference(game.main.player.view_yaw(), yaw)) > 0.3, "空白处划动转视角")
+	await game._tap(page.button("ride"))
+	await _pull(game, page.box_of("gas").get_center(), Vector2(0, -90))
+	_check(Comfort.keys.is_moved("gas"), "开车的键也能挪")
+	await game._tap(page.button("done"))
+	_check(not hud.is_blocking(), "调完接着玩")
+	Comfort.load_dict({})
+	await game._start_game(true)
+	_check(Comfort.keys.is_moved("attack") and Comfort.keys.is_moved("gas") and is_equal_approx(Comfort.look_speed, 1.1), "关掉再开还在")
+	SaveFile.new(game.main._settings_path()).erase()
+	Comfort.load_dict({})
+	game._stop_game()
+	checks += game.checks
+	failures += game.failures
+
+
+func _pull(game: RefCounted, from: Vector2, by: Vector2) -> void:
+	game._press(7, from)
+	for i in 4:
+		game._drag(7, from + by * (i + 1) / 4.0, by / 4.0)
+		await game._frame()
+	game._lift(7)
+	await game._frame()
 
 
 ## 字体是裁剪过的，新文案用到没有的字会变成方块。

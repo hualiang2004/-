@@ -70,6 +70,12 @@ func set_extra(actions: Array[UiAction]) -> void:
 	set_actions(%Extra, actions, Vector2(120, 120), 22, 54, TouchButton.Shape.ROUND)
 
 
+## 拾取键按左上角算位置，字长了往右边长。
+func _key_groups() -> Array[KeyGroup]:
+	return [KeyGroup.make("bar", "快捷栏", [bar], Vector2(0.5, 1.0)), KeyGroup.make("interact", "拾取", [$Prompt], Vector2.ZERO),
+		KeyGroup.make("attack", "攻击", [%Attack]), KeyGroup.make("jump", "跳", [%Jump, %Swap]), KeyGroup.make("extra", "开车", [%Extra], Vector2.ONE)]
+
+
 func attack_button() -> TouchButton:
 	return %Attack
 

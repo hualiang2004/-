@@ -55,6 +55,10 @@ func set_extra(actions: Array[UiAction]) -> void:
 	set_actions(%Extra, actions, Vector2(270, 84), 30)
 
 
+func _key_groups() -> Array[KeyGroup]:
+	return [KeyGroup.make("side", "停车", [$Side], Vector2.ONE), KeyGroup.make("gas", "加速", [%Gas, %Speed]), KeyGroup.make("brake", "刹车", [%Brake])]
+
+
 func pedal_button(id: String) -> TouchButton:
 	return %Gas if id == "gas" else %Brake
 
