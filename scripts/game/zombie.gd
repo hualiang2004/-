@@ -234,7 +234,7 @@ func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) 
 	_aims_panel = -1
 	_aims_door = false
 	_cooldown = _ATTACK_SECONDS + seconds
-	_model.swing(seconds / Battle.HIT_AT)
+	_model.swing(seconds / Battle.HIT_AT, move)
 
 
 ## 有本事的先用本事。返回是不是正在用。
@@ -369,6 +369,7 @@ func shove(direction: Vector3, power: float) -> void:
 	# 站稳了以后打不断抬手，也推不远，不能一直把它顶在外面。
 	var steady := _poise > 0.0
 	_push = Vector3(direction.x, 0, direction.z).normalized() * power * float(_info["push"]) * (0.3 if steady else 1.0)
+	_model.knock(_push)
 	# 打得够重能打退一次，还能打断抬手；大块头一直打不断。
 	if _push.length() > 2.0 and not steady:
 		if _windup == "bite":

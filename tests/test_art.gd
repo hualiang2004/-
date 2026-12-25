@@ -14,6 +14,7 @@ func run() -> void:
 	# 开头那一刻场景树还没转起来，人不算在世界里。
 	await tree.process_frame
 	_test_sway()
+	_test_undead()
 	_test_bosses()
 	_test_trophies()
 
@@ -294,3 +295,56 @@ func _test_trophies() -> void:
 		var made := Shapes.merge(Trophies.weapon_parts(id, Weapon.of(Array(Trophies.PLANS[id], TYPE_STRING, "", null))), false)
 		var faces := made.get_faces().size() / 3
 		_check(faces > 100 and faces <= _MAX_TRIANGLES, "%s 的外形：%d 面" % [id, faces])
+
+
+## 普通丧尸：追人时胳膊和身子都在动，不是举着两只手平移；挨打往被推的方向歪，重的踉跄；没有一帧跳过去的。
+func _test_undead() -> void:
+	var stiff: Array[String] = []
+	var popped: Array[String] = []
+	var wrong: Array[String] = []
+	for look: String in ActorModel.LOOKS:
+		if not ActorModel.LOOKS[look].get("undead", false):
+			continue
+		var actor := ActorModel.new(look)
+		tree.root.add_child(actor)
+		actor.pose = ActorModel.Pose.REACH
+		var bones := actor._skeleton
+		var last: Array[Quaternion] = []
+		var run := func(speed: float, seconds: float) -> Dictionary:
+			var seen := {"hand": AABB(), "chest": AABB(), "back": -9.0, "front": 9.0}
+			for i in int(seconds * 60.0):
+				actor.animate(1.0 / 60.0, speed)
+				for part: String in ["hand", "chest"]:
+					var at := bones.get_bone_global_pose(bones.find_bone("hand_L" if part == "hand" else "chest")).origin
+					seen[part] = AABB(at, Vector3.ZERO) if i == 0 else (seen[part] as AABB).expand(at)
+				var head := bones.get_bone_global_pose(3).origin.z - bones.get_bone_global_pose(0).origin.z
+				seen["back"] = maxf(seen["back"], head)
+				seen["front"] = minf(seen["front"], head)
+				for bone in 16:
+					var now := bones.get_bone_pose_rotation(bone)
+					if last.size() == 16:
+						if rad_to_deg(last[bone].angle_to(now)) > 45.0:
+							popped.append("%s 的 %s 一帧转了 %.0f 度（%s，第 %d 帧）" % [look, bones.get_bone_name(bone), rad_to_deg(last[bone].angle_to(now)), actor._swing.get("name", ""), i])
+						last[bone] = now
+					else:
+						last.append(now)
+			return seen
+		for i in 60:
+			actor.animate(1.0 / 60.0, 1.9)
+		var chasing: Dictionary = run.call(1.9, 1.5)
+		if chasing["hand"].size.length() < 0.10 or chasing["chest"].size.length() < 0.05:
+			stiff.append("%s 手动了 %.2f 胸动了 %.2f" % [look, chasing["hand"].size.length(), chasing["chest"].size.length()])
+		for skill: String in ["bite", "leap", "spit", "scream"]:
+			run.call(0.0, 0.6)
+			actor.swing(0.34 / ActorModel.HIT_AT if skill == "bite" else 0.9, skill)
+			run.call(0.0, 1.0)
+		for power: float in [1.2, 4.0]:
+			var still: Dictionary = run.call(0.0, 1.0)
+			actor.knock(Vector3(0, 0, power))
+			var pushed: Dictionary = run.call(0.0, 0.35)
+			if pushed["back"] < still["back"] + 0.01:
+				wrong.append("%s 从前面挨打没往后仰" % look)
+		actor.free()
+	_check(stiff.is_empty(), "丧尸追人时身子和胳膊都在动：%s" % [stiff])
+	_check(wrong.is_empty(), "丧尸挨打往被推的方向歪：%s" % [wrong])
+	_check(popped.is_empty(), "丧尸动作没有一帧跳过去：%s" % [popped.slice(0, 8)])

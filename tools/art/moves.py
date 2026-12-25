@@ -1,8 +1,8 @@
 """动作。把 KayKit 角色包（CC0，Kay Lousberg，github.com/KayKit-Game-Assets）的动作搬到 people.py 的骨骼上：
-python moves.py <Skeleton_Minion.glb> <输出目录>，得到 moves.json，再由 tools/bake_people.gd 转成 assets/people/moves.res。
+python moves.py <Skeleton_Minion.glb> <输出目录> <UAL1_Standard.glb> <UAL2_Standard.glb>，得到 moves.json，再由 tools/bake_people.gd 转成 assets/people/moves.res。
 每个动作每秒 30 格，每格 16 块骨头的转动（相对上一级，四元数）和胯的位移。"""
 import json, struct, sys
-sys.path.insert(0, __file__.rsplit('/', 1)[0]); GLB, OUT = sys.argv[1], sys.argv[2] + '/'; sys.argv = ['people', OUT, '-']
+sys.path.insert(0, __file__.rsplit('/', 1)[0]); GLB, OUT, UAL = sys.argv[1], sys.argv[2] + '/', sys.argv[3:]; sys.argv = ['people', OUT, '-']
 import numpy as np
 import people as P
 from people import A, ANK, BONES, DOWN, HIP, KNE
@@ -122,7 +122,6 @@ def gait(title, seconds, left, right, big=1.0, crouch=0, swing=16, elbow=16, lea
 
 gait('walk', .9, STEP, STEP)
 gait('shamble', 1.5, STEP, DRAG, .75, crouch=8, swing=5, elbow=14, lean=10, roll=6, sway=.030, twist=8, hang=12)
-gait('lurch', .9, STEP, DRAG, 1.35, crouch=10, swing=10, elbow=20, lean=14, roll=7, sway=.030, twist=11, hang=10)
 gait('stomp', 1.0, STEP, STEP, .95, crouch=6, swing=14, elbow=30, lean=5, roll=9, sway=.045, twist=11, hang=-4, wide=7)
 
 # ---- 主角的站、走、跑、急停、跳。素材里的胳膊是给宽肩膀的大块头做的，一直往两边张着，这几个重新写：
@@ -216,6 +215,9 @@ def rend(t): # 零号撕防护服：弓着背两手揪住胸口，猛地往两�
         'foot_L': (still(t, -.05, -.05), 0, 12), 'foot_R': (still(t, .05, .05), 0, 14), 'arm_L': arm(0), 'arm_R': arm(0)}
 acted('rend', 2.4, rend); out['rend']['land'] = .5
 acted('leap', .50, leap); acted('air', 1.2, aloft, True); acted('land', .60, settle)
+
+import undead # 丧尸的动作
+undead.add(UAL)
 
 # ---- 狼。骨头见 crowd.py 的 wolf_frame，前腿就是胳膊。动作照真狼小跑和飞奔的步序写 ----
 import crowd
