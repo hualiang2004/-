@@ -472,8 +472,10 @@ func _stay_alive() -> bool:
 		await _spend_night()
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
+		await _reveal("supply:medkit")
 		await _tap(main.hud.button("medkit"))
 	if state.food < 40.0 and state.supplies["food"] > 0:
+		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
 	return true
 
@@ -1137,5 +1139,6 @@ func _cure() -> void:
 		await _build_item("supply:serum")
 		await _tap(main.hud.build_panel.button("done"))
 	await _go_outside()
+	await _reveal("supply:serum")
 	await _tap(main.hud.button("serum"))
 	_check(not main.state.is_zombie, "血清能变回人")

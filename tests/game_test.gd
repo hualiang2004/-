@@ -169,6 +169,13 @@ func _take_tool(prop: String) -> void:
 		main._on_action("tool:" + wanted)
 
 
+## 那样东西在另一排的话，点箭头翻过去。
+func _reveal(key: String) -> void:
+	var bar := main.hud.ui.explore.bar
+	if bar.slot(main.state.quick.find(main.state, key)) == null:
+		await _tap(bar.flip_button())
+
+
 ## 放下工具，换回配着的武器。
 func _take_weapon() -> void:
 	if main.state.tool != "" and main.state.equipped >= 0:
