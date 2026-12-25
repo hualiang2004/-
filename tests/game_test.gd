@@ -169,7 +169,6 @@ func _take_tool(prop: String) -> void:
 		main._on_action("tool:" + wanted)
 
 
-## 快捷栏：点一格就换武器，背包里能拖进来、拖出去，工作台点一下就开始摆。
 ## 那样东西在另一排的话，点箭头翻过去。
 func _reveal(key: String) -> void:
 	var bar := main.hud.ui.explore.bar

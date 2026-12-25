@@ -1062,6 +1062,7 @@ func _test_tools_in_bar() -> void:
 	await _seconds(0.3)
 
 
+## 快捷栏：点一格就换武器，背包里能拖进来、拖出去，工作台点一下就开始摆。
 func _test_quick_bar() -> void:
 	var state := main.state
 	var panel := main.hud.bag_panel
