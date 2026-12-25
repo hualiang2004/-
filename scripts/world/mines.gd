@@ -15,13 +15,13 @@ const _KINDS: Dictionary[String, Array] = {
 const _LEAST := 3
 const _MOST := 4
 ## 矿石前面要空出多大一块，半边长。
-const _ROOM := 2.9
+const _ROOM := 3.2
 ## 两片之间至少隔多远，离马路中线最近多远。
 const _APART := 20.0
 const _VERGE := 11.5
 ## 开局的两处指定在哪一带：离格子中心的 x、z。出什么也指定，一块块轮着来。
 const _NEAR: Dictionary[Vector2i, Vector2] = {Vector2i(2, 5): Vector2(21, -27), Vector2i(2, 4): Vector2(-22, -14)}
-const _FIRST: Dictionary[Vector2i, Array] = {Vector2i(2, 5): ["vein_stone"], Vector2i(2, 4): ["vein_stone", "vein_iron"]}
+const _FIRST: Dictionary[Vector2i, Array] = {Vector2i(2, 5): ["vein_stone"], Vector2i(2, 4): ["vein_iron", "vein_stone"]}
 
 var _here: Vector2
 var _open: Dictionary[Vector2i, bool]
@@ -193,6 +193,6 @@ func _outcrop() -> void:
 func _places(count: int) -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	for i in count:
-		var along := (i - (count - 1) * 0.5) * (2.25 if count < 4 else 2.1)
-		result.append(Vector2(along, -0.6 + absf(along) * 0.36 + _random.randf_range(-0.12, 0.12)))
+		var along := (i - (count - 1) * 0.5) * (2.5 if count < 4 else 2.2)
+		result.append(Vector2(along, -0.25 + absf(along) * 0.3 + _random.randf_range(-0.12, 0.12)))
 	return result
