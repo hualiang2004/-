@@ -38,7 +38,7 @@ func _test_icons() -> void:
 	var missing := Array(wanted).filter(func(id: String) -> bool: return not id in drawn)
 	var sheet: Texture2D = load(Icons.SHEET)
 	_check(drawn == wanted and sheet.get_height() == Icons.rows() * Icons.SIZE,
-		"图标集和清单对得上，对不上要重新运行 tools/render_icons.gd。没画的：%s" % [missing])
+		"图标集和清单对得上，对不上要运行 tools/art/icons.sh。没画的：%s" % [missing])
 
 
 func _test_budget() -> void:

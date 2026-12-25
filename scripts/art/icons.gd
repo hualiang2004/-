@@ -1,13 +1,13 @@
 class_name Icons
 extends RefCounted
 ## 所有小图标，提前渲染在一张大图里，运行时不费时间。
-## 加了新的部件、设施、防具或车辆等级以后，重新运行 tools/render_icons.gd。
+## 加了新的部件、设施、防具或车辆等级以后，运行 tools/art/icons.sh。
 
 const SHEET := "res://assets/icons.png"
-## 大图里依次画了哪些，由 tools/render_icons.gd 写出来，测试拿它核对图标有没有过期。
+## 大图里依次画了哪些，由 tools/art/icon_sheet.py 写出来，测试拿它核对图标有没有过期。
 const DRAWN := "res://tools/icon_order.txt"
-const COLUMNS := 10
-const SIZE := 128
+const COLUMNS := 20
+const SIZE := 192
 
 static var _order: Array[String] = []
 static var _cache: Dictionary[String, AtlasTexture] = {}
