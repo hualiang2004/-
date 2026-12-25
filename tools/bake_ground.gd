@@ -6,7 +6,7 @@ extends SceneTree
 ## 每种地貌的平地起伏多高，没写的是平的。
 const _SWELL: Dictionary[String, float] = {"F": 4.4, "N": 4.2, "B": 3.6, "D": 3.2, "L": 2.6, "S": 3.8, "M": 2.2, "Q": 2.0, "X": 4.6, "R": 1.4, "J": 3.0}
 ## 草铺开多少，越大越满，中间露出的土越少。
-const _LUSH: Dictionary[String, float] = {"C": 0.55, "F": 0.80, "N": 0.74, "B": 0.70, "D": 0.24, "L": 0.86, "S": 0.72, "M": 0.20, "Q": 0.24, "X": 0.12, "R": 0.42, "J": Steppe.LUSH}
+const _LUSH: Dictionary[String, float] = {"C": 0.75, "F": 1.15, "N": 1.2, "B": 1.1, "D": 0.24, "L": 1.25, "S": 0.9, "M": 0.32, "Q": 0.28, "X": 0.12, "R": 0.75, "J": Steppe.LUSH}
 ## 离马路中线这么近的地方是平的，好停车、扎营；再往外多远起伏才长到头，每米最多抬多少。
 const _VERGE := 14.0
 const _RISE := 26.0
