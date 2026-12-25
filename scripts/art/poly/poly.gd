@@ -33,7 +33,7 @@ const PRESETS: Dictionary[String, Dictionary] = {
 }
 
 ## 每种地貌用色板的第几行：0 枯黄荒漠，1 锈蚀工业城，2 极寒雪原，3 枯草坡。
-const _ROWS: Dictionary[String, int] = {"X": 0, "Q": 0, "M": 0, "R": 0, "C": 1, "D": 1, "S": 2, "F": 3, "N": 3, "B": 3, "L": 3}
+const _ROWS: Dictionary[String, int] = {"X": 0, "C": 1, "Q": 1, "M": 1, "S": 2, "D": 2, "F": 3, "N": 3, "B": 3, "L": 3, "R": 3}
 ## 草的颜色，也按上面四行：[草根, 草尖, 枯的]。
 const _GRASS: Array = [["9a5a35", "d9a85a", "edc77c"], ["5d5a45", "9c9a62", "c4b27a"], ["8c9aa6", "c9d2d6", "dcdccb"], ["6d7040", "b0a552", "dcbf6a"]]
 
