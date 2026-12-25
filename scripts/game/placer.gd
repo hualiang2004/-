@@ -143,6 +143,8 @@ func problem(item: String, at: Vector3, degrees: float) -> String:
 		return "床要放在屋里，外面睡不踏实"
 	if item == "fire" and points.any(func(point: Vector3) -> bool: return world.roof_over(point) != null):
 		return "火要生在屋外，别把房子点了"
+	if points.any(func(point: Vector3) -> bool: return world.height(point) > 0.02):
+		return "坡上不平，摆不稳"
 	var ground := Rect2(at.x, at.z, 0, 0)
 	for point in points:
 		ground = ground.expand(Vector2(point.x, point.z))

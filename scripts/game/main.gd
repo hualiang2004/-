@@ -188,6 +188,8 @@ func _ready() -> void:
 		hud.ui.inventory_popup.open(_JUNK_KINDS)
 		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
+	car.height = world.height
+	car.tow.world = world
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
@@ -228,6 +230,7 @@ func _use_state(new_state: GameState) -> void:
 	var inside := state.foot == Vector3.INF
 	world.start(state, car.position if inside else state.foot)
 	shop.reset()
+	car.put(state.car_pose)
 	_park()
 	car.camp.refresh()
 	player.set_look(state)
@@ -257,7 +260,7 @@ func _stand_at(at: Vector3, yaw: float) -> void:
 	battle.visible = true
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.go_outside()
-	player.teleport(at + Vector3.UP * 0.05, yaw, -14.0)
+	player.teleport(Vector3(at.x, maxf(at.y, world.height(at)) + 0.05, at.z), yaw, -14.0)
 
 
 ## 人回到车里，第一人称。at 是站在哪儿，默认在驾驶座旁边。
@@ -347,6 +350,7 @@ func _look_around(delta: float) -> void:
 	world.watch = here + Vector3.UP * (1.2 if flow.is_on_foot() else 1.0)
 	world.on_foot = flow.is_on_foot()
 	player.shelter = world.roof_over(player.position) if world.on_foot else null
+	player.ground = world.height(player.position)
 	sky.day = state.clock.day
 	sky.horde = _is_under_siege()
 	sky.indoors = player.shelter != null and player.shelter.closed
@@ -356,11 +360,15 @@ func _look_around(delta: float) -> void:
 	if _look_left > 0.0:
 		return
 	_look_left = 0.5
+	_settle_car()
+	_free_from_car()
 	var fresh := not state.seen.has(index)
 	state.seen[index] = true
-	if "antenna" in state.build.mounted.values():
-		for x in [-1, 0, 1]:
-			for y in [-1, 0, 1]:
+	# 站在山顶的瞭望点，或者车上架了天线，周围几格也看得清。
+	var sight := 2 if world.on_foot and world.at_lookout(player.position) else (1 if "antenna" in state.build.mounted.values() else 0)
+	if sight > 0:
+		for x in range(-sight, sight + 1):
+			for y in range(-sight, sight + 1):
 				var next := WorldMap.cell(index) + Vector2i(x, y)
 				if WorldMap.has_cell(next):
 					state.seen[WorldMap.index_of(next)] = true
@@ -376,6 +384,29 @@ func _look_around(delta: float) -> void:
 		state.flags["drove"] = true
 	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
 		state.flags["city_exit"] = true
+
+
+## 车停在坡上时，那一格刚摆出来或者换了车身，要重新踩稳。存档里也只记平的位置。
+func _settle_car() -> void:
+	if driver.active or not world.is_loaded(WorldMap.index_at(car.position)):
+		return
+	var pose := car.settled(car.transform)
+	if pose.is_equal_approx(car.transform):
+		return
+	if not flow.is_on_foot():
+		player.carry(car.transform, pose)
+	car.transform = pose
+	state.car_pose = pose
+	_park()
+	car.camp.refresh()
+
+
+## 人在车外却嵌进了车身里（比如车变大了），走不动，挪到车边空着的地方。站在车顶和架子上不算。
+func _free_from_car() -> void:
+	if flow.state != GameFlow.State.EXPLORING or switching or player.is_resting() or not car.visible:
+		return
+	if state.build.is_home() and car.covers(player.position, -0.05) and player._is_blocked(player.position):
+		player.exit_car(car)
 
 
 func _touch_mode() -> TouchControls.Mode:
@@ -537,6 +568,9 @@ func _leave_gun() -> void:
 ## 一键展开、一键收起。护栏上有丧尸趴着也照样收。
 func _toggle_camp() -> void:
 	if not state.build.is_home() or not state.build.has_camp() or not _can_camp():
+		return
+	if not car.camp.is_out() and not car.camp.is_level():
+		hud.show_toast("坡上不平，营地展不开，把车开到平地上")
 		return
 	Sounds.play("weld", -6.0)
 	Sounds.play("clank", -4.0)
@@ -957,6 +991,7 @@ func _show_dropped() -> void:
 	bag.material_overlay = Shapes.highlight()
 	add_child(bag)
 	bag.position = Vector3(state.dropped["at"][0], 0, state.dropped["at"][1])
+	bag.position.y = world.height(bag.position)
 
 
 func _near_dropped() -> bool:
@@ -1934,7 +1969,9 @@ func _title_view() -> Transform3D:
 		return Transform3D(Basis.IDENTITY, eye).looking_at(Vector3(14.0, 1.6, 1.0))
 	var angle := time * 0.12 + 2.4
 	var from := Vector3(sin(angle) * 9.5, 2.8, cos(angle) * 9.5)
-	return Transform3D(Basis.IDENTITY, car.position + from).looking_at(car.position + Vector3(0, 0.4, 0))
+	var from_there := car.position + from
+	from_there.y = maxf(from_there.y, world.height(from_there) + 1.5)
+	return Transform3D(Basis.IDENTITY, from_there).looking_at(car.position + Vector3(0, 0.4, 0))
 
 
 # ---- 其他 ----
