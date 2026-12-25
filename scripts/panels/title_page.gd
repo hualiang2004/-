@@ -2,7 +2,7 @@ class_name TitlePage
 extends UiTouchable
 ## 标题画面：左边是游戏名和一竖排按钮，右边留给后面的车。选完自己关掉，再调用那一项的函数。
 
-const _MOST := 4
+const _MOST := 5
 
 var _title := Label.new()
 var _text := Label.new()
@@ -40,16 +40,23 @@ func _init() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_text.custom_minimum_size.y = 100
 	column.add_child(_text)
+	# 头一个是大的，其余两个一排。
+	var others := GridContainer.new()
+	others.columns = 2
+	others.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	others.add_theme_constant_override("h_separation", 16)
+	others.add_theme_constant_override("v_separation", 16)
 	for i in _MOST:
 		var button := TouchButton.new()
 		button.shape = TouchButton.Shape.BAR
-		button.custom_minimum_size = Vector2(560, 104)
+		button.custom_minimum_size = Vector2(560, 104) if i == 0 else Vector2(272, 88)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		button.font_size = 40
+		button.font_size = 40 if i == 0 else 34
 		button.look = TouchButton.Look.PRIMARY if i == 0 else TouchButton.Look.NORMAL
 		button.pressed.connect(_choose.bind(i))
-		column.add_child(button)
+		(column if i == 0 else others).add_child(button)
 		_buttons.append(button)
+	column.add_child(others)
 	# 图标的许可证要求在游戏里写明出处。
 	var credit := Label.new()
 	credit.text = "部分界面图标来自 game-icons.net，作者 Lorc、Delapouite 和其他贡献者，CC BY 3.0，颜色改成了白色"

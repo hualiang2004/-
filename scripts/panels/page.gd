@@ -11,6 +11,7 @@ var can_forge := false
 
 var _stock := Control.new()
 var _stock_items: Array[Array] = []
+var _keys := TouchButton.new()
 ## [等级, 文字, 条满几成, 颜色]，空的就画材料。
 var _rank: Array = []
 
@@ -21,6 +22,20 @@ func _init() -> void:
 	_stock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stock.draw.connect(_draw_stock)
 	corner.add_child(_stock)
+	# 去调按键的页面，和点分页一样由 Hud 切过去。
+	_keys.glyph = "adjust"
+	_keys.text = "按键"
+	_keys.font_size = 22
+	_keys.icon_size = 44
+	_keys.shape = TouchButton.Shape.BARE
+	_keys.custom_minimum_size = Vector2(96, HEAD)
+	_keys.pressed.connect(nav_pressed.emit.bind("keys"))
+	corner.add_child(_keys)
+
+
+## 右上角的“按键”。
+func keys_button() -> TouchButton:
+	return _keys
 
 
 func show_nav(current: String) -> void:

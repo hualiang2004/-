@@ -122,7 +122,7 @@ func _fit() -> void:
 	var side := clampf((room * 0.5 - _KEEP - _GAP * 4.5) / 5.0, 84.0, SLOT)
 	for slot in _slots:
 		slot.icon_size = roundi(side * 0.8)
-	for child: Control in get_children():
+	for child: Control in get_children() + tail.get_children():
 		if child is TouchButton:
 			child.custom_minimum_size = Vector2.ONE * side
 	reset_size()

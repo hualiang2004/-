@@ -93,6 +93,11 @@ func _ready() -> void:
 	_show_page()
 
 
+## 摆东西的键在走路时的攻击、跳那两处，玩家把那两个挪到哪，这几个就跟到哪。
+func _key_groups() -> Array[KeyGroup]:
+	return [KeyGroup.make("bar", "快捷栏", [bar], Vector2(0.5, 1.0)), KeyGroup.make("attack", "放下", [%Confirm, %PlaceExtra]), KeyGroup.make("jump", "收回", [%Remove, %Rotate])]
+
+
 ## 每一项是 [编号, 文字]。
 func set_categories(list: Array[Array]) -> void:
 	for id in _tabs:

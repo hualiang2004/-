@@ -44,6 +44,12 @@ func _ready() -> void:
 	state.mode_changed.connect(func(_previous: UIStateManager.Mode, _current: UIStateManager.Mode) -> void: release_all())
 
 
+## 三个 HUD 的按键都照玩家调好的摆。
+func follow_keys(layout: TouchLayout) -> void:
+	for hud: HudBase in [cruise, explore, build]:
+		hud.follow(layout)
+
+
 func _input(event: InputEvent) -> void:
 	var used := false
 	if event is InputEventScreenTouch:

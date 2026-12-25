@@ -8,6 +8,8 @@ signal flashlight_toggled(on: bool)
 ## 背包和车载箱对倒，见 InventoryTransferPopup。
 signal transfer_requested(prop: String, to_vehicle: bool)
 signal store_all_requested(category: String)
+## 玩家调完了按键，该存设置了。
+signal keys_changed
 
 const _TOAST_SECONDS := 3.6
 const _TOAST_Y := 268.0
@@ -26,6 +28,7 @@ var factory_panel: FactoryPanel
 var bag_panel: BagPanel
 var map_panel: MapPanel
 var tech_panel: TechPanel
+var key_page := KeyPage.new()
 ## 正在拆的东西砸了几成。
 var salvage_ratio := 0.0
 
@@ -120,6 +123,8 @@ func _ready() -> void:
 		ui.pages.add_child(page)
 		page.nav_pressed.connect(_go_page.bind(page))
 	ui.pages.add_child(_title)
+	ui.pages.add_child(key_page)
+	ui.follow_keys(Comfort.keys)
 	_connect_ui()
 
 	_root.add_child(_fade)
@@ -137,10 +142,24 @@ func _go_page(id: String, from: Page) -> void:
 		bag_panel.show_tab(BagPanel.Tab.HERO if id == "hero" else BagPanel.Tab.BAG)
 		return
 	from.closed.emit()
+	if id == "keys":
+		open_keys()
+		return
 	action_pressed.emit(id)
 
 
+## 打开调按键的页面，调完存好再调用 done。
+func open_keys(done := Callable()) -> void:
+	key_page.open()
+	await key_page.closed
+	key_page.close()
+	keys_changed.emit()
+	if done.is_valid():
+		done.call()
+
+
 func _connect_ui() -> void:
+	key_page.looked.connect(controls.turn)
 	ui.explore.stick.passive = true
 	ui.cruise.parking_pressed.connect(func() -> void: action_pressed.emit(_parking_id))
 	ui.cruise.cabin_pressed.connect(func() -> void: action_pressed.emit(_cabin_id))
@@ -164,7 +183,7 @@ func _connect_ui() -> void:
 
 
 func _process(delta: float) -> void:
-	var page_open := _title.visible or workshop_panel.visible or forge_panel.visible or _pages().any(func(page: Page) -> bool: return page.visible)
+	var page_open := _title.visible or key_page.visible or workshop_panel.visible or forge_panel.visible or _pages().any(func(page: Page) -> bool: return page.visible)
 	ui.huds_visible = not page_open
 	if not page_open:
 		for page in _pages():
@@ -543,7 +562,7 @@ func show_title(title: String, text: String, options: Array) -> void:
 
 ## 地图、对话框或者整屏界面开着，不能走动。
 func is_blocking() -> bool:
-	return _pages().any(func(page: Page) -> bool: return page.visible) or is_dialog_open() or ui.inventory_popup.visible
+	return key_page.visible or _pages().any(func(page: Page) -> bool: return page.visible) or is_dialog_open() or ui.inventory_popup.visible
 
 
 func is_dialog_open() -> bool:

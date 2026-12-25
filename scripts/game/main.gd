@@ -194,7 +194,8 @@ func _ready() -> void:
 	battle.boss_fell.connect(_on_boss_fell)
 
 	sky.high_quality = _settings().get("quality", "high") == "high"
-	Comfort.shaking = _settings().get("shake", true) != false
+	Comfort.load_dict(_settings())
+	hud.keys_changed.connect(_save_settings)
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
 	if show_title:
 		_open_title()
@@ -1862,6 +1863,7 @@ func _open_title() -> void:
 		Comfort.shaking = not Comfort.shaking
 		_save_settings()
 		_open_title()])
+	options.append(["调按键", hud.open_keys.bind(_open_title)])
 	hud.show_title("公路求生", "丧尸爆发第二天，你在家里醒来。砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
 
 
@@ -1899,7 +1901,7 @@ func _set_quality(high: bool) -> void:
 
 
 func _save_settings() -> void:
-	SaveFile.new(_settings_path()).write({"quality": "high" if sky.high_quality else "low", "shake": Comfort.shaking})
+	SaveFile.new(_settings_path()).write(Comfort.to_dict().merged({"quality": "high" if sky.high_quality else "low"}))
 
 
 func _settings() -> Dictionary:
