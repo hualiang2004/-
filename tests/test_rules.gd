@@ -208,6 +208,38 @@ func _test_foes() -> void:
 	_check(one >= 90 and guns.siege_ammo() > one + 80, "炮台越多，最后一夜要备的弹药越多：%d、%d" % [one, guns.siege_ammo()])
 
 
+## 每样东西要拿对工具：没做出来的说去哪做，做了没拿的说该拿哪件，武器不能当工具。
+func _test_tool_in_hand() -> void:
+	var state := GameState.new()
+	_check(not state.has_tool("axe") and not state.hold_tool("axe") and state.tool_for("tree") == "" and state.bag_problem("tree").contains("石斧"), "没有斧头就说要石斧")
+	state.build.materials.merge({"wood": 30, "stone": 30, "scrap": 30}, true)
+	for id: String in ["bench", "stone"]:
+		Tech.invest(state, id)
+	_check(state.tool == "axe" and state.hand_problem("tree") == "" and state.bag_problem("ore").contains("石镐"), "石斧做好就在手上，敲矿还要石镐")
+	Tech.invest(state, "pick")
+	_check(state.tool == "pick" and state.tool_for("vein_stone") == "" and state.tool_for("tree") == "axe" and state.hand_problem("tree") == "要拿石斧才砍得动", "拿着镐子砍不了树")
+	_check(state.bag_problem("vein_iron") == "" and state.bag_problem("vein_copper").contains("铁镐") and state.bag_problem("vein_sulfur").contains("铁镐"), "铜矿和硫磺矿要铁镐")
+	_check(state.tool_for("branches") == "" and state.tool_for("stones") == "", "树枝和碎石拿什么都能捡")
+	state.gain_weapon(Weapon.of(["pipe", "saw_blade"]))
+	_check(state.tool == "pick" and state.weapon() != state.own_weapon() and state.weapon().targets() == 1, "得到武器不抢手上的工具，工具一下只打一个")
+	_check(state.hold(0) and state.tool == "" and state.weapon() == state.own_weapon() and state.tool_for("tree") == "axe", "换回武器，武器砍不了树")
+	Tech.invest(state, "crowbar")
+	_check(state.tool == "crowbar" and state.tool_for("fridge") == "" and Tech.tool_name(state, "axe") == "铁斧" and Tech.tool_name(state, "pick") == "铁镐", "铁工具一次换三件")
+	var saved := _through_json(state.to_dict()) as Dictionary
+	_check(GameState.from_dict(saved).tool == "crowbar", "读档还拿着撬棍")
+	# 以前的存档没有镐子这一项，石斧石镐是一起做的。
+	saved.erase("tool")
+	saved["car"]["lit"].erase("pick")
+	var old := GameState.from_dict(saved)
+	_check(old.tool == "" and old.has_tool("pick") and old.lit.has("pick"), "旧存档的石镐还在")
+	saved = _through_json(state.to_dict())
+	saved["car"]["lit"] = ["bench", "stone"]
+	_check(not GameState.from_dict(saved).has_tool("pick"), "新存档只做了石斧就没有石镐")
+	for prop: String in Props.ALL:
+		var id := Props.tool_of(prop)
+		_check(id == "" or Tech.TOOLS[id]["names"][Props.TOOL.get(prop, 1)] != "", "%s要的工具真的有" % prop)
+
+
 ## 工具一档比一档快，拆不动的会说清楚要什么。
 func _test_tools() -> void:
 	var state := GameState.new()
@@ -236,6 +268,7 @@ func _test_tools() -> void:
 		state.salvage("branches", i)
 	_check(state.bag_problem("branches").contains("家里"), "背满了要回家")
 	_test_chips()
+	_test_tool_in_hand()
 	state.lit["cart"] = true
 	_check(state.bag_size() == GameState.POCKETS + GameState.CART_ROOM and state.bag_problem("branches") == "", "手推车能多背")
 
