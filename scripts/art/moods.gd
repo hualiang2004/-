@@ -4,29 +4,29 @@ extends RefCounted
 ##
 ## sun 太阳或月亮的颜色    shade 影子里的颜色，也就是环境光    sky 天空从上到下三段    haze 雾和天边的颜色    near、far 雾从几米开始、到几米全白
 ## hills 远山最近一层、最远一层    disc 画出来的太阳，disc_size 是它的角半径，弧度    cover 云有多少    dust 落在东西上的沙
-## glow 辉光    corner 暗角    beam 假光锥有多亮    lamp 车灯照亮路面有多亮    round 车四周有多亮    air 空中飘着几成
+## glow 辉光    corner 暗角    beam 假光锥有多亮    lamp 车灯照亮路面有多亮    round 车四周有多亮    air 空中飘着几成    edge 人物轮廓上的天光有多亮
 
 const _LOOKS: Dictionary[String, Dictionary] = {
 	"night": {"sun": "86a4e4", "sun_power": 0.80, "shade": "4d6cae", "shade_power": 1.08,
 		"sky": ["0a1230", "1c2f5c", "3d5580"], "cloud": "2b3b66", "disc": "c4d6f8", "disc_size": 0.028, "cover": 0.40, "stars": 1.0,
 		"haze": "2f456e", "near": 14.0, "far": 165.0, "hills": ["131f3d", "2a3f68"],
-		"saturation": 0.95, "glow": 0.75, "corner": 0.40, "beam": 0.22, "lamp": 7.0, "round": 2.4, "air": 0.05},
+		"saturation": 0.95, "glow": 0.75, "corner": 0.40, "beam": 0.22, "lamp": 7.0, "round": 2.4, "edge": 2.6, "air": 0.05},
 	"dawn": {"sun": "ffc08a", "sun_power": 1.75, "shade": "8c92cc", "shade_power": 1.0,
 		"sky": ["4a6cb0", "e0a0a4", "ffdca4"], "cloud": "ffe0c0", "disc": "fff2d0", "disc_size": 0.045, "cover": 0.42, "stars": 0.0,
 		"haze": "f0bc9c", "near": 22.0, "far": 205.0, "hills": ["75658c", "e6ab94"],
-		"saturation": 1.0, "glow": 0.50, "corner": 0.24, "beam": 0.0, "lamp": 0.0, "round": 0.0, "air": 0.10},
+		"saturation": 1.0, "glow": 0.50, "corner": 0.24, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 1.2, "air": 0.10},
 	"dusk": {"sun": "ffb066", "sun_power": 2.1, "shade": "8088c4", "shade_power": 1.0,
 		"sky": ["3d4f9a", "d9788a", "ffc67e"], "cloud": "ffd9a0", "disc": "fff0c4", "disc_size": 0.055, "cover": 0.38, "stars": 0.0,
 		"haze": "f0a876", "near": 28.0, "far": 215.0, "hills": ["7d4468", "e39a72"],
-		"saturation": 1.0, "glow": 0.55, "corner": 0.30, "beam": 0.0, "lamp": 0.0, "round": 0.0, "air": 0.30},
+		"saturation": 1.0, "glow": 0.55, "corner": 0.30, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 1.2, "air": 0.30},
 	"acid": {"sun": "cfd98a", "sun_power": 0.70, "shade": "86a5a0", "shade_power": 1.25,
 		"sky": ["2f3d3a", "66774f", "a8b46a"], "cloud": "4b5a45", "disc": "d6e08c", "disc_size": 0.0, "cover": 0.95, "stars": 0.0,
 		"haze": "8f9c66", "near": 10.0, "far": 165.0, "hills": ["4b5b42", "8d9a60"],
-		"saturation": 0.90, "glow": 0.65, "corner": 0.42, "beam": 0.17, "lamp": 5.0, "round": 0.0, "air": 1.0},
+		"saturation": 0.90, "glow": 0.65, "corner": 0.42, "beam": 0.17, "lamp": 5.0, "round": 0.0, "edge": 1.2, "air": 1.0},
 	"horde": {"sun": "7f9fe6", "sun_power": 1.0, "shade": "4a68ac", "shade_power": 1.25,
 		"sky": ["070c22", "1b2450", "7a2b34"], "cloud": "2c2a4c", "disc": "b9cdf5", "disc_size": 0.03, "cover": 0.55, "stars": 1.0,
 		"haze": "43213a", "near": 12.0, "far": 150.0, "hills": ["150f26", "4a2036"],
-		"saturation": 0.95, "glow": 0.85, "corner": 0.52, "beam": 0.26, "lamp": 9.0, "round": 2.4, "air": 0.12},
+		"saturation": 0.95, "glow": 0.85, "corner": 0.52, "beam": 0.26, "lamp": 9.0, "round": 2.4, "edge": 2.2, "air": 0.12},
 }
 ## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]。
 const _DAYS: Array[Array] = [
@@ -40,7 +40,7 @@ const _DAYS: Array[Array] = [
 	[["2592d0", "8ecbd0", "f4ecc4"], "d8e0c0", ["4f8280", "b0ccb4"], "8aa4d4", "b0a468"], # 湖边、江滩
 ]
 const _DAY := {"sun": "fff0cc", "sun_power": 2.25, "shade_power": 1.05, "cloud": "fff6e2", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.45, "stars": 0.0,
-	"near": 34.0, "far": 230.0, "saturation": 1.14, "glow": 0.40, "corner": 0.16, "beam": 0.0, "lamp": 0.0, "round": 0.0, "air": 0.08}
+	"near": 34.0, "far": 230.0, "saturation": 1.14, "glow": 0.40, "corner": 0.16, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
 
 ## 一天里的次序：[几点, 哪一套, 太阳高度角, 方位角]，中间的时刻两头混合。
 const _HOURS: Array[Array] = [

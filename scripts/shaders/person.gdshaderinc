@@ -6,6 +6,9 @@ uniform sampler2D look : source_color, filter_linear_mipmap;
 uniform float glow = 1.0;
 uniform float hurt = 0.0;
 
+// 天光勾出来的轮廓，SkyLight 跟着天色改。越暗的时候越亮，黄昏背着光也认得出人。
+uniform vec3 edge = vec3(0.0);
+
 varying vec3 at;
 
 void vertex() {
@@ -45,6 +48,10 @@ void fragment() {
 	ALBEDO = mix(tone, tone * (0.30 + 0.70 * min(glow, 1.0)), lit);
 	ROUGHNESS = 1.0;
 	EMISSION = c.rgb * lit * 1.3 * glow;
+	// 朝上的轮廓亮，脚下的不亮，像天光照的，不像描边。
+	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float above = 0.55 + 0.45 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	EMISSION += edge * (0.26 * tone + 0.006 + 0.8 * smoothstep(0.30, 0.95, rim) * above * (0.14 + tone)) * (1.0 - lit);
 	// 每个三角面自己一个朝向，和车、房子、树一个画法；留两成圆滑，脸上不会太碎。
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	NORMAL = normalize(mix(NORMAL, dot(n, VIEW) < 0.0 ? -n : n, 0.8));
