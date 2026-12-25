@@ -16,14 +16,15 @@ func _initialize() -> void:
 	root.add_child(viewport)
 	var environment := Environment.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.75, 0.80, 0.90)
-	environment.ambient_light_energy = 0.75
+	# 和游戏里的白天一样：暖太阳，背光面偏蓝紫。
+	environment.ambient_light_color = Color(0.66, 0.66, 0.92)
+	environment.ambient_light_energy = 0.58
 	var surround := WorldEnvironment.new()
 	surround.environment = environment
 	viewport.add_child(surround)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 28, 0)
-	sun.light_energy = 1.35
+	sun.light_color = Color(1.0, 0.93, 0.82)
 	viewport.add_child(sun)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -31,6 +32,8 @@ func _initialize() -> void:
 
 	var sheet := Image.create(Icons.COLUMNS * Icons.SIZE, Icons.rows() * Icons.SIZE, false, Image.FORMAT_RGBA8)
 	var order := Icons.order()
+	# 图标只有指甲大，落沙会让轮胎、铁件看着像木头，这里不画。
+	(Shapes.material("solid") as ShaderMaterial).set_shader_parameter("dust_share", 0.0)
 	# 防具贴着身体的面没有做，单独看会透，用深色补上里子。
 	var inside := StandardMaterial3D.new()
 	inside.cull_mode = BaseMaterial3D.CULL_FRONT
@@ -40,6 +43,8 @@ func _initialize() -> void:
 		var gear := order[i].begins_with("armor:")
 		var model := ActorModel.gear_mesh(order[i].get_slice(":", 1)) if gear \
 			else Shapes.add_mesh(null, Shapes.merge(Icons.parts_of(order[i]), false))
+		# 防具本来颜色就深，多给点光才看得清。
+		sun.light_energy = 2.3 if gear else 1.45
 		if gear:
 			model.material_overlay = inside
 		viewport.add_child(model)
@@ -73,7 +78,23 @@ func _initialize() -> void:
 		sheet.blit_rect(image, Rect2i(0, 0, Icons.SIZE, Icons.SIZE),
 			Vector2i(i % Icons.COLUMNS, i / Icons.COLUMNS) * Icons.SIZE)
 		model.free()
+	sheet = _lift(sheet)
 	sheet.save_png(Icons.SHEET)
 	FileAccess.open(Icons.DRAWN, FileAccess.WRITE).store_string("\n".join(order) + "\n")
 	print("图标 %d 个" % order.size())
 	quit()
+
+
+## 轮胎、平底锅这些黑东西提亮一点，放在深色的格子里才看得见，亮的颜色基本不变。
+static func _lift(sheet: Image) -> Image:
+	var data := sheet.get_data()
+	for at in range(0, data.size(), 4):
+		if data[at + 3] == 0:
+			continue
+		# 按最亮的那个通道决定提多少，三个通道加一样多，鲜艳的颜色才不会发灰。
+		var top := maxi(data[at], maxi(data[at + 1], data[at + 2]))
+		if top < 110:
+			var more := roundi(6.0 * sqrt(top) * pow(1.0 - top / 110.0, 1.5))
+			for i in 3:
+				data[at + i] += more
+	return Image.create_from_data(sheet.get_width(), sheet.get_height(), false, Image.FORMAT_RGBA8, data)
