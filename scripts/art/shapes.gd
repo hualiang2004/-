@@ -83,6 +83,9 @@ const _KINDS: Dictionary[Color, Kind] = {
 	LEAF: Kind.LEAF, DARK_LEAF: Kind.LEAF, GRASS: Kind.LEAF, SKIN: Kind.SKIN, ZOMBIE_SKIN: Kind.SKIN, HAIR: Kind.SKIN,
 }
 
+## 刷了漆的木板墙，颜色和上面的都不一样，只认这几种，不拿去给别的颜色做参照。
+const _BOARDS: Array[Color] = [Color(0.88, 0.86, 0.80), Color(0.50, 0.59, 0.65), Color(0.80, 0.72, 0.58)]
+
 static var _cubes: Dictionary[Color, Mesh] = {}
 static var _models: Dictionary[Array, ArrayMesh] = {}
 static var _materials: Dictionary[String, Material] = {}
@@ -177,6 +180,8 @@ static func part_is_sculpt(part: Array) -> bool:
 static func kind_of(color: Color) -> Kind:
 	if _KINDS.has(color):
 		return _KINDS[color]
+	if _BOARDS.has(color):
+		return Kind.WOOD
 	_lock.lock()
 	if not _kinds.has(color):
 		var best := Kind.PLAIN

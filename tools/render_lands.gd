@@ -33,13 +33,14 @@ const _VIEWS: Dictionary[String, Array] = {
 
 ## 直接写世界坐标的：[几点, 站在哪儿, 朝哪边, 抬头几度]
 const _SPOTS: Dictionary[String, Array] = {
-	"steppe_house": [11.0, Vector2(103, -196), -30.0, 1.0],
-	"steppe_trees": [11.0, Vector2(103, -172), 0.0, -4.0],
+	"steppe_trees": [9.5, Vector2(118, -180), 25.0, -2.0],
+	"steppe_house": [15.0, Vector2(107, -209), -70.0, 0.0],
+	"steppe_lake": [16.0, Vector2(126, -200), -120.0, -4.0],
+	"steppe_porch": [16.0, Vector2(97, -134), 180.0, -3.0],
+	"steppe_camp": [11.0, Vector2(40, -161), -90.0, -2.0],
 	"steppe_road": [11.0, Vector2(96, -236), -40.0, -4.0],
-	"steppe_porch": [11.0, Vector2(112, -214), -90.0, 0.0],
-	"steppe_city": [16.0, Vector2(97, -134), 180.0, -3.0],
-	"steppe_dusk": [18.2, Vector2(103, -172), 0.0, -4.0],
-	"steppe_night": [22.0, Vector2(103, -196), -30.0, 1.0],
+	"steppe_dusk": [18.2, Vector2(118, -180), 25.0, -2.0],
+	"steppe_night": [22.0, Vector2(118, -180), 25.0, -2.0],
 }
 
 

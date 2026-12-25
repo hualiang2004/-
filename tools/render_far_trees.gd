@@ -30,8 +30,7 @@ func _initialize() -> void:
 	for i in Landscape.FAR_TREES.size():
 		var tree := Shapes.add_mesh(null, Sculpts.mesh(Landscape.FAR_TREES[i]))
 		viewport.add_child(tree)
-		var tall := tree.mesh.get_aabb().end.y
-		camera.size = tall * Landscape.FAR_MARGIN
+		camera.size = Landscape.far_tall(Landscape.FAR_TREES[i])
 		camera.position = Vector3(0, camera.size * 0.5, 30)
 		for frame in 3:
 			await process_frame

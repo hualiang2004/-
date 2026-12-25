@@ -5,9 +5,9 @@ extends SceneTree
 
 ## 每样东西的外框（位置、大小）和做法。tones 从里到外、从下到上。
 const _PLANTS: Dictionary[String, Dictionary] = {
-	"pine_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["24505a", "2f6a60", "4b8a68"], "bark": "5a3b30"},
-	"pine_b": {"box": [-3.04, -0.25, -2.83, 6.01, 7.75, 5.48], "make": "fir", "tiers": 5, "tones": ["234a50", "33705c", "5a9464"], "bark": "5a3b30"},
-	"pine_c": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["28545a", "3a785e", "68a066"], "bark": "5f4034"},
+	"pine_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["2b4440", "3c5c4c", "64805c"], "bark": "5a3b30"},
+	"pine_b": {"box": [-3.04, -0.25, -2.83, 6.01, 7.75, 5.48], "make": "fir", "tiers": 5, "tones": ["29423c", "3e604a", "6c885c"], "bark": "5a3b30"},
+	"pine_c": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["2e4a42", "456650", "768f60"], "bark": "5f4034"},
 	"snow_a": {"box": [-2.45, -0.24, -2.48, 4.94, 7.32, 4.54], "make": "fir", "tiers": 4, "tones": ["31586e", "3f7080", "5b8c92"], "bark": "54423e", "cap": "eef4fa"},
 	"snow_b": {"box": [-2.99, -0.24, -3.78, 6.42, 8.72, 6.22], "make": "fir", "tiers": 5, "tones": ["2e5268", "3d6c7c", "588890"], "bark": "54423e", "cap": "eef4fa"},
 	"tree_a": {"box": [-1.69, -0.21, -1.75, 3.45, 8.01, 3.6], "make": "round", "puffs": 6, "tones": ["66702e", "93923a", "c6b04c"], "bark": "63402f"},
@@ -21,9 +21,9 @@ const _PLANTS: Dictionary[String, Dictionary] = {
 	"bush_b": {"box": [-0.65, -0.16, -0.68, 1.34, 1.11, 1.38], "make": "bush", "puffs": 3, "tones": ["8a6a32", "b48a3e", "d6ae54"]},
 	"bush_snow": {"box": [-0.74, -0.19, -0.78, 1.53, 0.95, 1.57], "make": "bush", "puffs": 4, "tones": ["8fa6b8", "c9d8e2", "f2f6fa"]},
 	"bush_burnt": {"box": [-0.65, -0.16, -0.68, 1.34, 0.95, 1.38], "make": "bush", "puffs": 3, "tones": ["453c44", "5e5258", "7a6a62"]},
-	"yucca_a": {"make": "yucca", "arms": 4, "tall": 5.4, "lean": 1.1, "thick": 0.36},
-	"yucca_b": {"make": "yucca", "arms": 3, "tall": 6.2, "lean": -0.8, "thick": 0.40},
-	"yucca_c": {"make": "yucca", "arms": 1, "tall": 1.4, "lean": 0.25, "thick": 0.19},
+	"yucca_a": {"make": "yucca", "arms": 4, "tall": 5.4, "lean": 1.1, "thick": 0.42},
+	"yucca_b": {"make": "yucca", "arms": 3, "tall": 6.2, "lean": -1.1, "thick": 0.46},
+	"yucca_c": {"make": "yucca", "arms": 1, "tall": 1.4, "lean": 0.25, "thick": 0.22},
 	"sage_a": {"make": "sage", "sprigs": 30, "size": 1.25, "tones": ["5d6a48", "8f9a68", "b9bd86"]},
 	"sage_b": {"make": "sage", "sprigs": 24, "size": 0.95, "tones": ["6b6c46", "a09c62", "c8bc80"]},
 	"tumble": {"make": "sage", "sprigs": 22, "size": 0.7, "tones": ["6e5638", "9c7c50", "c2a270"]},
@@ -79,14 +79,20 @@ func _fit(goal: Array) -> void:
 
 
 ## 一根顺着 spine 长的圆柱，法线是圆滑的。spine 是 [位置, 半径]，marks 竖着按米铺。
-func _limb(spine: Array, sides: int, color: Color, kind: Shapes.Kind) -> void:
+## crease 是褶子底下那一小截的颜色，给了就每隔一段用一次。
+func _limb(spine: Array, sides: int, color: Color, kind: Shapes.Kind, crease := Color.TRANSPARENT) -> void:
 	_into.begin(Transform3D.IDENTITY, color, kind, 0.0, 1.0, false)
 	var loops: Array[PackedVector3Array] = []
 	var outs: Array[PackedVector3Array] = []
 	var run := 0.0
 	var runs := PackedFloat32Array()
+	var tilt := Vector2.ZERO
 	for k in spine.size():
 		var at: Vector3 = spine[k][0]
+		if crease.a > 0.0 and k % 2 == 0:
+			# 每道褶子歪一点，歪的方向各不相同。
+			tilt = Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(0.0, 0.055)
+		var uneven := tilt if k > 0 and k < spine.size() - 1 else Vector2.ZERO
 		var way: Vector3 = (spine[mini(k + 1, spine.size() - 1)][0] - spine[maxi(k - 1, 0)][0]).normalized()
 		run += at.distance_to(spine[maxi(k - 1, 0)][0])
 		runs.append(run)
@@ -98,11 +104,13 @@ func _limb(spine: Array, sides: int, color: Color, kind: Shapes.Kind) -> void:
 		for i in sides:
 			var turn := TAU * i / sides
 			var push := side * cos(turn) + other * sin(turn)
-			loop.append(at + push * spine[k][1])
+			loop.append(at + push * spine[k][1] + way * (cos(turn) * uneven.x + sin(turn) * uneven.y + sin(turn * 3.0 + k) * uneven.length() * 0.3))
 			out.append((push + way * clampf(slope, -1.2, 1.2)).normalized())
 		loops.append(loop)
 		outs.append(out)
 	for k in spine.size() - 1:
+		if crease.a > 0.0:
+			_into.begin(Transform3D.IDENTITY, crease if k % 2 == 0 and k > 0 else color.darkened(_random.randf() * 0.12), kind, 0.0, 1.0, false)
 		for i in sides:
 			var j := (i + 1) % sides
 			var round_way := TAU * float(spine[0][1])
@@ -159,15 +167,15 @@ func _yucca(info: Dictionary) -> void:
 
 ## 皱皮的树干：每一圈下面鼓、上面收，像一层层套上去的。
 func _folds(line: Callable, foot: float, top: float, long: float) -> void:
-	var rings := maxi(5, roundi(long / 0.24))
+	var rings := maxi(5, roundi(long / 0.21))
 	var spine: Array = [[line.call(0.0) + Vector3.DOWN * 0.3, foot * 1.35]]
 	for k in rings:
 		var t := float(k) / rings
 		var wide := lerpf(foot, top, pow(t, 0.7)) * (1.0 + 0.35 * exp(-t * long * 2.2)) * _random.randf_range(0.97, 1.03)
-		spine.append([line.call(t + 0.12 / rings), wide * 1.05])
-		spine.append([line.call(t + 0.85 / rings), wide * 0.955])
+		spine.append([line.call(t + 0.10 / rings), wide * 1.08])
+		spine.append([line.call(t + 0.90 / rings), wide * 0.94])
 	spine.append([line.call(1.0), top * 0.9])
-	_limb(spine, 12, Color("8d7c6c"), Shapes.Kind.BARK)
+	_limb(spine, 12, Color("8d7c6c"), Shapes.Kind.BARK, Color("5a4c43"))
 
 
 func _crown(at: Vector3, up: Vector3, size: float) -> void:
@@ -266,7 +274,7 @@ func _fir(info: Dictionary) -> void:
 		var t := float(k) / (tiers - 1)
 		var high := lerpf(1.7, 7.3, pow(t, 0.92))
 		var reach := lerpf(2.5, 0.55, pow(t, 0.85)) * _random.randf_range(0.93, 1.07)
-		var count := roundi(lerpf(8.0, 4.0, t))
+		var count := roundi(lerpf(10.0, 5.0, t))
 		var spin := _random.randf() * TAU
 		for i in count:
 			var turn := spin + TAU * (i + _random.randf_range(-0.2, 0.2)) / count
@@ -278,7 +286,7 @@ func _fir(info: Dictionary) -> void:
 			if info.has("cap"):
 				inner = Color(tones[1])
 				outer = Color(info["cap"]).lerp(Color(tones[2]), _random.randf() * 0.35)
-			_spray(Vector3(0, high, 0), way, face, reach * _random.randf_range(0.9, 1.1), reach * 0.86, Vector2(0.5, 0), Vector3(0, high - reach * 0.8, 0), inner, outer, reach * lerpf(0.36, 0.05, t))
+			_spray(Vector3(0, high, 0), way, face, reach * _random.randf_range(0.9, 1.1), reach * 0.62, Vector2(0.5, 0), Vector3(0, high - reach * 0.8, 0), inner, outer, reach * lerpf(0.36, 0.05, t))
 	# 树尖。
 	for turn: float in [0.3, 0.3 + PI * 0.5]:
 		_spray(Vector3(0, 6.6, 0), Vector3.UP, Vector3(cos(turn), 0, sin(turn)), 1.6, 0.8, Vector2(0.5, 0), Vector3(0, 6, 0), Color(tones[1]), Color(info.get("cap", tones[2])))

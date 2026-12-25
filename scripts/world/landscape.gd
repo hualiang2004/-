@@ -320,6 +320,13 @@ static func warm_up() -> void:
 		Shapes.material(look)
 
 
+## 画片有多高。枝条伸得比树还宽的，按宽来定，免得两边被切掉。
+static func far_tall(title: String) -> float:
+	var box := Sculpts.mesh(title).get_aabb()
+	var reach := maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z))
+	return maxf(box.end.y * FAR_MARGIN, reach * 4.1)
+
+
 ## 远处的树：两片交叉的画片。
 static func far_tree(title: String) -> ArrayMesh:
 	if not _far.has(title):
@@ -327,7 +334,7 @@ static func far_tree(title: String) -> ArrayMesh:
 			_far_material = Shapes.foliage(preload("res://assets/paint/far_trees.png"))
 			_far_material.set_shader_parameter("picture", 1.0)
 			_far_material.set_shader_parameter("near", NEAR)
-		var tall := Sculpts.mesh(title).get_aabb().end.y * FAR_MARGIN
+		var tall := far_tall(title)
 		var cell := FAR_TREES.find(title)
 		var points := PackedVector3Array()
 		var normals := PackedVector3Array()

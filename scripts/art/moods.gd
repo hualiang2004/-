@@ -38,7 +38,7 @@ const _DAYS: Array[Array] = [
 	[["288cbc", "9cc4b4", "ffe2a0"], "ecd296", ["7a7460", "d0b880"], "9498c8", "c89a48"], # 桦树林
 	[["5a6c86", "a8a8a8", "e4c8a4"], "c4b4a4", ["57505e", "a4968e"], "8c8cb4", "7c706a"], # 焦林
 	[["2592d0", "8ecbd0", "f4ecc4"], "d8e0c0", ["4f8280", "b0ccb4"], "8aa4d4", "b0a468"], # 湖边、江滩
-	[["5c8cba", "9fbccf", "d6dcd8"], "aec4ca", ["42727c", "93b4bc"], "8294b8", "a07c5c", {"sun_power": 1.85, "saturation": 1.0, "cloud": "f2efe6", "cover": 0.34, "near": 45.0, "far": 330.0}], # 干草荒原
+	[["7ba4c8", "aac4d2", "d8dcd6"], "aec4ca", ["42727c", "93b4bc"], "8c98ae", "a07c5c", {"sun_power": 1.85, "saturation": 1.0, "cloud": "f2efe6", "cover": 0.30, "corner": 0.08, "near": 45.0, "far": 330.0}], # 干草荒原
 ]
 const _DAY := {"sun": "fff0cc", "sun_power": 2.25, "shade_power": 1.05, "cloud": "fff6e2", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.45, "stars": 0.0,
 	"near": 34.0, "far": 230.0, "saturation": 1.14, "glow": 0.40, "corner": 0.16, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
