@@ -48,7 +48,7 @@ func _process(delta: float) -> void:
 func show_state(state: GameState) -> void:
 	if _actor == null:
 		return
-	var weapon := state.weapon()
+	var weapon := state.own_weapon()
 	var now := "%s|%s|%s" % [state.is_zombie, weapon.kind(), ",".join(weapon.ids)]
 	if now != _shown:
 		_shown = now

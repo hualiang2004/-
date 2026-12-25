@@ -489,6 +489,8 @@ func _on_action(id: String) -> void:
 				player.set_look(state)
 		_ when id.begins_with("slot:"):
 			_use_slot(state.quick.key(state, int(id.get_slice(":", 1))))
+		_ when id.begins_with("tool:"):
+			_use_slot(id)
 
 
 ## 点了快捷栏的一格：武器拿到手上，药和吃的当场用掉，能摆的开始摆。
@@ -513,6 +515,17 @@ func _use_slot(key: String) -> void:
 				player.set_look(state)
 				hud.show_toast(state.weapon().title())
 				# 黄框马上跳过去，不等状态栏下一次刷新。
+				_hud_feed.refresh(true)
+		"tool":
+			if state.is_zombie:
+				hud.show_toast("丧尸只会用爪子")
+			elif flow.state == GameFlow.State.GUNNING:
+				hud.show_toast("先从炮台上下来")
+			elif state.hold_tool(id):
+				_stop_salvage()
+				Sounds.play("pickup", -8.0)
+				player.set_look(state)
+				hud.show_toast(Tech.tool_name(state, id))
 				_hud_feed.refresh(true)
 		"supply":
 			_on_action(id)
@@ -1019,6 +1032,8 @@ func _salvage(delta: float) -> void:
 	var near := _target_spot()
 	var spot := world.spot(near)
 	var problem := state.bag_problem(spot.prop) if spot != null else ""
+	if spot != null and problem == "":
+		problem = state.hand_problem(spot.prop)
 	world.highlight(near, problem != "")
 	if near < 0 or player.is_resting() or not _is_attacking() or _has_foe():
 		_stop_salvage()
@@ -1031,8 +1046,6 @@ func _salvage(delta: float) -> void:
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
-		if Props.TRUNKS.has(spot.prop):
-			player.take_axe(Tech.tier(state.lit))
 		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, state.cut.get(near, 0.0))))
 		_chop_time = 0.0
 	_cracks[near] = _cracks.get(near, state.cut.get(near, 0.0)) + delta / whole
@@ -1075,7 +1088,7 @@ func _chop(spot: ZonePlan.Spot, delta: float) -> void:
 	_chop_time += delta
 	var now := _chop_time / _chop_beat
 	if before == 0.0 or floori(now) > floori(before):
-		player.swing(_chop_beat)
+		player.swing(_chop_beat, "" if state.is_zombie else Tech.tool_swing(state.lit, state.tool))
 	var since := fposmod(now - Battle.HIT_AT, 1.0) * _chop_beat if now >= Battle.HIT_AT else INF
 	world.shake_spot(spot.id, 0.06 * maxf(0.0, 1.0 - since / 0.18))
 	if floori(now + 1.0 - Battle.HIT_AT) <= floori(before + 1.0 - Battle.HIT_AT):
@@ -1090,7 +1103,12 @@ func _chop(spot: ZonePlan.Spot, delta: float) -> void:
 
 ## 现在按攻击键会拆哪一件：够得着、面前的优先。正在砸的那件不会被别的抢走。
 func _target_spot() -> int:
-	return world.nearest_spot(player.position, player.facing(), _salvaging)
+	return world.nearest_spot(player.position, player.facing(), _salvaging, _is_handy)
+
+
+## 手上的家伙拆得动它：几样东西挨在一起时，先挑拆得动的。
+func _is_handy(prop: String) -> bool:
+	return state.hand_problem(prop) == "" and Tech.tool_problem(state.lit, prop) == ""
 
 
 func _is_attacking() -> bool:
@@ -1107,7 +1125,6 @@ func _stop_salvage() -> void:
 	if _salvaging >= 0:
 		world.shake_spot(_salvaging, 0.0)
 		_salvaging = -1
-		player.set_look(state)
 
 
 func _finish_salvage(spot: ZonePlan.Spot) -> void:

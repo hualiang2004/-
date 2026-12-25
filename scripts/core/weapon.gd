@@ -40,19 +40,19 @@ const HANDLES: Array[String] = ["pipe", "plank", "table_leg", "mop", "sign_pole"
 const _TIPS: Array[String] = ["knife", "glass_shard"]
 
 ## 每一种武器的特点。power 伤害倍数    pace 出手时间倍数    reach 够到几米
-## targets 一下最多打几个    break 拆东西的速度倍数    shock、stun 自带的效果
+## targets 一下最多打几个    shock、stun 自带的效果
 const KINDS: Dictionary[String, Dictionary] = {
 	"fists": {"name": "拳头", "power": 1.0, "pace": 1.0, "reach": 1.6, "note": "赤手空拳"},
 	"club": {"name": "短棍", "power": 1.1, "pace": 0.9, "reach": 1.9, "note": "顺手"},
 	"staff": {"name": "长棍", "power": 1.1, "pace": 0.9, "reach": 2.5, "targets": 4, "note": "够得远，一扫一片"},
 	"machete": {"name": "砍刀", "power": 1.2, "pace": 0.75, "reach": 1.9, "note": "出手快"},
-	"axe": {"name": "战斧", "power": 1.35, "pace": 1.0, "reach": 2.1, "break": 1.4, "note": "砍得狠，拆东西快"},
-	"hammer": {"name": "战锤", "power": 1.3, "pace": 1.1, "reach": 2.1, "break": 1.4, "stun": 0.4, "note": "能砸晕，拆东西快"},
+	"axe": {"name": "战斧", "power": 1.35, "pace": 1.0, "reach": 2.1, "note": "砍得狠"},
+	"hammer": {"name": "战锤", "power": 1.3, "pace": 1.1, "reach": 2.1, "stun": 0.4, "note": "能砸晕"},
 	"mace": {"name": "狼牙棒", "power": 1.4, "pace": 1.0, "reach": 2.0, "note": "又重又扎"},
 	"spear": {"name": "长矛", "power": 1.15, "pace": 0.85, "reach": 2.8, "note": "离得远也能捅到"},
 	"scythe": {"name": "大镰刀", "power": 1.2, "pace": 1.1, "reach": 2.5, "targets": 6, "note": "一下割倒一片"},
 	"greatsword": {"name": "巨剑", "power": 1.35, "pace": 1.2, "reach": 2.6, "targets": 5, "note": "大范围横扫"},
-	"chainsaw": {"name": "链锯", "power": 0.9, "pace": 0.55, "reach": 1.9, "break": 2.0, "note": "不停地锯，拆东西最快"},
+	"chainsaw": {"name": "链锯", "power": 0.9, "pace": 0.55, "reach": 1.9, "note": "不停地锯"},
 	"baton": {"name": "电棍", "power": 1.1, "pace": 0.8, "reach": 1.9, "shock": 5.0, "note": "一碰就麻"},
 	"gauntlet": {"name": "拳套", "power": 1.15, "pace": 0.6, "reach": 1.7, "stun": 0.3, "note": "连打带晕"},
 	"pistol": {"name": "手枪", "power": 0.7, "pace": 0.9, "reach": 1.8, "note": "轻便"},
@@ -324,11 +324,6 @@ func targets() -> int:
 	return info().get("targets", 3) if ids.size() > 1 else 1
 
 
-## 拆东西的速度倍数。
-func break_speed() -> float:
-	return (1.0 + clampf(melee_damage() / (70.0 * HEFT), 0.0, 1.6)) * info().get("break", 1.0)
-
-
 func shock() -> float:
 	return sum("shock") + info().get("shock", 0.0) + (8.0 if has_perk("zap") else 0.0)
 
@@ -501,7 +496,6 @@ func summary() -> String:
 		"近战伤害 %d" % roundi(melee_damage()),
 		"%.1f 下/秒" % (1.0 / swing_seconds()),
 		"够到 %.1f 米" % reach(),
-		"拆东西 ×%.1f" % break_speed(),
 	]
 	if is_gun():
 		texts.push_front("枪：每秒伤害 %d，射程 %d 米，每次耗弹 %s" % [
