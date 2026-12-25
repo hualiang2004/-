@@ -31,16 +31,16 @@ def bale(m):
     for row,x in ((rows[0],-1),(rows[-1],1)):
         bm.faces.new(row)
     for v in bm.verts: v.co.z=max(v.co.z,.05)*1.0-.05
-    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); m.add(bm,'woodv:d2ab4c')
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); m.add(bm,'woodv:a98a5e')
     for x in (-.305,.305): m.tube([(x,math.cos(2*PI*k/16)*(R-.005),R-.05+math.sin(2*PI*k/16)*(R-.005)) for k in range(17)],[.014]*17,'cloth:8a5a34',n=3)
     for x in (-1,1): # 端面上一圈圈卷起来的草
         spiral=[(k*.62,.05+.60*k/36) for k in range(37)]
-        m.tube([(x*(L/2+.004),math.cos(a)*r*x,R-.05+math.sin(a)*r) for a,r in spiral],[.020]*37,'plain:94702a',n=3,flat=.5)
+        m.tube([(x*(L/2+.004),math.cos(a)*r*x,R-.05+math.sin(a)*r) for a,r in spiral],[.020]*37,'plain:7a6040',n=3,flat=.5)
     for i in range(26):
         a=random.uniform(-.2,PI+.2); x=random.uniform(-.55,.55); p=V((x,math.cos(a)*R*.97,R-.05+math.sin(a)*R*.97)); d=V((random.uniform(-.6,.6),math.cos(a+random.uniform(-.8,.8)),math.sin(a))).normalized()
-        m.tube([p,p+d*random.uniform(.08,.18)],[.009,.003],'plain:e6c565',n=3)
+        m.tube([p,p+d*random.uniform(.08,.18)],[.009,.003],'plain:c0a274',n=3)
     for i in range(14):
-        a=random.uniform(0,2*PI); r=random.uniform(.75,1.0); m.tube([(math.cos(a)*r,math.sin(a)*r*.9,.012),(math.cos(a+.25)*r*1.1,math.sin(a+.25)*r,.012)],[.012,.004],'plain:c9a548',n=3)
+        a=random.uniform(0,2*PI); r=random.uniform(.75,1.0); m.tube([(math.cos(a)*r,math.sin(a)*r*.9,.012),(math.cos(a+.25)*r*1.1,math.sin(a+.25)*r,.012)],[.012,.004],'plain:a3865a',n=3)
 for name,make in dict(reeds=reeds,hay_bale=bale).items():
     if len(sys.argv)>2 and name not in sys.argv[2:]: continue
     m=Model(name); make(m)

@@ -38,6 +38,7 @@ const _SPOTS: Dictionary[String, Array] = {
 	"steppe_lake": [16.0, Vector2(126, -200), -120.0, -4.0],
 	"steppe_porch": [16.0, Vector2(97, -134), 180.0, -3.0],
 	"steppe_camp": [11.0, Vector2(40, -161), -90.0, -2.0],
+	"steppe_gate": [11.0, Vector2(10, -150), -60.0, -2.0],
 	"steppe_road": [11.0, Vector2(96, -236), -40.0, -4.0],
 	"steppe_dusk": [18.2, Vector2(118, -180), 25.0, -2.0],
 	"steppe_night": [22.0, Vector2(118, -180), 25.0, -2.0],

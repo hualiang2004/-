@@ -260,11 +260,6 @@ func _tube(rings: Array, sides: int, color: Color, kind: Shapes.Kind, rough := 0
 				[Vector2(high, 0), Vector2(high, 0.3), Vector2(high + 1.0, 0.3), Vector2(high + 1.0, 0)], Vector2(50, 0.15), 0.0)
 
 
-func _face(a: Vector3, b: Vector3, c: Vector3, out: Vector3, color: Color, kind: Shapes.Kind) -> void:
-	_into.begin(Transform3D.IDENTITY, color, kind, 0.0, 1.0, false)
-	_into.triangle([a, b, c], [out, out, out], [Vector2.ZERO, Vector2(1, 0), Vector2(0, 1)], Vector2(50, 50), 0.0)
-
-
 ## 针叶树：一层层往下垂的松枝，每枝一张画片，上短下长。
 func _fir(info: Dictionary) -> void:
 	_limb([[Vector3.DOWN * 0.3, 0.30], [Vector3(0, 0.5, 0), 0.20], [Vector3(0, 4.0, 0), 0.11], [Vector3(0, 7.5, 0), 0.02]], 7, Color(info["bark"]), Shapes.Kind.BARK)
@@ -334,8 +329,38 @@ func _snag(info: Dictionary) -> void:
 
 
 func _rock(_info: Dictionary) -> void:
-	# 透明度为 0 的颜色由地图上漆。
-	_puff(Vector3.ZERO, Vector3.ONE, [], 0.0, Shapes.Kind.STONE)
+	# 透明度为 0 的颜色由地图上漆。球面细分以后切掉几刀，再压出一层层的棱，切面平、边角圆。
+	var ball := SphereMesh.new()
+	ball.radial_segments = 18
+	ball.rings = 9
+	var source := ball.get_mesh_arrays()
+	var spin := Basis(Vector3.UP, _random.randf() * TAU)
+	var cuts: Array[Plane] = []
+	for i in 9:
+		var out := Vector3(_random.randf_range(-1, 1), _random.randf_range(-0.25, 0.9), _random.randf_range(-1, 1)).normalized()
+		cuts.append(Plane(out, _random.randf_range(0.30, 0.42)))
+	var layer := _random.randf() * TAU
+	var points: Array[Vector3] = []
+	for point: Vector3 in source[Mesh.ARRAY_VERTEX]:
+		var at := spin * point
+		for cut in cuts:
+			var over := cut.distance_to(at)
+			if over > 0.0:
+				at -= cut.normal * over * 0.92
+		at += Vector3(at.x, 0, at.z) * 0.07 * sin(at.y * 24.0 + layer + at.x * 3.0)
+		points.append(at * 2.0 * Vector3(1, 0.9, 1))
+	var order: PackedInt32Array = source[Mesh.ARRAY_INDEX]
+	var slopes := {}
+	for k in range(0, order.size(), 3):
+		var cross := (points[order[k + 2]] - points[order[k]]).cross(points[order[k + 1]] - points[order[k]])
+		for m in 3:
+			var key := points[order[k + m]].snappedf(0.001)
+			slopes[key] = slopes.get(key, Vector3.ZERO) + cross
+	_into.begin(Transform3D.IDENTITY, Color(1, 1, 1, 0), Shapes.Kind.STONE, 0.0, 1.0, false)
+	for k in range(0, order.size(), 3):
+		var corner: Array = [points[order[k]], points[order[k + 1]], points[order[k + 2]]]
+		var slope: Array = corner.map(func(at: Vector3) -> Vector3: return (slopes[at.snappedf(0.001)] as Vector3).normalized())
+		_into.triangle(corner, slope, [Vector2.ZERO, Vector2(1, 0), Vector2(0, 1)], Vector2(50, 50), 0.0)
 	for i in _into.points.size():
 		_into.points[i].y = maxf(_into.points[i].y, -0.45)
 
@@ -354,26 +379,3 @@ func _clump(at: Vector3, size: Vector3, tones: Array, height: float, cards: int)
 		var bright := clampf(up * 0.35 + 0.35 + height * 0.35 + _random.randf_range(-0.12, 0.12), 0.0, 1.0)
 		var tone := Color(tones[0]).lerp(Color(tones[1]), minf(1.0, bright * 2.0)).lerp(Color(tones[2]), maxf(0.0, bright * 2.0 - 1.0))
 		_spray(center - way * wide * 0.5, way, out, wide, wide, Vector2(0, 0.5), at - Vector3.UP * size.y * 0.4, tone.darkened(0.06), tone)
-
-
-## 一团：二十面体捏歪，下面的面暗，上面的面亮。
-func _puff(at: Vector3, size: Vector3, tones: Array, height: float, kind: Shapes.Kind) -> void:
-	var gold := (1.0 + sqrt(5.0)) * 0.5
-	var tips: Array[Vector3] = []
-	for a: float in [-1.0, 1.0]:
-		for b: float in [-gold, gold]:
-			tips.append_array([Vector3(0, a, b), Vector3(a, b, 0), Vector3(b, 0, a)])
-	var spin := Basis(Vector3.UP, _random.randf() * TAU) * Basis(Vector3.RIGHT, _random.randf() * TAU)
-	var points: Array[Vector3] = []
-	for tip in tips:
-		points.append(at + spin * tip.normalized() * _random.randf_range(0.80, 1.14) * size)
-	for i in 12:
-		for j in range(i + 1, 12):
-			for k in range(j + 1, 12):
-				if tips[i].distance_to(tips[j]) < 2.1 and tips[j].distance_to(tips[k]) < 2.1 and tips[i].distance_to(tips[k]) < 2.1:
-					var out: Vector3 = spin * (tips[i] + tips[j] + tips[k]).normalized()
-					var tone := Color(1, 1, 1, 0)
-					if not tones.is_empty():
-						var up := clampf(out.y * 0.35 + 0.35 + height * 0.35 + _random.randf_range(-0.12, 0.12), 0.0, 1.0)
-						tone = Color(tones[0]).lerp(Color(tones[1]), minf(1.0, up * 2.0)).lerp(Color(tones[2]), maxf(0.0, up * 2.0 - 1.0))
-					_face(points[i], points[j], points[k], out, tone, kind)

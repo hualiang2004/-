@@ -51,7 +51,8 @@ void fragment() {
 		vec3 a = abs(facing);
 		at = a.y > max(a.x, a.z) ? place.xz : (a.x > a.z ? place.zy : place.xy);
 		tile = vec2(1.9);
-		power = vec2(1.1, 0.9);
+		power = vec2(0.9, 0.9);
+		c *= vec3(1.9, 1.7, 1.5);
 	} else if (kind == 7) { // 水泥和灰泥
 		power = vec2(0.9, 0.6);
 	} else if (kind == 12) { // 树皮
