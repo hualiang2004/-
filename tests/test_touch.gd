@@ -1031,14 +1031,6 @@ func _test_forge() -> void:
 	_check(not state.weapon().is_empty(), "手上还有武器")
 
 
-## 快捷栏：点一格就换武器，背包里能拖进来、拖出去，工作台点一下就开始摆。
-## 那样东西在另一排的话，点箭头翻过去。
-func _reveal(key: String) -> void:
-	var bar := main.hud.ui.explore.bar
-	if bar.slot(main.state.quick.find(main.state, key)) == null:
-		await _tap(bar.flip_button())
-
-
 ## 工具从格子上点一下就拿起来；走近树却拿着武器，浮动按钮变成“换斧头”，点一下换好。
 func _test_tools_in_bar() -> void:
 	var state := main.state
