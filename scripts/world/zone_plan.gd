@@ -228,6 +228,8 @@ var scenery: Array[Array] = []
 var crops: Array[Rect2] = []
 ## 地上的爪印、焦斑、拖痕，画法见 marks.gd。
 var marks: Array[Marks.Mark] = []
+## 踩秃了不长草的地方：圆心的 x、z 和半径。
+var trodden: Array[Vector3] = []
 ## 岸边的芦苇丛，走得过去。
 var reeds: Array[Transform3D] = []
 ## 隧道顶上那块山，世界坐标的范围。
@@ -300,6 +302,7 @@ func _finish_zone(info: Dictionary) -> void:
 	_scatter(_ZONE_GREENS[zone], 0)
 	_hide_treasures(info["hidden"])
 	_place_foes(info["foes"])
+	Sights.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -333,6 +336,7 @@ func _fill_wild() -> void:
 	# 放在最后，前面那些东西的编号就不会变，旧存档里拆过的还对得上。
 	if WorldMap.cell(index) == Vector2i(2, 4):
 		WildPlan.new(self).camp_stock()
+	Sights.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -354,6 +358,8 @@ func _shift() -> void:
 		mark.points = move * mark.points
 	for i in crops.size():
 		crops[i].position += Vector2(origin.x, origin.z)
+	for i in trodden.size():
+		trodden[i] += Vector3(origin.x, origin.z, 0)
 	for roof in roofs:
 		roof.pose = move * roof.pose
 	for foe in foes:
