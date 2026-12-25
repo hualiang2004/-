@@ -491,12 +491,15 @@ func _set_camp(out: bool) -> void:
 
 func _go_outside() -> void:
 	await _close_dialogs()
+	if main.flow.state == GameFlow.State.BUILDING:
+		# 改造的时候弹出结局，“完成”那一下点在弹窗上了。
+		await _tap(main.hud.build_panel.button("done"))
 	if main.flow.state in [GameFlow.State.IN_CAR, GameFlow.State.EXPLORING] and main.car.camp.is_out() and not main.state.clock.is_night() \
 			and (main.flow.state == GameFlow.State.IN_CAR or main.hud.button("camp") != null):
 		await _set_camp(false)
 	if main.flow.state in [GameFlow.State.IN_CAR, GameFlow.State.DRIVING]:
 		await _menu("exit")
-	_check(main.flow.state == GameFlow.State.EXPLORING, "能下车")
+	_check(main.flow.state == GameFlow.State.EXPLORING, "能下车：现在 %s，弹窗 %s" % [GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open()])
 
 
 ## 坐进车里；骨架车坐上去就是驾驶座，还没有车就回修车铺。
@@ -526,7 +529,11 @@ func _go_inside() -> void:
 func _salvage_until(done: Callable, props: Array = []) -> void:
 	var skipped := {}
 	var state := main.state
+	var saved: bool = state.flags.has("vaccine")
 	while not done.call() and clock < _LIMIT and failures < 12:
+		if state.flags.has("vaccine") and not saved:
+			# 攒料攒到天黑，顺带把最后一夜守完了，不用再攒。
+			return
 		if state.clock.is_night() or not state.build.is_home() and state.clock.seconds_left() < 15.0 + main.player.position.distance_to(Shop.at("straw")) / 4.0:
 			await _wait_for_night()
 			await _spend_night()
