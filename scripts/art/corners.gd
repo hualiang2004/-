@@ -1,4 +1,4 @@
-class_name PolyCorners
+class_name Corners
 extends Control
 ## 暗角：只在屏幕四边画一圈渐变的三角形，中间不画，比整屏跑一遍着色器省得多。
 

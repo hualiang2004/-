@@ -9,6 +9,7 @@ uniform vec3 wind = vec3(1.5, -15.0, 0.5); // 每秒移动多少米
 uniform vec2 grain = vec2(0.012, 0.55); // 一粒的半宽和长度，米
 uniform vec4 tint : source_color = vec4(0.80, 0.88, 0.55, 0.38);
 uniform float share = 1.0; // 只显示几成，雨势大小
+uniform mat4 shelter = mat4(0.0); // 世界坐标换到车厢或屋子的盒子里，正负一以内不下
 
 varying float show;
 
@@ -24,6 +25,8 @@ void vertex() {
 	float far = distance(at, eye);
 	// 贴着镜头的和盒子边上的淡掉，看不出盒子。
 	show = smoothstep(0.8, 2.5, far) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, far)) * step(CUSTOM0.w, share);
+	vec3 inside = abs((shelter * vec4(at, 1.0)).xyz);
+	show *= step(1.0, max(inside.x, max(inside.y, inside.z)));
 	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0));
 }
 

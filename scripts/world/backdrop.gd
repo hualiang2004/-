@@ -38,7 +38,6 @@ static func paint() -> ShaderMaterial:
 	if _paint == null:
 		_paint = ShaderMaterial.new()
 		_paint.shader = preload("res://scripts/shaders/backdrop.gdshader")
-		_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
 	return _paint
 
 
@@ -50,16 +49,16 @@ static func smoke_paint() -> ShaderMaterial:
 	return _smoke_paint
 
 
-## 天色变了，山跟着变。
-static func show_light(haze: Color, light: Color, power: float, ambient: Color, ambient_power: float, sunward: Vector3) -> void:
-	for each: ShaderMaterial in [paint(), smoke_paint()]:
-		each.set_shader_parameter("haze", haze)
-		each.set_shader_parameter("light", light)
-		each.set_shader_parameter("light_power", power)
-	var into := paint()
-	into.set_shader_parameter("ambient", ambient)
-	into.set_shader_parameter("ambient_power", ambient_power)
-	into.set_shader_parameter("sunward", sunward)
+## 天色变了，山跟着变。烟柱按云的颜色走，不抢眼。
+static func show_light(haze: Color, near: Color, far: Color, cloud: Color, light: Color, sunward: Vector3) -> void:
+	paint().set_shader_parameter("near_tone", near)
+	paint().set_shader_parameter("far_tone", far)
+	paint().set_shader_parameter("light", light)
+	paint().set_shader_parameter("sunward", sunward)
+	paint().set_shader_parameter("haze", haze)
+	smoke_paint().set_shader_parameter("haze", haze)
+	smoke_paint().set_shader_parameter("light", cloud)
+	smoke_paint().set_shader_parameter("light_power", 0.8)
 
 
 func _process(_delta: float) -> void:

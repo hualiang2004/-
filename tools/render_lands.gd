@@ -1,0 +1,81 @@
+extends SceneTree
+## 每种地貌拍一张，看整张大地图的画风。先 source tools/dev/env.sh，再运行：
+##   xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 --fixed-fps 30 \
+##     --script res://tools/render_lands.gd -- 目录 [画面名字…]
+
+const _SIZE := Vector2i(1600, 900)
+## [哪种地貌, 几点, 站在格子里的哪儿, 朝哪边, 开着车吗]
+const _VIEWS: Dictionary[String, Array] = {
+	"city_day": ["C", 10.0, Vector3(3, 0, 24), 0.0, false],
+	"city_drive": ["C", 15.0, Vector3(0, 0, 40), 0.0, true],
+	"farm_day": ["F", 11.0, Vector3(5, 0, 30), 25.0, false],
+	"pine_morning": ["N", 7.2, Vector3(5, 0, 30), 10.0, false],
+	"birch_day": ["B", 13.0, Vector3(5, 0, 30), 10.0, false],
+	"burnt_dusk": ["D", 17.9, Vector3(5, 0, 30), 10.0, false],
+	"lake_day": ["L", 11.0, Vector3(5, 0, 30), 40.0, false],
+	"snow_day": ["S", 12.0, Vector3(5, 0, 30), 10.0, false],
+	"quarry_day": ["Q", 15.0, Vector3(5, 0, 30), 20.0, false],
+	"canyon_day": ["X", 12.0, Vector3(0, 0, 40), 0.0, true],
+	"canyon_dusk": ["X", 18.3, Vector3(0, 0, 40), 0.0, true],
+	"river_day": ["R", 9.0, Vector3(5, 0, 30), 180.0, false],
+	"road_night": ["F", 22.0, Vector3(0, 0, 40), 0.0, true],
+	"horde": ["F", 22.0, Vector3(0, 0, 40), 0.0, true],
+	"acid": ["X", 14.5, Vector3(0, 0, 40), 0.0, true],
+}
+
+
+func _initialize() -> void:
+	var words := OS.get_cmdline_user_args()
+	root.size = _SIZE
+	root.disable_3d = true
+	var game: RefCounted = load("res://tests/game_test.gd").new()
+	game.tree = self
+	for title in _VIEWS:
+		if words.size() > 1 and not title in words:
+			continue
+		seed(7)
+		await game._start_game()
+		await _take(game, title, words[0])
+	SaveFile.new(game.TEST_SAVE).erase()
+	# 刚拍完时引擎还在后台忙，正常退出会卡住。
+	OS.kill(OS.get_process_id())
+
+
+func _take(game: RefCounted, title: String, folder: String) -> void:
+	var view := _VIEWS[title]
+	var main: Main = game.main
+	var cell := range(WorldMap.count()).filter(func(i: int) -> bool: return WorldMap.land(i) == view[0] and (not view[4] or WorldMap.is_paved(i)))
+	var at := WorldMap.origin(cell[cell.size() / 2]) + (view[2] as Vector3)
+	main.state.clock.hour = view[1]
+	if view[4]:
+		await game._settle()
+		main.state.gift()
+		main.state.supplies["ammo"] = 0
+		await game._park_at(at)
+		await game._menu("drive")
+	else:
+		main.player.teleport(at + Vector3(0, 0.05, 0), view[3], -8.0)
+	if "sky" in main and "forced" in main.sky:
+		main.sky.set("forced", title if title in ["horde", "acid"] else "")
+	await game._seconds(2.5)
+	main.state.clock.hour = view[1]
+	if title == "horde":
+		main.battle.clear()
+		for i in 14:
+			var foe := main.battle._spawn("walker" if i % 4 else "runner", main.car.position + Vector3((i % 5 - 2) * 1.8 + sin(i * 3.1) * 0.9, 0, -8.0 - i * 0.75))
+			foe.rotation.y = PI
+		for i in 10:
+			await game._frame()
+		main.battle.process_mode = Node.PROCESS_MODE_DISABLED
+	root.disable_3d = false
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	var times: Array[float] = []
+	for i in 5:
+		await RenderingServer.frame_post_draw
+		times.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+	times.sort()
+	var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	var faces := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	root.get_texture().get_image().save_jpg(folder.path_join(title + ".jpg"), 0.92)
+	root.disable_3d = true
+	print("%s  绘制 %d 次，三角面 %d，软件渲染一帧中位 %.0f 毫秒（只能比相对快慢）" % [title, draws, faces, times[2]])

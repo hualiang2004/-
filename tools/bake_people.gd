@@ -50,8 +50,8 @@ func _bake(folder: String, title: String) -> void:
 			lumps[lump] = PackedInt32Array(data["parts"][lump])
 		result.set_meta("parts", lumps)
 	ResourceSaver.save(result, _TO.path_join(title + ".res"), ResourceSaver.FLAG_COMPRESS)
-	for end: String in ["", "_n"]:
-		DirAccess.copy_absolute(folder.path_join(title + end + ".png"), ProjectSettings.globalize_path(_TO.path_join(title + end + ".png")))
+	# 法线图不用了，着色器按三角面算朝向。
+	DirAccess.copy_absolute(folder.path_join(title + ".png"), ProjectSettings.globalize_path(_TO.path_join(title + ".png")))
 	print(title, "：", arrays[Mesh.ARRAY_INDEX].size() / 3, " 面，", mesh.get_surface_lod_count(0), " 级远景")
 
 
