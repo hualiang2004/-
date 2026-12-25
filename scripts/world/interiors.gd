@@ -33,7 +33,7 @@ const KINDS: Dictionary[String, Dictionary] = {
 		{"things": [["bed", -0.7, 0.0, 0], ["fridge", 0.7, 0.0, 0]], "decor": [["rug", 0.2, 0.55, 0]]},
 		{"things": [["bookcase", 0.9, 0.5, -90], ["bench", -0.9, 0.45, 90]], "decor": [["coffee", -0.1, 0.5, 0]]}]},
 	"home": {"plan": "flat", "paint": Color(0.52, 0.44, 0.30), "paper": Color(0.82, 0.74, 0.58), "rooms": [
-		{"things": [["sofa", -1.0, 0.42, 90], ["bookcase", 0.92, 0.20, -90]], "decor": [["rug", 0.0, 0.45, 0], ["coffee", -0.15, 0.45, 0], ["plant", -1.0, 1.0, 0]]},
+		{"things": [["sofa", -1.0, 0.42, 90], ["chair", 0.92, 0.20, -90]], "decor": [["rug", 0.0, 0.45, 0], ["coffee", -0.15, 0.45, 0], ["plant", -1.0, 1.0, 0]]},
 		{"things": [["bed", -0.7, 0.0, 0], ["bookcase", 0.75, 0.0, 0]], "decor": [["nightstand", 0.02, 0.0, 0], ["rug", 0.0, 0.62, 0]]},
 		{"things": [["fridge", 1.0, 0.25, -90], ["stove", 1.0, 0.52, -90]], "decor": [["kitchen", 0.6, 0.0, 0], ["booth", -0.25, 0.92, 90]]},
 		{"things": [["toilet", 0.75, 0.0, 0], ["sink", 0.10, 0.0, 0]], "decor": [["basket", 1.0, 0.7, 0]]}]},
@@ -45,7 +45,7 @@ const KINDS: Dictionary[String, Dictionary] = {
 	"inn": {"plan": "flat", "paint": Color(0.72, 0.46, 0.20), "paper": Color(0.76, 0.62, 0.56), "rooms": [
 		{"things": [["bed", -0.9, 0.0, 0], ["wardrobe", 0.6, 0.0, 0]], "decor": [["rug", 0.1, 0.6, 0], ["nightstand", -0.25, 0.0, 0]]},
 		{"things": [["bed", -0.9, 0.0, 0], ["sink", 0.75, 0.0, 0]], "decor": [["rug", 0.1, 0.6, 0], ["nightstand", -0.25, 0.0, 0]]},
-		{"things": [["pumpkins", 1.0, 0.30, -90], ["bench", 0.2, 0.0, 0]], "decor": [["counter", 0.2, 0.62, 0]]},
+		{"things": [["pumpkins", 1.0, 0.30, -90], ["chair", 0.2, 0.0, 0]], "decor": [["counter", 0.2, 0.62, 0]]},
 		{"things": [["bed", 0.9, 0.0, 0]], "decor": [["rug", -0.1, 0.6, 0], ["nightstand", 0.2, 0.0, 0], ["suit", -0.7, 0.0, 0]]}]},
 	"clinic": {"floor": Color(0.62, 0.68, 0.64), "plan": "flat", "paint": Color(0.80, 0.82, 0.80), "paper": Color(0.70, 0.80, 0.76), "rooms": [
 		{"things": [["bench", -1.0, 0.35, 90], ["bench", -1.0, 0.92, 90]], "decor": [["plant", 0.9, 0.0, 0], ["coffee", 0.1, 0.5, 0]]},

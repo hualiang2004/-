@@ -9,12 +9,14 @@ const WHERE: Dictionary[Vector2i, Dictionary] = {
 	Vector2i(1, 1): {"at": Vector2(3, 6), "radius": 53.0, "tall": 23.0, "trail": "spiral", "facing": 0.3, "top": "hunters"},
 	Vector2i(1, 3): {"at": Vector2(3, -8), "radius": 52.0, "tall": 19.0, "trail": "zag", "facing": 0.0, "top": "mill"},
 	Vector2i(4, 0): {"at": Vector2(0, 10), "radius": 53.0, "tall": 22.0, "trail": "zig", "facing": PI * 0.5, "top": "chapel"},
-	Vector2i(7, 1): {"at": Vector2(3, 0), "radius": 54.0, "tall": 27.0, "trail": "spiral", "facing": 0.0, "top": "radar"},
+	Vector2i(7, 1): {"at": Vector2(3, 0), "radius": 54.0, "tall": 27.0, "trail": "zig", "facing": 0.0, "top": "radar"},
 	Vector2i(9, 1): {"at": Vector2(-3, 6), "radius": 54.0, "tall": 26.0, "trail": "zag", "facing": PI, "top": "cable"},
 	Vector2i(4, 6): {"at": Vector2(3, 2), "radius": 53.0, "tall": 25.0, "trail": "spiral", "facing": 0.2, "top": "arch"},
 	Vector2i(6, 5): {"at": Vector2(-2, -4), "radius": 53.0, "tall": 24.0, "trail": "zig", "facing": PI, "top": "dish"},
 	Vector2i(8, 5): {"at": Vector2(0, -6), "radius": 53.0, "tall": 24.0, "trail": "zag", "facing": PI, "top": "battery"},
 }
+## 小路边上的旗子。
+const _FLAG := Color(0.95, 0.48, 0.12)
 ## 小路拐弯的地方，从山脚到山顶：[偏离路口多少弧度, 爬到几成高]。zag 是 zig 照镜子。
 const _TRAILS: Dictionary[String, Array] = {
 	"zig": [Vector2(0.62, 0.0), Vector2(-0.70, 0.40), Vector2(0.62, 0.74), Vector2(-0.95, 0.94), Vector2(-1.35, 1.0)],
@@ -233,6 +235,14 @@ func _trail_side(peak: Peak) -> void:
 			_stand(at)
 			_put(kind[0], Vector2.ZERO, _random.randf() * 360.0)
 			left -= 1
+	# 小路靠山下那一边隔一段插一面橙旗，雪地里、远处马路上也看得出路在哪儿。
+	for i in range(2, peak.trail.size() - 3, 3):
+		var at := Vector2(peak.trail[i].x, peak.trail[i].z)
+		var out := (at - peak.middle).normalized()
+		_stand(at + out * (Peak.TRAIL + 0.5) - _corner())
+		_plan._plot.basis = Basis(Vector3.UP, atan2(out.x, out.y) + (0.3 if i % 2 == 0 else -0.35))
+		_part(Vector3(0, 1.2, 0), Vector3(0.10, 2.7, 0.10), _S.DARK_WOOD)
+		_part(Vector3(0.60, 2.15, 0), Vector3(1.15, 0.74, 0.06), _FLAG, _S.SLAB, Vector3(0, 0, -6))
 
 
 ## 接下来摆的东西都站在 at 这儿的地面上。
@@ -240,9 +250,9 @@ func _stand(at: Vector2) -> void:
 	_plan._plot = Transform3D(Basis.IDENTITY, Vector3(at.x, _ground(at), at.y))
 
 
-## 上山的路牌：一根木桩，两块箭头板，往山顶指。
+## 上山的路牌：一根比人高的木桩，两块箭头板，往山顶指。
 func _signpost() -> void:
-	_part(Vector3(0, 1.1, 0), Vector3(0.14, 2.2, 0.14), _S.DARK_WOOD)
+	_part(Vector3(0, 1.6, 0), Vector3(0.20, 3.2, 0.20), _S.DARK_WOOD)
 	for i in 2:
-		_part(Vector3(-0.35, 1.9 - i * 0.42, 0.10), Vector3(1.2 - i * 0.2, 0.30, 0.06), _S.WOOD if i > 0 else _ROOF_PAINT, _S.SLAB, Vector3(0, 35, 3 - i * 5))
-	_wall(Vector3(0, 1.0, 0), Vector3(0.2, 2.0, 0.2), _S.WOOD, false)
+		_part(Vector3(-0.45, 2.8 - i * 0.62, 0.14), Vector3(1.9 - i * 0.3, 0.46, 0.08), _S.WOOD if i > 0 else _ROOF_PAINT, _S.SLAB, Vector3(0, 35, 3 - i * 5))
+	_wall(Vector3(0, 1.0, 0), Vector3(0.24, 2.0, 0.24), _S.WOOD, false)
