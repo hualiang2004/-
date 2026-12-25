@@ -54,11 +54,18 @@ float road_distance(vec2 p, int bits) {
 	return best;
 }
 
+// 一段段直线连起来的起伏，每走一格换一个高低。
+float jag(float t) {
+	float i = floor(t);
+	return mix(fract(sin(i * 12.9898) * 43758.5453), fract(sin((i + 1.0) * 12.9898) * 43758.5453), t - i) - 0.5;
+}
+
 // 点落在哪个三角面里：xy 是面的中心，z 是这个面的随机数。
+// 格子线用折线推歪，边才是直的；用正弦推会弯成一条条，看着像迷彩。
 vec3 facet_at(vec2 at, float size) {
 	vec2 p = at / size;
-	p += 0.32 * vec2(sin(p.y * 1.7 + p.x * 0.6), sin(p.x * 1.9 - p.y * 0.5));
-	p = vec2(p.x + p.y * 0.5, p.y);
+	p.x += p.y * 0.5 + jag(p.y) * 0.9;
+	p.y += jag(p.x + 40.0) * 0.9;
 	vec2 base = floor(p);
 	float side = step(1.0, fract(p.x) + fract(p.y));
 	vec2 mid = base + mix(vec2(0.33), vec2(0.67), side);
@@ -92,7 +99,9 @@ void fragment() {
 	// 土：四档深浅，大片起伏加一点点每个面自己的随机。
 	float shade = clamp((broad.r - 0.5) * 3.2 + 0.5 + (tri.z - 0.5) * 0.42, 0.0, 0.999);
 	vec3 c = tone(4.0 + floor(shade * 4.0), row);
-	c = mix(c, tone(15.0, row), step(0.60, broad.g + (tri.z - 0.5) * 0.10) * 0.75);
+	// 枯草分两档漫开，中间有过渡，不会一块绿一块黄。
+	float dry = broad.g + (tri.z - 0.5) * 0.12;
+	c = mix(c, tone(15.0, row), step(0.55, dry) * 0.34 + step(0.64, dry) * 0.36);
 	c *= 0.93 + 0.14 * tri.z;
 	// 首领的地盘：踩秃了、烧黑了，边上一块块三角形咬出去。
 	if (way.a > 0.0) {
@@ -100,6 +109,9 @@ void fragment() {
 		vec3 bare = tone(4.0, row) * vec3(0.84, 0.78, 0.76) * texelFetch(rows, ivec2(here), 0).g * (0.92 + 0.16 * tri.z);
 		c = mix(c, bare, step(reach, 8.6));
 	}
+
+	// 下雨时地面都湿透了，深浅拉近一些。
+	c = mix(c, tone(5.0, row), wet * 0.5);
 
 	bool raised = place.y > 0.03;
 	vec3 normal = vec3((tri.z - 0.5) * 0.26, 1.0, (fract(tri.z * 13.7) - 0.5) * 0.26);
@@ -121,7 +133,8 @@ void fragment() {
 		float bite = small.z * 1.1 + broad.b * 1.6;
 		float road = way.g > 0.5 ? step(off, road_half + 0.15) : 0.0;
 		vec3 slab = facet_at(at, 5.2);
-		vec3 tar = tone(10.0 + step(0.55, slab.z), row) * (0.95 + 0.10 * slab.z);
+		// 两种柏油，下雨时湿成差不多一个颜色。
+		vec3 tar = mix(tone(10.0, row), tone(11.0, row), mix(step(0.55, slab.z), 0.5, wet * 0.75)) * (0.95 + 0.10 * slab.z);
 		float soft = fwidth(off) + 0.01;
 		float worn = step(0.30, small.z);
 		tar = mix(tar, tone(12.0, row), (1.0 - smoothstep(0.07, 0.07 + soft, abs(off - 0.20))) * worn);
@@ -137,10 +150,10 @@ void fragment() {
 		}
 		c = mix(c, tar, road * (1.0 - drift));
 		normal = mix(normal, vec3(0.0, 1.0, 0.0), road * (1.0 - drift));
-		// 雨水：路面低处的积水映出天色，越斜着看越亮。
-		float pool = road * step(0.50, broad.r + (slab.z - 0.5) * 0.25) * wet;
+		// 雨水：整条路蒙着一层水光，越斜着看越亮；低处的积水只比旁边亮一点，差多了就像迷彩。
+		float pool = road * (1.0 - drift) * (0.72 + 0.28 * step(0.56, broad.r + (slab.z - 0.5) * 0.25)) * wet;
 		float graze = pow(1.0 - clamp(dot(VIEW, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0, 1.0), 3.0);
-		EMISSION = sky_tint * (0.06 + 0.42 * graze) * pool;
+		EMISSION = sky_tint * (0.05 + 0.26 * graze) * pool;
 	}
 	c *= 1.0 - wet * 0.42;
 	ALBEDO = c;

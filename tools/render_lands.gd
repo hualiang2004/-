@@ -4,7 +4,7 @@ extends SceneTree
 ##     --script res://tools/render_lands.gd -- 目录 [画面名字…]
 
 const _SIZE := Vector2i(1600, 900)
-## [哪种地貌, 几点, 站在格子里的哪儿, 朝哪边, 开着车吗]
+## [哪种地貌或哪一格, 几点, 站在格子里的哪儿, 朝哪边, 开着车吗]
 const _VIEWS: Dictionary[String, Array] = {
 	"city_day": ["C", 10.0, Vector3(3, 0, 24), 0.0, false],
 	"city_drive": ["C", 15.0, Vector3(0, 0, 40), 0.0, true],
@@ -19,8 +19,16 @@ const _VIEWS: Dictionary[String, Array] = {
 	"canyon_dusk": ["X", 18.3, Vector3(0, 0, 40), 0.0, true],
 	"river_day": ["R", 9.0, Vector3(5, 0, 30), 180.0, false],
 	"road_night": ["F", 22.0, Vector3(0, 0, 40), 0.0, true],
-	"horde": ["F", 22.0, Vector3(0, 0, 40), 0.0, true],
+	"horde": ["X", 22.0, Vector3(0, 0, 40), 0.0, true],
 	"acid": ["X", 14.5, Vector3(0, 0, 40), 0.0, true],
+	"acid_street": [Vector2i(2, 6), 14.0, Vector3(3, 0, 20), 0.0, false],
+	"acid_square": [Vector2i(2, 6), 14.0, Vector3(6, 0, 2), 90.0, false],
+	"acid_wood": [Vector2i(0, 3), 14.0, Vector3(3, 0, 20), 15.0, false],
+	"dusk_street": [Vector2i(2, 6), 18.5, Vector3(3, 0, 20), 0.0, false],
+	"dusk_wood": [Vector2i(0, 3), 18.5, Vector3(3, 0, 20), 15.0, false],
+	"night_street": [Vector2i(2, 6), 23.0, Vector3(3, 0, 20), 0.0, false],
+	"day_street": [Vector2i(2, 6), 11.0, Vector3(3, 0, 20), 0.0, false],
+	"day_square": [Vector2i(2, 6), 11.0, Vector3(6, 0, 2), 90.0, false],
 }
 
 
@@ -44,7 +52,8 @@ func _initialize() -> void:
 func _take(game: RefCounted, title: String, folder: String) -> void:
 	var view := _VIEWS[title]
 	var main: Main = game.main
-	var cell := range(WorldMap.count()).filter(func(i: int) -> bool: return WorldMap.land(i) == view[0] and (not view[4] or WorldMap.is_paved(i)))
+	var cell: Array = [WorldMap.index_of(view[0])] if view[0] is Vector2i else range(WorldMap.count()).filter(
+			func(i: int) -> bool: return WorldMap.land(i) == view[0] and (not view[4] or WorldMap.is_paved(i)))
 	var at := WorldMap.origin(cell[cell.size() / 2]) + (view[2] as Vector3)
 	main.state.clock.hour = view[1]
 	if view[4]:
@@ -54,9 +63,12 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 		await game._park_at(at)
 		await game._menu("drive")
 	else:
-		main.player.teleport(at + Vector3(0, 0.05, 0), view[3], -8.0)
+		# 站的地方可能在坡上，先等地形摆好再问高低。
+		main.world.watch = at
+		main.world.finish_loading()
+		main.player.teleport(at + Vector3.UP * (main.world.height(at) + 0.05), view[3], -8.0)
 	if "sky" in main and "forced" in main.sky:
-		main.sky.set("forced", title if title in ["horde", "acid"] else "")
+		main.sky.set("forced", "acid" if title.begins_with("acid") else ("horde" if title == "horde" else ""))
 	await game._seconds(2.5)
 	main.state.clock.hour = view[1]
 	if title == "horde":
@@ -65,6 +77,15 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 			var foe := main.battle._spawn("walker" if i % 4 else "runner", main.car.position + Vector3((i % 5 - 2) * 1.8 + sin(i * 3.1) * 0.9, 0, -8.0 - i * 0.75))
 			foe.rotation.y = PI
 		for i in 10:
+			await game._frame()
+		main.battle.process_mode = Node.PROCESS_MODE_DISABLED
+	elif view[0] is Vector2i:
+		# 指定了格子的都放三只丧尸，看各种天色下认不认得出。
+		main.battle.clear()
+		var ahead := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(view[3]))
+		for i in 3:
+			main.battle._spawn(["walker", "runner", "walker"][i], at + ahead * [7.0, 10.0, 14.0][i] + ahead.cross(Vector3.UP) * [-2.5, 2.0, 4.5][i]).rotation.y = deg_to_rad(view[3]) + PI
+		for i in 6:
 			await game._frame()
 		main.battle.process_mode = Node.PROCESS_MODE_DISABLED
 	root.disable_3d = false
