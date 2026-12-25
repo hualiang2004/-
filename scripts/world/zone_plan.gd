@@ -833,9 +833,16 @@ func _fill_wild_plot(kind: String) -> void:
 		"plane":
 			# 一架摔成两截的小飞机。
 			_block(Vector3(-2.2, 1.2, -9.0), Vector3(6.6, 2.4, 2.4), _S.WHITE)
-			walls[-1].shape = _S.BALL
+			walls[-1].shown = false
 			_block(Vector3(5.2, 0.9, -11.4), Vector3(3.6, 1.8, 1.8), _S.WHITE)
-			walls[-1].shape = _S.BALL
+			walls[-1].shown = false
+			# 机身是横着的圆筒，机头和机尾收尖，断口发黑。
+			var along := _plot.basis * Basis(Vector3.BACK, PI * 0.5)
+			for part: Array in [[Vector3(-1.6, 1.25, -9.0), Vector3(2.3, 4.6, 2.3), _S.WHITE, _S.ROD], [Vector3(-4.6, 1.25, -9.0), Vector3(2.3, 1.6, 2.3), _S.WHITE, _S.CONE],
+					[Vector3(0.72, 1.25, -9.0), Vector3(2.0, 0.1, 2.0), _S.BLACK, _S.ROD], [Vector3(4.4, 0.95, -11.4), Vector3(1.8, 1.8, 1.8), _S.WHITE, _S.ROD],
+					[Vector3(3.48, 0.95, -11.4), Vector3(1.5, 0.1, 1.5), _S.BLACK, _S.ROD]]:
+				details.append([_plot * part[0], part[1], part[2], part[3], along])
+			details.append([_plot * Vector3(6.4, 1.05, -11.4), Vector3(1.8, 2.2, 1.8), _S.WHITE, _S.CONE, _plot.basis * Basis(Vector3.BACK, -PI * 0.5)])
 			_decor_box(Vector3(-2.6, 1.3, -9.0), Vector3(1.8, 0.16, 11.0), _S.STEEL)
 			_decor_box(Vector3(6.6, 2.0, -11.4), Vector3(1.0, 1.9, 0.14), _S.RED)
 			_decor_box(Vector3(-3.0, 1.9, -9.0), Vector3(2.6, 0.34, 2.44), _S.BLUE)

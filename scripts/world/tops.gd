@@ -194,7 +194,8 @@ func _radar() -> void:
 	for i in 4:
 		_turned(AT + Vector3(0, 5.2, 0), Vector3(6.46, 0.10, 6.46), _S.STEEL.lightened(0.1), Basis(Vector3.UP, i * 0.8) * Basis(Vector3.BACK, 0.9), _S.ROD)
 	_turned(AT + Vector3(0, 5.2, 0), Vector3(6.46, 0.10, 6.46), _S.STEEL.lightened(0.1), Basis.IDENTITY, _S.ROD)
-	_turned(AT + Vector3(1.3, 6.3, 2.35), Vector3(1.5, 1.3, 0.5), _S.BLACK, Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -0.4), _S.BALL)
+	var out := Vector3(0.05, 0.42, 0.9).normalized()
+	_turned(AT + Vector3(0, 5.2, 0) + out * 3.12, Vector3(1.7, 1.1, 0.2), _S.BLACK, Basis.looking_at(-out), _S.SLAB)
 	_part(AT + Vector3(0, 0.95, 2.5), Vector3(1.0, 1.9, 0.24), _S.DARK_STEEL)
 	_wall(AT + Vector3(0, 2.0, 0), Vector3(4.6, 4.0, 4.6), _S.CONCRETE, false)
 	# 铁皮值班棚：三面墙，正面敞着。
