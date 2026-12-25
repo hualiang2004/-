@@ -386,7 +386,7 @@ func _show_detail() -> void:
 
 func _show_weapon(index: int) -> void:
 	var weapon := state.weapons[index]
-	var held := state.weapon()
+	var held := state.own_weapon()
 	card.show_head(Weapon.QUALITIES[weapon.quality]["name"] + ("" if weapon.level == 0 else "  强化 +%d" % weapon.level), weapon.title(), str(weapon.info()["note"]), weapon.color(), Portraits.of(weapon, true))
 	var rows: Array = [
 		_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0),
@@ -455,7 +455,7 @@ func _show_fitting(index: int) -> void:
 func _show_gem(gem: String) -> void:
 	card.show_head("特殊晶体", Bosses.gem_name(gem), "镶进武器：" + str(Weapon.PERKS[gem]["note"]), Hero.CRYSTALS["gold"]["color"].darkened(0.2), Portraits.thing("gem:" + gem))
 	card.show_rows([["手上有", "%d 颗" % state.gems[gem]]])
-	var held := state.weapon()
+	var held := state.own_weapon()
 	if held.is_empty():
 		card.show_text("先拿一把武器在手上。")
 		return
@@ -741,7 +741,7 @@ func _press_slot(at: Vector2) -> void:
 			var worn: String = state.worn.get(Gear.SLOTS.keys()[i], "") if i < Gear.SLOTS.size() else ""
 			_on_kind("weapon" if i == Gear.SLOTS.size() else "armor")
 			var wanted := "weapon:%d" % state.equipped if i == Gear.SLOTS.size() else "armor:" + worn
-			if worn != "" or i == Gear.SLOTS.size() and not state.weapon().is_empty():
+			if worn != "" or i == Gear.SLOTS.size() and not state.own_weapon().is_empty():
 				_chosen = wanted
 				refresh()
 
@@ -765,7 +765,7 @@ func _draw_slots() -> void:
 		item.rarity = _GRAY
 		item.badge = "+%d" % state.armor[id] if state.armor[id] > 0 else ""
 		_draw_slot(i, item, Gear.SLOTS[slot], Gear.name_of(id), "丧尸穿不了" if state.is_zombie else "少掉血 %d%%" % roundi(Gear.value_of(state, id, "damage") * 100.0))
-	var weapon := state.weapon()
+	var weapon := state.own_weapon()
 	var hand := UiItem.make("hand", "")
 	hand.icon = Portraits.of(weapon)
 	hand.glyph = "hand"

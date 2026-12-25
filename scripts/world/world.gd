@@ -8,6 +8,8 @@ signal cell_ready(index: int)
 signal cell_gone(index: int)
 
 const REACH := 1.5
+## 手上的家伙拆不动的东西，挑的时候当成远这么多米。
+const _UNHANDY := 0.8
 ## 平地和坡面的碰撞形状记的编号，见 spot_of_shape。
 const GROUND := -2
 const LANDMARK_REACH := 2.2
@@ -626,7 +628,7 @@ func standing_spots() -> Array[ZonePlan.Spot]:
 
 ## 最近的、还没拆的东西；够不着返回 -1。
 ## toward 是面朝的方向，差不多近时选面前的；current 是正在拆的，还够得着就不换。
-func nearest_spot(from: Vector3, toward := Vector3.ZERO, current := -1) -> int:
+func nearest_spot(from: Vector3, toward := Vector3.ZERO, current := -1, handy := Callable()) -> int:
 	var best := -1
 	var best_score := INF
 	var at := Vector2(from.x, from.z)
@@ -644,6 +646,8 @@ func nearest_spot(from: Vector3, toward := Vector3.ZERO, current := -1) -> int:
 			if id == current:
 				return id
 			var score := distance - toward.dot((spot.position - from).normalized()) * 0.6
+			if handy.is_valid() and not handy.call(spot.prop):
+				score += _UNHANDY
 			if score < best_score:
 				best_score = score
 				best = id
