@@ -6,7 +6,7 @@ from __main__ import BONES, HALF, DOWN, acted, between, d2, inv, mul, names, onc
 
 # ---- 搬素材。它的 T 字站姿和我们的不一样，按每段骨头指的方向对齐 ----
 CLIPS = {'z_idle': ['Zombie_Idle_Loop', True], 'z_walk': ['Zombie_Walk_Fwd_Loop', True],
-    'z_hit': ['Hit_Chest', False], 'z_hit_b': ['Hit_Head', False]}
+    'z_hit': ['Hit_Chest', False], 'z_hit_b': ['Hit_Head', False], 'chop_tree': ['TreeChopping_Loop', True]}
 MAP = {'hips': 'pelvis', 'spine': 'spine_01', 'chest': 'spine_03', 'head': 'Head', 'arm': 'upperarm', 'fore': 'lowerarm', 'hand': 'hand', 'leg': 'thigh', 'shin': 'calf', 'foot': 'foot'}
 NEXT = {'upperarm': 'lowerarm', 'lowerarm': 'hand', 'thigh': 'calf', 'calf': 'foot'}
 SOLE = ([0, -.085, .055], [0, -.085, -.085], [0, -.078, -.14])
@@ -47,7 +47,7 @@ def borrow(glb):
                 theirs = (still(NEXT[MAP[base]] + side)[1] - p0)[0] * [-1, 1, -1]; after = {'arm': 'fore', 'fore': 'hand', 'leg': 'shin', 'shin': 'foot'}[base] + k[-2:]
                 d = mul(d, between(rest[after] - rest[k], theirs[None])[0])
             elif base == 'hand': d = mul(d, between(DOWN * [1 if side == '_l' else -1, 1, 1], np.array([[-1. if side == '_l' else 1., 0, 0]]))[0])
-            if k == 'head' and loop: d = mul(np.array([np.sin(d2(12)), 0, 0, np.cos(d2(12))]), d) # 头大头发长，照搬就只看得见头顶，抬起来一点
+            if k == 'head' and loop and title[0] == 'z': d = mul(np.array([np.sin(d2(12)), 0, 0, np.cos(d2(12))]), d) # 头大头发长，照搬就只看得见头顶，抬起来一点
             M[k] = d
             if k == 'hips': move = (p - p0) * [-1, 1, -1] * scale
         L = {k: mul(inv(M[BONES[k][0]]), M[k]) if BONES[k][0] else M[k] for k in names}; move[:, [0, 2]] -= move[:, [0, 2]].mean(0) if loop else move[:1, [0, 2]]

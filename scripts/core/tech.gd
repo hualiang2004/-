@@ -28,15 +28,15 @@ const NODES: Dictionary[String, Dictionary] = {
 	"lab": {"name": "制药台", "line": "shop", "era": 3, "needs": ["circuit"], "icon": "facility:lab",
 		"cost": {"steel": 10, "glass": 24, "electronics": 14}, "gives": "车里能造制药台，自己做急救包"},
 	# ---- 工具 ----
-	"stone": {"name": "石斧", "line": "tool", "era": 0, "needs": ["bench"], "icon": "tool:stone",
+	"stone": {"name": "石斧", "line": "tool", "era": 0, "needs": ["bench"], "icon": "tool:axe1",
 		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上砍树、劈木头家具"},
-	"pick": {"name": "石镐", "line": "tool", "era": 0, "needs": ["stone"], "icon": "tool:stone",
+	"pick": {"name": "石镐", "line": "tool", "era": 0, "needs": ["stone"], "icon": "tool:pick1",
 		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上敲石头矿、铁矿和碎墙"},
-	"crowbar": {"name": "铁工具", "line": "tool", "era": 1, "needs": ["stone", "pick"], "icon": "tool:iron",
+	"crowbar": {"name": "铁工具", "line": "tool", "era": 1, "needs": ["stone", "pick"], "icon": "tool:crowbar",
 		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐快一倍、多得一半，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
 	"wrench": {"name": "扳手", "line": "tool", "era": 1, "needs": ["crowbar"], "icon": "tool:wrench",
 		"cost": {"scrap": 14, "stone": 6}, "gives": "能拆报废车，卸下发动机和电瓶"},
-	"power": {"name": "电动工具", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:power",
+	"power": {"name": "电动工具", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:axe3",
 		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "电锯眨眼放倒一棵树，风镐碎矿飞快；切割机能拆发电机、钢筋和堵路的废车"},
 	"drone": {"name": "拾荒无人机", "line": "tool", "era": 3, "needs": ["power", "circuit"], "icon": "facility:drone",
 		"cost": {"steel": 10, "electronics": 24, "plastic": 24}, "gives": "车里能造无人机，自己飞出去捡东西"},
@@ -82,9 +82,9 @@ const BULKY: Array[String] = ["engine"]
 ## names、icons 按档次排，空的是这一档还没有。升级在原处换，不多占格子。    verb 用它干活怎么说
 ## swing 用它干活的招式，见 ActorModel.swing()
 const TOOLS: Dictionary[String, Dictionary] = {
-	"axe": {"names": ["", "石斧", "铁斧", "电锯"], "icons": ["", "tool:stone", "tool:iron", "tool:power"], "verb": "砍得动", "swing": "chop_tree"},
-	"pick": {"names": ["", "石镐", "铁镐", "风镐"], "icons": ["", "tool:stone", "tool:iron", "tool:power"], "verb": "敲得动", "swing": "mine"},
-	"crowbar": {"names": ["", "", "撬棍", "切割机"], "icons": ["", "", "tool:iron", "tool:power"], "verb": "拆得动", "swing": "pry"},
+	"axe": {"names": ["", "石斧", "铁斧", "电锯"], "icons": ["", "tool:axe1", "tool:axe2", "tool:axe3"], "verb": "砍得动", "swing": "chop_tree"},
+	"pick": {"names": ["", "石镐", "铁镐", "风镐"], "icons": ["", "tool:pick1", "tool:pick2", "tool:pick3"], "verb": "敲得动", "swing": "mine"},
+	"crowbar": {"names": ["", "", "撬棍", "切割机"], "icons": ["", "", "tool:crowbar", "tool:cutter"], "verb": "拆得动", "swing": "pry"},
 	"wrench": {"names": ["", "", "扳手", "扳手"], "icons": ["", "", "tool:wrench", "tool:wrench"], "verb": "拆得动", "swing": "pry"},
 }
 ## 点亮这几个节点，新做好的那件当场拿在手上。

@@ -94,6 +94,7 @@
 | `scripts/game/` 其余 | 画面、操作和战斗 |
 | `tools/art/icons.sh` | 用 Blender 精细渲染物品图标，加了新部件或新家具后要运行，只画新加的；图标专用的模型在 `tools/art/icon_details.py` |
 | `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
+| `tools/art/tools.py` | 斧头、镐子等手里的工具，和石头矿、铁矿这些矿点（完整、裂开、碎块） |
 | `assets/people/`、`tools/art/people.py`、`crowd.py`、`moves.py`、`undead.py` | 带骨骼的人物、贴图和动作，用 `tools/bake_people.gd` 转 |
 | `scripts/shaders/` | 低多边形材质、草、树叶、地面、天空、天气、车灯和预览的着色器 |
 | `tools/render_far_trees.gd` | 重新渲染远处的树片，改了树以后要运行 |
