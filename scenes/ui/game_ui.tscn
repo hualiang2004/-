@@ -10,7 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory_transfer_popup.tscn" id="8"]
 
 [sub_resource type="Gradient" id="g"]
-colors = PackedColorArray(0.0275, 0.0824, 0.1373, 0.62, 0.0275, 0.0824, 0.1373, 0)
+colors = PackedColorArray(0.0275, 0.0824, 0.1373, 0.36, 0.0275, 0.0824, 0.1373, 0)
 
 [sub_resource type="GradientTexture2D" id="shade"]
 gradient = SubResource("g")
