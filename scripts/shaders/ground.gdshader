@@ -1,32 +1,34 @@
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
-// 低多边形的地面：平地、土坡、岩壁和马路共用一个材质。
-// 颜色全部来自一张 色板（tools/art/palette.py），一行是一种地貌，不用大贴图。每个像素只读一次噪声贴图，其余是点取的小图。
-// 色板的列：0-3 岩层，4-7 土，8-9 浮沙，10-11 柏油，12 黄线，13 白线，14 锈土，15 枯草。
+// 地面：平地、土坡、岩壁和马路共用一个材质。颜色来自色板（tools/art/palette.py），一行是一种地貌；
+// 沙粒、枯草、岩石、柏油的细节来自贴图数组（tools/art/surfaces.py），只存深浅和凹凸，所以各种地貌共用一套。
+// 色板的列：0-3 岩层，4-7 草皮（暗到亮），8 沙土，9 踩白的路，10-11 柏油，12 黄线，13 白线，14 锈土，15 枯草。
 
 uniform sampler2D palette : source_color, repeat_disable, filter_nearest;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform sampler2DArray surfaces : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D roads : repeat_disable, filter_nearest; // r 是路口朝向，g 是不是柏油路，b、a 是首领地盘在格子里的位置，a 是 0 就没有
 uniform sampler2D rows : repeat_disable, filter_nearest; // r 是这一格用色板的第几行，g 是首领地盘烧得多黑，1 是没烧过
 uniform vec2 corner;
 uniform vec2 cell = vec2(120.0, 150.0);
 uniform float bend = 26.0;
 uniform float road_half = 4.5;
-uniform float facet = 2.6; // 平地上一个三角面多宽，米
+// 仔细画过的地方：r 是土路，g 是枯草多密，b 是裸沙。范围外按噪声来。
+uniform sampler2D cover : repeat_disable, filter_linear, hint_default_black;
+uniform vec2 cover_corner = vec2(0.0);
+uniform vec2 cover_size = vec2(0.0);
 uniform float wet = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6);
 
 varying vec3 place;
+varying vec3 slope;
 varying float path;
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	slope = MODEL_NORMAL_MATRIX * NORMAL;
 	// 顶点色 r 是 0 的地方是小路。没写顶点色的网格读出来是 1，就是没有路。
 	path = 1.0 - COLOR.r;
-}
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 float along(vec2 p, vec2 way) {
@@ -54,27 +56,13 @@ float road_distance(vec2 p, int bits) {
 	return best;
 }
 
-// 一段段直线连起来的起伏，每走一格换一个高低。
-float jag(float t) {
-	float i = floor(t);
-	return mix(fract(sin(i * 12.9898) * 43758.5453), fract(sin((i + 1.0) * 12.9898) * 43758.5453), t - i) - 0.5;
+int row_of(vec2 here) {
+	return int(texelFetch(rows, ivec2(clamp(here, vec2(0.0), vec2(textureSize(rows, 0)) - 1.0)), 0).r * 255.0 + 0.5);
 }
 
-// 点落在哪个三角面里：xy 是面的中心，z 是这个面的随机数。
-// 格子线用折线推歪，边才是直的；用正弦推会弯成一条条，看着像迷彩。
-vec3 facet_at(vec2 at, float size) {
-	vec2 p = at / size;
-	p.x += p.y * 0.5 + jag(p.y) * 0.9;
-	p.y += jag(p.x + 40.0) * 0.9;
-	vec2 base = floor(p);
-	float side = step(1.0, fract(p.x) + fract(p.y));
-	vec2 mid = base + mix(vec2(0.33), vec2(0.67), side);
-	mid.x -= mid.y * 0.5;
-	return vec3(mid * size, hash(base + side * 0.41));
-}
-
-vec3 tone(float column, int row) {
-	return texelFetch(palette, ivec2(int(column), row), 0).rgb;
+// 两种地貌之间慢慢过渡：share 是隔壁那种占几成。
+vec3 tone(int column, ivec2 row, float share) {
+	return mix(texelFetch(palette, ivec2(column, row.x), 0).rgb, texelFetch(palette, ivec2(column, row.y), 0).rgb, share);
 }
 
 void fragment() {
@@ -84,79 +72,109 @@ void fragment() {
 	vec2 here = clamp(floor(grid), vec2(0.0), size - 1.0);
 	vec4 way = texelFetch(roads, ivec2(here), 0);
 	vec2 middle = corner + (here + 0.5) * cell;
-	int arms = int(way.r * 255.0 + 0.5);
+	vec3 broad = texture(noise, at * 0.0085).rgb;
+	vec3 mid = texture(noise, at * 0.047 + 0.37).rgb;
 
-	vec3 tri = facet_at(at, facet);
-	// 两种地貌的边界：每个三角面自己挑一边，交界处像碎玻璃一样咬在一起，不用混合。
-	vec2 lean_to = (tri.xy - corner) / cell + (vec2(tri.z, fract(tri.z * 7.7)) - 0.5) * 0.22;
-	int row = int(texelFetch(rows, ivec2(clamp(floor(lean_to), vec2(0.0), size - 1.0)), 0).r * 255.0 + 0.5);
+	// 靠近哪条边界就和哪边的地貌混，边界弯弯曲曲，过渡十来米。
+	vec2 inside = (grid - here) + (broad.gb - 0.5) * 0.16;
+	vec2 to_edge = 0.5 - abs(inside - 0.5);
+	bool sideways = to_edge.x * cell.x < to_edge.y * cell.y;
+	vec2 step_to = sideways ? vec2(sign(inside.x - 0.5), 0.0) : vec2(0.0, sign(inside.y - 0.5));
+	float gap = sideways ? to_edge.x * cell.x : to_edge.y * cell.y;
+	ivec2 row = ivec2(row_of(here), row_of(here + step_to));
+	float share = row.x == row.y ? 0.0 : clamp(0.5 - (gap + (mid.r - 0.5) * 6.0) / 14.0, 0.0, 1.0);
 
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	n = dot(n, VIEW) < 0.0 ? -n : n;
-	vec3 slope = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
-	vec3 broad = texture(noise, tri.xy * 0.011).rgb; // 按面的中心取，一个面一个值
+	// 草有多密、沙露出多少。
+	float turf = smoothstep(0.30, 0.62, broad.r * 0.75 + mid.g * 0.40);
+	float bare = 0.0;
+	float track = path;
+	vec2 spot = (at - cover_corner) / max(cover_size, vec2(1.0));
+	if (cover_size.x > 0.0 && all(greaterThan(spot, vec2(0.0))) && all(lessThan(spot, vec2(1.0)))) {
+		vec3 drawn = texture(cover, spot).rgb;
+		turf = drawn.g;
+		bare = drawn.b;
+		track = max(track, drawn.r);
+	}
 
-	// 土：四档深浅，大片起伏加一点点每个面自己的随机。
-	float shade = clamp((broad.r - 0.5) * 3.2 + 0.5 + (tri.z - 0.5) * 0.42, 0.0, 0.999);
-	vec3 c = tone(4.0 + floor(shade * 4.0), row);
-	// 枯草分两档漫开，中间有过渡，不会一块绿一块黄。
-	float dry = broad.g + (tri.z - 0.5) * 0.12;
-	c = mix(c, tone(15.0, row), step(0.55, dry) * 0.34 + step(0.64, dry) * 0.36);
-	c *= 0.93 + 0.14 * tri.z;
-	// 首领的地盘：踩秃了、烧黑了，边上一块块三角形咬出去。
+	vec3 sand = texture(surfaces, vec3(at / 3.4, 0.0)).rgb;
+	vec3 straw = texture(surfaces, vec3(at.yx / 2.7, 1.0)).rgb;
+	// 深浅按细节的高低咬合，草和沙的边才毛茸茸的，不是一条淡淡的糊边。
+	float grown = smoothstep(0.32, 0.68, turf + (straw.b - 0.5) * 1.1 + (mid.b - 0.5) * 0.35);
+	vec3 soil = mix(tone(8, row, share), tone(9, row, share), clamp(0.30 + (broad.g - 0.5) * 2.0 + (mid.r - 0.5) * 0.9 + bare * 0.25, 0.0, 1.0));
+	soil = mix(soil, tone(14, row, share), smoothstep(0.52, 0.80, broad.b * 0.7 + mid.g * 0.45) * 0.28);
+	vec3 grass = mix(tone(5, row, share), tone(6, row, share), clamp(0.5 + (mid.g - 0.5) * 2.4, 0.0, 1.0));
+	grass = mix(grass, tone(15, row, share), smoothstep(0.44, 0.66, broad.g + (mid.r - 0.5) * 0.4) * 0.6);
+	vec3 c = mix(soil * (1.0 + (sand.b - 0.5) * 1.5), grass * (1.0 + (straw.b - 0.5) * 1.7), grown);
+	vec2 bump = mix((sand.rg * 2.0 - 1.0) * 0.75, (straw.rg * 2.0 - 1.0) * 0.8, grown);
+
+	// 首领的地盘：踩秃了、烧黑了。
 	if (way.a > 0.0) {
-		float reach = distance(tri.xy, corner + (here + way.ba) * cell) + (tri.z - 0.5) * 4.0;
-		vec3 bare = tone(4.0, row) * vec3(0.84, 0.78, 0.76) * texelFetch(rows, ivec2(here), 0).g * (0.92 + 0.16 * tri.z);
-		c = mix(c, bare, step(reach, 8.6));
+		float reach = distance(at, corner + (here + way.ba) * cell) + (mid.r - 0.5) * 7.0;
+		vec3 burnt = tone(8, row, share) * vec3(0.72, 0.66, 0.64) * texelFetch(rows, ivec2(here), 0).g * (0.6 + sand.b * 0.8);
+		c = mix(c, burnt, smoothstep(9.6, 7.8, reach));
 	}
 
-	// 下雨时地面都湿透了，深浅拉近一些。
-	c = mix(c, tone(5.0, row), wet * 0.5);
-
+	vec3 normal = normalize(slope);
 	bool raised = place.y > 0.03;
-	vec3 normal = vec3((tri.z - 0.5) * 0.26, 1.0, (fract(tri.z * 13.7) - 0.5) * 0.26);
-	if (raised) {
-		normal = slope;
-		// 岩层：一层层水平的色带，层厚不一。坡度 40 到 44 度之间从沙土换成岩石，和能不能走上去一致。
-		float level = place.y + sin(at.x * 0.07) * 0.8 + sin(at.y * 0.09 + 1.0) * 0.7;
-		float band = floor(level / 1.35);
-		vec3 rock = tone(floor(hash(vec2(band, 3.0)) * 3.999), row) * (0.93 + 0.14 * hash(vec2(band, 9.0)));
-		c = mix(rock, mix(c, tone(8.0, row), 0.35), smoothstep(0.719, 0.766, slope.y));
-		// 小路踩白了，石头也盖不住。
-		c = mix(c, tone(9.0, row) * (0.95 + 0.10 * tri.z), step(0.45 + (tri.z - 0.5) * 0.3, path));
+	// 小路踩白了，中间没有草，两边有车辙。
+	float trodden = smoothstep(0.30, 0.62, track + (sand.b - 0.5) * 0.5 + (mid.r - 0.5) * 0.30);
+	c = mix(c, tone(9, row, share) * (0.94 + (sand.b - 0.5) * 1.3), trodden * 0.85);
+	bump = mix(bump, (sand.rg * 2.0 - 1.0) * 0.6, trodden);
+
+	// 陡的地方露出岩石。坡度 40 到 44 度之间换，和能不能走上去一致。
+	float cliff = 1.0 - smoothstep(0.700, 0.775, normal.y + (straw.b - 0.5) * 0.06);
+	if (raised && cliff > 0.0) {
+		vec2 wall = abs(normal.x) > abs(normal.z) ? place.zy : place.xy;
+		vec3 stone = texture(surfaces, vec3(wall / 5.5, 3.0)).rgb;
+		// 一层层水平的岩色，边界是软的。
+		float level = (place.y + (broad.r - 0.5) * 7.0 + (mid.g - 0.5) * 1.5) / 2.6;
+		float band = floor(level);
+		vec3 low = tone(int(mod(band * 2.0 + floor(band * 0.37), 4.0)), row, share);
+		vec3 high = tone(int(mod((band + 1.0) * 2.0 + floor((band + 1.0) * 0.37), 4.0)), row, share);
+		vec3 rock = mix(low, high, smoothstep(0.35, 0.65, fract(level))) * (1.0 + (stone.b - 0.5) * 1.9);
+		c = mix(c, rock, cliff * (1.0 - trodden * 0.7));
+		vec3 side = abs(normal.x) > abs(normal.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		vec2 lean = (stone.rg * 2.0 - 1.0) * cliff;
+		normal = normalize(normal + side * lean.x + vec3(0.0, 1.0, 0.0) * lean.y);
+		bump *= 1.0 - cliff;
 	}
 
-	// 马路：大块的旧柏油板，边上被沙子盖住，标线磨掉了一半。
-	float off = road_distance(at - middle, arms);
+	// 马路：旧柏油板，边上被沙子盖住，标线磨掉了一半。
+	EMISSION = vec3(0.0);
+	float off = road_distance(at - middle, int(way.r * 255.0 + 0.5));
 	if (off < road_half + 3.4 && !raised) {
-		vec3 small = facet_at(at, 0.85);
-		float bite = small.z * 1.1 + broad.b * 1.6;
-		float road = way.g > 0.5 ? step(off, road_half + 0.15) : 0.0;
-		vec3 slab = facet_at(at, 5.2);
-		// 两种柏油，下雨时湿成差不多一个颜色。
-		vec3 tar = mix(tone(10.0, row), tone(11.0, row), mix(step(0.55, slab.z), 0.5, wet * 0.75)) * (0.95 + 0.10 * slab.z);
-		float soft = fwidth(off) + 0.01;
-		float worn = step(0.30, small.z);
-		tar = mix(tar, tone(12.0, row), (1.0 - smoothstep(0.07, 0.07 + soft, abs(off - 0.20))) * worn);
-		tar = mix(tar, tone(13.0, row), (1.0 - smoothstep(0.07, 0.07 + soft, abs(off - road_half + 0.45))) * worn * 0.8);
-		// 路肩碎土，再往里是漫上路面的沙。
-		c = mix(c, tone(8.0, row) * (0.94 + 0.12 * small.z), 1.0 - smoothstep(road_half + 0.6 + bite, road_half + 0.65 + bite, off));
-		float drift = step(road_half - 0.1 - pow(broad.g, 2.0) * 2.6 * small.z, off);
+		float ragged = (mid.r - 0.5) * 2.4 + (sand.b - 0.5) * 1.6;
 		if (way.g < 0.5) {
-			// 土路：踩白的路面，两道深一点的车辙。
-			float rut = step(abs(off - 1.1), 0.42 + small.z * 0.2);
-			vec3 track = mix(tone(9.0, row), tone(8.0, row), 0.45 + rut * 0.55) * (1.0 - rut * 0.12) * (0.94 + 0.10 * small.z);
-			c = mix(c, track, step(off, road_half - 1.3 + bite * 0.5));
+			// 土路：踩白的路面，两道深一点的车辙，中间剩一溜草。
+			float rut = smoothstep(0.62, 0.30, abs(off - 1.1) + (sand.b - 0.5) * 0.4);
+			float on = smoothstep(road_half - 0.4, road_half - 1.8, off + ragged);
+			float mane = smoothstep(0.55, 0.15, off + (straw.b - 0.5) * 0.9) * smoothstep(0.45, 0.60, mid.g);
+			vec3 dirt = mix(tone(9, row, share), tone(8, row, share) * 0.88, rut * 0.75) * (1.0 + (sand.b - 0.5) * 1.5);
+			c = mix(c, mix(dirt, grass, mane * 0.7), on);
+		} else {
+			vec3 tar = texture(surfaces, vec3(at / 4.6, 2.0)).rgb;
+			c = mix(c, tone(8, row, share) * (1.0 + (sand.b - 0.5) * 1.5), smoothstep(road_half + 2.0, road_half + 0.4, off + ragged));
+			vec3 black = mix(tone(10, row, share), tone(11, row, share), clamp(0.5 + (broad.r - 0.5) * 2.2, 0.0, 1.0)) * (1.0 + (tar.b - 0.5) * 1.6);
+			// 车轮压过的地方亮一点。
+			black *= 1.0 + 0.10 * smoothstep(0.7, 0.2, abs(off - 2.3));
+			float soft = fwidth(off) + 0.015;
+			float worn = smoothstep(0.36, 0.52, tar.b * 0.55 + mid.b * 0.45);
+			black = mix(black, tone(12, row, share), (1.0 - smoothstep(0.07, 0.07 + soft, abs(off - 0.20))) * worn * 0.85);
+			black = mix(black, tone(13, row, share), (1.0 - smoothstep(0.07, 0.07 + soft, abs(off - road_half + 0.45))) * worn * 0.7);
+			float drift = smoothstep(road_half - 0.5, road_half + 0.15, off + max(0.0, ragged) * 1.3);
+			float road = 1.0 - drift;
+			// 路面上薄薄一层浮沙。
+			black = mix(black, tone(8, row, share), smoothstep(0.56, 0.80, mid.g + (sand.b - 0.5) * 0.5) * 0.35);
+			c = mix(c, black, road);
+			bump = mix(bump, (tar.rg * 2.0 - 1.0) * 0.6, road);
+			// 雨水：整条路蒙着一层水光，越斜着看越亮，低处只比旁边亮一点，差多了就像迷彩。
+			float graze = pow(1.0 - clamp(dot(VIEW, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0, 1.0), 3.0);
+			EMISSION = sky_tint * (0.05 + 0.26 * graze) * road * (0.75 + 0.35 * smoothstep(0.45, 0.60, broad.r)) * wet;
 		}
-		c = mix(c, tar, road * (1.0 - drift));
-		normal = mix(normal, vec3(0.0, 1.0, 0.0), road * (1.0 - drift));
-		// 雨水：整条路蒙着一层水光，越斜着看越亮；低处的积水只比旁边亮一点，差多了就像迷彩。
-		float pool = road * (1.0 - drift) * (0.72 + 0.28 * step(0.56, broad.r + (slab.z - 0.5) * 0.25)) * wet;
-		float graze = pow(1.0 - clamp(dot(VIEW, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0, 1.0), 3.0);
-		EMISSION = sky_tint * (0.05 + 0.26 * graze) * pool;
 	}
 	c *= 1.0 - wet * 0.42;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(normal), 0.0)).xyz);
+	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 }

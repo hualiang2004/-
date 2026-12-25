@@ -1,6 +1,6 @@
 class_name Shapes
 extends RefCounted
-## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个低多边形材质 painted.gdshader，
+## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个材质 painted.gdshader，
 ## 所以手机上画得快。
 ##
 ## 一个部分写作 [中心, 大小, 颜色, 形状, 旋转]，后两项可以省略。旋转写角度，也可以直接给 Basis。
@@ -11,7 +11,7 @@ extends RefCounted
 enum { BOX, ROD, BALL, CONE, SLAB, WEDGE, FLARE, SOFT, ROUND }
 
 ## 材质种类，决定画成什么质感，和 painted.gdshader 里的编号一致。
-enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK, BIRCH }
+enum Kind { PLAIN, WOOD, PAINT, METAL, CLOTH, RUBBER, GLASS, STONE, SKIN, LEAF, BRICK, BIRCH, BARK }
 
 const SAND := Color(0.62, 0.52, 0.37)
 const GRAVEL := Color(0.50, 0.47, 0.43)
@@ -253,6 +253,7 @@ static func material(look: String) -> Material:
 			"solid":
 				var paint := ShaderMaterial.new()
 				paint.shader = preload("res://scripts/shaders/painted.gdshader")
+				paint.set_shader_parameter("surfaces", preload("res://assets/paint/surfaces.webp"))
 				_materials[look] = paint
 			"leaf":
 				_materials[look] = foliage(preload("res://assets/paint/leaves.png"))

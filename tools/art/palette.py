@@ -1,4 +1,4 @@
-"""低多边形地面的色板：16×8 像素，一行一种地貌。改颜色只改这里，再跑一遍：python3 tools/art/palette.py
+"""地面的色板：16 像素宽，一行一种地貌。改颜色只改这里，再跑一遍：python3 tools/art/palette.py
 哪种地形用哪一行写在 scripts/world/lands.gd 的 row 里。"""
 from pathlib import Path
 
@@ -22,6 +22,8 @@ ROWS = [
     "3f3a44 524a54 675d64 7d7174 57505a 635b62 70676a 7e7473 7c7068 9a8c80 44414c 514d58 c08a3a bdb6ac 6e4334 8a7658",
     # 7 湖边和江滩：润一点的草绿
     "6a6458 827a68 9b917a b7ab90 6f7f45 7f8f4c 90a055 a2af60 b8a474 d6c495 55535a 626064 d6a03a d6cdb6 8a6a40 b7ad58",
+    # 8 干草荒原：暖褐的沙土，成片锈黄的干草
+    "7a6656 8f7864 a48c74 b8a088 6f5a3e 85683f 9a7a4a b0905a b28c6a cba684 5a5652 68635c d6a03a d6cdb6 9a6a48 a8834e",
 ]
 
 out = Path(__file__).parents[2] / "assets/paint/palette.png"

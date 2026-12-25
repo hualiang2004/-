@@ -14,10 +14,10 @@ const GROUND := 0.02
 const CROP_TALL := 0.55
 
 const _CELL := 18.0
-const _GRASS_SIGHT := 28.0
+const _GRASS_SIGHT := 40.0
 ## 每平方米试着种几丛。
-const _THICK := 3.4
-const _BLADES := 6
+const _THICK := 5.0
+const _BLADES := 9
 const _REED_BED := 14.0
 const _REED_SIGHT := 40.0
 
@@ -63,6 +63,7 @@ static func ground_paint() -> ShaderMaterial:
 	_ground_paint = ShaderMaterial.new()
 	_ground_paint.shader = preload("res://scripts/shaders/ground.gdshader")
 	_ground_paint.set_shader_parameter("palette", preload("res://assets/paint/palette.png"))
+	_ground_paint.set_shader_parameter("surfaces", preload("res://assets/paint/surfaces.webp"))
 	_ground_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
 	_ground_paint.set_shader_parameter("rows", ImageTexture.create_from_image(rows))
 	_ground_paint.set_shader_parameter("roads", ImageTexture.create_from_image(roads))
@@ -357,7 +358,7 @@ static func far_woods(title: String, places: Array[Transform3D]) -> MultiMesh:
 	return field
 
 
-## 一丛草：几片弯的草叶，每片三个三角形。
+## 一丛草：几片细长的弯草叶，每片三个三角形。UV.x 是这片叶子的随机数。
 static func _tuft_mesh() -> ArrayMesh:
 	if _tuft != null:
 		return _tuft
@@ -366,16 +367,17 @@ static func _tuft_mesh() -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in _BLADES:
-		var turn := TAU * i / _BLADES + random.randf_range(-0.4, 0.4)
+		var turn := i * 2.39996 + random.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.022, 0.034)
-		var foot := out * random.randf_range(0.02, 0.13)
-		var tall := random.randf_range(0.34, 0.62)
+		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.011, 0.019)
+		var foot := out * random.randf_range(0.02, 0.21)
+		var tall := random.randf_range(0.28, 0.62)
 		var knee := foot + out * 0.05 + Vector3.UP * tall * 0.55
-		var end := foot + out * random.randf_range(0.14, 0.26) + Vector3.UP * tall
+		var end := foot + out * random.randf_range(0.10, 0.28) + Vector3.UP * tall
+		var lot := random.randf()
 		for corner: Array in [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.55], [foot - side, 0.0], [knee + side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee + side * 0.8, 0.55], [end, 1.0]]:
 			tool.set_normal(out)
-			tool.set_uv(Vector2(0, corner[1]))
+			tool.set_uv(Vector2(lot, corner[1]))
 			tool.add_vertex(corner[0])
 	_tuft = tool.commit()
 	return _tuft

@@ -37,7 +37,7 @@ void fragment() {
 	vec4 c = texture(look, UV);
 	float lit = smoothstep(0.10, 0.02, c.a);
 	// 贴图里的细笔触抹平，只留大色块；深浅差得多的地方是五官和缝线，照原样留着。
-	vec3 broad = textureLod(look, UV, 2.6).rgb;
+	vec3 broad = textureLod(look, UV, 1.6).rgb;
 	vec3 tone = mix(broad, c.rgb, smoothstep(0.08, 0.22, length(c.rgb - broad))) * 1.22;
 	if (hurt > 0.0) {
 		float wound = 0.7 * blot(at * 1.3) + 0.5 * blot(at * 3.7 + 2.0) - mix(0.80, 0.36, hurt);
@@ -52,9 +52,6 @@ void fragment() {
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float above = 0.55 + 0.45 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	EMISSION += edge * (0.26 * tone + 0.006 + 0.8 * smoothstep(0.30, 0.95, rim) * above * (0.14 + tone)) * (1.0 - lit);
-	// 每个三角面自己一个朝向，和车、房子、树一个画法；留两成圆滑，脸上不会太碎。
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	NORMAL = normalize(mix(NORMAL, dot(n, VIEW) < 0.0 ? -n : n, 0.8));
 	// 暗部偏蓝紫。
 	ALBEDO *= mix(vec3(0.86, 0.84, 1.02), vec3(1.0), smoothstep(0.02, 0.20, dot(tone, vec3(0.33))));
 }
