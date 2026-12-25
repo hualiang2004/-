@@ -22,7 +22,7 @@ void vertex() {
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.85));
 	tone = mix(root, mix(tip, dry, INSTANCE_CUSTOM.y), pow(up, 1.2)) * (0.78 + 0.26 * INSTANCE_CUSTOM.x + 0.22 * UV.x);
 	if (INSTANCE_CUSTOM.z > 0.5) {
-		tone = mix(tone, INSTANCE_CUSTOM.z > 1.5 ? bloom_b : bloom_a, smoothstep(0.45, 0.60, up));
+		tone = mix(tone, INSTANCE_CUSTOM.z > 1.5 ? bloom_b : bloom_a, smoothstep(0.80, 0.92, up));
 	}
 }
 

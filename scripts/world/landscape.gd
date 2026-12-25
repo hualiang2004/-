@@ -15,8 +15,10 @@ const CROP_TALL := 0.55
 
 const _CELL := 18.0
 const _GRASS_SIGHT := 40.0
+## 多近以内画细的草，再远换成几片粗的，省面数。按小块的中心算。
+const _GRASS_FINE := 17.0
 ## 每平方米试着种几丛。
-const _THICK := 6.0
+const _THICK := 8.0
 const _BLADES := 12
 const _REED_BED := 14.0
 const _REED_SIGHT := 40.0
@@ -26,7 +28,7 @@ static var high_quality := true
 static var _far: Dictionary[String, ArrayMesh] = {}
 static var _far_material: ShaderMaterial
 static var _border_material: ShaderMaterial
-static var _tuft: ArrayMesh
+static var _tufts: Dictionary[bool, ArrayMesh] = {}
 static var _grass_paint: Dictionary[String, ShaderMaterial] = {}
 static var _ground_paint: ShaderMaterial
 static var _crop_paint: ShaderMaterial
@@ -250,13 +252,17 @@ static func add_grass(parent: Node3D, index: int, patches: Array) -> void:
 		var field: MultiMesh = entry[1]
 		# 画质调低时只留一半的草。
 		field.visible_instance_count = -1 if high_quality else field.instance_count / 2
-		var patch := MultiMeshInstance3D.new()
-		patch.multimesh = field
-		patch.material_override = _grass_material(WorldMap.land(index))
-		patch.position = entry[0]
-		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		patch.visibility_range_end = _GRASS_SIGHT
-		parent.add_child(patch)
+		var plain := field.duplicate() as MultiMesh
+		plain.mesh = _tuft_mesh(true)
+		for far: bool in [false, true]:
+			var patch := MultiMeshInstance3D.new()
+			patch.multimesh = plain if far else field
+			patch.material_override = _grass_material(WorldMap.land(index))
+			patch.position = entry[0]
+			patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			patch.visibility_range_begin = _GRASS_FINE if far else 0.0
+			patch.visibility_range_end = _GRASS_SIGHT if far else _GRASS_FINE
+			parent.add_child(patch)
 
 
 ## 芦苇丛按小块合在一起画，返回 [[小块中心, MultiMesh]]。
@@ -311,6 +317,7 @@ static func warm_up() -> void:
 	for prop in Props.ALL:
 		Props.bounds(prop)
 	_tuft_mesh()
+	_tuft_mesh(true)
 	for title in FAR_TREES:
 		far_tree(title)
 	for look in Shapes.LOOKS:
@@ -375,26 +382,29 @@ static func far_woods(title: String, places: Array[Transform3D]) -> MultiMesh:
 	return field
 
 
-## 一丛草：几片细长的弯草叶，每片三个三角形。UV.x 是这片叶子的随机数。
-static func _tuft_mesh() -> ArrayMesh:
-	if _tuft != null:
-		return _tuft
+## 一丛草：几片细长的弯草叶，每片三个三角形；远处用的只有几片粗的，每片一个。UV.x 是这片叶子的随机数。
+static func _tuft_mesh(plain := false) -> ArrayMesh:
+	if _tufts.has(plain):
+		return _tufts[plain]
 	var random := RandomNumberGenerator.new()
 	random.seed = 7
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in _BLADES:
+	for i in 5 if plain else _BLADES:
 		var turn := i * 2.39996 + random.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.007, 0.013)
+		var side := Vector3(-out.z, 0, out.x) * random.randf_range(0.009, 0.016) * (2.3 if plain else 1.0)
 		var foot := out * random.randf_range(0.02, 0.21)
 		var tall := random.randf_range(0.28, 0.62)
 		var knee := foot + out * 0.05 + Vector3.UP * tall * 0.55
 		var end := foot + out * random.randf_range(0.10, 0.28) + Vector3.UP * tall
 		var lot := random.randf()
-		for corner: Array in [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.55], [foot - side, 0.0], [knee + side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee + side * 0.8, 0.55], [end, 1.0]]:
+		var corners: Array = [[foot - side, 0.0], [foot + side, 0.0], [end, 1.0]]
+		if not plain:
+			corners = [[foot - side, 0.0], [foot + side, 0.0], [knee + side * 0.8, 0.55], [foot - side, 0.0], [knee + side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee - side * 0.8, 0.55], [knee + side * 0.8, 0.55], [end, 1.0]]
+		for corner: Array in corners:
 			tool.set_normal(out)
 			tool.set_uv(Vector2(lot, corner[1]))
 			tool.add_vertex(corner[0])
-	_tuft = tool.commit()
-	return _tuft
+	_tufts[plain] = tool.commit()
+	return _tufts[plain]

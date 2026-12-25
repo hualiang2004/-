@@ -15,9 +15,9 @@ const _LOOKS: Dictionary[String, Dictionary] = {
 		"sky": ["4a6cb0", "e0a0a4", "ffdca4"], "cloud": "ffe0c0", "disc": "fff2d0", "disc_size": 0.045, "cover": 0.42, "stars": 0.0,
 		"haze": "f0bc9c", "near": 22.0, "far": 205.0, "hills": ["75658c", "e6ab94"],
 		"saturation": 1.0, "glow": 0.50, "corner": 0.24, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 1.2, "air": 0.10},
-	"dusk": {"sun": "ffb066", "sun_power": 2.1, "shade": "8088c4", "shade_power": 1.0,
-		"sky": ["3d4f9a", "d9788a", "ffc67e"], "cloud": "ffd9a0", "disc": "fff0c4", "disc_size": 0.055, "cover": 0.38, "stars": 0.0,
-		"haze": "f0a876", "near": 28.0, "far": 215.0, "hills": ["7d4468", "e39a72"],
+	"dusk": {"sun": "ffb066", "sun_power": 2.1, "shade": "8088a4", "shade_power": 1.0,
+		"sky": ["566a96", "d89a7c", "ffcc8a"], "cloud": "ffd9a0", "disc": "fff0c4", "disc_size": 0.055, "cover": 0.38, "stars": 0.0,
+		"haze": "f0a876", "near": 28.0, "far": 215.0, "hills": ["5e4c58", "cc9276"],
 		"saturation": 1.0, "glow": 0.55, "corner": 0.30, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 1.2, "air": 0.30},
 	"acid": {"sun": "cfd98a", "sun_power": 0.70, "shade": "86a5a0", "shade_power": 1.25,
 		"sky": ["2f3d3a", "66774f", "a8b46a"], "cloud": "4b5a45", "disc": "d6e08c", "disc_size": 0.0, "cover": 0.95, "stars": 0.0,
@@ -28,20 +28,20 @@ const _LOOKS: Dictionary[String, Dictionary] = {
 		"haze": "43213a", "near": 12.0, "far": 150.0, "hills": ["150f26", "4a2036"],
 		"saturation": 0.95, "glow": 0.85, "corner": 0.52, "beam": 0.26, "lamp": 9.0, "round": 2.4, "edge": 2.2, "air": 0.12},
 }
-## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]，后面还可以改 _DAY 里的几项。
+## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]。
 const _DAYS: Array[Array] = [
-	[["2394bc", "90d2c4", "ffe0a8"], "f0cd98", ["a65c50", "e4b086"], "9a94c6", "d98a4e"], # 荒漠
-	[["3490b8", "98ccc8", "f0dcb8"], "ddd0b2", ["6d707c", "bdb8a6"], "8e9ccc", "b8a27e"], # 城区、采石场
-	[["3c88c4", "a8cbdc", "f0eee6"], "dbe6ea", ["6a86a8", "c2d3de"], "a2b4d4", "e6eef4"], # 雪原
-	[["2590cc", "84d0d4", "f8e6b6"], "e6dfb0", ["5c8274", "bccaa2"], "8ea2d0", "c2aa66"], # 草坡
-	[["2482aa", "82b8ac", "f2dfa4"], "c8d2a4", ["3c6862", "a2ba94"], "84a0c8", "9a9a5e"], # 松林
-	[["288cbc", "9cc4b4", "ffe2a0"], "ecd296", ["7a7460", "d0b880"], "9498c8", "c89a48"], # 桦树林
-	[["5a6c86", "a8a8a8", "e4c8a4"], "c4b4a4", ["57505e", "a4968e"], "8c8cb4", "7c706a"], # 焦林
-	[["2592d0", "8ecbd0", "f4ecc4"], "d8e0c0", ["4f8280", "b0ccb4"], "8aa4d4", "b0a468"], # 湖边、江滩
-	[["7ba4c8", "aac4d2", "d8dcd6"], "aec4ca", ["42727c", "93b4bc"], "8c98ae", "a07c5c", {"sun_power": 1.85, "saturation": 1.0, "cloud": "f2efe6", "cover": 0.30, "corner": 0.08, "near": 45.0, "far": 330.0}], # 干草荒原
+	[["5a9ac8", "a2c8d4", "ecdcc0"], "dccab0", ["8c6a5c", "c8a890"], "949ab0", "b8845c"], # 荒漠
+	[["5c98c8", "a4c4d4", "e0ddd0"], "c8ccc4", ["5c7070", "a4b4b0"], "8e98ac", "a08c70"], # 城区、采石场
+	[["6ea0cc", "b0cce0", "e8ecec"], "d4dfe6", ["6a8498", "b4c6d2"], "98a8bc", "e6eef4"], # 雪原
+	[["4e94cc", "9cc8e0", "e2e8dc"], "c4d6d4", ["44706c", "98b8b4"], "8898ac", "a48c64"], # 草坡
+	[["5494c4", "9cc2d2", "dce2d4"], "b4c8c0", ["38605c", "8caea8"], "8494a8", "8a7c54"], # 松林
+	[["5698c8", "a4c6d4", "ece2c8"], "d0d0b8", ["60705c", "b0b498"], "9098a8", "b0904c"], # 桦树林
+	[["7a8694", "a8acac", "d4ccbc"], "b4aca0", ["57544f", "989088"], "8a8c98", "7c706a"], # 焦林
+	[["4e96cc", "9ccadc", "e0e8de"], "c0d6d6", ["42726e", "94b8b4"], "8698ac", "a49468"], # 湖边、江滩
+	[["7ba4c8", "aac4d2", "d8dcd6"], "aec4ca", ["42727c", "93b4bc"], "8c98ae", "a07c5c"], # 干草荒原
 ]
-const _DAY := {"sun": "fff0cc", "sun_power": 2.25, "shade_power": 1.05, "cloud": "fff6e2", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.45, "stars": 0.0,
-	"near": 34.0, "far": 230.0, "saturation": 1.14, "glow": 0.40, "corner": 0.16, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
+const _DAY := {"sun": "fff0d2", "sun_power": 1.9, "shade_power": 1.05, "cloud": "f6f4ee", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.36, "stars": 0.0,
+	"near": 42.0, "far": 310.0, "saturation": 1.04, "glow": 0.40, "corner": 0.06, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
 
 ## 一天里的次序：[几点, 哪一套, 太阳高度角, 方位角]，中间的时刻两头混合。
 const _HOURS: Array[Array] = [
@@ -95,8 +95,6 @@ static func _look(title: String, row: int) -> Dictionary:
 		if title == "day":
 			var place := _DAYS[row]
 			source = _DAY.merged({"sky": place[0], "haze": place[1], "hills": place[2], "shade": place[3]}, true)
-			if place.size() > 5:
-				source = source.merged(place[5], true)
 		var look := {}
 		for each: String in source:
 			var value: Variant = source[each]

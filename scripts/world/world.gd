@@ -460,9 +460,9 @@ static func _far_key(spot: ZonePlan.Spot) -> String:
 	return _look_key(spot) + ":far"
 
 
-## 同一种树大小略有不同。
+## 同一种树大小略有不同。往地里栽一点，长在坡上树脚也不悬空。
 static func _tree_pose(spot: ZonePlan.Spot) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.yaw)).scaled(Vector3.ONE * (0.82 + 0.07 * (spot.loot_seed % 6))), spot.position)
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot.yaw)).scaled(Vector3.ONE * (0.82 + 0.07 * (spot.loot_seed % 6))), spot.position + Vector3.DOWN * 0.15)
 
 
 ## 把算好的一格摆进场景，超过 budget 毫秒就留到下一帧。摆完了才一起露面。
