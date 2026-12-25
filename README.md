@@ -91,7 +91,7 @@
 | `scenes/ui/`、`scripts/ui/` | 手机界面，不碰 3D，说明见 [docs/ui.md](docs/ui.md) |
 | `scripts/panels/hud.gd`、`hud_feed.gd`、`build_panel.gd` | 把游戏状态翻译给界面，把按钮翻译给游戏 |
 | `scripts/game/` 其余 | 画面、操作和战斗 |
-| `tools/render_icons.gd` | 重新生成图标集，加了新部件或新家具后要运行 |
+| `tools/art/icons.sh` | 用 Blender 精细渲染物品图标，加了新部件或新家具后要运行，只画新加的；图标专用的模型在 `tools/art/icon_details.py` |
 | `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
 | `assets/people/`、`tools/art/people.py`、`crowd.py`、`moves.py`、`undead.py` | 带骨骼的人物、贴图和动作，用 `tools/bake_people.gd` 转 |
 | `scripts/shaders/` | 低多边形材质、草、树叶、地面、天空、天气、车灯和预览的着色器 |
