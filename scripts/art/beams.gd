@@ -1,4 +1,4 @@
-class_name PolyBeams
+class_name Beams
 extends Node3D
 ## 房车的大灯：两个假光锥，加一盏不投影的聚光灯照亮路面。原点在车头正中、灯的高度，朝 -Z。
 
@@ -15,7 +15,7 @@ var _bulbs := Node3D.new()
 
 
 func _ready() -> void:
-	_paint.shader = preload("res://scripts/shaders/poly/beam.gdshader")
+	_paint.shader = preload("res://scripts/shaders/beam.gdshader")
 	add_child(_bulbs)
 	for side: float in [-1.0, 1.0]:
 		var cone := Shapes.add_mesh(self, _cone())
@@ -36,11 +36,11 @@ func _ready() -> void:
 	add_child(_light)
 
 
-func show_look(look: Dictionary) -> void:
-	var lit: bool = look["lamp"] > 0.0
-	visible = lit
-	_light.light_energy = look["lamp"]
-	_paint.set_shader_parameter("power", look["beam"])
+## beam 是光锥有多亮，lamp 是照在路上有多亮，都是 0 就关掉。
+func shine(beam: float, lamp: float) -> void:
+	visible = lamp > 0.05
+	_light.light_energy = lamp
+	_paint.set_shader_parameter("power", beam)
 
 
 static func _cone() -> ArrayMesh:

@@ -206,7 +206,6 @@ static func _paint(title: String) -> ShaderMaterial:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scripts/shaders/person.gdshader")
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
-		paint.set_shader_parameter("bumps", load("res://assets/people/%s_n.png" % title))
 		_paints[title] = paint
 	return _paints[title]
 

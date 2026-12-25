@@ -1,12 +1,13 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_schlick_ggx, depth_draw_never;
-// 湖和江。UV.x 是离岸多少米：水里是正的，越远越深；岸上几米画成湿泥。
+render_mode diffuse_lambert_wrap, specular_disabled, depth_draw_never;
+// 湖和江：由浅到深几圈平涂的颜色，水面切成慢慢起伏的三角形。UV.x 是离岸多少米：水里是正的，岸上几米画成湿泥。
+// sky 由 SkyLight 跟着天色改，水面才映得出黄昏。
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-uniform vec3 shallow : source_color = vec3(0.42, 0.60, 0.50);
-uniform vec3 deep : source_color = vec3(0.13, 0.33, 0.42);
+uniform vec3 shallow : source_color = vec3(0.42, 0.66, 0.60);
+uniform vec3 deep : source_color = vec3(0.12, 0.36, 0.45);
 uniform vec3 sky : source_color = vec3(0.66, 0.82, 0.90);
-uniform vec3 mud : source_color = vec3(0.30, 0.24, 0.16);
+uniform vec3 mud : source_color = vec3(0.42, 0.31, 0.20);
 
 varying vec3 place;
 
@@ -14,33 +15,37 @@ void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
 void fragment() {
 	vec2 at = place.xz;
 	float out_far = UV.x;
-	vec3 slow = texture(noise, at * vec2(0.020, 0.034) + TIME * vec2(0.006, 0.004)).rgb;
-	vec3 quick = texture(noise, at * vec2(0.085, 0.15) + slow.rg * 0.12 - TIME * vec2(0.010, 0.017)).rgb;
+	// 一个三角面一个朝向，慢慢晃。
+	vec2 p = at / 2.4 + 0.3 * vec2(sin(at.y * 0.7), sin(at.x * 0.8));
+	p.x += p.y * 0.5;
+	float lot = hash(floor(p) + step(1.0, fract(p.x) + fract(p.y)) * 0.41);
+	float tilt = 0.5 + 0.5 * sin(TIME * 0.9 + lot * 6.283);
 	vec3 look = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	float edge = out_far + (quick.r - 0.5) * 1.0;
+	float wave = texture(noise, at * 0.05 + TIME * vec2(0.006, 0.004)).r - 0.5;
 
-	vec3 c = mix(shallow, deep, smoothstep(0.0, 13.0, out_far + (slow.r - 0.5) * 7.0));
-	// 远看映着天，近看见底。
+	float depth = floor(clamp(out_far + wave * 3.0, 0.0, 12.0) / 3.0) / 4.0;
+	vec3 c = mix(shallow, deep, depth);
 	float flat_view = pow(1.0 - clamp(look.y, 0.0, 1.0), 3.0);
-	c = mix(c, sky, flat_view * (0.35 + slow.g * 0.55));
-	// 一笔一笔的波纹，远了就淡掉。
-	float near = clamp(1.0 - fwidth(at.y) * 1.1, 0.0, 1.0);
-	float crest = smoothstep(0.55, 0.60, quick.g * 0.7 + slow.b * 0.3) * smoothstep(0.68, 0.61, quick.g * 0.7 + slow.b * 0.3);
-	c = mix(c, sky * 1.05, crest * 0.55 * near);
-	c *= 1.0 - smoothstep(0.52, 0.66, slow.b) * 0.18;
-	// 拍岸的白沫一进一出。
-	float lap = 0.55 + 0.35 * sin(TIME * 0.9 + slow.r * 14.0);
-	float foam = smoothstep(lap + 0.32, lap, abs(edge - 0.35)) * smoothstep(0.42, 0.56, quick.b + 0.06);
-	c = mix(c, vec3(0.90, 0.94, 0.92), foam * 0.75);
+	c = mix(c, sky, flat_view * (0.40 + tilt * 0.45));
+	c *= 0.94 + 0.12 * tilt;
+	// 朝着光的那几面闪一下。
+	c = mix(c, sky * 1.1, step(0.965, tilt * (0.6 + 0.4 * lot)) * 0.7);
+	// 拍岸的白沫一进一出，两道硬边。
+	float lap = 0.55 + 0.35 * sin(TIME * 0.9 + wave * 8.0);
+	float foam = step(abs(out_far + wave - lap), 0.16) + step(abs(out_far + wave - lap - 1.1), 0.07);
+	c = mix(c, vec3(0.92, 0.95, 0.92), clamp(foam, 0.0, 1.0) * 0.8);
 
-	float wet = smoothstep(-0.15, 0.35, edge);
-	float damp = smoothstep(-3.6, -0.4, out_far + (slow.g - 0.5) * 3.0) * 0.62;
-	ALBEDO = mix(mud * (0.7 + quick.g * 0.6), c, wet);
-	ALPHA = mix(damp, mix(0.74, 0.97, smoothstep(0.0, 5.0, out_far)), wet);
-	NORMAL = normalize((VIEW_MATRIX * vec4(vec3((quick.r - 0.5) * 0.30, 1.0, (quick.b - 0.5) * 0.30) , 0.0)).xyz);
-	ROUGHNESS = mix(0.55, 0.16, wet);
-	SPECULAR = mix(0.2, 0.55, wet);
+	float wet = step(0.0, out_far + wave);
+	float damp = step(-1.6 + wave * 2.0, out_far) * 0.62;
+	ALBEDO = mix(mud, c, wet);
+	ALPHA = mix(damp, mix(0.80, 0.97, depth), wet);
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	ROUGHNESS = 1.0;
 }

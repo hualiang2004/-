@@ -1,6 +1,6 @@
 class_name Shapes
 extends RefCounted
-## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个手绘材质 painted.gdshader，
+## 所有模型都在这里合成网格。颜色和材质种类写进顶点，全场共用一个低多边形材质 painted.gdshader，
 ## 所以手机上画得快。
 ##
 ## 一个部分写作 [中心, 大小, 颜色, 形状, 旋转]，后两项可以省略。旋转写角度，也可以直接给 Basis。
@@ -253,7 +253,6 @@ static func material(look: String) -> Material:
 			"solid":
 				var paint := ShaderMaterial.new()
 				paint.shader = preload("res://scripts/shaders/painted.gdshader")
-				paint.set_shader_parameter("strokes", preload("res://assets/paint/paint.png"))
 				_materials[look] = paint
 			"leaf":
 				_materials[look] = foliage(preload("res://assets/paint/leaves.png"))
@@ -265,7 +264,6 @@ static func foliage(atlas: Texture2D) -> ShaderMaterial:
 	var leaf := ShaderMaterial.new()
 	leaf.shader = preload("res://scripts/shaders/leaf.gdshader")
 	leaf.set_shader_parameter("atlas", atlas)
-	leaf.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
 	return leaf
 
 

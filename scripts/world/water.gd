@@ -59,7 +59,7 @@ static func add_to(parent: Node3D) -> void:
 	var space := WorldMap.bounds()
 	for area: Rect2 in [Rect2(_LAKE - _LAKE_HALF, _LAKE_HALF * 2.0).grow(24.0), Rect2(space.position.x - 80.0, 320.0, 700.0, 58.0), Rect2(space.position.x + 620.0, 320.0, 680.0, 58.0)]:
 		var part := Shapes.add_mesh(parent, _surface(area))
-		part.material_override = _water_paint()
+		part.material_override = paint()
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -84,7 +84,7 @@ static func _surface(area: Rect2) -> ArrayMesh:
 	return tool.commit()
 
 
-static func _water_paint() -> ShaderMaterial:
+static func paint() -> ShaderMaterial:
 	if _paint == null:
 		_paint = ShaderMaterial.new()
 		_paint.shader = preload("res://scripts/shaders/water.gdshader")

@@ -94,7 +94,7 @@
 | `tools/render_icons.gd` | 重新生成图标集，加了新部件或新家具后要运行 |
 | `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
 | `assets/people/`、`tools/art/people.py`、`crowd.py`、`moves.py`、`undead.py` | 带骨骼的人物、贴图和动作，用 `tools/bake_people.gd` 转 |
-| `scripts/shaders/` | 手绘材质、草、树叶、地面、天空和预览的着色器 |
+| `scripts/shaders/` | 低多边形材质、草、树叶、地面、天空、天气、车灯和预览的着色器 |
 | `tools/render_far_trees.gd` | 重新渲染远处的树片，改了树以后要运行 |
 | `tools/make_sounds.py` | 重新合成音效 |
 | `scripts/art/` | 模型、图标、特效和声音 |
@@ -122,4 +122,4 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 
 ## 素材许可
 
-模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），丧尸的站、慢走和挨打取自 [Quaternius](https://quaternius.com) 的 Universal Animation Library（CC0），图标由模型渲染，音效一部分由脚本合成，夜里的嚎叫、狗叫、虫鸣、脚步和砸铁皮是 CC0 录音，来源见 `assets/sounds/SOURCES.md`。树木改自 [Quaternius](https://quaternius.com) 的 Stylized Nature 和 Ultimate Nature Pack（CC0）。手绘贴图里的笔触、木纹和地面用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Barlow Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面的实心图标来自 [game-icons.net](https://game-icons.net)（CC BY 3.0，作者名单见 `assets/ui/LICENSE-game-icons.txt`），线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。
+模型由 `tools/art` 的脚本生成，人物的走、跑、攻击等动作取自 [KayKit 角色包](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)（Kay Lousberg，CC0），丧尸的站、慢走和挨打取自 [Quaternius](https://quaternius.com) 的 Universal Animation Library（CC0），图标由模型渲染，音效一部分由脚本合成，夜里的嚎叫、狗叫、虫鸣、脚步和砸铁皮是 CC0 录音，来源见 `assets/sounds/SOURCES.md`。树、灌木和石头由 `tools/bake_plants.gd` 现捏，蕨和野草改自 [Quaternius](https://quaternius.com) 的 Stylized Nature（CC0），噪声贴图用 [Poly Haven](https://polyhaven.com) 的贴图（CC0）处理而来。中文字体裁剪自 Noto Sans CJK SC，数字和拉丁字母用 Barlow Condensed，两者都是 SIL OFL 1.1，许可见 `assets/fonts/OFL.txt`。界面的实心图标来自 [game-icons.net](https://game-icons.net)（CC BY 3.0，作者名单见 `assets/ui/LICENSE-game-icons.txt`），线条图标来自 [Lucide](https://lucide.dev)，许可见 `assets/LICENSE-lucide.txt`。

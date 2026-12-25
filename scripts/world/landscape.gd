@@ -48,30 +48,24 @@ static func add_ground(parent: Node3D) -> MeshInstance3D:
 static func ground_paint() -> ShaderMaterial:
 	if _ground_paint != null:
 		return _ground_paint
-	var pictures: Array[Image] = []
-	for i in 4:
-		pictures.append(Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8))
+	var rows := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
+	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	for i in WorldMap.count():
-		var look := Lands.of(i)
 		var at := WorldMap.cell(i)
-		var soil := Color(look["dirt"])
-		soil.a = look["lush"]
-		pictures[0].set_pixelv(at, soil)
 		var den := Vector2.ZERO
 		var burnt := 1.0
 		for id in WorldMap.LAIRS:
 			if id != "zero" and WorldMap.index_at(WorldMap.LAIRS[id]) == i:
 				den = (Vector2(WorldMap.LAIRS[id].x, WorldMap.LAIRS[id].z) - WorldMap.area(i).position) / WorldMap.CELL
 				burnt = 0.34 if id == "oiler" else 1.0
-		pictures[1].set_pixelv(at, Color(Color(look["turf"]), burnt))
-		pictures[2].set_pixelv(at, Color8(WorldMap.arms(i), 255 if WorldMap.is_paved(i) else 0, roundi(den.x * 255.0), roundi(den.y * 255.0)))
-		pictures[3].set_pixelv(at, Color(look["cliff"]))
+		rows.set_pixelv(at, Color8(Lands.of(i)["row"], roundi(burnt * 255.0), 0))
+		roads.set_pixelv(at, Color8(WorldMap.arms(i), 255 if WorldMap.is_paved(i) else 0, roundi(den.x * 255.0), roundi(den.y * 255.0)))
 	_ground_paint = ShaderMaterial.new()
 	_ground_paint.shader = preload("res://scripts/shaders/ground.gdshader")
-	_ground_paint.set_shader_parameter("ground", preload("res://assets/paint/ground.png"))
+	_ground_paint.set_shader_parameter("palette", preload("res://assets/paint/palette.png"))
 	_ground_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
-	for i in pictures.size():
-		_ground_paint.set_shader_parameter(["dirts", "turfs", "roads", "cliffs"][i], ImageTexture.create_from_image(pictures[i]))
+	_ground_paint.set_shader_parameter("rows", ImageTexture.create_from_image(rows))
+	_ground_paint.set_shader_parameter("roads", ImageTexture.create_from_image(roads))
 	_ground_paint.set_shader_parameter("corner", WorldMap.bounds().position)
 	_ground_paint.set_shader_parameter("cell", WorldMap.CELL)
 	_ground_paint.set_shader_parameter("bend", WorldMap.BEND)
@@ -176,7 +170,6 @@ static func crop_paint() -> ShaderMaterial:
 		_crop_paint = ShaderMaterial.new()
 		_crop_paint.shader = preload("res://scripts/shaders/crop.gdshader")
 		_crop_paint.set_shader_parameter("noise", preload("res://assets/paint/noise.png"))
-		_crop_paint.set_shader_parameter("ground", preload("res://assets/paint/ground.png"))
 	return _crop_paint
 
 

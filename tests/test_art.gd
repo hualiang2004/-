@@ -17,6 +17,7 @@ func run() -> void:
 	_test_undead()
 	_test_bosses()
 	_test_trophies()
+	_test_moods()
 
 
 func _test_shapes() -> void:
@@ -348,3 +349,20 @@ func _test_undead() -> void:
 	_check(stiff.is_empty(), "丧尸追人时身子和胳膊都在动：%s" % [stiff])
 	_check(wrong.is_empty(), "丧尸挨打往被推的方向歪：%s" % [wrong])
 	_check(popped.is_empty(), "丧尸动作没有一帧跳过去：%s" % [popped.slice(0, 8)])
+
+
+## 每种地貌、每个钟点都配得出一套光影，亮度不超手机渲染器的上限；头两天不下酸雨。
+func _test_moods() -> void:
+	var rows: Array = Lands.ALL.values().map(func(land: Dictionary) -> int: return land["row"])
+	var palette: Texture2D = load("res://assets/paint/palette.png")
+	_check(rows.max() < palette.get_height(), "每种地貌在色板上都有一行")
+	var problems: Array[String] = []
+	for row: int in rows:
+		for step in 48:
+			for cover: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN]:
+				var look := Moods.at(step * 0.5, row, cover.x, cover.y)
+				if look["near"] >= look["far"] or look["sky"].size() != 3 or look["angle"].x > -5.0 or look["shade_power"] > 1.5:
+					problems.append("第 %d 行 %.1f 点" % [row, step * 0.5])
+	_check(problems.is_empty(), "各处各时的光影都配得出：%s" % [problems])
+	var wet := range(1, 60).filter(func(day: int) -> bool: return Moods.rain(day, 14.5) > 0.9)
+	_check(wet.size() > 5 and wet[0] >= 3 and Moods.rain(wet[0], 9.0) == 0.0, "酸雨隔几天的下午来一场，头两天没有：%s" % [wet])
