@@ -108,6 +108,6 @@ skill 文里写的 `python skills/…` 都换成 `.claude/skills/…`。
 
 ### 几个只能一人动的文件
 
-- `assets/icons.png` 是一整张图，两边都重画就会冲突。冲突时随便留一份，合完重跑 `tools/render_icons.gd`，它会连 `tools/icon_order.txt` 一起更新。
+- `assets/icons.png` 是一整张图，两边都重画就会冲突。冲突时随便留一份，合完重跑 `tools/art/icons.sh`，它会连 `tools/icon_order.txt` 一起更新。
 - 存档里的编号只增不改。旧存档接不上时，才由玩法把 `core/save_file.gd` 的 `VERSION` 加一。
 - 移动 `.gd` 文件要连同 `.gd.uid` 一起移。
