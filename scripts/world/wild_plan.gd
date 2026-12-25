@@ -48,6 +48,16 @@ func meadow() -> void:
 		_bale(at)
 
 
+## 空地西边有人伐好没拉走的木头和一溜矿石，够搭第一间小屋和炮台，只有这一份。
+func camp_stock() -> void:
+	for at: Vector2 in [Vector2(-26.6, -44.6), Vector2(-26.9, -42.0), Vector2(-26.4, -39.4)]:
+		_plan._put("log_pile", at.x, at.y, 82.0 + at.y * 3.0)
+		_plan.spots[-1].fixed = true
+	for at: Vector2 in [Vector2(-26.8, -36.6), Vector2(-25.4, -34.6), Vector2(-23.4, -33.0)]:
+		_plan._put("ore", at.x, at.y, at.x * 30.0)
+		_plan.spots[-1].fixed = true
+
+
 ## 圆草捆，躺着的。
 func _bale(at: Vector2) -> void:
 	_model("hay_bale", at, _random.randf() * 360.0)

@@ -16,7 +16,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回家"},
 	{"id": "fire", "text": "点亮“篝火”，在屋外找个地方摆下，再把床修好，夜里才睡得着"},
 	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
-	{"id": "night", "text": "天黑了别出门，去床边睡到天亮", "at": "straw"},
+	{"id": "night", "text": "门封好了，去床边睡到天亮", "at": "straw"},
 	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 14 件"},
 	{"id": "crowbar", "text": "捡铁皮、敲矿石，点亮“铁斧和撬棍”"},
 	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
@@ -27,12 +27,12 @@ const STEPS: Array[Dictionary] = [
 	{"id": "drive", "text": "上车，沿着马路开一段试试"},
 	{"id": "sample", "text": "开车往南去诊所，从冷柜里取出病毒样本", "at": "sample"},
 	{"id": "forge", "text": "回家点亮“合成炉”，摆好以后把部件丢进去，合成一把武器"},
-	{"id": "last_night", "text": "天黑前回家关好门，睡完这一夜就走", "at": "straw"},
+	{"id": "last_night", "text": "回家关好门睡一觉，醒了就走", "at": "straw"},
 	{"id": "city_exit", "text": "这里不能再待了。开车沿主街往北，离开城市", "at": "city_exit"},
 	{"id": "hut", "text": "在草坡营地停下，砍松树攒料，把车升到 2 级：铁皮小屋", "at": "camp_field"},
 	{"id": "turret", "text": "点“改造”，在防御页做一座机枪塔，再点“摆放”选个炮位装上"},
 	{"id": "camp", "text": "点“改造”，在防御页造好护栏，点“摆放”定好围多大，停车后展开营地。没有它，车挡不住尸潮"},
-	{"id": "defend", "text": "造够弹药，天黑以后守着车，撑过一波波尸潮"},
+	{"id": "defend", "text": "造够弹药，在车里坐着等天黑，守着车撑过一波波尸潮"},
 	{"id": "farm", "text": "往北开去绿谷农场，找林婶", "at": "lin"},
 	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
 	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "at": "lin"},
@@ -65,6 +65,9 @@ const HAULS: Dictionary[String, String] = {"cooler": "cooler_pad", "big_gen": "g
 
 ## 送回滤芯，林婶给的钢材和零件，正好把车升到 3 级。
 const LIN_GIFT: Dictionary[String, int] = {"steel": 8, "parts": 8}
+
+## 诊所里顺手带走的一包，正好补上合成炉缺的料。
+const CLINIC_GIFT: Dictionary[String, int] = {"cloth": 6, "glass": 6, "scrap": 8}
 
 ## 支线：救出机械师阿灿。
 const CAN_COST := {"electronics": 6}

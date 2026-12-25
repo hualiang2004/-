@@ -635,6 +635,34 @@ func _test_place_furniture() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "装修完回到车里")
 
 
+## 白天坐到驾驶座上，时间快十倍；天一黑就恢复。
+func _test_wait_at_wheel() -> void:
+	var clock_now := main.state.clock
+	var kept := clock_now.hour
+	clock_now.hour = 12.0
+	main.player.teleport(main.car.driver_spot(), rad_to_deg(main.car.basis.get_euler().y) + 180.0, 0.0)
+	await _seconds(0.2)
+	_check(not main._by_wheel(), "背对着车头，不会让人坐驾驶座")
+	main.player.teleport(main.car.driver_spot(), rad_to_deg(main.car.basis.get_euler().y), 0.0)
+	await _seconds(1.0)
+	var slow := clock_now.hour - 12.0
+	await _tap(main.hud.button("use"))
+	_check(main.player.is_resting() and not main._is_sleeping(), "能坐到驾驶座上")
+	var from := clock_now.hour
+	await _seconds(1.0)
+	_check(clock_now.hour - from > slow * 5.0, "白天坐在车里时间过得快：%.2f 对 %.2f 小时" % [clock_now.hour - from, slow])
+	clock_now.hour = 21.0
+	await _seconds(1.0)
+	_check(clock_now.hour - 21.0 < 0.1, "天黑以后时间照常走：%.2f 小时" % (clock_now.hour - 21.0))
+	clock_now.hour = kept
+	main.battle.clear()
+	_push_stick(Vector3.BACK)
+	await _seconds(0.3)
+	_push_stick(Vector3.ZERO)
+	await _seconds(0.3)
+	_check(not main.player.is_resting(), "推摇杆离开驾驶座")
+
+
 ## 坐下、躺下、开关灯、放音乐。
 func _test_live_inside() -> void:
 	for id: String in ["bed", "chair", "sofa"]:
@@ -649,6 +677,7 @@ func _test_live_inside() -> void:
 		_push_stick(Vector3.ZERO)
 		await _seconds(0.3)
 		_check(not main.player.is_resting() and absf(main.player.position.y - main.car.floor_y()) < 0.1, "推摇杆起身")
+	await _test_wait_at_wheel()
 	for id: String in ["stove", "radio"]:
 		await _reach(id)
 		var item := _placed(id)
