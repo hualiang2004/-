@@ -91,25 +91,27 @@ static func rolls(index: int) -> bool:
 
 ## 世界坐标的一点有多高。
 static func lift(at: Vector2) -> float:
+	var up := _open_lift(at)
+	if up <= 0.0:
+		return 0.0
+	for house in HOUSES:
+		var away := at.distance_to(house[0])
+		if away < _SKIRT:
+			up = lerpf(_open_lift(house[0]), up, smoothstep(_PAD, _SKIRT, away))
+	return up
+
+
+## 没给屋子垫平以前的高低。
+static func _open_lift(at: Vector2) -> float:
 	var edge := minf(minf(at.x - _SPACE.position.x, _SPACE.end.x - at.x), minf(at.y - _SPACE.position.y, _SPACE.end.y - at.y))
 	# 到湖边也落回平地，露出水面。
 	edge = minf(edge, -Water.depth(at) - 1.0)
 	if edge <= 0.0:
 		return 0.0
-	var up := _open_lift(at)
-	for house in HOUSES:
-		var away := at.distance_to(house[0])
-		if away < _SKIRT:
-			up = lerpf(_open_lift(house[0]), up, smoothstep(_PAD, _SKIRT, away))
-	return maxf(0.03, up * smoothstep(0.0, _RIM, edge))
-
-
-## 没给屋子垫平以前的高低。
-static func _open_lift(at: Vector2) -> float:
 	var up := 1.5 + _broad.get_noise_2dv(at) * 2.6
 	for mound in _MOUNDS:
 		up += float(mound[2]) * smoothstep(1.0, 0.0, at.distance_to(mound[0]) / float(mound[1]))
-	return maxf(0.0, up + _broad.get_noise_2dv(at * 5.0) * 0.28)
+	return maxf(0.03, (up + _broad.get_noise_2dv(at * 5.0) * 0.28) * smoothstep(0.0, _RIM, edge))
 
 
 ## 是不是土路，1 是路中间，路边毛毛的。
@@ -202,6 +204,16 @@ func fill() -> void:
 			foe.position = _local(at)
 			_plan.foes.append(foe)
 	_plan._plot = Transform3D.IDENTITY
+
+
+## 土路经过的地方不长树、不放东西。旁边那格是平的，照老办法摆，先叫这个。
+static func keep_track_clear(plan: ZonePlan) -> void:
+	warm_up()
+	for each in _tracks:
+		for point: Vector3 in each[1]:
+			if WorldMap.area(plan.index).has_point(Vector2(point.x, point.y)):
+				var room := point.z * 0.5 + 0.6
+				plan._clear.append(Rect2(point.x - plan.origin.x - room, point.y - plan.origin.z - room, room * 2.0, room * 2.0))
 
 
 func _owns(at: Vector2) -> bool:

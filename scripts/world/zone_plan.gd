@@ -361,6 +361,8 @@ func _fill_wild() -> void:
 		Steppe.new(self).fill()
 		return
 	var info := Lands.of(index)
+	if WorldMap.land(index) == "J":
+		Steppe.keep_track_clear(self)
 	var ridge := WorldMap.ridge(index)
 	if ridge != 0:
 		WildPlan.new(self).ridge(ridge)
