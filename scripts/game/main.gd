@@ -188,6 +188,8 @@ func _ready() -> void:
 		hud.ui.inventory_popup.open(_JUNK_KINDS)
 		_show_transfer())
 	car.rebuilt.connect(car.camp.refresh)
+	car.height = world.height
+	car.tow.world = world
 	battle.player_down.connect(_on_player_down)
 	battle.car_destroyed.connect(_on_car_wrecked)
 	battle.crystal_found.connect(func(tier: String) -> void: hud.feed(tier, 1))
@@ -227,6 +229,7 @@ func _use_state(new_state: GameState) -> void:
 	var inside := state.foot == Vector3.INF
 	world.start(state, car.position if inside else state.foot)
 	shop.reset()
+	car.put(state.car_pose)
 	_park()
 	car.camp.refresh()
 	player.set_look(state)
@@ -354,6 +357,7 @@ func _look_around(delta: float) -> void:
 	if _look_left > 0.0:
 		return
 	_look_left = 0.5
+	_settle_car()
 	var fresh := not state.seen.has(index)
 	state.seen[index] = true
 	# 站在山顶的瞭望点，或者车上架了天线，周围几格也看得清。
@@ -376,6 +380,21 @@ func _look_around(delta: float) -> void:
 		state.flags["drove"] = true
 	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
 		state.flags["city_exit"] = true
+
+
+## 车停在坡上时，那一格刚摆出来或者换了车身，要重新踩稳。存档里也只记平的位置。
+func _settle_car() -> void:
+	if driver.active or not world.is_loaded(WorldMap.index_at(car.position)):
+		return
+	var pose := car.settled(car.transform)
+	if pose.is_equal_approx(car.transform):
+		return
+	if not flow.is_on_foot():
+		player.carry(car.transform, pose)
+	car.transform = pose
+	state.car_pose = pose
+	_park()
+	car.camp.refresh()
 
 
 func _touch_mode() -> TouchControls.Mode:
@@ -537,6 +556,9 @@ func _leave_gun() -> void:
 ## 一键展开、一键收起。护栏上有丧尸趴着也照样收。
 func _toggle_camp() -> void:
 	if not state.build.is_home() or not state.build.has_camp() or not _can_camp():
+		return
+	if not car.camp.is_out() and not car.camp.is_level():
+		hud.show_toast("坡上不平，营地展不开，把车开到平地上")
 		return
 	Sounds.play("weld", -6.0)
 	Sounds.play("clank", -4.0)
@@ -1935,7 +1957,9 @@ func _title_view() -> Transform3D:
 		return Transform3D(Basis.IDENTITY, eye).looking_at(Vector3(14.0, 1.6, 1.0))
 	var angle := time * 0.12 + 2.4
 	var from := Vector3(sin(angle) * 9.5, 2.8, cos(angle) * 9.5)
-	return Transform3D(Basis.IDENTITY, car.position + from).looking_at(car.position + Vector3(0, 0.4, 0))
+	var from_there := car.position + from
+	from_there.y = maxf(from_there.y, world.height(from_there) + 1.5)
+	return Transform3D(Basis.IDENTITY, from_there).looking_at(car.position + Vector3(0, 0.4, 0))
 
 
 # ---- 其他 ----

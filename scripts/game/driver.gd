@@ -30,6 +30,11 @@ const _CLEAR_AHEAD: Array[float] = [3.0, 6.0, 9.0, 12.0]
 ## 自动开顶住了墙，每次倒几秒，最多试几次。
 const _BACK_SECONDS := 1.8
 const _BACK_TRIES := 2
+## 车最多能停在多陡的坡上，单位是度。再陡就上不去。人能走的见 Relief.STEEP。
+const TOO_STEEP := 30.0
+## 上坡最多慢几成；快到上不去的地方时，每秒减这么多速度，慢慢停下。
+const _CLIMB_DRAG := 0.45
+const _EASE_OFF := 14.0
 ## 离马路这么近才能自动开。
 const ROAD_REACH := 28.0
 
@@ -53,8 +58,12 @@ var _steer := 0.0
 var _look := Vector2.ZERO
 var _look_left := 0.0
 var _view_yaw := 0.0
+## 车头朝上朝下多少度，镜头慢慢跟过去。
+var _view_pitch := 0.0
 var _shake := 0.0
 var _bump_left := 0.0
+## 刚说过上不去，过一会儿再说。
+var _told_left := 0.0
 var _stuck := 0.0
 var _back_left := 0.0
 var _backed := 0
@@ -78,6 +87,7 @@ func start(with_view := true) -> void:
 	active = true
 	_look = Vector2.ZERO
 	_view_yaw = car.rotation.y
+	_view_pitch = _pitch()
 	battle.driving = true
 	car.camp.stow()
 	world.lift_car()
@@ -176,7 +186,7 @@ func put_on_road() -> void:
 		if ahead <= 60.0 and (_CLEAR_AHEAD.any(func(far: float) -> bool: return _is_blocked(pose.translated_local(Vector3.FORWARD * far))) or not _fits(pose)):
 			ahead += 4.0
 			continue
-		car.transform = pose
+		car.put(pose)
 		state.trail.reset(pose)
 		car.tow.arrange()
 		route = way
@@ -200,11 +210,62 @@ static func _flat(way: Vector3) -> Vector3:
 # ---- 开 ----
 
 func top_speed() -> float:
-	return state.build.top_speed() if state.fuel > 0.0 else _EMPTY_SPEED
+	var full := state.build.top_speed() if state.fuel > 0.0 else _EMPTY_SPEED
+	return full * (1.0 - _CLIMB_DRAG * clampf(_pitch() / TOO_STEEP, 0.0, 1.0))
+
+
+## 车头朝上多少度，朝下是负数。
+func _pitch() -> float:
+	return rad_to_deg(asin(clampf(-car.transform.basis.z.y, -1.0, 1.0)))
+
+
+## 停在这里有多陡。大山一律算陡壁，只能走上去。
+func _steepness(pose: Transform3D) -> float:
+	var box := car.outline_box()
+	for z: float in [box.position.z, box.end.z]:
+		if world.is_mountain(pose * Vector3(0, 0, z)):
+			return 90.0
+	return Footing.tilt(pose)
+
+
+## 从现在的地方挪过去，是不是太陡。已经在陡的地方时，往缓处走总是可以的。
+func _is_too_steep(pose: Transform3D) -> bool:
+	var there := _steepness(pose)
+	return there > TOO_STEEP and there > maxf(TOO_STEEP, _steepness(car.transform))
+
+
+## 顺着现在的方向盘往前看一段，快到上不去的地方就提前慢下来，到跟前正好停住。
+func _ease_off() -> void:
+	const LOOK := 0.5
+	var way := signf(speed)
+	var pose := Footing.flat(car.transform)
+	var clear := 0.0
+	for i in ceili((speed * speed / (2.0 * _EASE_OFF) + LOOK) / LOOK):
+		if not _is_too_steep(car.settled(_rolled(pose, way * LOOK))):
+			pose = _rolled(pose, way * LOOK)
+			clear += LOOK
+			continue
+		# 就在这半米里，再对半找几次，停得才平顺。
+		var step := LOOK
+		for j in 4:
+			step *= 0.5
+			if not _is_too_steep(car.settled(_rolled(pose, way * step))):
+				pose = _rolled(pose, way * step)
+				clear += step
+		speed = way * minf(absf(speed), sqrt(2.0 * _EASE_OFF * clear))
+		if clear < 0.1:
+			_stop_at_slope()
+		return
+
+
+## 按现在的方向盘再开 distance 米，倒车是负数。平地上算，不管高低。
+func _rolled(pose: Transform3D, distance: float) -> Transform3D:
+	return pose.rotated_local(Vector3.UP, -distance / _WHEELBASE * tan(deg_to_rad(_steer))).translated_local(Vector3.FORWARD * distance)
 
 
 func tick(delta: float) -> void:
 	_bump_left -= delta
+	_told_left -= delta
 	if is_auto():
 		var wanted := _follow_route(delta)
 		if not is_auto():
@@ -212,6 +273,8 @@ func tick(delta: float) -> void:
 		speed = move_toward(speed, wanted, (_PULL if wanted > speed else _BRAKE) * 0.6 * delta)
 	else:
 		_steer_by_hand(delta)
+	if not car.tow.is_hitched() or speed > 0.0:
+		_ease_off()
 
 	var before := car.position
 	var steps := maxi(1, ceili(absf(speed) * delta / 0.3))
@@ -260,19 +323,22 @@ func _advance(delta: float) -> bool:
 		return true
 	if speed < 0.0 and car.tow.is_hitched():
 		return _back_up(-speed * delta)
-	var turned := car.transform.rotated_local(Vector3.UP, -speed / _WHEELBASE * tan(deg_to_rad(_steer)) * delta)
-	var next := turned.translated_local(Vector3.FORWARD * speed * delta)
+	var here := Footing.flat(car.transform)
+	var next := _rolled(here, speed * delta)
 	# 前面那一格还没摆好，等一下再开进去。
 	if not world.is_loaded(WorldMap.index_at(next.translated_local(Vector3.FORWARD * signf(speed) * 5.0).origin)):
 		speed *= 0.5
+		return false
+	if _is_too_steep(car.settled(next)):
+		_stop_at_slope()
 		return false
 	if _fits(next):
 		_put_car(next)
 		return true
 	# 蹭着墙时顺着滑过去，正面撞上才停。
-	var move := next.origin - car.position
-	for slide: Transform3D in [Transform3D(turned.basis, car.position), car.transform.translated(Vector3(move.x, 0, 0)), car.transform.translated(Vector3(0, 0, move.z))]:
-		if _fits(slide) and not slide.origin.is_equal_approx(car.position):
+	var move := next.origin - here.origin
+	for slide: Transform3D in [Transform3D(next.basis, here.origin), here.translated(Vector3(move.x, 0, 0)), here.translated(Vector3(0, 0, move.z))]:
+		if not slide.origin.is_equal_approx(here.origin) and not _is_too_steep(car.settled(slide)) and _fits(slide):
 			_put_car(slide)
 			speed *= 1.0 - minf(1.0, delta * 3.0)
 			return true
@@ -282,7 +348,7 @@ func _advance(delta: float) -> bool:
 
 ## 车挪到新位置，后面的车厢跟过来，压着的东西都碾掉。
 func _put_car(pose: Transform3D) -> void:
-	car.transform = pose.orthonormalized()
+	car.put(pose)
 	if speed > 0.0:
 		car.tow.follow()
 	else:
@@ -310,10 +376,19 @@ func _back_up(distance: float) -> bool:
 			_bump_left = 0.5
 			Sounds.play("car_hit", -8.0)
 		return false
-	car.transform = pose
+	car.put(pose)
 	car.tow.arrange()
 	_roll_over()
 	return true
+
+
+## 开到上不去的地方：停住，不算撞，不掉血。
+func _stop_at_slope() -> void:
+	speed = 0.0
+	if _told_left > 0.0:
+		return
+	_told_left = 6.0
+	hud.show_toast("坡太陡，车上不去")
 
 
 func _bump() -> void:
@@ -329,7 +404,7 @@ func _bump() -> void:
 		battle.hurt_car(hard - 5.0)
 
 
-## 车放在这里会碰到哪些东西。
+## 车放在这里会碰到哪些东西。脚下的地不算，见 _is_too_steep。
 func _touching(pose: Transform3D) -> Array[Dictionary]:
 	var box := car.outline_box()
 	_shape.size = Vector3(box.size.x - 0.1, 0.9, box.size.z - 0.1)
@@ -337,8 +412,9 @@ func _touching(pose: Transform3D) -> Array[Dictionary]:
 	query.shape = _shape
 	query.collision_mask = 1
 	query.exclude = car.rids()
-	query.transform = pose.translated_local(Vector3(0, 0.75, box.get_center().z))
-	return get_world_3d().direct_space_state.intersect_shape(query, 24)
+	query.transform = car.settled(pose).translated_local(Vector3(0, 0.75, box.get_center().z))
+	return get_world_3d().direct_space_state.intersect_shape(query, 24).filter(func(hit: Dictionary) -> bool:
+		return world.spot_of_shape(hit["collider"], hit["shape"]) != World.GROUND)
 
 
 ## 有没有墙、路障、报废车这些撞不开的。只看不撞。
@@ -412,8 +488,9 @@ func heading() -> float:
 func _aim_camera(delta: float) -> void:
 	_view_yaw = lerp_angle(_view_yaw, car.rotation.y, minf(1.0, delta * 4.5))
 	_shake = move_toward(_shake, 0.0, delta * 2.0)
+	_view_pitch = lerpf(_view_pitch, _pitch(), minf(1.0, delta * 3.0))
 	var box := car.outline_box()
-	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 - minf(9.0, car.tow.length() * 1.2) + _look.y), heading(), 0))
+	var turn := Basis.from_euler(Vector3(deg_to_rad(-17.0 - minf(9.0, car.tow.length() * 1.2) + _look.y + _view_pitch * 0.7), heading(), 0))
 	var center := car.position + Vector3.UP * (box.end.y * 0.75)
 	# 后面挂着车厢时退远一点、抬高一点，不然满屏都是车厢屁股。
 	var tail := car.tow.length()

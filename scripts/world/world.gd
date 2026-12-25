@@ -8,6 +8,8 @@ signal cell_ready(index: int)
 signal cell_gone(index: int)
 
 const REACH := 1.5
+## 平地和坡面的碰撞形状记的编号，见 spot_of_shape。
+const GROUND := -2
 const LANDMARK_REACH := 2.2
 ## 离格子边缘多近开始摆，多远收掉。
 const LOAD_DISTANCE := 130.0
@@ -156,7 +158,7 @@ func _ready() -> void:
 	add_child(body)
 	var space := WorldMap.bounds()
 	var middle := Vector3(space.get_center().x, 0, space.get_center().y)
-	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40))
+	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40)).set_meta("spot", GROUND)
 	# 地图的边：看不见的墙，外面是密林。
 	for side: float in [-1.0, 1.0]:
 		Shapes.add_blocker(body, middle + Vector3(side * (space.size.x * 0.5 - 1.0), 6, 0), Vector3(2, 14, space.size.y))
@@ -513,6 +515,7 @@ func _assemble(draft: Draft, budget: float) -> void:
 		if draft.slopes != null:
 			var slopes := CollisionShape3D.new()
 			slopes.shape = draft.slopes
+			slopes.set_meta("spot", GROUND)
 			fresh.body.add_child(slopes)
 		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.pillars, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
@@ -562,6 +565,12 @@ func _drop(index: int) -> void:
 func height(at: Vector3) -> float:
 	var cell := cell_at(at)
 	return cell.plan.height(at) if cell != null else 0.0
+
+
+## 这里是不是大山，只能走上去。山脚那一小截不算。
+func is_mountain(at: Vector3) -> bool:
+	var cell := cell_at(at)
+	return cell != null and cell.plan.hills.any(func(hill: Hill) -> bool: return hill is Peak and hill.lift(Vector2(at.x, at.z)) > 0.5)
 
 
 ## 站在高处的瞭望点上没有。
@@ -704,7 +713,7 @@ func lift_car() -> void:
 	_parked = []
 
 
-## 物理形状属于哪一件东西，墙和地面返回 -1。
+## 物理形状属于哪一件东西，墙返回 -1，平地和坡面返回 GROUND。
 func spot_of_shape(body: Object, shape: int) -> int:
 	if not body is StaticBody3D:
 		return -1
