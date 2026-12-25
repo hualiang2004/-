@@ -99,6 +99,8 @@ class Cell:
 	var cards: Dictionary[int, Array] = {}
 	var roofs: Array[MeshInstance3D] = []
 	var landmarks: Dictionary[String, Node3D] = {}
+	## 敲完的矿剩下的一地碎块。
+	var chippings: Dictionary[int, MeshInstance3D] = {}
 
 
 ## 别的线程算出来的一格，摆完就丢掉。
@@ -552,9 +554,11 @@ func _assemble(draft: Draft, budget: float) -> void:
 		var spot := plan.spots[draft.placed]
 		draft.placed += 1
 		if draft.skip.has(spot.id):
+			_leave_chippings(cell, spot)
 			continue
 		if _state.taken.has(spot.id):
 			_forget_spot(cell, spot)
+			_leave_chippings(cell, spot)
 			continue
 		_add_spot(cell, spot, false)
 	_cells[cell.index] = cell
@@ -696,6 +700,35 @@ func remove_spot(id: int) -> void:
 		cell.colliders[id].queue_free()
 		cell.colliders.erase(id)
 	_forget_spot(cell, spot)
+	_leave_chippings(cell, spot)
+
+
+## 矿敲到一半裂开。
+func crack_spot(id: int) -> void:
+	if _model(id) != null:
+		_show_crack(_model(id), spot(id))
+
+
+func _show_crack(model: MeshInstance3D, spot: ZonePlan.Spot) -> void:
+	if Props.VEINS.has(spot.prop) and _state.cut.get(spot.id, 0.0) >= 0.5:
+		model.mesh = _vein_look(Props.VEINS[spot.prop] + "_b")
+
+
+func _vein_look(title: String) -> ArrayMesh:
+	if not _looks.has(title):
+		_looks[title] = Shapes.merge([Sculpts.part(title)])
+	return _looks[title]
+
+
+## 敲完的矿在原地留一堆碎块，不挡路，长回来时收走。
+func _leave_chippings(cell: Cell, spot: ZonePlan.Spot) -> void:
+	if not Props.VEINS.has(spot.prop):
+		return
+	var model := Shapes.add_mesh(cell.body, _vein_look(Props.VEINS[spot.prop] + "_c"))
+	model.position = spot.position
+	model.rotation_degrees.y = spot.yaw
+	model.visibility_range_end = _SHOW_DISTANCE
+	cell.chippings[spot.id] = model
 
 
 ## 树慢慢倒下去再消失。
@@ -803,6 +836,10 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 		model.transform = _tree_pose(spot)
 	cell.body.add_child(model)
 	cell.models[spot.id] = model
+	_show_crack(model, spot)
+	if cell.chippings.has(spot.id):
+		cell.chippings[spot.id].queue_free()
+		cell.chippings.erase(spot.id)
 	if late:
 		_show_card(cell, spot, true)
 	if info.get("walk", false):

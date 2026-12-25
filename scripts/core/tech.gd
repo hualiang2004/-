@@ -79,13 +79,13 @@ const CAR_PARTS: Dictionary[String, Dictionary] = {
 const BULKY: Array[String] = ["engine"]
 
 ## 四件工具，拿在手上才用得了。哪样东西要哪一件见 Props.tool_of()。
-## names、icons 按档次排，空的是这一档还没有。升级在原处换，不多占格子。    verb 用它干活怎么说
+## names、icons、models 按档次排，空的是这一档还没有。升级在原处换，不多占格子。    verb 用它干活怎么说
 ## swing 用它干活的招式，见 ActorModel.swing()
 const TOOLS: Dictionary[String, Dictionary] = {
-	"axe": {"names": ["", "石斧", "铁斧", "电锯"], "icons": ["", "tool:axe1", "tool:axe2", "tool:axe3"], "verb": "砍得动", "swing": "chop_tree"},
-	"pick": {"names": ["", "石镐", "铁镐", "风镐"], "icons": ["", "tool:pick1", "tool:pick2", "tool:pick3"], "verb": "敲得动", "swing": "mine"},
-	"crowbar": {"names": ["", "", "撬棍", "切割机"], "icons": ["", "", "tool:crowbar", "tool:cutter"], "verb": "拆得动", "swing": "pry"},
-	"wrench": {"names": ["", "", "扳手", "扳手"], "icons": ["", "", "tool:wrench", "tool:wrench"], "verb": "拆得动", "swing": "pry"},
+	"axe": {"names": ["", "石斧", "铁斧", "电锯"], "icons": ["", "tool:axe1", "tool:axe2", "tool:axe3"], "models": ["", "tool_axe_1", "tool_axe_2", "tool_axe_3"], "verb": "砍得动", "swing": "chop_tree"},
+	"pick": {"names": ["", "石镐", "铁镐", "风镐"], "icons": ["", "tool:pick1", "tool:pick2", "tool:pick3"], "models": ["", "tool_pick_1", "tool_pick_2", "tool_pick_3"], "verb": "敲得动", "swing": "mine"},
+	"crowbar": {"names": ["", "", "撬棍", "切割机"], "icons": ["", "", "tool:crowbar", "tool:cutter"], "models": ["", "", "tool_crowbar", "tool_cutter"], "verb": "拆得动", "swing": "pry"},
+	"wrench": {"names": ["", "", "扳手", "扳手"], "icons": ["", "", "tool:wrench", "tool:wrench"], "models": ["", "", "tool_wrench", "tool_wrench"], "verb": "拆得动", "swing": "pry"},
 }
 ## 点亮这几个节点，新做好的那件当场拿在手上。
 const MAKES: Dictionary[String, String] = {"stone": "axe", "pick": "pick", "crowbar": "crowbar", "wrench": "wrench"}
@@ -121,6 +121,11 @@ static func tool_level(lit: Dictionary, id: String) -> int:
 
 static func tool_name(state: GameState, id: String) -> String:
 	return TOOLS[id]["names"][tool_level(state.lit, id)]
+
+
+## 拿在手里的样子，给 ActorModel.hold_tool()。
+static func tool_model(lit: Dictionary, id: String) -> String:
+	return TOOLS[id]["models"][tool_level(lit, id)]
 
 
 ## 拿它干活用哪一招，三档的机器都是端着一直抵着。
