@@ -28,6 +28,7 @@ func run() -> void:
 	await _test_parked(easy[0])
 	await _test_night(easy[0])
 	await _test_towing(easy[0])
+	await _test_squeezed()
 	_stop_game()
 
 
@@ -268,6 +269,16 @@ func _test_towing(way: Way) -> void:
 	await _seconds(3.0)
 	_hold_pedal("brake", false)
 	_check(_flat(top, main.car.position) > 5.0 and main.state.car_health == health, "挂着车厢倒得下坡，退了 %.1f 米" % _flat(top, main.car.position))
+
+
+## 人被挤进车身里，自己会出来，不会卡住。
+func _test_squeezed() -> void:
+	await _park_at(WorldMap.origin(WorldMap.zone_index(0)))
+	await _tap(main.hud.button("exit"))
+	for local: Vector3 in [Vector3(0.3, 1.3, 0.4), Vector3(-0.3, 1.3, 1.3)]:
+		main.player.teleport(main.car.to_global(local), 0.0, -14.0)
+		await _seconds(1.0)
+		_check(not main.car.covers(main.player.position, 0.0) and main._near_car() and not main.player.is_high(), "挤进车身 %s，会挪到车边" % local)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

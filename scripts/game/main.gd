@@ -358,6 +358,7 @@ func _look_around(delta: float) -> void:
 		return
 	_look_left = 0.5
 	_settle_car()
+	_free_from_car()
 	var fresh := not state.seen.has(index)
 	state.seen[index] = true
 	# 站在山顶的瞭望点，或者车上架了天线，周围几格也看得清。
@@ -395,6 +396,14 @@ func _settle_car() -> void:
 	state.car_pose = pose
 	_park()
 	car.camp.refresh()
+
+
+## 人在车外却嵌进了车身里（比如车变大了），走不动，挪到车边空着的地方。站在车顶和架子上不算。
+func _free_from_car() -> void:
+	if flow.state != GameFlow.State.EXPLORING or switching or player.is_resting() or not car.visible:
+		return
+	if state.build.is_home() and car.covers(player.position, -0.05) and player._is_blocked(player.position):
+		player.exit_car(car)
 
 
 func _touch_mode() -> TouchControls.Mode:
