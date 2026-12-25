@@ -80,7 +80,8 @@ static func ground_paint() -> ShaderMaterial:
 
 ## 一片有高低的地，lift 是算高度的函数（世界坐标的 x、z）。平的地方不做，露出底下那块大地。
 ## step 是一格多宽。skirt 是假的时候只要整格都高出来的部分，边上不往下垂。可以在别的线程里做，材质最后由主线程套上。
-static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true) -> ArrayMesh:
+## path 问世界坐标的一点是不是小路，1 是路中间。写进顶点色的红：1 是平常的地面，0 是小路，没写顶点色的网格也就都是平常的地面。
+static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true, path := Callable()) -> ArrayMesh:
 	var wide := ceili(area.size.x / step)
 	var deep := ceili(area.size.y / step)
 	var heights := PackedFloat32Array()
@@ -90,6 +91,7 @@ static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true
 			heights[y * (wide + 3) + x] = lift.call(area.position + Vector2(x - 1, y - 1) * step)
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var tints := PackedColorArray()
 	var corners := PackedInt32Array()
 	var known: Dictionary[int, int] = {}
 	for y in range(1, deep + 1):
@@ -112,12 +114,13 @@ static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true
 					# 坡脚往地里埋一点，接缝就在地面上。
 					points.append(Vector3(at.x, up + GROUND if up > 0.0 else -0.25, at.y))
 					normals.append(Vector3(heights[key - 1] - heights[key + 1], step * 2.0, heights[key - wide - 3] - heights[key + wide + 3]).normalized())
-			# 沿着落差小的对角线切，坡面顺一些。
+					if path.is_valid():
+						tints.append(Color(1.0 - path.call(at), 1, 1))
 			var a := known[quad[0]]
 			var b := known[quad[1]]
 			var c := known[quad[2]]
 			var d := known[quad[3]]
-			if absf(heights[quad[0]] - heights[quad[2]]) < absf(heights[quad[1]] - heights[quad[3]]):
+			if Relief.splits_ac(heights[quad[0]], heights[quad[1]], heights[quad[2]], heights[quad[3]]):
 				corners.append_array([a, b, c, a, c, d])
 			else:
 				corners.append_array([a, b, d, b, c, d])
@@ -127,6 +130,8 @@ static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	if not tints.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = tints
 	arrays[Mesh.ARRAY_INDEX] = corners
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

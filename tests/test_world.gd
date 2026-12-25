@@ -8,6 +8,8 @@ func run() -> void:
 	_test_convoy()
 	_test_lairs()
 	_test_sights()
+	_test_summits()
+	_test_interiors()
 
 
 ## 整张地图：东西不重叠，任务地点和绝大多数东西都走得到。
@@ -22,11 +24,7 @@ func _test_world_is_playable() -> void:
 		var stuck: Array[String] = []
 		var grid := WalkGrid.new()
 		var patch := WalkGrid.Patch.new(index)
-		for wall in plan.walls:
-			if wall.box.position.y < 1.5:
-				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
-		for bank in plan.banks() + Water.banks(index):
-			patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+		plan.obstruct(patch)
 		for i in plan.spots.size():
 			var spot := plan.spots[i]
 			if not Props.ALL[spot.prop].get("walk", false):
@@ -269,3 +267,64 @@ static func _back(arm: int) -> int:
 		if WorldMap.WAYS[other] == -WorldMap.WAYS[arm]:
 			return other
 	return 0
+
+
+## 一格的走路格子，东西也算挡路。
+func _grid_of(plan: ZonePlan) -> WalkGrid:
+	var grid := WalkGrid.new()
+	var patch := WalkGrid.Patch.new(plan.index)
+	plan.obstruct(patch)
+	for spot in plan.spots:
+		if not Props.ALL[spot.prop].get("walk", false):
+			patch.block(spot.foot(), 1)
+	grid.add_patch(plan.index, patch)
+	return grid
+
+
+## 能爬的山：小路不陡，从山脚走得到山顶，山上的东西贴着地面，也都够得着。
+func _test_summits() -> void:
+	for cell: Vector2i in Summits.WHERE:
+		var plan := ZonePlan.new(WorldMap.index_of(cell))
+		var name := "%s 的山" % cell
+		var peak: Peak = plan.hills.filter(func(hill: Hill) -> bool: return hill is Peak)[0]
+		var steepest := 0.0
+		for i in peak.trail.size() - 1:
+			var a := peak.trail[i]
+			var b := peak.trail[i + 1]
+			steepest = maxf(steepest, rad_to_deg(atan2(absf(b.y - a.y), Vector2(b.x - a.x, b.z - a.z).length())))
+		_check(steepest < 32.0, "%s小路最陡 %.0f 度" % [name, steepest])
+		var grid := _grid_of(plan)
+		var foot := grid.way_out(peak.trail[0])
+		var top := plan.lookouts[0]
+		var path := grid.path(foot, top)
+		_check(not path.is_empty() and path[-1].distance_to(Vector2(top.x, top.z)) < 1.0, "%s从山脚走得到山顶" % name)
+		_check(plan.height(top) > 15.0 and absf(plan.height(top) - top.y) < 0.2, "%s山顶高 %.1f 米" % [name, plan.height(top)])
+		var climb := 0.0
+		for i in path.size() - 1:
+			var rise := absf(plan.height(Vector3(path[i + 1].x, 0, path[i + 1].y)) - plan.height(Vector3(path[i].x, 0, path[i].y)))
+			climb = maxf(climb, rad_to_deg(atan2(rise, path[i].distance_to(path[i + 1]))))
+		_check(climb < Relief.STEEP + 6.0, "%s走的路最陡 %.0f 度" % [name, climb])
+		for spot in plan.spots:
+			_check(absf(spot.position.y - plan.height(spot.position)) < 0.35, "%s的 %s 站在地面上" % [name, spot.prop])
+			var walk := grid.path(foot, spot.position)
+			_check(not walk.is_empty() and walk[-1].distance_to(walk[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH, "%s的 %s %s 够得着" % [name, spot.prop, spot.position])
+
+
+## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。
+func _test_interiors() -> void:
+	for cell: Vector2i in Interiors.WHERE:
+		var plan := ZonePlan.new(WorldMap.index_of(cell))
+		var grid := _grid_of(plan)
+		for info: Array in Interiors.WHERE[cell]:
+			var name := "%s %s 那栋楼" % [cell, info[0]]
+			var corner: Vector2 = info[0] + Vector2(plan.origin.x, plan.origin.z)
+			var facade: ZonePlan.Facade = plan.facades.filter(func(one: ZonePlan.Facade) -> bool: return Vector2(one.box.position.x, one.box.position.z).distance_to(corner) < 0.1)[0]
+			_check(is_equal_approx(facade.box.position.y, ZonePlan.WALL_HEIGHT), "%s的底层空出来了" % name)
+			var room := Rect2(corner, Vector2(facade.box.size.x, facade.box.size.z))
+			var inside := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return room.has_point(Vector2(spot.position.x, spot.position.z)))
+			_check(inside.size() >= 6 and inside.size() <= 8, "%s有 %d 样东西能搜" % [name, inside.size()])
+			_check(inside.filter(func(spot: ZonePlan.Spot) -> bool: return Props.ALL[spot.prop].has("holds")).size() <= 1, "%s最多一只有补给的柜子" % name)
+			for spot: ZonePlan.Spot in inside:
+				var path := grid.path(plan.origin + Vector3(3, 0, 0), spot.position)
+				_check(not path.is_empty() and path[-1].distance_to(path[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH, "%s里的 %s 够得着" % [name, spot.prop])
+			_check(info[4].size() <= 2, "%s里的丧尸不超过两只" % name)

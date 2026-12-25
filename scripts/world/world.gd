@@ -109,6 +109,8 @@ class Draft:
 	var crops: ArrayMesh
 	var marks: ArrayMesh
 	var banks: Array[AABB] = []
+	## 能走上去的坡面。
+	var slopes: ConcavePolygonShape3D
 	var roofs: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
 	var known: Dictionary[String, bool] = {}
@@ -266,12 +268,11 @@ static func _prepare(draft: Draft) -> void:
 	var plan := ZonePlan.new(draft.index)
 	draft.plan = plan
 	draft.patch = WalkGrid.Patch.new(draft.index)
+	plan.obstruct(draft.patch)
 	var walls: Array = []
 	for wall in plan.walls:
 		var box := wall.box
-		# 架在头顶上的不挡路。
-		if box.position.y < 1.5:
-			draft.patch.block(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), 1)
+		var ground := plan.height(box.get_center())
 		if not wall.shown:
 			continue
 		if wall.shape == Shapes.BALL:
@@ -282,7 +283,7 @@ static func _prepare(draft: Draft) -> void:
 			walls.append([box.get_center(), box.size, wall.color, wall.shape])
 		if wall.shape == Shapes.BOX:
 			# 墙脚压一条深色，和地面分得开。
-			walls.append([box.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.08,
+			walls.append([Vector3(box.get_center().x, ground + 0.08, box.get_center().z),
 				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
 	# 窗框、电线这些细条不投影，走远了也不画，省下的面数留给近处。
 	var trims: Array = []
@@ -313,13 +314,13 @@ static func _prepare(draft: Draft) -> void:
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if not plan.hills.is_empty():
-		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), 2.0, plan.lift)
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.lift, true, plan.worn if plan.relief != null else Callable())
 		draft.banks = plan.banks()
-		for bank in draft.banks:
-			draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+		if plan.relief != null:
+			draft.slopes = ConcavePolygonShape3D.new()
+			draft.slopes.set_faces(plan.relief.faces())
 	for bank in Water.banks(plan.index):
 		draft.banks.append(bank)
-		draft.patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
 	if not plan.caps.is_empty():
 		draft.cap = Landscape.raise_ground(plan.caps[0], 2.0, plan.cap_lift, false)
 	draft.reeds = Landscape.reed_beds(plan.reeds)
@@ -357,7 +358,7 @@ static func _prepare(draft: Draft) -> void:
 		places.assign(woods[title][0])
 		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
 	if draft.with_grass:
-		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.lift)
+		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.relief.at if plan.relief != null else plan.lift)
 
 
 ## 城里和热闹的地方，马路两边有人行道。
@@ -480,6 +481,10 @@ func _assemble(draft: Draft, budget: float) -> void:
 			Shapes.add_blocker(fresh.body, wall.box.get_center(), wall.box.size)
 		for bank in draft.banks:
 			Shapes.add_blocker(fresh.body, bank.get_center(), bank.size)
+		if draft.slopes != null:
+			var slopes := CollisionShape3D.new()
+			slopes.shape = draft.slopes
+			fresh.body.add_child(slopes)
 		for pair: Array in [[draft.hills, Landscape.ground_paint()], [draft.cap, Landscape.ground_paint()], [draft.crops, Landscape.crop_paint()], [draft.marks, Marks.paint()], [draft.facades, Facades.paint()]]:
 			if pair[0] != null:
 				Shapes.add_mesh(fresh.body, pair[0]).material_override = pair[1]
@@ -523,6 +528,18 @@ func _drop(index: int) -> void:
 
 
 # ---- 找东西 ----
+
+## 脚下的地面有多高，平地和没摆出来的格子是 0。丧尸、掉落的东西和落点都问这里。
+func height(at: Vector3) -> float:
+	var cell := cell_at(at)
+	return cell.plan.height(at) if cell != null else 0.0
+
+
+## 站在高处的瞭望点上没有。
+func at_lookout(at: Vector3) -> bool:
+	var cell := cell_at(at)
+	return cell != null and cell.plan.lookouts.any(func(point: Vector3) -> bool: return point.distance_to(at) < 5.0)
+
 
 ## 按编号找一件东西；所在的格子没摆出来时是 null。
 func spot(id: int) -> ZonePlan.Spot:

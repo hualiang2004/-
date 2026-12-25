@@ -256,7 +256,7 @@ func _stand_at(at: Vector3, yaw: float) -> void:
 	battle.visible = true
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.go_outside()
-	player.teleport(at + Vector3.UP * 0.05, yaw, -14.0)
+	player.teleport(Vector3(at.x, maxf(at.y, world.height(at)) + 0.05, at.z), yaw, -14.0)
 
 
 ## 人回到车里，第一人称。at 是站在哪儿，默认在驾驶座旁边。
@@ -346,6 +346,7 @@ func _look_around(delta: float) -> void:
 	world.watch = here + Vector3.UP * (1.2 if flow.is_on_foot() else 1.0)
 	world.on_foot = flow.is_on_foot()
 	player.shelter = world.roof_over(player.position) if world.on_foot else null
+	player.ground = world.height(player.position)
 	sky.indoors = player.shelter != null and player.shelter.closed
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, WorldMap.biome(index), car.position)
@@ -355,9 +356,11 @@ func _look_around(delta: float) -> void:
 	_look_left = 0.5
 	var fresh := not state.seen.has(index)
 	state.seen[index] = true
-	if "antenna" in state.build.mounted.values():
-		for x in [-1, 0, 1]:
-			for y in [-1, 0, 1]:
+	# 站在山顶的瞭望点，或者车上架了天线，周围几格也看得清。
+	var sight := 2 if world.on_foot and world.at_lookout(player.position) else (1 if "antenna" in state.build.mounted.values() else 0)
+	if sight > 0:
+		for x in range(-sight, sight + 1):
+			for y in range(-sight, sight + 1):
 				var next := WorldMap.cell(index) + Vector2i(x, y)
 				if WorldMap.has_cell(next):
 					state.seen[WorldMap.index_of(next)] = true
@@ -954,6 +957,7 @@ func _show_dropped() -> void:
 	bag.material_overlay = Shapes.highlight()
 	add_child(bag)
 	bag.position = Vector3(state.dropped["at"][0], 0, state.dropped["at"][1])
+	bag.position.y = world.height(bag.position)
 
 
 func _near_dropped() -> bool:

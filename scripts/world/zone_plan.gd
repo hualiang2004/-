@@ -221,9 +221,11 @@ var roofs: Array[Roof] = []
 var details: Array = []
 ## 进不去的楼的外墙，画法见 Facades。
 var facades: Array[Facade] = []
-## 走不上去的土坡，还有长在坡上的树：[物件名, 姿势]。
+## 土坡，还有长在坡上的树：[物件名, 姿势]。Peak 能走上去，其余的挡路。
 var hills: Array[Hill] = []
 var scenery: Array[Array] = []
+## 有能走上去的山时，这一格地面的高低。
+var relief: Relief
 ## 麦田，走得进去。
 var crops: Array[Rect2] = []
 ## 地上的爪印、焦斑、拖痕，画法见 marks.gd。
@@ -235,6 +237,8 @@ var reeds: Array[Transform3D] = []
 ## 隧道顶上那块山，世界坐标的范围。
 var caps: Array[Rect2] = []
 var foes: Array[Foe] = []
+## 高处的瞭望点，世界坐标。走到跟前就看清了附近几格。
+var lookouts: Array[Vector3] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
 
@@ -303,6 +307,7 @@ func _finish_zone(info: Dictionary) -> void:
 	_hide_treasures(info["hidden"])
 	_place_foes(info["foes"])
 	Sights.new(self).settle()
+	Interiors.new(self).settle()
 
 
 func _fill_wild() -> void:
@@ -337,6 +342,8 @@ func _fill_wild() -> void:
 	if WorldMap.cell(index) == Vector2i(2, 4):
 		WildPlan.new(self).camp_stock()
 	Sights.new(self).settle()
+	Interiors.new(self).settle()
+	Summits.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -364,6 +371,8 @@ func _shift() -> void:
 		roof.pose = move * roof.pose
 	for foe in foes:
 		foe.position += origin
+	for i in lookouts.size():
+		lookouts[i] += origin
 	for id in landmarks:
 		landmarks[id] += origin
 
@@ -381,6 +390,20 @@ func lift(at: Vector2) -> float:
 	return best
 
 
+## 人和丧尸脚下的地面有多高。走不上去的坡不算，那儿站不了人。
+func height(at: Vector3) -> float:
+	return relief.at(Vector2(at.x, at.z)) if relief != null else 0.0
+
+
+## 世界坐标的一点是不是山上走出来的小路，1 是路中间。
+func worn(at: Vector2) -> float:
+	var best := 0.0
+	for hill in hills:
+		if hill is Peak:
+			best = maxf(best, hill.worn(at))
+	return best
+
+
 ## 不管山上挖没挖洞，原来该有多高。隧道顶上用。
 func cap_lift(at: Vector2) -> float:
 	var best := 0.0
@@ -392,10 +415,25 @@ func cap_lift(at: Vector2) -> float:
 	return best
 
 
-## 土坡挡路的地方，一条条的方块，世界坐标。
+## 墙、陡坡和水把丧尸走路的格子挡住。
+func obstruct(patch: WalkGrid.Patch) -> void:
+	for wall in walls:
+		# 架在头顶上的不挡路。
+		if wall.box.position.y - height(wall.box.get_center()) < 1.5:
+			patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+	for bank in banks() + Water.banks(index):
+		patch.block(Rect2(bank.position.x, bank.position.z, bank.size.x, bank.size.z), 1)
+	if relief != null:
+		for cliff in relief.cliffs():
+			patch.block(cliff, 1)
+
+
+## 走不上去的土坡挡路的地方，一条条的方块，世界坐标。
 func banks() -> Array[AABB]:
 	var result: Array[AABB] = []
 	for hill in hills:
+		if hill is Peak:
+			continue
 		var space := Rect2(hill.middle - Vector2.ONE * hill.reach(), Vector2.ONE * hill.reach() * 2.0).intersection(WorldMap.area(index))
 		var from := space.position
 		var wide := ceili(space.size.x / _BANK)

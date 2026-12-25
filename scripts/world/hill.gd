@@ -1,6 +1,6 @@
 class_name Hill
 extends RefCounted
-## 一座走不上去的土坡或石头山。只算高度，不碰画面，别的线程也能用。
+## 一座土坡或石头山，太陡走不上去；能走上去的见 Peak。只算高度，不碰画面，别的线程也能用。
 
 ## ROUND 圆圆的土坡    MESA 一层层的平顶红岩    CRAG 尖的石头山    RIDGE 一长条石头山，half.x 是半条长，half.y 是半边宽
 enum Kind { ROUND, MESA, CRAG, RIDGE }

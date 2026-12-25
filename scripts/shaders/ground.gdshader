@@ -103,7 +103,10 @@ void fragment() {
 	float parched = smoothstep(0.52, 0.66, texture(noise, at * 0.0125 + 0.53).b * 0.7 + rough.r * 0.3);
 	lawn = mix(lawn, turf * vec3(1.75, 1.32, 0.78) * (0.55 + grain.b * 0.9), parched * 0.62 * step(turf.r, turf.g));
 	grass *= 1.0 - 0.8 * smoothstep(0.60, 0.68, texture(noise, at * 0.021 + 0.17).g * 0.72 + rough.b * 0.28);
-	grass *= 1.0 - bare * 0.94;
+	// 山上走出来的小路：网格写了顶点色，红是 0 的地方。
+	float path = 1.0 - smoothstep(0.35, 0.65, COLOR.r + (fine.g - 0.5) * 0.35);
+	soil = mix(soil, dirt * vec3(1.16, 1.04, 0.86) * (0.72 + grain.r * 0.6), path);
+	grass *= 1.0 - max(bare * 0.94, path);
 	vec3 c = mix(soil, lawn, grass);
 	c = mix(c, dirt * vec3(0.95, 0.95, 1.0) * (0.45 + texture(ground, at * 0.6).g * 1.1), gravel * 0.75);
 
@@ -129,6 +132,7 @@ void fragment() {
 	}
 	// 坡：越陡越露石头，一层层的横纹；坡脚压暗，和平地分得开。
 	float steep = 1.0 - smoothstep(0.66, 0.90, lean + (rough.g - 0.5) * 0.28);
+	steep *= 1.0 - path;
 	if (place.y > 0.03) {
 		vec3 rock = mix(texelFetch(cliffs, low, 0), texelFetch(cliffs, high, 0), blend.y).rgb;
 		float layer = texture(noise, vec2(place.y * 0.16 + rough.r * 0.10, at.x * 0.004 + at.y * 0.004)).g;
