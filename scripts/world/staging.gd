@@ -1,0 +1,187 @@
+class_name Staging
+extends RefCounted
+## 摆一处场景用的零件：姿势、颜色块、雕好的模型、挡路的方块、地上的印子，还有几样到处都用得上的东西。
+## 首领的地盘和路边的小景点都从这里来。坐标从 _plan._plot 算起，摆之前先把它放到场景中心。
+
+const _S := preload("res://scripts/art/shapes.gd")
+
+const _BONE := Color(0.86, 0.82, 0.70)
+const _SOOT := Color(0.12, 0.10, 0.09)
+## 印子离地多高，刚好盖过人行道和水泥地面。
+const _MARK := 0.05
+
+var _plan: ZonePlan
+## 自己掷骰子：场景里多一样少一样，不影响这一格后面撒的树和东西的编号。
+var _random := RandomNumberGenerator.new()
+## 这里地面的颜色，印子照着它压深。
+var _soil: Color
+
+
+func _init(plan: ZonePlan, dice: int) -> void:
+	_plan = plan
+	_soil = Color(Lands.of(plan.index)["dirt"])
+	_random.seed = dice
+
+
+## 这一块不许别的东西长进来。
+func _keep_clear(area: Rect2) -> void:
+	var box := _plan._plot * AABB(Vector3(area.position.x, 0, area.position.y), Vector3(area.size.x, 1, area.size.y))
+	_plan._clear.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+
+
+# ---- 小零件 ----
+
+func _pose(at: Vector2, yaw: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x, 0, at.y))
+
+
+func _part(center: Vector3, size: Vector3, tone: Color, shape: Variant = _S.SLAB, turn := Vector3.ZERO) -> void:
+	_plan.details.append([_plan._plot * center, size, tone, shape, _plan._plot.basis * Basis.from_euler(turn * (PI / 180.0))])
+
+
+## 一件东西上的一块，跟着整件转和放大。
+func _piece(pose: Transform3D, center: Vector3, size: Vector3, tone: Color, turn := Basis.IDENTITY, shape: Variant = _S.SLAB) -> void:
+	var grow := pose.basis.get_scale().x
+	_plan.details.append([_plan._plot * pose * center, size * grow, tone, shape, _plan._plot.basis * pose.basis.orthonormalized() * turn])
+
+
+func _model(title: String, pose: Transform3D, tint := Color.WHITE) -> void:
+	var part := Sculpts.part(title)
+	_plan.details.append([_plan._plot * pose * part[0], part[1] * pose.basis.get_scale(), tint, title, _plan._plot.basis * pose.basis.orthonormalized()])
+
+
+func _wall(center: Vector3, size: Vector3, tone: Color, shown := true) -> void:
+	_plan._block(center, size, tone)
+	_plan.walls[-1].shown = shown
+
+
+func _put(prop: String, at: Vector2, yaw := 0.0) -> void:
+	_plan._put(prop, at.x, at.y, yaw)
+
+
+## 斜停的车挡路的方块，取一个差不多的大小。
+func _foot(yaw: float, size: Vector3) -> Vector3:
+	var turn := deg_to_rad(yaw)
+	var wide := absf(cos(turn)) * size.x + absf(sin(turn)) * size.z
+	var long := absf(sin(turn)) * size.x + absf(cos(turn)) * size.z
+	return Vector3(lerpf(size.x, wide, 0.8), size.y, lerpf(size.x, long, 0.8))
+
+
+# ---- 地上的印子 ----
+
+## 地面压深一些的颜色，deep 越大越深。strong 是最浓的地方盖住多少地面。
+func _deep(deep: float, strong: float) -> Color:
+	return Color(_soil.darkened(deep), strong)
+
+
+## 一块圆的，有点扁。
+func _disc(at: Vector2, radius: float, tone: Color) -> void:
+	var way := Vector2.from_angle(_random.randf() * TAU) * radius * _random.randf_range(0.85, 1.1)
+	_stroke(at - way, at + way, radius * 2.0, tone)
+
+
+func _stroke(from: Vector2, to: Vector2, wide: float, tone: Color) -> void:
+	_ribbon([from, to], wide, tone)
+
+
+func _ribbon(points: Array, wide: float, tone: Color) -> void:
+	var line := PackedVector3Array()
+	var up := PackedVector3Array()
+	for point: Vector2 in points:
+		line.append(_plan._plot * Vector3(point.x, _MARK, point.y))
+		up.append(Vector3.UP)
+	_plan.marks.append(Marks.Mark.new(line, up, wide, tone))
+
+
+## 几个点连成顺滑的弯，大约一米一个点。
+static func _curve(points: Array) -> Array:
+	var result: Array = []
+	for i in points.size() - 1:
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		var steps := ceili(a.distance_to(b))
+		for j in steps:
+			result.append(a.cubic_interpolate(b, points[maxi(i - 1, 0)], points[mini(i + 2, points.size() - 1)], float(j) / steps))
+	result.append(points[-1])
+	return result
+
+
+# ---- 到处用得上的东西 ----
+
+func _bones(at: Vector2, reach: float, count: int) -> void:
+	for i in count:
+		var where := at + Vector2.from_angle(_random.randf() * TAU) * sqrt(_random.randf()) * reach
+		var pose := _pose(where, _random.randf() * 360.0)
+		var long := _random.randf_range(0.35, 0.65)
+		_piece(pose, Vector3(0, 0.06, 0), Vector3(0.07, 0.07, long), _BONE)
+		for end: float in [-0.5, 0.5]:
+			_piece(pose, Vector3(0, 0.07, end * long), Vector3(0.14, 0.09, 0.09), _BONE)
+
+
+func _skull(at: Vector2, yaw: float, size: float) -> void:
+	var pose := _pose(at, yaw)
+	pose.basis = pose.basis.scaled(Vector3.ONE * size)
+	_piece(pose, Vector3(0, 0.17, 0), Vector3(0.30, 0.28, 0.36), _BONE, Basis.IDENTITY, _S.BALL)
+	_piece(pose, Vector3(0, 0.11, 0.24), Vector3(0.17, 0.14, 0.28), _BONE)
+	for side: float in [-1.0, 1.0]:
+		_piece(pose, Vector3(side * 0.08, 0.20, 0.15), Vector3(0.08, 0.07, 0.06), _S.BLACK)
+		_piece(pose, Vector3(side * 0.17, 0.38, -0.08), Vector3(0.05, 0.32, 0.05), _BONE.darkened(0.15), Basis(Vector3.BACK, -side * 0.6))
+
+
+## 烧剩下的车壳，轮胎烧没了，车身塌下去一截。up 是垫了多高，垫高的不另外挡路。
+func _burnt_car(title: String, at: Vector2, yaw: float, up := 0.0) -> void:
+	# 烧黑了看不出细节，用远处的简版就够。
+	title += "_far"
+	var part := Sculpts.part(title)
+	var pose := _pose(at, yaw)
+	pose.origin.y = up - 0.16
+	_piece(pose, part[0] * Vector3(1, 0.82, 1), part[1] * Vector3(1, 0.82, 1), Color(0.17, 0.12, 0.10), Basis.IDENTITY, title)
+	# 熏黑的车窗和车顶上的锈。
+	_piece(pose, Vector3(0, 0.94, -0.15), Vector3(1.62, 0.34, 2.3), _SOOT)
+	for i in 3:
+		_piece(pose, Vector3(_random.randf_range(-0.4, 0.4), 1.19, _random.randf_range(-0.6, 0.5)), Vector3(_random.randf_range(0.3, 0.8), 0.04, _random.randf_range(0.3, 0.9)), _S.RUST, Basis(Vector3.UP, _random.randf() * 3.0), _S.ROD)
+	if up == 0.0:
+		_wall(Vector3(at.x, 0.7, at.y), _foot(yaw, Vector3(2.0, 1.4, 4.5)), _S.RUST, false)
+
+
+## 铁马：倒了的平躺在地上。
+func _barricade(at: Vector2, yaw: float, fallen: bool) -> void:
+	var pose := _pose(at, yaw)
+	if fallen:
+		pose.basis *= Basis(Vector3.RIGHT, PI * 0.5)
+		pose.origin.y = 0.10
+	for y: float in [0.35, 1.05]:
+		_piece(pose, Vector3(0, y, 0), Vector3(2.2, 0.07, 0.07), _S.STEEL)
+	for i in 7:
+		_piece(pose, Vector3(-1.02 + i * 0.34, 0.70, 0), Vector3(0.05, 0.70, 0.05), _S.STEEL.darkened(0.1))
+	_piece(pose, Vector3(0, 0.84, 0.05), Vector3(1.1, 0.30, 0.03), _S.BLUE)
+	for x: float in [-0.9, 0.9]:
+		_piece(pose, Vector3(x, 0.18, 0), Vector3(0.07, 0.36, 0.60), _S.DARK_STEEL)
+	if not fallen:
+		_wall(Vector3(at.x, 0.55, at.y), _foot(yaw, Vector3(2.2, 1.1, 0.4)), _S.STEEL, false)
+
+
+func _sandbags(at: Vector2, yaw: float) -> void:
+	var pose := _pose(at, yaw)
+	for row in 3:
+		for i in 4 - row:
+			_piece(pose, Vector3((i - (3 - row) * 0.5) * 0.70, 0.14 + row * 0.25, 0), Vector3(0.74, 0.28, 0.44), _S.SAND.darkened(0.06 * ((i + row) % 3)), Basis(Vector3.UP, 0.08 * (i % 2)), _S.BOX)
+	_wall(Vector3(at.x, 0.4, at.y), _foot(yaw, Vector3(2.6, 0.8, 0.5)), _S.SAND, false)
+
+
+## 还没灭的小火，老远看得见亮光。
+func _flame(at: Vector2) -> void:
+	_disc(at, 1.1, Color(_SOOT, 0.85))
+	for i in 5:
+		var off := Vector2.from_angle(TAU * i / 5.0) * 0.24
+		var tall := _random.randf_range(0.5, 1.2)
+		_part(Vector3(at.x + off.x, tall * 0.5, at.y + off.y), Vector3(0.26, tall, 0.26), _S.FIRE_GLOW, _S.CONE, Vector3(_random.randf_range(-9, 9), 0, _random.randf_range(-9, 9)))
+	_part(Vector3(at.x, 0.22, at.y), Vector3(0.34, 0.44, 0.34), _S.WARM_GLOW, _S.CONE)
+
+
+## 一根工字钢。
+func _girder(at: Vector2, yaw: float) -> void:
+	var pose := _pose(at, yaw)
+	for y: float in [0.06, 0.40]:
+		_piece(pose, Vector3(0, y, 0), Vector3(5.6, 0.07, 0.36), _S.RUST)
+	_piece(pose, Vector3(0, 0.23, 0), Vector3(5.6, 0.30, 0.07), _S.RUST.darkened(0.2))

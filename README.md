@@ -74,6 +74,7 @@
 | `scripts/world/zone_plan.gd` | 每一格里摆些什么 |
 | `scripts/world/city_plan.gd`、`wild_plan.gd` | 城区，还有湖边、隧道、放升级大件的院子这些要一处处摆的地方 |
 | `scripts/world/lairs.gd` | 首领的地盘和痕迹：空地、骨头、爪印、烧过的车 |
+| `scripts/world/sights.gd` | 城外路边能停车搜刮的小景点：摆在哪、长什么样、放几样东西 |
 | `scripts/world/lands.gd` | 十一种地形各自的颜色、树、土坡和丧尸 |
 | `scripts/world/water.gd`、`backdrop.gd` | 湖和江；天边的群山、城市天际线和烟 |
 | `scripts/core/` 其余 | 纯规则：流程、拼装、存档，不碰画面 |

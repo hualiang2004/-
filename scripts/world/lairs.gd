@@ -1,35 +1,20 @@
 class_name Lairs
-extends RefCounted
-## 首领的地盘：中间一块空地打架，周围是它留下的痕迹，老远就看得出这里不对劲。只负责往一张 ZonePlan 上放东西。
+extends Staging
+## 首领的地盘：中间一块空地打架，周围是它留下的痕迹，老远就看得出这里不对劲。只负责往一张 ZonePlan 上放东西。坐标都从空地中心算起。
 ## 位置写在 WorldMap.LAIRS。痕迹都是死的，不挡路；石头、枯树、报废的车挡路，也撞得晕首领。
-
-const _S := preload("res://scripts/art/shapes.gd")
 
 ## 中间空地的半径，还有不许别的东西长进来的半径。
 const ARENA := 6.5
 const _KEEP := 9.5
+## 草踩秃的半径。
+const _BARE := 8.2
 
-const _BONE := Color(0.86, 0.82, 0.70)
-const _SOOT := Color(0.12, 0.10, 0.09)
 const _ACID := Color(0.46, 0.62, 0.10)
 const _BLEACHED := Color(0.88, 0.86, 0.74)
-## 印子离地多高，刚好盖过人行道和水泥地面。
-const _MARK := 0.05
-
-var _plan: ZonePlan
-var _random: RandomNumberGenerator
-## 空地中心，从格子中心算起。
-var _middle := Vector2.ZERO
-## 这里地面的颜色，印子照着它压深。
-var _soil: Color
 
 
 func _init(plan: ZonePlan) -> void:
-	_plan = plan
-	_soil = Color(Lands.of(plan.index)["dirt"])
-	# 自己掷骰子：痕迹多一道少一道，不影响这一格后面撒的树和东西的编号。
-	_random = RandomNumberGenerator.new()
-	_random.seed = 500 + plan.index
+	super(plan, 500 + plan.index)
 
 
 ## 这一格里有首领的地盘就摆好。要在撒树和堆土坡之前叫。
@@ -38,8 +23,9 @@ func settle() -> void:
 		if id == "zero" or WorldMap.index_at(WorldMap.LAIRS[id]) != _plan.index:
 			continue
 		var off := WorldMap.LAIRS[id] - _plan.origin
-		_middle = Vector2(off.x, off.z)
-		_plan._clear.append(Rect2(_middle - Vector2.ONE * _KEEP, Vector2.ONE * _KEEP * 2.0))
+		_plan._plot = Transform3D(Basis.IDENTITY, off)
+		_keep_clear(Rect2(-Vector2.ONE * _KEEP, Vector2.ONE * _KEEP * 2.0))
+		_plan.trodden.append(Vector3(off.x, off.z, _BARE))
 		match id:
 			"captain":
 				_captain()
@@ -51,6 +37,7 @@ func settle() -> void:
 				_oiler()
 			"foreman":
 				_foreman()
+		_plan._plot = Transform3D.IDENTITY
 
 
 # ---- 狼王：山路边的废营地 ----
@@ -100,7 +87,7 @@ func _alpha() -> void:
 ## 最后一道防线：警车翻在地上，路障歪成一圈，地上全是盾牌砸出来的裂纹。
 func _captain() -> void:
 	_soil = _S.ASPHALT
-	_plan._floor(Rect2(_middle - Vector2(9.4, 9.4), Vector2(18.8, 18.8)), _S.ASPHALT.lightened(0.05))
+	_plan._floor(Rect2(-9.4, -9.4, 18.8, 18.8), _S.ASPHALT.lightened(0.05))
 	for i in 5:
 		_part(Vector3(9.0, 0.04, -7.0 + i * 3.4), Vector3(5.0, 0.02, 0.14), _S.WHITE.darkened(0.15), _S.SLAB)
 	_police_car(Vector2(-5.6, -7.4), 62.0, 180.0)
@@ -129,7 +116,7 @@ func _croaker() -> void:
 	for at: Array in [[Vector2(-8.6, -5.0), 26], [Vector2(-9.2, 3.8), 30], [Vector2(-4.6, 9.4), 24], [Vector2(5.8, 9.0), 20], [Vector2(2.8, -9.8), 22], [Vector2(9.4, 1.6), 14]]:
 		_dead_reeds(at[0], at[1])
 	for at: Array in [[Vector2(9.0, -7.6), 2.6], [Vector2(9.8, 6.4), 2.2], [Vector2(-3.6, -10.4), 1.8]]:
-		_plan._rock(_middle + at[0], at[1])
+		_plan._rock(at[0], at[1])
 	_snag(Vector2(10.6, -2.6), 70.0)
 	_snag(Vector2(-1.4, 11.6), 160.0)
 	_ribs(Vector2(-5.6, 1.4), 80.0, 0.9)
@@ -198,43 +185,6 @@ func _foreman() -> void:
 
 # ---- 痕迹 ----
 
-## 地面压深一些的颜色，deep 越大越深。strong 是最浓的地方盖住多少地面。
-func _deep(deep: float, strong: float) -> Color:
-	return Color(_soil.darkened(deep), strong)
-
-
-## 一块圆的，有点扁。
-func _disc(at: Vector2, radius: float, tone: Color) -> void:
-	var way := Vector2.from_angle(_random.randf() * TAU) * radius * _random.randf_range(0.85, 1.1)
-	_stroke(at - way, at + way, radius * 2.0, tone)
-
-
-func _stroke(from: Vector2, to: Vector2, wide: float, tone: Color) -> void:
-	_ribbon([from, to], wide, tone)
-
-
-func _ribbon(points: Array, wide: float, tone: Color) -> void:
-	var line := PackedVector3Array()
-	var up := PackedVector3Array()
-	for point: Vector2 in points:
-		line.append(Vector3(point.x + _middle.x, _MARK, point.y + _middle.y))
-		up.append(Vector3.UP)
-	_plan.marks.append(Marks.Mark.new(line, up, wide, tone))
-
-
-## 几个点连成顺滑的弯，大约一米一个点。
-static func _curve(points: Array) -> Array:
-	var result: Array = []
-	for i in points.size() - 1:
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i + 1]
-		var steps := ceili(a.distance_to(b))
-		for j in steps:
-			result.append(a.cubic_interpolate(b, points[maxi(i - 1, 0)], points[mini(i + 2, points.size() - 1)], float(j) / steps))
-	result.append(points[-1])
-	return result
-
-
 ## 拖出来的一道印子，沿着几个点走，边上带几道细的。
 func _drag(points: Array, wide: float) -> void:
 	_keep_open(points)
@@ -265,7 +215,7 @@ func _groove(points: Array) -> void:
 func _keep_open(points: Array) -> void:
 	for i in points.size() - 1:
 		for j in ceili(points[i].distance_to(points[i + 1]) / 2.0):
-			_plan._clear.append(Rect2(_middle + points[i].move_toward(points[i + 1], j * 2.0) - Vector2.ONE * 1.1, Vector2.ONE * 2.2))
+			_keep_clear(Rect2(points[i].move_toward(points[i + 1], j * 2.0) - Vector2.ONE * 1.1, Vector2.ONE * 2.2))
 
 
 ## 一串大爪印，左右交替。
@@ -303,8 +253,8 @@ func _claw(title: String, look: Transform3D, pose: Transform3D, size: float, ton
 			var along := (j - 4.0) * 0.5
 			var hit := _touch(title, look, pose * (Vector3((i - 1) * 0.21 - along * 0.07, along * 0.21, 0) * size), -pose.basis.z)
 			if not hit.is_empty():
-				line.append(hit[0] + hit[1] * 0.035 + Vector3(_middle.x, 0, _middle.y))
-				out.append(hit[1])
+				line.append(_plan._plot * (hit[0] + hit[1] * 0.035))
+				out.append(_plan._plot.basis * hit[1])
 		if line.size() > 1:
 			_plan.marks.append(Marks.Mark.new(line, out, 0.15 * size, tone))
 
@@ -329,10 +279,6 @@ static func _touch(title: String, look: Transform3D, from: Vector3, way: Vector3
 
 
 # ---- 摆在边上的东西 ----
-
-func _put(prop: String, at: Vector2, yaw := 0.0) -> void:
-	_plan._put(prop, _middle.x + at.x, _middle.y + at.y, yaw)
-
 
 ## 这里长什么树就放什么树，砍得到，也撞得晕首领。
 func _tree(at: Vector2) -> void:
@@ -387,26 +333,6 @@ func _ribs(at: Vector2, yaw: float, size: float) -> void:
 			_piece(pose, Vector3(side * wide * 1.06, 0.26, z), Vector3(0.07, 0.52, 0.09), _BONE.darkened(0.06), Basis(Vector3.BACK, side * 0.12))
 
 
-func _skull(at: Vector2, yaw: float, size: float) -> void:
-	var pose := _pose(at, yaw)
-	pose.basis = pose.basis.scaled(Vector3.ONE * size)
-	_piece(pose, Vector3(0, 0.17, 0), Vector3(0.30, 0.28, 0.36), _BONE, Basis.IDENTITY, _S.BALL)
-	_piece(pose, Vector3(0, 0.11, 0.24), Vector3(0.17, 0.14, 0.28), _BONE)
-	for side: float in [-1.0, 1.0]:
-		_piece(pose, Vector3(side * 0.08, 0.20, 0.15), Vector3(0.08, 0.07, 0.06), _S.BLACK)
-		_piece(pose, Vector3(side * 0.17, 0.38, -0.08), Vector3(0.05, 0.32, 0.05), _BONE.darkened(0.15), Basis(Vector3.BACK, -side * 0.6))
-
-
-func _bones(at: Vector2, reach: float, count: int) -> void:
-	for i in count:
-		var where := at + Vector2.from_angle(_random.randf() * TAU) * sqrt(_random.randf()) * reach
-		var pose := _pose(where, _random.randf() * 360.0)
-		var long := _random.randf_range(0.35, 0.65)
-		_piece(pose, Vector3(0, 0.06, 0), Vector3(0.07, 0.07, long), _BONE)
-		for end: float in [-0.5, 0.5]:
-			_piece(pose, Vector3(0, 0.07, end * long), Vector3(0.14, 0.09, 0.09), _BONE)
-
-
 ## 警车，roll 是翻过来多少度。
 func _police_car(at: Vector2, yaw: float, roll: float) -> void:
 	var lift := 0.0 if roll == 0.0 else (1.42 if roll > 120.0 else 1.0)
@@ -418,55 +344,6 @@ func _police_car(at: Vector2, yaw: float, roll: float) -> void:
 		_piece(pose, Vector3(side * 0.995, 0.70, -0.05), Vector3(0.05, 0.30, 2.3), _S.BLUE)
 		_piece(pose, Vector3(side * 0.30, 1.50, -0.1), Vector3(0.52, 0.14, 0.24), _S.BLUE if side < 0.0 else _S.RED)
 	_wall(Vector3(at.x, 0.8, at.y), _foot(yaw, Vector3(2.0, 1.6, 4.4)), _S.WHITE, false)
-
-
-## 烧剩下的车壳，轮胎烧没了，车身塌下去一截。up 是垫了多高，垫高的不另外挡路。
-func _burnt_car(title: String, at: Vector2, yaw: float, up := 0.0) -> void:
-	# 烧黑了看不出细节，用远处的简版就够。
-	title += "_far"
-	var part := Sculpts.part(title)
-	var pose := _pose(at, yaw)
-	pose.origin.y = up - 0.16
-	_piece(pose, part[0] * Vector3(1, 0.82, 1), part[1] * Vector3(1, 0.82, 1), Color(0.17, 0.12, 0.10), Basis.IDENTITY, title)
-	# 熏黑的车窗和车顶上的锈。
-	_piece(pose, Vector3(0, 0.94, -0.15), Vector3(1.62, 0.34, 2.3), _SOOT)
-	for i in 3:
-		_piece(pose, Vector3(_random.randf_range(-0.4, 0.4), 1.19, _random.randf_range(-0.6, 0.5)), Vector3(_random.randf_range(0.3, 0.8), 0.04, _random.randf_range(0.3, 0.9)), _S.RUST, Basis(Vector3.UP, _random.randf() * 3.0), _S.ROD)
-	if up == 0.0:
-		_wall(Vector3(at.x, 0.7, at.y), _foot(yaw, Vector3(2.0, 1.4, 4.5)), _S.RUST, false)
-
-
-## 斜停的车挡路的方块，取一个差不多的大小。
-func _foot(yaw: float, size: Vector3) -> Vector3:
-	var turn := deg_to_rad(yaw)
-	var wide := absf(cos(turn)) * size.x + absf(sin(turn)) * size.z
-	var long := absf(sin(turn)) * size.x + absf(cos(turn)) * size.z
-	return Vector3(lerpf(size.x, wide, 0.8), size.y, lerpf(size.x, long, 0.8))
-
-
-## 铁马：倒了的平躺在地上。
-func _barricade(at: Vector2, yaw: float, fallen: bool) -> void:
-	var pose := _pose(at, yaw)
-	if fallen:
-		pose.basis *= Basis(Vector3.RIGHT, PI * 0.5)
-		pose.origin.y = 0.10
-	for y: float in [0.35, 1.05]:
-		_piece(pose, Vector3(0, y, 0), Vector3(2.2, 0.07, 0.07), _S.STEEL)
-	for i in 7:
-		_piece(pose, Vector3(-1.02 + i * 0.34, 0.70, 0), Vector3(0.05, 0.70, 0.05), _S.STEEL.darkened(0.1))
-	_piece(pose, Vector3(0, 0.84, 0.05), Vector3(1.1, 0.30, 0.03), _S.BLUE)
-	for x: float in [-0.9, 0.9]:
-		_piece(pose, Vector3(x, 0.18, 0), Vector3(0.07, 0.36, 0.60), _S.DARK_STEEL)
-	if not fallen:
-		_wall(Vector3(at.x, 0.55, at.y), _foot(yaw, Vector3(2.2, 1.1, 0.4)), _S.STEEL, false)
-
-
-func _sandbags(at: Vector2, yaw: float) -> void:
-	var pose := _pose(at, yaw)
-	for row in 3:
-		for i in 4 - row:
-			_piece(pose, Vector3((i - (3 - row) * 0.5) * 0.70, 0.14 + row * 0.25, 0), Vector3(0.74, 0.28, 0.44), _S.SAND.darkened(0.06 * ((i + row) % 3)), Basis(Vector3.UP, 0.08 * (i % 2)), _S.BOX)
-	_wall(Vector3(at.x, 0.4, at.y), _foot(yaw, Vector3(2.6, 0.8, 0.5)), _S.SAND, false)
 
 
 ## 丢在地上的防暴盾。
@@ -507,46 +384,4 @@ func _dead_reeds(at: Vector2, count: int) -> void:
 		_part(Vector3(where.x, tall * 0.46, where.y), Vector3(0.05, tall, 0.05), _BLEACHED.darkened(_random.randf() * 0.18), _S.SLAB, lean)
 
 
-## 还没灭的小火，老远看得见亮光。
-func _flame(at: Vector2) -> void:
-	_disc(at, 1.1, Color(_SOOT, 0.85))
-	for i in 5:
-		var off := Vector2.from_angle(TAU * i / 5.0) * 0.24
-		var tall := _random.randf_range(0.5, 1.2)
-		_part(Vector3(at.x + off.x, tall * 0.5, at.y + off.y), Vector3(0.26, tall, 0.26), _S.FIRE_GLOW, _S.CONE, Vector3(_random.randf_range(-9, 9), 0, _random.randf_range(-9, 9)))
-	_part(Vector3(at.x, 0.22, at.y), Vector3(0.34, 0.44, 0.34), _S.WARM_GLOW, _S.CONE)
-
-
-## 一根工字钢。
-func _girder(at: Vector2, yaw: float) -> void:
-	var pose := _pose(at, yaw)
-	for y: float in [0.06, 0.40]:
-		_piece(pose, Vector3(0, y, 0), Vector3(5.6, 0.07, 0.36), _S.RUST)
-	_piece(pose, Vector3(0, 0.23, 0), Vector3(5.6, 0.30, 0.07), _S.RUST.darkened(0.2))
-
-
 # ---- 小零件 ----
-
-## 坐标都从空地中心算起。
-func _pose(at: Vector2, yaw: float) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x, 0, at.y))
-
-
-func _part(center: Vector3, size: Vector3, tone: Color, shape: Variant = _S.SLAB, turn := Vector3.ZERO) -> void:
-	_plan.details.append([center + Vector3(_middle.x, 0, _middle.y), size, tone, shape, Basis.from_euler(turn * (PI / 180.0))])
-
-
-## 一件东西上的一块，跟着整件转和放大。
-func _piece(pose: Transform3D, center: Vector3, size: Vector3, tone: Color, turn := Basis.IDENTITY, shape: Variant = _S.SLAB) -> void:
-	var grow := pose.basis.get_scale().x
-	_plan.details.append([pose * center + Vector3(_middle.x, 0, _middle.y), size * grow, tone, shape, pose.basis.orthonormalized() * turn])
-
-
-func _model(title: String, pose: Transform3D, tint := Color.WHITE) -> void:
-	var part := Sculpts.part(title)
-	_plan.details.append([pose * part[0] + Vector3(_middle.x, 0, _middle.y), part[1] * pose.basis.get_scale(), tint, title, pose.basis.orthonormalized()])
-
-
-func _wall(center: Vector3, size: Vector3, tone: Color, shown := true) -> void:
-	_plan._block(center + Vector3(_middle.x, 0, _middle.y), size, tone)
-	_plan.walls[-1].shown = shown
