@@ -8,7 +8,7 @@ extends Staging
 const _VERGE := 8.4
 const _GAP := 25.0
 const _CROSSING := 20.0
-const _POLE_LANDS := "XFR"
+const _POLE_LANDS := "XFRJ"
 const _TURBINE_LANDS := "FR"
 const _TANK_LANDS := "CQM"
 const _BOARD_LANDS := "FXR"

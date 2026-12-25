@@ -48,6 +48,7 @@ static func add_ground(parent: Node3D) -> MeshInstance3D:
 static func ground_paint() -> ShaderMaterial:
 	if _ground_paint != null:
 		return _ground_paint
+	Steppe.warm_up()
 	var rows := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
 	for i in WorldMap.count():
@@ -69,6 +70,10 @@ static func ground_paint() -> ShaderMaterial:
 	_ground_paint.set_shader_parameter("corner", WorldMap.bounds().position)
 	_ground_paint.set_shader_parameter("cell", WorldMap.CELL)
 	_ground_paint.set_shader_parameter("bend", WorldMap.BEND)
+	# 干草荒原哪儿是土路、哪儿长草、哪儿露沙，和草丛用的是同一份。
+	_ground_paint.set_shader_parameter("cover", ImageTexture.create_from_image(Steppe.cover_image()))
+	_ground_paint.set_shader_parameter("cover_corner", Steppe.COVER.position)
+	_ground_paint.set_shader_parameter("cover_size", Steppe.COVER.size)
 	return _ground_paint
 
 
@@ -181,6 +186,7 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 	var random := RandomNumberGenerator.new()
 	random.seed = 900 + index
 	var blooms := look.has("bloom")
+	var steppe := WorldMap.land(index) == "J"
 	var patchy := FastNoiseLite.new()
 	patchy.seed = 77
 	patchy.frequency = 0.09
@@ -202,7 +208,13 @@ static func grow_grass(index: int, mask: PackedByteArray, lift: Callable) -> Arr
 				# 小片的疏密再叠上大片的疏密：有的地方齐膝深，有的地方只剩几根。
 				var broad := Hill.rough(at * 0.34 + Vector2(500, 0))
 				var thick := patchy.get_noise_2dv(at) * 0.5 + 0.5 + broad * 0.55
-				if kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
+				if steppe and kind == 0:
+					# 荒原上照那张图长：一片密、一片光。
+					var cover := Steppe.cover(at)
+					thick = 0.30 + cover.g * 0.5
+					if cover.r > 0.4 or random.randf() > cover.g * look["grass"] + 0.01:
+						continue
+				elif kind == 0 and random.randf() > look["grass"] * smoothstep(0.30, 0.62, thick) + 0.04:
 					continue
 				var grown: float = look["tall"] * random.randf_range(0.55, 1.0) * clampf(lerpf(0.6, 1.15, thick), 0.45, 1.5)
 				var dry := clampf((0.62 - thick) * 1.6 + random.randf() * 0.35, 0.0, 1.0)
@@ -296,6 +308,7 @@ static func _grass_material(land: String) -> ShaderMaterial:
 static func warm_up() -> void:
 	Sculpts.warm_up()
 	Hill.warm_up()
+	Steppe.warm_up()
 	WorldMap.arms(0)
 	for prop in Props.ALL:
 		Props.bounds(prop)

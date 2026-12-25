@@ -1,6 +1,6 @@
 class_name Lands
 extends RefCounted
-## 十一种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
+## 十二种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
 
 ## biome 是 ZonePlan.ZONES 里最像的一种，天色、声音、丧尸种类跟着它走。
 ## row 地面用色板的第几行，见 tools/art/palette.py    dirt 泥土色和 turf 草皮色给大地图页和地上的土堆用，要和色板接近    tip、dry 草尖和枯草色    lush 草皮占多少    grass 草有多密    tall 草有多高
@@ -16,6 +16,11 @@ const ALL: Dictionary[String, Dictionary] = {
 	"F": {"name": "麦田草坡", "biome": 1, "row": 3, "dirt": "a8965a", "turf": "b19a50", "tip": "b8aa52", "dry": "dcbf6a",
 		"lush": 0.95, "grass": 1.0, "tall": 1.05, "hills": [6, 11.0, 24.0, 3.0, 8.0], "hill_trees": ["tree", "tree", "pine"],
 		"scatter": {"tree": 15, "pine": 5, "bush": 20, "branches": 8, "stones": 7, "ore": 3, "backpack": 1}, "bloom": ["a98fd0", "f1ead2"], "rocks": 11,
+		"foes": {"walker": 4, "wolf": 3}},
+	"J": {"name": "干草荒原", "biome": 1, "row": 8, "dirt": "b48a5e", "turf": "9a7a48", "tip": "b8904e", "dry": "d0ac66",
+		"lush": 0.6, "grass": 1.0, "tall": 0.85, "hills": [4, 12.0, 24.0, 2.5, 5.5], "hill_trees": ["tree"],
+		"scatter": {"tree": 12, "pine": 5, "bush": 22, "branches": 8, "stones": 7, "ore": 3, "backpack": 1},
+		"trees": {"tree": ["yucca_a", "yucca_b", "yucca_c"], "bush": ["sage_a", "sage_b"]}, "rocks": 11,
 		"foes": {"walker": 4, "wolf": 3}},
 	"N": {"name": "黑松山林", "biome": 5, "row": 4, "dirt": "6b6244", "turf": "5c7248", "tip": "84a058", "dry": "bfae5c",
 		"lush": 0.85, "grass": 1.0, "tall": 1.1, "hills": [6, 13.0, 25.0, 5.0, 12.0], "hill_trees": ["pine"],
@@ -65,4 +70,6 @@ static func tree_model(prop: String, land: String, lot: int) -> String:
 	if not TREES.has(prop):
 		return ""
 	var looks: Array = ALL[land].get("trees", {}).get(prop, TREES[prop])
-	return looks[absi(lot) % looks.size()]
+	var title: String = looks[absi(lot) % looks.size()]
+	# 新画的树还没放进来时，先用普通的顶着。
+	return title if Sculpts.has(title) else TREES[prop][absi(lot) % 2]
