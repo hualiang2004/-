@@ -20,6 +20,8 @@ var high_quality := true:
 const _LAMP_ENERGY := 4.5
 ## 人在屋里：眼睛适应了暗处，环境光提亮一些。
 var indoors := false
+## 天色先不跟钟点走，由别处摆好，见 Poly.show_preset。
+var held := false
 
 var _sky := ShaderMaterial.new()
 var _lamp := OmniLight3D.new()
@@ -102,6 +104,8 @@ func dim_lamp(share: float) -> void:
 
 ## 按钟点和当地的颜色换天色，zone 是 ZonePlan.ZONES 里第几种。夜里车灯照亮四周，lamp_at 是车的位置。
 func show_time(hour: float, zone: int, lamp_at: Vector3) -> void:
+	if held:
+		return
 	_lamp.position = lamp_at + Vector3(0, 4.2, -1.0)
 	_lamp.visible = hour < DayClock.DAWN or hour >= DayClock.DUSK - 0.3
 	# 天色走得慢，不用每帧都改。
