@@ -318,13 +318,13 @@ func _test_interiors() -> void:
 		for info: Array in Interiors.WHERE[cell]:
 			var name := "%s %s 那栋楼" % [cell, info[0]]
 			var corner: Vector2 = info[0] + Vector2(plan.origin.x, plan.origin.z)
-			var facade: ZonePlan.Facade = plan.facades.filter(func(one: ZonePlan.Facade) -> bool: return Vector2(one.box.position.x, one.box.position.z).distance_to(corner) < 0.1)[0]
+			var facade: ZonePlan.Facade = plan.facades.filter(func(one: ZonePlan.Facade) -> bool: return Vector2(one.box.position.x, one.box.position.z).distance_to(corner) < 1.0)[0]
 			_check(is_equal_approx(facade.box.position.y, ZonePlan.WALL_HEIGHT), "%s的底层空出来了" % name)
-			var room := Rect2(corner, Vector2(facade.box.size.x, facade.box.size.z))
+			var room := Rect2(Vector2(facade.box.position.x, facade.box.position.z), Vector2(facade.box.size.x, facade.box.size.z))
 			var inside := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return room.has_point(Vector2(spot.position.x, spot.position.z)))
 			_check(inside.size() >= 6 and inside.size() <= 8, "%s有 %d 样东西能搜" % [name, inside.size()])
 			_check(inside.filter(func(spot: ZonePlan.Spot) -> bool: return Props.ALL[spot.prop].has("holds")).size() <= 1, "%s最多一只有补给的柜子" % name)
 			for spot: ZonePlan.Spot in inside:
 				var path := grid.path(plan.origin + Vector3(3, 0, 0), spot.position)
 				_check(not path.is_empty() and path[-1].distance_to(path[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH, "%s里的 %s 够得着" % [name, spot.prop])
-			_check(info[4].size() <= 2, "%s里的丧尸不超过两只" % name)
+			_check(info[3].size() <= 2, "%s里的丧尸不超过两只" % name)

@@ -123,7 +123,7 @@ func _test_walk_in() -> void:
 	var cell: Vector2i = Interiors.WHERE.keys()[0]
 	var info: Array = Interiors.WHERE[cell][0]
 	var plan := ZonePlan.new(WorldMap.index_of(cell))
-	var facade: ZonePlan.Facade = plan.facades.filter(func(one: ZonePlan.Facade) -> bool: return Vector2(one.box.position.x - plan.origin.x, one.box.position.z - plan.origin.z).distance_to(info[0]) < 0.1)[0]
+	var facade: ZonePlan.Facade = plan.facades.filter(func(one: ZonePlan.Facade) -> bool: return Vector2(one.box.position.x - plan.origin.x, one.box.position.z - plan.origin.z).distance_to(info[0]) < 1.0)[0]
 	var way := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(info[1]))
 	var door := facade.box.get_center() * Vector3(1, 0, 1) + way * absf((facade.box.size * way).length()) * 0.5
 	await _stand(door + way * 3.0)

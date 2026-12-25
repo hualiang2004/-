@@ -141,6 +141,7 @@ class Spot:
 	var loot_seed: int
 	var hidden := "" ## 藏在里面的装饰
 	var fixed := false ## 造第一辆车要用的，拆了不会再长出来
+	var indoor := false ## 在打开了底层的楼里，走近才画
 
 	## 俯视占地，转了角度就取外框。
 	func area() -> Rect2:
@@ -172,6 +173,8 @@ class Roof:
 	var ceiling := WALL_HEIGHT
 	## 四面有墙，是间屋子；加油棚、哨塔、没砌墙的楼不算。
 	var closed := false
+	## 上面还压着楼，从外面看不到，走近才画。
+	var near := false
 
 	## 世界坐标的一点在不在这个顶底下。
 	func covers(at: Vector3) -> bool:
@@ -200,6 +203,11 @@ class Facade:
 	var shops := false ## 底层是铺面
 
 
+## 一栋打开了底层的楼里那些只是看的东西，走近才画。写法和 details 一样。
+class Inside:
+	var parts: Array = []
+
+
 class Foe:
 	var kind: String
 	var position: Vector3
@@ -221,6 +229,7 @@ var roofs: Array[Roof] = []
 var details: Array = []
 ## 进不去的楼的外墙，画法见 Facades。
 var facades: Array[Facade] = []
+var insides: Array[Inside] = []
 ## 土坡，还有长在石壁上、够不着的树：[物件名, 姿势]。山脊挡路，其余的都能走上去。
 var hills: Array[Hill] = []
 var scenery: Array[Array] = []
@@ -356,6 +365,9 @@ func _shift() -> void:
 		block.box.position += origin
 	for part: Array in details:
 		part[0] += origin
+	for inside in insides:
+		for part: Array in inside.parts:
+			part[0] += origin
 	for facade in facades:
 		facade.box.position += origin
 	for thing in scenery:

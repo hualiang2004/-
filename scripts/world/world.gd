@@ -22,6 +22,8 @@ const CITY_EDGE := -56.0
 
 const _SHOW_DISTANCE := 58.0
 const _TALL_DISTANCE := 92.0
+## 楼里的东西离这么近才画，隔着窗子也看得见一些。
+const _INDOOR_DISTANCE := 34.0
 ## 这几种废车走远了换成简版。
 const _CARS: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 const _CAR_NEAR := 20.0
@@ -112,6 +114,8 @@ class Draft:
 	## 能走上去的坡面。
 	var slopes: ConcavePolygonShape3D
 	var roofs: Array[ArrayMesh] = []
+	## 每栋打开了底层的楼里的零碎。
+	var insides: Array[ArrayMesh] = []
 	## 还没有的物件外形，键是 _look_key。
 	var known: Dictionary[String, bool] = {}
 	var looks: Dictionary[String, Mesh] = {}
@@ -301,6 +305,8 @@ static func _prepare(draft: Draft) -> void:
 		draft.walls = Shapes.merge(walls, false)
 	if not trims.is_empty():
 		draft.trims = Shapes.merge(trims, false)
+	for inside in plan.insides:
+		draft.insides.append(Shapes.merge(inside.parts, false))
 	for roof in plan.roofs:
 		draft.roofs.append(Shapes.merge(roof.parts, false))
 	var flat: Array = []
@@ -465,7 +471,14 @@ func _assemble(draft: Draft, budget: float) -> void:
 		for i in plan.roofs.size():
 			var model := Shapes.add_mesh(fresh.body, draft.roofs[i])
 			model.transform = plan.roofs[i].pose
+			if plan.roofs[i].near:
+				model.visibility_range_end = _INDOOR_DISTANCE
+				model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			fresh.roofs.append(model)
+		for inside in draft.insides:
+			var model := Shapes.add_mesh(fresh.body, inside)
+			model.visibility_range_end = _INDOOR_DISTANCE
+			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for title in draft.woods:
 			var woods := MultiMeshInstance3D.new()
 			woods.multimesh = draft.woods[title][0]
@@ -723,7 +736,7 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 		if not _looks.has(key):
 			_looks[key] = Shapes.merge(Props.painted(spot.prop, spot.id))
 		model.mesh = _looks[key]
-		model.visibility_range_end = _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
+		model.visibility_range_end = _INDOOR_DISTANCE if spot.indoor else _TALL_DISTANCE if Props.bounds(spot.prop).size.y > 2.2 else _SHOW_DISTANCE
 		var far := _far_key(spot)
 		if _looks.has(far):
 			# 走远了换成简版。
