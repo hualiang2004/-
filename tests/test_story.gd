@@ -85,7 +85,10 @@ func _do_step(id: String) -> void:
 	if rival in Bosses.missing(state) and not _tried.has(rival):
 		# 主线提到谁就顺路去会一会，打不过先放着。
 		_tried[rival] = true
+		var from := main.car.position
 		await _hunt(rival, 1)
+		# 首领的地盘不一定出要攒的料，打完回原来的地方接着攒。
+		await _travel(from)
 	match id:
 		"blood":
 			for rest in Bosses.missing(state):
@@ -307,7 +310,13 @@ func _gather_for(cost: Dictionary) -> void:
 				await _seconds(9.0)
 				continue
 		var before := main.state.salvaged
-		await _salvage_until(func() -> bool: return missing.call().is_empty() or main.state.salvaged >= before + 40 or _is_full(), _props_with(wanted))
+		# 连背着的一起算够了就回去倒，不用等背包塞满；钢材是炼出来的，炉子要吃的料另外算。
+		var enough := {}
+		for id: String in wanted:
+			if id != "steel":
+				enough[id] = mini(cost.get(id, 0) if id in missing.call() else Factory.RESERVE + 36, build.storage())
+		await _salvage_until(func() -> bool:
+			return main.state.salvaged >= before + 40 or _is_full() or enough.keys().all(func(id: String) -> bool: return build.materials[id] + _carried(id) >= enough[id]), _props_with(wanted))
 		await _drop_off()
 		if main.state.lit.has("grinder"):
 			await _seconds(4.0)
