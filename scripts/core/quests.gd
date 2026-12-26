@@ -12,13 +12,14 @@ const STEPS: Array[Dictionary] = [
 	{"id": "gather", "text": "把屋里的椅子拆了，再去外面捡树枝和石头：走到旁边，按住攻击键"},
 	{"id": "unload", "text": "背着的东西带回家，靠近就会倒进料堆", "at": "bay"},
 	{"id": "bench", "text": "点“成长”，往“木工作台”里投料。做好了点“摆放”，自己挑个地方摆下"},
-	{"id": "stone", "text": "在“成长”里点亮“石斧石镐”，就能砍树了"},
-	{"id": "trees", "text": "想致富先撸树：砍倒 3 棵树，木头带回家"},
+	{"id": "stone", "text": "在“成长”里点亮“石斧”，拿在手上就能砍树"},
+	{"id": "pick", "text": "再点亮“石镐”，石头矿和铁矿要用它敲"},
+	{"id": "trees", "text": "想致富先撸树：点快捷栏拿起斧头，砍倒 3 棵树，木头带回家"},
 	{"id": "fire", "text": "点亮“篝火”，在屋外找个地方摆下，再把床修好，夜里才睡得着"},
 	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
 	{"id": "night", "text": "门封好了，去床边睡到天亮", "at": "straw"},
 	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 14 件"},
-	{"id": "crowbar", "text": "捡铁皮、敲矿石，点亮“铁斧和撬棍”"},
+	{"id": "crowbar", "text": "拿镐子敲铁矿和矿石堆，攒废铁点亮“铁工具”"},
 	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
 	{"id": "wrench", "text": "点亮“扳手”，才拆得动报废车"},
 	{"id": "engine", "text": "沿主街往南，拆黄色轿车里的发动机", "at": "engine"},
@@ -37,7 +38,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "filter", "text": "去烂尾工地找净水滤芯，和林婶换草药", "at": "filter"},
 	{"id": "deliver", "text": "把滤芯送回农场，交给林婶", "at": "lin"},
 	{"id": "sturdy", "text": "用林婶给的钢材把车升到 3 级：加固小屋。升完就能在“成长”里造小拖斗，挂在车后多装东西"},
-	{"id": "power", "text": "熔炉炼钢，点亮“电锯和切割机”，隧道才切得开"},
+	{"id": "power", "text": "熔炉炼钢，点亮“电动工具”，隧道才切得开"},
 	{"id": "van", "text": "去荒野公路的加油站找图纸，把车升到 4 级：面包车", "at": "plan_van"},
 	{"id": "tunnel", "text": "开到采石岭隧道，把堵路的废车切开", "at": "tunnel"},
 	{"id": "lab", "text": "进研究所，把样本和草药放进合成机", "at": "synth"},
@@ -133,7 +134,7 @@ static func big_problem(state: GameState, id: String) -> String:
 		"cooler":
 			return "" if state.build.levels["trailer"] >= 2 and state.build.hitched else "这么大一台，得有一节生活车厢来拉。旧拖车就在农场里"
 		"wreck_fire":
-			return "" if state.lit.has("power") else "车壳要用电锯切，先点亮“电锯和切割机”"
+			return "" if state.lit.has("power") else "车壳要用电锯切，先点亮“电动工具”"
 		"big_gen":
 			return "" if level >= 6 else "要消防车（6 级）才拉得动它"
 		"cooler_pad", "gen_pad":
@@ -156,7 +157,7 @@ static func side_text(state: GameState) -> String:
 
 
 static func _is_done(state: GameState, id: String) -> bool:
-	if state.lit.has(id) and id in ["stone", "board", "crowbar", "wrench", "power"]:
+	if state.lit.has(id) and id in ["stone", "pick", "board", "crowbar", "wrench", "power"]:
 		return true
 	match id:
 		"radio":

@@ -137,7 +137,7 @@ static func _armor_stats(state: GameState, id: String) -> Array:
 
 static func _weapon_stats(state: GameState, id: String) -> Array:
 	var made := sample(id)
-	var held := state.weapon()
+	var held := state.own_weapon()
 	var stats: Array = [
 		["近战", str(roundi(made.melee_damage())), roundi(made.melee_damage() - held.melee_damage())],
 		["够到", "%.1f 米" % made.reach(), snappedf(made.reach() - held.reach(), 0.1)],

@@ -28,14 +28,16 @@ const NODES: Dictionary[String, Dictionary] = {
 	"lab": {"name": "制药台", "line": "shop", "era": 3, "needs": ["circuit"], "icon": "facility:lab",
 		"cost": {"steel": 10, "glass": 24, "electronics": 14}, "gives": "车里能造制药台，自己做急救包"},
 	# ---- 工具 ----
-	"stone": {"name": "石斧石镐", "line": "tool", "era": 0, "needs": ["bench"], "icon": "tool:stone",
-		"cost": {"wood": 4, "stone": 6}, "gives": "能砍树、砸木家具、敲矿石"},
-	"crowbar": {"name": "铁斧和撬棍", "line": "tool", "era": 1, "needs": ["stone"], "icon": "tool:iron",
-		"cost": {"scrap": 10, "wood": 6}, "gives": "砍得快一倍，一棵树多得一半木头；能撬铁皮柜、家电、轮胎"},
+	"stone": {"name": "石斧", "line": "tool", "era": 0, "needs": ["bench"], "icon": "tool:axe1",
+		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上砍树、劈木头家具"},
+	"pick": {"name": "石镐", "line": "tool", "era": 0, "needs": ["stone"], "icon": "tool:pick1",
+		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上敲石头矿、铁矿和碎墙"},
+	"crowbar": {"name": "铁工具", "line": "tool", "era": 1, "needs": ["stone", "pick"], "icon": "tool:crowbar",
+		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐快一倍、多得一半，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
 	"wrench": {"name": "扳手", "line": "tool", "era": 1, "needs": ["crowbar"], "icon": "tool:wrench",
 		"cost": {"scrap": 14, "stone": 6}, "gives": "能拆报废车，卸下发动机和电瓶"},
-	"power": {"name": "电锯和切割机", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:power",
-		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "眨眼放倒一棵树；能拆发电机、钢筋和堵路的废车"},
+	"power": {"name": "电动工具", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:axe3",
+		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "电锯眨眼放倒一棵树，风镐碎矿飞快；切割机能拆发电机、钢筋和堵路的废车"},
 	"drone": {"name": "拾荒无人机", "line": "tool", "era": 3, "needs": ["power", "circuit"], "icon": "facility:drone",
 		"cost": {"steel": 10, "electronics": 24, "plastic": 24}, "gives": "车里能造无人机，自己飞出去捡东西"},
 	# ---- 车 ----
@@ -76,11 +78,21 @@ const CAR_PARTS: Dictionary[String, Dictionary] = {
 ## 没有手推车搬不动的部件。
 const BULKY: Array[String] = ["engine"]
 
-## 工具有几档，每档砍树、敲石头一次得几成材料、动手多快。
-const TIER_NAMES: Array[String] = ["徒手", "石斧石镐", "铁斧和撬棍", "电锯和切割机"]
+## 四件工具，拿在手上才用得了。哪样东西要哪一件见 Props.tool_of()。
+## names、icons、models 按档次排，空的是这一档还没有。升级在原处换，不多占格子。    verb 用它干活怎么说
+## swing 用它干活的招式，见 ActorModel.swing()
+const TOOLS: Dictionary[String, Dictionary] = {
+	"axe": {"names": ["", "石斧", "铁斧", "电锯"], "icons": ["", "tool:axe1", "tool:axe2", "tool:axe3"], "models": ["", "tool_axe_1", "tool_axe_2", "tool_axe_3"], "verb": "砍得动", "swing": "chop_tree"},
+	"pick": {"names": ["", "石镐", "铁镐", "风镐"], "icons": ["", "tool:pick1", "tool:pick2", "tool:pick3"], "models": ["", "tool_pick_1", "tool_pick_2", "tool_pick_3"], "verb": "敲得动", "swing": "mine"},
+	"crowbar": {"names": ["", "", "撬棍", "切割机"], "icons": ["", "", "tool:crowbar", "tool:cutter"], "models": ["", "", "tool_crowbar", "tool_cutter"], "verb": "拆得动", "swing": "pry"},
+	"wrench": {"names": ["", "", "扳手", "扳手"], "icons": ["", "", "tool:wrench", "tool:wrench"], "models": ["", "", "tool_wrench", "tool_wrench"], "verb": "拆得动", "swing": "pry"},
+}
+## 点亮这几个节点，新做好的那件当场拿在手上。
+const MAKES: Dictionary[String, String] = {"stone": "axe", "pick": "pick", "crowbar": "crowbar", "wrench": "wrench"}
+## 每档砍树、敲石头一次得几成材料、动手多快。
 const YIELDS: Array[float] = [1.0, 1.0, 1.5, 2.5]
-const SPEEDS: Array[float] = [1.0, 1.0, 2.0, 5.0]
-## 物件表里的 time 乘上这个，就是用石斧要几秒。
+const SPEEDS: Array[float] = [1.0, 1.0, 2.8, 7.5]
+## 物件表里的 time 乘上这个，就是用石斧、石镐要几秒。
 const _PACE := 2.4
 
 static func title(id: String) -> String:
@@ -92,19 +104,57 @@ static func tier(lit: Dictionary) -> int:
 	return 3 if lit.has("power") else (2 if lit.has("crowbar") else (1 if lit.has("stone") else 0))
 
 
-## 这件东西现在拆不拆得动，拆不动时说要什么。
+## 这件工具现在是第几档，0 是还没有。
+static func tool_level(lit: Dictionary, id: String) -> int:
+	var now := tier(lit)
+	match id:
+		"axe":
+			return now
+		"pick":
+			return now if lit.has("pick") or now >= 2 else 0
+		"crowbar":
+			return now if now >= 2 else 0
+		"wrench":
+			return maxi(2, now) if lit.has("wrench") else 0
+	return 0
+
+
+static func tool_name(state: GameState, id: String) -> String:
+	return TOOLS[id]["names"][tool_level(state.lit, id)]
+
+
+## 拿在手里的样子，给 ActorModel.hold_tool()。
+static func tool_model(lit: Dictionary, id: String) -> String:
+	return TOOLS[id]["models"][tool_level(lit, id)]
+
+
+## 拿它干活用哪一招，三档的机器都是端着一直抵着。
+static func tool_swing(lit: Dictionary, id: String) -> String:
+	return "" if id == "" else ("grind" if tool_level(lit, id) >= 3 and id != "wrench" else TOOLS[id]["swing"])
+
+
+static func tool_icon(state: GameState, id: String) -> String:
+	return TOOLS[id]["icons"][tool_level(state.lit, id)]
+
+
+## 拆这件东西用第几档的家伙。空手就能拆的，跟着手上最好的工具走。
+static func level_for(lit: Dictionary, prop: String) -> int:
+	var id := Props.tool_of(prop)
+	return tier(lit) if id == "" else tool_level(lit, id)
+
+
+## 这件东西现在有没有工具拆得动，没有时说要做什么。手上拿没拿对看 GameState.hand_problem()。
 static func tool_problem(lit: Dictionary, prop: String) -> String:
+	var id := Props.tool_of(prop)
 	var needed: int = Props.TOOL.get(prop, 1)
-	if tier(lit) < needed:
-		return "要%s才拆得动" % TIER_NAMES[needed]
-	if prop in Props.WRENCH and not lit.has("wrench"):
-		return "螺丝锈死了，要一把扳手"
-	return ""
+	if id == "" or tool_level(lit, id) >= needed:
+		return ""
+	return "螺丝锈死了，要一把扳手" if id == "wrench" else "要%s才%s，去“成长”里做" % [TOOLS[id]["names"][needed], TOOLS[id]["verb"]]
 
 
-## 用现在的家伙拆这件东西要几秒。boost 是武器和力气加的倍数。
+## 用现在的家伙拆这件东西要几秒。boost 是力气加的倍数。
 static func salvage_seconds(lit: Dictionary, prop: String, boost: float) -> float:
-	return Props.ALL[prop]["time"] * _PACE / (SPEEDS[tier(lit)] * boost)
+	return Props.ALL[prop]["time"] * _PACE / (SPEEDS[level_for(lit, prop)] * boost)
 
 
 ## 前面的都点亮了没有。
@@ -132,6 +182,8 @@ static func invest(state: GameState, id: String) -> Dictionary:
 	var put := state.build.invest("tech:" + id, info, state.parts)
 	if state.build.project_left("tech:" + id, info).is_empty():
 		light(state, id)
+		if MAKES.has(id):
+			state.hold_tool(MAKES[id])
 	return put
 
 

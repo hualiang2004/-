@@ -3,6 +3,9 @@ extends RefCounted
 ## 每帧把游戏里的情况喂给 Hud：该显示哪些按钮、目标在哪、准星对着什么。只读 Main，不改任何状态。
 ## 想改 HUD 上出现什么字、什么时候出现，改这里；样子在 scenes/ui。
 
+## 丧尸离身子多近算贴上来了，米。
+const _CLOSE := 2.5
+
 var _main: Main
 var _status_left := 0.0
 
@@ -68,6 +71,18 @@ func _show_goal() -> void:
 	_main.hud.set_marker(_main.get_viewport().get_camera_3d(), target, away)
 
 
+## 手上该换成哪一件，按快捷栏的编号写，不用换是空的。prop 是身边要拆的东西。
+## 拿着工具时丧尸贴到身边，先换回武器；还没有武器就算了，工具比拳头强。
+func _wanted(prop: String) -> String:
+	var state := _main.state
+	if state.tool != "" and not state.own_weapon().is_empty() and not _main.player.is_high():
+		var foe := _main.battle.nearest(_main.player.position, _CLOSE, true)
+		if foe != null and foe.hunting:
+			return "weapon:%d" % state.equipped
+	var tool := state.tool_for(prop) if prop != "" else ""
+	return "tool:" + tool if tool != "" else ""
+
+
 ## 准星落在攻击键会打到或砸到的东西上；没有目标就不显示，免得挡着人。
 func _show_walk() -> void:
 	var camera := _main.get_viewport().get_camera_3d()
@@ -83,7 +98,8 @@ func _show_walk() -> void:
 		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
 	if foe != null:
 		aim = foe.chest()
-	_main.hud.show_walk(_main._context_text(), title, ratio, _main._near_car())
+	var wanted := _wanted(_main.world.spot(near).prop if near >= 0 else "")
+	_main.hud.show_walk(_main._context_text(), title, ratio, _main._near_car(), "", BagPanel.item_of(_main.state, wanted) if wanted != "" else null)
 	var seen: bool = aim != null and not camera.is_position_behind(aim)
 	_main.hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
 	var target: Variant = _main._target_position()
@@ -112,4 +128,4 @@ static func _verb(prop: String) -> String:
 		return "捡"
 	if prop in ["tree", "pine", "bush", "log_pile"]:
 		return "砍"
-	return "敲" if prop in ["ore", "bricks", "rubble"] else "拆"
+	return "敲" if Props.VEINS.has(prop) or prop in ["ore", "bricks", "rubble"] else "拆"

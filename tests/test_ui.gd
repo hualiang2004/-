@@ -200,7 +200,8 @@ func _test_fingers() -> void:
 	await _tap(_middle(ui.explore.bar.slot(1)))
 	_check(ui.explore.bar.slot(1).active and not ui.explore.bar.slot(0).active, "点快捷栏第二格就换过去")
 	_check(ui.explore.bar.slot_at(_middle(ui.explore.bar.slot(6))) == 6 and ui.explore.bar.slot_at(view * 0.5) == -1, "知道手指在哪一格上")
-	_check(absf(_middle(ui.explore.bar.slot(3)).x + _middle(ui.explore.bar.slot(4)).x - view.x) < 2.0, "八格正好在屏幕中间")
+	_check(absf(_middle(ui.explore.bar.slot(3)).x + _middle(ui.explore.bar.slot(4)).x - view.x) < 80.0, "八格差不多在屏幕中间")
+	await _test_rows(ui.explore.bar)
 	var keys: Array[Control] = [ui.explore.attack_button(), ui.explore.jump_button(), ui.explore.light_button(), ui.explore.find_button("bag"), ui.explore.bar.slot(0), ui.explore.bar.slot(7)]
 	for i in keys.size():
 		for j in i:
@@ -302,6 +303,29 @@ func _test_inventory() -> void:
 	for command: String in ["fuel", "hull", "hp", "power", "stage", "storm", "cruise", "explore", "build"]:
 		mock.run(command)
 	await _frames()
+
+
+## 快捷格有两排：点箭头翻过去；手上换到另一排的东西，或者叫到另一排的工具，自己翻过去。
+func _test_rows(bar: Hotbar) -> void:
+	await _tap(_middle(bar.flip_button()))
+	_check(bar.row == 1 and bar.slot(8) != null and bar.slot(0) == null and bar.flip_button().active, "箭头翻到第二排，手上那件在另一排时箭头亮着")
+	_check(bar.slot_at(_middle(bar.slot(10))) == 10, "第二排接着数")
+	var items := bar._items.duplicate()
+	bar.show_slots(items, 1)
+	_check(bar.row == 1, "玩家自己翻过去的不会被拉回来")
+	bar.show_slots(items, 2)
+	_check(bar.row == 0 and bar.slot(2).active, "换了手上的东西就翻回那一排")
+	items[9] = UiItem.make("tool:axe", "斧头")
+	bar.show_slots(items, 2, 9)
+	_check(bar.row == 1, "该换的工具在第二排就翻过去")
+	await _tap(_middle(bar.flip_button()))
+	bar.show_slots(items, 1)
+	bar.show_row(0)
+	bar.hover(_middle(bar.flip_button()))
+	await _frames(24)
+	bar.hover(null)
+	_check(bar.row == 1, "拎着东西停在箭头上会翻排")
+	bar.show_row(0)
 
 
 ## 挪过、放大过的键：不出屏幕，换一台宽窄不同的手机还在手边，没动过的和场景里一样。

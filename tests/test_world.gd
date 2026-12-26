@@ -11,6 +11,7 @@ func run() -> void:
 	_test_summits()
 	_test_hills()
 	_test_ground()
+	_test_mines()
 	_test_interiors()
 
 
@@ -355,6 +356,47 @@ func _test_ground() -> void:
 				_check(Ground.swell(at) <= 0.0, "%s 的马路边是平的" % at)
 	_check(sunk.is_empty(), "房子都露在地面上：%s" % [sunk])
 	_check(rolling > 80 * 400 * 0.25, "有起伏的地占了 %d%%" % (rolling * 100 / 32000))
+
+
+## 矿点：该多的地方多，矿石贴着地面、走过去够得着，开局两处离马路近、周围没有丧尸，要铁镐的只在远处。
+func _test_mines() -> void:
+	var total := 0
+	var counts: Dictionary[String, int] = {}
+	for index in WorldMap.count():
+		var plan := ZonePlan.new(index)
+		var cell := WorldMap.cell(index)
+		var land := WorldMap.land(index)
+		var name := "%s %s的矿点" % [cell, WorldMap.title(index)]
+		total += plan.mines.size()
+		if land in ["M", "Q", "X"]:
+			_check(plan.mines.size() == 3, "%s有 %d 片" % [name, plan.mines.size()])
+		elif Summits.WHERE.has(cell):
+			_check(plan.mines.size() >= 2, "%s山脚下有 %d 片" % [name, plan.mines.size()])
+		var veins := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return spot.prop.begins_with("vein_"))
+		var grid := _grid_of(plan)
+		# 从马路或者隔壁几格走过来，山脊两边各有各的来路。
+		var ways: Array = [Vector3(-58, 0, 0), Vector3(58, 0, 0), Vector3(0, 0, -73), Vector3(0, 0, 73)].map(func(edge: Vector3) -> Vector3: return plan.origin + edge)
+		if plan._arms != 0:
+			ways.append(WorldMap.nearest_on_road(plan.origin, index))
+		for mine in plan.mines:
+			var here := veins.filter(func(spot: ZonePlan.Spot) -> bool: return spot.position.distance_to(mine) < 4.5)
+			_check(here.size() >= 3, "%s %s 有 %d 块矿石" % [name, mine, here.size()])
+			_check(WorldMap.road_distance(mine) > WorldMap.ROAD_HALF + 5.0, "%s %s 不挡马路" % [name, mine])
+		for spot: ZonePlan.Spot in veins:
+			counts[spot.prop] = counts.get(spot.prop, 0) + 1
+			_check(plan.mines.any(func(mine: Vector3) -> bool: return mine.distance_to(spot.position) < 4.5), "%s %s 的矿石在矿点里" % [name, spot.position])
+			_check(absf(spot.position.y - plan.height(spot.position)) < 0.05, "%s %s 的矿石站在地上" % [name, spot.position])
+			_check(cell.x >= 4 or spot.prop in ["vein_stone", "vein_iron"], "%s离家近，不放 %s" % [name, spot.prop])
+			_check(not plan.spots.any(func(other: ZonePlan.Spot) -> bool: return other != spot and (other.position.distance_to(spot.position) < 1.5 if other in veins else other.foot().intersects(spot.foot()))), "%s %s 的矿石不和别的东西叠在一起" % [name, spot.position])
+			_check(ways.any(func(start: Vector3) -> bool:
+				var walk := grid.path(grid.way_out(start), spot.position)
+				return not walk.is_empty() and walk[-1].distance_to(walk[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH), "%s %s 的矿石够得着" % [name, spot.position])
+		if cell in [Vector2i(2, 5), Vector2i(2, 4)]:
+			_check(plan.mines.size() == 1 and WorldMap.road_distance(plan.mines[0]) < 32.0, "%s离马路近" % name)
+			_check(veins.any(func(spot: ZonePlan.Spot) -> bool: return spot.prop == "vein_stone"), "%s有石头" % name)
+			for foe in plan.foes:
+				_check(foe.position.distance_to(plan.mines[0]) > 14.0, "%s旁边没有丧尸" % name)
+	_check(total > 110 and counts.size() == 4, "全图 %d 片矿点：%s" % [total, counts])
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。

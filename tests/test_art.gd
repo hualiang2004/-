@@ -13,6 +13,7 @@ func run() -> void:
 	_test_gear()
 	# 开头那一刻场景树还没转起来，人不算在世界里。
 	await tree.process_frame
+	_test_tools()
 	_test_sway()
 	_test_undead()
 	_test_bosses()
@@ -125,6 +126,57 @@ func _test_gear() -> void:
 		problems.append("脱不下来")
 	actor.free()
 	_check(problems.is_empty(), "七件防具都能穿能脱：%s" % [problems])
+
+
+## 九件工具拿得起来，干活时左手扶在工具上，一下接一下不跳帧，停手以后姿势收得回去；矿点敲之前、敲裂、敲碎占地一样大。
+func _test_tools() -> void:
+	var missing: Array[String] = []
+	var loose: Array[String] = []
+	var popped: Array[String] = []
+	var actor := ActorModel.new("hero")
+	tree.root.add_child(actor)
+	for title: String in ["axe_1", "axe_2", "axe_3", "pick_1", "pick_2", "pick_3", "crowbar", "wrench", "cutter"]:
+		if not ResourceLoader.exists(Sculpts.FOLDER.path_join("tool_%s.res" % title)):
+			missing.append(title)
+			continue
+		actor.hold_tool("tool_" + title)
+		var skill: String = "grind" if title in ["axe_3", "pick_3", "cutter"] else {"axe": "chop_tree", "pick": "mine"}.get(title.get_slice("_", 0), "pry")
+		var last: Array[Quaternion] = []
+		var far := 0.0
+		for i in 72:
+			if i % 24 == 0:
+				actor.swing(0.8, skill)
+			actor._skip = 0
+			actor.animate(0.8 / 24, 0.0)
+			if i >= 24:
+				far = maxf(far, actor._skeleton.get_bone_global_pose(ActorModel._HAND[0]).origin.distance_to(Geometry3D.get_closest_point_to_segment(
+						actor._skeleton.get_bone_global_pose(ActorModel._HAND[0]).origin, actor.hand.position, actor.hand.transform * (actor._tool["grip"] as Vector3))))
+				if i % 24 == 0:
+					for bone in actor._turns.size():
+						if rad_to_deg(actor._turns[bone].angle_to(last[bone])) > 25.0:
+							popped.append("%s 第 %d 块骨头" % [title, bone])
+			last = actor._turns.duplicate()
+		# 量的是手腕，离手心本来就有 5 厘米；往后抡到头时左手会松开一点。
+		if far > 0.14:
+			loose.append("%s 差 %.2f 米" % [title, far])
+		for i in 30:
+			actor._skip = 0
+			actor.animate(1.0 / 30, 0.0)
+		if actor._toil > 0.0:
+			popped.append(title + " 停手后没收回来")
+	actor.hold(null)
+	_check(actor._tool.is_empty(), "换回武器时手里不再算拿着工具")
+	actor.free()
+	_check(missing.is_empty(), "工具的模型都在：%s" % [missing])
+	_check(loose.is_empty(), "干活时左手扶在工具上：%s" % [loose])
+	_check(popped.is_empty(), "干活的动作接得上：%s" % [popped])
+	var odd: Array[String] = []
+	for kind: String in ["stone", "iron", "copper", "sulfur"]:
+		for state: String in ["", "_b", "_c"]:
+			var size := Sculpts.mesh("ore_%s%s" % [kind, state]).get_aabb().size
+			if maxf(size.x, size.z) > 1.9 or minf(size.x, size.z) < 1.0 or size.y > 1.6:
+				odd.append("%s%s %s" % [kind, state, size])
+	_check(odd.is_empty(), "矿点大小合适：%s" % [odd])
 
 
 ## 主角的惯性：起步往前倾，头发会甩但甩不过头，站着不动时脚不离地，跳起来有腾空和落地，传送和变丧尸不会甩飞。

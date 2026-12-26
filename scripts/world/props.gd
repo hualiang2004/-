@@ -209,6 +209,14 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(-0.10, 0.60, 0.26), Vector3(0.22, 0.30, 0.22), _S.WATER, _S.CONE, Vector3(24, 0, 10)],
 			[Vector3(0.22, 0.52, 0.30), Vector3(0.18, 0.34, 0.18), _S.WATER, _S.CONE, Vector3(20, 0, -26)],
 			[Vector3(-0.46, 0.50, 0.20), Vector3(0.16, 0.26, 0.16), _S.WATER, _S.CONE, Vector3(18, 0, 34)]]},
+	"vein_stone": {"name": "石头矿", "time": 3.0, "noise": 14, "cost": {"stone": 8}, "comps": ["brick"],
+		"parts": [[Vector3(-0.043, 0.555, -0.020), Vector3(1.789, 1.311, 1.411), Color.WHITE, "ore_stone"]]},
+	"vein_iron": {"name": "铁矿", "time": 3.4, "noise": 14, "cost": {"scrap": 5, "stone": 2}, "comps": [],
+		"parts": [[Vector3(0.006, 0.610, -0.005), Vector3(1.705, 1.420, 1.459), Color.WHITE, "ore_iron"]]},
+	"vein_copper": {"name": "铜矿", "time": 3.8, "noise": 14, "cost": {"parts": 2, "electronics": 1, "stone": 2}, "comps": [],
+		"parts": [[Vector3(-0.052, 0.559, 0.064), Vector3(1.788, 1.318, 1.382), Color.WHITE, "ore_copper"]]},
+	"vein_sulfur": {"name": "硫磺矿", "time": 3.8, "noise": 14, "cost": {"stone": 2}, "comps": [], "holds": ["ammo", "ammo", "ammo"],
+		"parts": [[Vector3(-0.059, 0.561, 0.033), Vector3(1.834, 1.322, 1.410), Color.WHITE, "ore_sulfur"]]},
 	"rubble": {"name": "塌墙碎块", "time": 2.4, "noise": 14, "cost": {"scrap": 4, "stone": 3}, "comps": ["brick"],
 		"parts": [[Vector3(-0.30, 0.26, 0.05), Vector3(1.10, 0.40, 0.70), _S.CONCRETE, _S.SLAB, Vector3(10, 24, -16)],
 			[Vector3(0.42, 0.22, -0.18), Vector3(0.80, 0.42, 0.62), _S.BRICK, _S.SLAB, Vector3(-12, -30, 12)],
@@ -334,17 +342,22 @@ const ALL: Dictionary[String, Dictionary] = {
 }
 
 ## 地里长的、地上捡的：不用分解机，倒进料堆就是材料，工具越好一次得的越多。
-const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "rubble", "log_pile", "bricks"]
-## 要第几档工具才拆得动，没写的是 1（石斧石镐）。0 徒手，2 铁斧和撬棍，3 电锯和切割机。
+const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "rubble", "log_pile", "bricks", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
+## 要第几档工具才拆得动，没写的是 1（石头做的）。0 徒手，2 铁的，3 电动的。
 const TOOL: Dictionary[String, int] = {
 	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,
 	"tomatoes": 0, "pumpkins": 0, "potatoes": 0, "mailbox": 0, "fan": 0,
 	"locker": 2, "fridge": 2, "stove": 2, "washer": 2, "vending": 2, "dumpster": 2, "toolbox": 2, "tires": 2, "gas_pump": 2,
-	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 1, "scrap_pile": 2,
+	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 0, "scrap_pile": 2,
 	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,
 	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3,
+	"vein_copper": 2, "vein_sulfur": 2,
 }
-## 光有撬棍不行，还要一把扳手。
+## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
+const VEINS: Dictionary[String, String] = {"vein_stone": "ore_stone", "vein_iron": "ore_iron", "vein_copper": "ore_copper", "vein_sulfur": "ore_sulfur"}
+## 要用镐子敲的，油桶是凿开，路牌是刨出来。
+const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant", "barrel", "stop_sign"]
+## 要用扳手拆的。
 const WRENCH: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 
 ## 补给种类。
@@ -357,7 +370,7 @@ const _AMOUNTS: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 1, "
 const _CHANCES: Dictionary[String, float] = {"food": 0.6, "medkit": 0.45, "serum": 0.5, "ammo": 0.55, "fuel": 0.7}
 
 ## 太重，开车撞不动，除非车头装了防撞刺。
-const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile"]
+const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
 ## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
 const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 
@@ -399,6 +412,16 @@ static func bounds(id: String) -> AABB:
 			first = false
 		_bounds[id] = box
 	return _bounds[id]
+
+
+## 要拿哪件工具拆，编号见 Tech.TOOLS；空的是徒手就行。没点名的：铁的用撬棍，木头和布的用斧头。
+static func tool_of(prop: String) -> String:
+	var needed: int = TOOL.get(prop, 1)
+	if needed == 0:
+		return ""
+	if prop in WRENCH:
+		return "wrench"
+	return "pick" if prop in MINED else ("crowbar" if needed >= 2 else "axe")
 
 
 ## 里面装着什么。同一个种子结果固定，读档重来不会变。

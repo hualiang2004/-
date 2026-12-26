@@ -12,6 +12,8 @@ signal store_all_requested(category: String)
 signal keys_changed
 
 const _TOAST_SECONDS := 3.6
+## 感染到这么多就提醒打血清。
+const _SICK := 70.0
 const _TOAST_Y := 268.0
 const _ALERT_Y := 158.0
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
@@ -60,7 +62,7 @@ var _stick := StickArea.new()
 ## “停车搜刮”和“车内管理”现在代表哪个操作。
 var _parking_id := ""
 var _cabin_id := ""
-## 浮动按钮现在代表什么：context 上车、对话；attack 按住拆东西。
+## 浮动按钮现在代表什么：context 上车、对话；attack 按住拆东西；tool:axe、weapon:0 这样的是换成那一件。
 var _interact_id := ""
 var _held_interact := ""
 var _can_upgrade := true
@@ -74,6 +76,7 @@ var _tracked := ""
 var _siting := ""
 ## 快捷栏现在放着什么，按编号找按钮时用。
 var _quick_keys: Array[String] = []
+var _called_tool := ""
 ## 人正在操作哪座炮台，空的是没有。
 var _gun_slot := ""
 var _camp_text := ""
@@ -171,8 +174,8 @@ func _connect_ui() -> void:
 	ui.explore.flashlight_toggled.connect(flashlight_toggled.emit)
 	ui.explore.interact_changed.connect(func(on: bool) -> void:
 		_held_interact = _interact_id if on else ""
-		if on and _interact_id == "context":
-			action_pressed.emit("context"))
+		if on and _interact_id != "attack":
+			action_pressed.emit(_interact_id))
 	ui.inventory_popup.transfer_requested.connect(transfer_requested.emit)
 	ui.inventory_popup.store_all_requested.connect(store_all_requested.emit)
 	for hud: HudBase in [ui.cruise, ui.explore, ui.build]:
@@ -330,15 +333,24 @@ func show_status(state: GameState, stats: String) -> void:
 	data.weapon_note = str(state.supplies["ammo"]) if weapon.is_gun() or _gun_slot != "" else ""
 	if _gun_slot != "":
 		data.weapon_icon = Icons.icon("mount:" + state.build.mounted[_gun_slot])
+	elif state.tool != "" and not state.is_zombie:
+		data.weapon_icon = Icons.icon(Tech.tool_icon(state, state.tool))
+		data.weapon_note = ""
 	state.quick.refresh(state)
 	if state.quick.left_out and ui.explore.is_visible_in_tree():
 		state.quick.left_out = false
-		show_toast("武器格满了，新武器在背包里，点“拿在手上”就进快捷栏")
+		show_toast("快捷栏满了，新武器在背包里，点“拿在手上”就放进去")
 	_quick_keys.assign(range(QuickBar.SIZE).map(func(i: int) -> String: return state.quick.key(state, i)))
 	var items := BagPanel.quick_items(state)
 	if ui.build.siting:
 		ui.build.bar.show_slots(items, _quick_keys.find(_siting))
-	ui.explore.bar.show_slots(items, -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find("weapon:%d" % state.equipped))
+	var held := "tool:" + state.tool if state.tool != "" else "weapon:%d" % state.equipped
+	ui.explore.bar.show_slots(items, -1 if _gun_slot != "" or state.is_zombie else _quick_keys.find(held), _quick_keys.find(_called_tool if _called_tool != "" else _called_cure(state)))
+
+
+## 变成丧尸或者快要变了，手上又有血清，就让那一格闪，在第二排也翻过来。
+static func _called_cure(state: GameState) -> String:
+	return "supply:serum" if state.supplies["serum"] > 0 and (state.is_zombie or state.infection >= _SICK) else ""
 
 
 ## 左上角的“正在攒”：最近投过料的那样，投满了就换成差得最少的。车辆的下一级和工坊的节点都算。只列还没投满的料，最多三样。
@@ -434,12 +446,17 @@ func set_route(progress: float, kind: UiData.Poi, title := "", distance := 0.0, 
 
 ## 下车以后。context 是上车、对话这类按一下的操作，target 是攻击键会做什么，例如“砍松树”，ratio 是砸了几成。
 ## 浮动按钮先给 context，没有才是“拆某某”，按住它和按住攻击键一样。gun_slot 是人正操作的炮台，这时跳换成“换炮台”。
-func show_walk(context: String, target: String, ratio: float, can_drive: bool, gun_slot := "") -> void:
+## tool 是拆它该拿、现在没拿在手上的工具，浮动按钮就变成“换斧头”，快捷栏里那一格也闪。
+func show_walk(context: String, target: String, ratio: float, can_drive: bool, gun_slot := "", tool: UiItem = null) -> void:
 	_gun_slot = gun_slot
 	ui.state.switch_mode(UIStateManager.Mode.EXPLORE)
-	_interact_id = "context" if context != "" else "attack"
+	_called_tool = tool.id if context == "" and tool != null else ""
+	_interact_id = "context" if context != "" else ("attack" if _called_tool == "" else _called_tool)
 	salvage_ratio = ratio
-	ui.explore.set_interact(context if context != "" else target, ratio, context == "")
+	if _called_tool != "":
+		ui.explore.set_interact("换" + (tool.title if tool.title != "" else "武器"), 0.0, false, tool.icon)
+	else:
+		ui.explore.set_interact(context if context != "" else target, ratio, context == "")
 	ui.explore.set_gunning(gun_slot != "")
 	var actions: Array[UiAction] = []
 	if can_drive:

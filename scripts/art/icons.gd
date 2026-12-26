@@ -126,6 +126,10 @@ static func parts_of(key: String) -> Array:
 					for part in Tech.CAR_PARTS:
 						all.append_array(Car.frame_parts(part))
 					return all
+				"axe1", "axe2", "axe3", "pick1", "pick2", "pick3":
+					return [Sculpts.part("tool_%s_%s" % [id.left(-1), id.right(1)])]
+				"crowbar", "wrench", "cutter":
+					return [Sculpts.part("tool_" + id)]
 			return _TOOL_ICONS[id]
 		"material":
 			return _MATERIAL_ICONS[id]
@@ -138,26 +142,7 @@ static func parts_of(key: String) -> Array:
 
 ## 空的在 parts_of 里现拼。
 const _TOOL_ICONS: Dictionary[String, Array] = {
-	"stone": [
-		[Vector3(0, 0.45, 0), Vector3(0.09, 1.10, 0.09), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, -25)],
-		[Vector3(0.30, 0.92, 0), Vector3(0.52, 0.34, 0.16), Shapes.ROCK, Shapes.BALL, Vector3(0, 0, -25)],
-		[Vector3(0.20, 0.84, 0), Vector3(0.20, 0.12, 0.18), Shapes.CLOTH, Shapes.BOX, Vector3(0, 0, -25)]],
-	"iron": [
-		[Vector3(-0.10, 0.45, 0), Vector3(0.09, 1.10, 0.09), Shapes.DARK_WOOD, Shapes.ROD, Vector3(0, 0, -25)],
-		[Vector3(0.20, 0.92, 0), Vector3(0.50, 0.36, 0.10), Shapes.STEEL, Shapes.WEDGE, Vector3(0, 0, -115)],
-		[Vector3(0.42, 0.40, 0.12), Vector3(0.08, 1.05, 0.08), Shapes.DARK_STEEL, Shapes.ROD, Vector3(0, 0, 28)],
-		[Vector3(0.22, 0.90, 0.12), Vector3(0.24, 0.08, 0.08), Shapes.DARK_STEEL, Shapes.BOX, Vector3(0, 0, 10)]],
-	"wrench": [
-		[Vector3(0, 0.40, 0), Vector3(0.15, 0.90, 0.10), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -30)],
-		[Vector3(0.36, 0.92, 0), Vector3(0.16, 0.34, 0.12), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, 0)],
-		[Vector3(0.12, 0.92, 0), Vector3(0.16, 0.34, 0.12), Shapes.STEEL, Shapes.BOX, Vector3(0, 0, -60)],
-		[Vector3(-0.22, 0.02, 0), Vector3(0.30, 0.30, 0.12), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)]],
-	"power": [
-		[Vector3(-0.30, 0.40, 0), Vector3(0.62, 0.44, 0.34), Shapes.ORANGE, Shapes.ROUND],
-		[Vector3(-0.30, 0.70, 0), Vector3(0.50, 0.08, 0.10), Shapes.BLACK, Shapes.ROUND],
-		[Vector3(0.45, 0.38, 0), Vector3(1.00, 0.20, 0.06), Shapes.STEEL],
-		[Vector3(0.45, 0.49, 0), Vector3(1.02, 0.05, 0.08), Shapes.BLACK],
-		[Vector3(0.45, 0.27, 0), Vector3(1.02, 0.05, 0.08), Shapes.BLACK]],
+	"axe1": [], "axe2": [], "axe3": [], "pick1": [], "pick2": [], "pick3": [], "crowbar": [], "wrench": [], "cutter": [],
 	"spear": [
 		[Vector3(0, 0.5, 0), Vector3(0.08, 1.50, 0.08), Shapes.WOOD, Shapes.ROD, Vector3(0, 0, -35)],
 		[Vector3(0.52, 1.24, 0), Vector3(0.20, 0.42, 0.10), Shapes.ROCK, Shapes.CONE, Vector3(0, 0, -35)],

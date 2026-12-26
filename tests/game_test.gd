@@ -162,6 +162,26 @@ func _push_stick(direction: Vector3) -> void:
 	_drag(0, STICK + Vector2(0, -TouchControls.STICK_RADIUS), Vector2.ZERO)
 
 
+## 拆 prop 之前换上该拿的工具，没做出来就不换。
+func _take_tool(prop: String) -> void:
+	var wanted := main.state.tool_for(prop)
+	if wanted != "":
+		main._on_action("tool:" + wanted)
+
+
+## 那样东西在另一排的话，点箭头翻过去。
+func _reveal(key: String) -> void:
+	var bar := main.hud.ui.explore.bar
+	if bar.slot(main.state.quick.find(main.state, key)) == null:
+		await _tap(bar.flip_button())
+
+
+## 放下工具，换回配着的武器。
+func _take_weapon() -> void:
+	if main.state.tool != "" and main.state.equipped >= 0:
+		main._use_slot("weapon:%d" % main.state.equipped)
+
+
 func _hold_attack(on: bool) -> void:
 	if on and not main.hud.is_attacking():
 		_press(1, main.hud.button("attack").get_global_rect().get_center())

@@ -1,13 +1,20 @@
 class_name QuickBar
 extends RefCounted
-## 屏幕底部那排快捷格。每格记着一样东西：武器记的是那把武器本身，别的记编号，例如 supply:medkit、kit:home:bench（kit: 后面的写法见 CarBuild.packed()）。
+## 屏幕底部的快捷格，两排，一次露出一排。每格记着一样东西：武器记的是那把武器本身，别的记编号，
+## 例如 tool:axe、supply:medkit、kit:home:bench（kit: 后面的写法见 CarBuild.packed()）。
 ## 新得到的东西自己进空格；玩家拿掉过的不会再自己跑回来。
 
-const SIZE := 8
+## 一排几格。
+const ROW := 8
+const SIZE := ROW * 2
 
-## 新东西先往哪几格放。武器只占左边四格，右边留给药、吃的和能摆的东西，免得捡几把武器就塞满了。
+## 新东西先往哪几格放。第一排是出门最常用的：两把武器、四件工具、急救包和食物。
+## 多的武器和等着摆的东西去第二排；第五、第六格在撬棍和扳手做出来以前先借给等着摆的。
 const _HOMES: Dictionary[String, Array] = {
-	"weapon": [0, 1, 2, 3], "supply:medkit": [4], "supply:food": [5], "supply": [7, 6, 3], "kit": [6, 7]}
+	"weapon": [0, 1, 8, 9, 10, 11], "tool:axe": [2], "tool:pick": [3], "tool:crowbar": [4], "tool:wrench": [5],
+	"supply:medkit": [6], "supply:food": [7], "supply": [15, 14, 13, 12], "kit": [5, 4, 12, 13, 14, 15]}
+## 工具自己的那格被占了，就在第一排照这个先后另找一格。
+const _TOOL_ROW: Array[int] = [5, 4, 7, 6, 3, 2, 1, 0]
 const _SUPPLIES: Array[String] = ["supply:medkit", "supply:food", "supply:serum"]
 
 var _slots: Array = []
@@ -46,7 +53,7 @@ func first_empty() -> int:
 
 ## 哪些东西能放进快捷栏。
 static func fits(wanted: String) -> bool:
-	return wanted.begins_with("weapon:") or wanted in _SUPPLIES or wanted.begins_with("kit:")
+	return wanted.begins_with("weapon:") or wanted.begins_with("tool:") or wanted in _SUPPLIES or wanted.begins_with("kit:")
 
 
 ## 手上有几份。
@@ -55,6 +62,8 @@ static func count(state: GameState, wanted: String) -> int:
 	match wanted.get_slice(":", 0):
 		"weapon":
 			return 1 if int(id) < state.weapons.size() else 0
+		"tool":
+			return 1 if state.has_tool(id) else 0
 		"supply":
 			return state.supplies.get(id, 0)
 		"kit":
@@ -83,7 +92,7 @@ func clear(state: GameState, index: int) -> void:
 
 
 ## 手上换成了 state.equipped 这把，before 是刚才手上那把的编号。快捷栏里没有它就补进去：
-## 先用左边四格里的空格，再顶掉自己排进来的武器（先顶刚才那把），再用右边留给摆设的空格。
+## 先用第一排武器格里的空格，再顶掉那里自己排进来的武器（先顶刚才那把，它挪去第二排），再用第二排的空格。
 ## 玩家亲手放的格子一个都不动。实在没地方返回 false。
 func take_up(state: GameState, before: String) -> bool:
 	var held := "weapon:%d" % state.equipped
@@ -91,18 +100,52 @@ func take_up(state: GameState, before: String) -> bool:
 		return true
 	var homes: Array = _HOMES["weapon"]
 	var free := func(i: int) -> bool: return key(state, i) == ""
+	var near := func(i: int) -> bool: return i < ROW
 	var spare := homes.filter(func(i: int) -> bool: return _slots[i] is Weapon and not _mine.has(_slots[i]))
 	spare.reverse()
 	var last := find(state, before)
 	if last in spare:
 		spare.push_front(last)
-	var choices := homes.filter(free) + spare + _HOMES["kit"].filter(free)
+	var empty := homes.filter(free) + range(ROW, SIZE).filter(free)
+	var choices := empty.filter(near) + spare.filter(near) + empty + spare
 	if choices.is_empty():
 		return false
+	_move_aside(state, choices[0])
 	_slots[choices[0]] = _thing(state, held)
 	_noted[_slots[choices[0]]] = true
 	left_out = false
 	return true
+
+
+## 把第一排这一格腾出来：武器挪到第二排的空格，等着摆的回去重新排队。
+func _move_aside(state: GameState, index: int) -> void:
+	var thing: Variant = _slots[index]
+	_slots[index] = null
+	if thing is Weapon:
+		for i in range(ROW, SIZE):
+			if _slots[i] == null:
+				_slots[i] = thing
+				return
+	elif thing != null:
+		_noted[thing] = false
+
+
+## 新做的工具尽量进第一排：先用自己的格子，再找空格，都满了才请自己排进来的摆设和武器让位。
+## 玩家亲手放的和手上那把不动。
+func _welcome_tool(state: GameState, wanted: String) -> void:
+	if _noted.get(wanted, false):
+		return
+	var free := func(i: int) -> bool: return _slots[i] == null
+	var borrowed := func(i: int) -> bool: return _slots[i] is String and _slots[i].begins_with("kit:") and not _mine.has(_slots[i])
+	var spare := func(i: int) -> bool: return _slots[i] is Weapon and _slots[i] != state.weapon() and not _mine.has(_slots[i])
+	var own: Array = _HOMES[wanted]
+	var choices := own.filter(free) + own.filter(borrowed) + _TOOL_ROW.filter(free) + _TOOL_ROW.filter(borrowed) + _TOOL_ROW.filter(spare) + range(ROW, SIZE).filter(free)
+	if choices.is_empty():
+		return
+	var index: int = choices[0]
+	_move_aside(state, index)
+	_slots[index] = wanted
+	_noted[wanted] = true
 
 
 ## 跟着背包走：没了的从格子里拿掉，新来的找个空格。药和吃的用完了格子留着，变暗。
@@ -120,6 +163,9 @@ func refresh(state: GameState) -> void:
 	# 手上那把先挑格子，读旧存档时它就在最左边。
 	if state.equipped >= 0:
 		_welcome(state, "weapon:%d" % state.equipped, "weapon")
+	for id: String in Tech.TOOLS:
+		if state.has_tool(id):
+			_welcome_tool(state, "tool:" + id)
 	for i in state.weapons.size():
 		_welcome(state, "weapon:%d" % i, "weapon")
 	for id in _SUPPLIES:
@@ -134,7 +180,7 @@ func refresh(state: GameState) -> void:
 
 func _welcome(state: GameState, wanted: String, home: String) -> void:
 	var thing: Variant = _thing(state, wanted)
-	if _noted.get(thing, false):
+	if _noted.get(thing, false) or thing in _slots:
 		return
 	_noted[thing] = home != "kit"
 	for index: int in _HOMES[home]:
