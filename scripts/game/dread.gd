@@ -216,11 +216,11 @@ func _run_eyes(delta: float) -> void:
 			pair["blink"] -= delta
 			if pair["blink"] < -0.14:
 				pair["blink"] = randf_range(1.2, 5.0)
-			# 按真实大小，三十米外不到两个像素，远了就画大些。
+			# 按真实大小，三十米外不到两个像素，远了就画大些，两只眼的间距跟着放，不然糊成一团。
 			size = open * maxf(1.0, way.length() / _EYES_REAL) if pair["blink"] >= 0.0 else 0.0
 			pose = Transform3D(Basis.looking_at(way.normalized()), pair["at"] + Vector3.UP * sin(_eyes_shown + pair["phase"] + Time.get_ticks_msec() * 0.0015) * 0.05)
 		for side in 2:
-			_eyes.multimesh.set_instance_transform(i * 2 + side, pose.translated_local(Vector3(-0.09 + side * 0.18, 0, 0) * big).scaled_local(Vector3.ONE * maxf(size * big, 0.001)))
+			_eyes.multimesh.set_instance_transform(i * 2 + side, pose.translated_local(Vector3(-0.09 + side * 0.18, 0, 0) * maxf(size, 1.0) * big).scaled_local(Vector3.ONE * maxf(size * big, 0.001)))
 
 
 # ---- 跑近了 ----
