@@ -170,6 +170,40 @@ func _test_bosses() -> void:
 	state.siege = false
 
 
+## 第 5 到 7 夜各换一种来法。
+func _test_night_kinds() -> void:
+	var state := _settled()
+	state.build.car_level = 5
+	var kinds: Array[String] = []
+	for threat in 6:
+		state.threat = threat
+		kinds.append(state.night_kind())
+	_check(kinds == ["", "", "both", "guns", "heavy", ""], "第 5 到 7 夜各有来法，别的夜照旧：%s" % [kinds])
+	var come := func() -> Array:
+		var waves := state.night_waves()
+		return range(waves.size()).map(func(i: int) -> Array[String]: return Foes.wave(state.danger(), i, waves[i], false, false, state.night_kind()))
+	state.threat = 2
+	var both: Array = come.call()
+	_check(both.map(func(wave: Array) -> int: return wave.size()) == [2, 4, 4], "两头夹：%s" % [both])
+	var all: Array = both[0] + both[1] + both[2]
+	_check(all.count("fat") == 1 and both[2][-1] == "fat" and not "riot" in all, "两头夹只在最后压一只胖子")
+	state.threat = 3
+	var guns: Array = come.call()
+	_check(guns.map(func(wave: Array) -> int: return wave.size()) == [2, 4, 5], "堵炮台：%s" % [guns])
+	_check(guns.all(func(wave: Array) -> bool: return range(wave.size()).all(func(i: int) -> bool: return (wave[i] == "spitter") == (i % 3 == 0))), "每三只里第一只是吐酸者")
+	state.threat = 4
+	_check(come.call() == [["fat"], ["fat", "worker"], ["brute", "fat"]], "大个子：%s" % [come.call()])
+	state.wreck_car()
+	_check(state.night_kind() == "heavy" and come.call() == [["fat"], ["fat", "worker"], ["brute"]], "输了重来还是大个子，最后只来巨尸：%s" % [come.call()])
+	var loaded := GameState.from_dict(_through_json(state.to_dict()))
+	_check(loaded.night_kind() == "heavy" and loaded.night_waves() == state.night_waves(), "存档读回来，来法不变")
+	state.beaten = 0
+	state.build.car_level = 3
+	_check(not "brute" in come.call()[2] and "fat" in come.call()[2], "车不到 4 级，巨尸换成胖子")
+	state.siege = true
+	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
+
+
 ## 越强的丧尸越耐打，掉的晶体越好；夜越深来的越多越杂。
 func _test_foes() -> void:
 	var random := RandomNumberGenerator.new()
@@ -194,6 +228,7 @@ func _test_foes() -> void:
 	var hats := range(3).map(func(wave: int) -> int: return Foes.wave(0, wave, 4, false).count("worker"))
 	_check(hats.max() <= 2 and hats.max() > 0, "头一回守车，一波最多两只安全帽：%s" % [hats])
 	_check(Quests.index_of("camp") < Quests.index_of("defend"), "先造护栏再守夜")
+	_test_night_kinds()
 	var state := _settled()
 	var first := state.night_waves()
 	state.threat = 6

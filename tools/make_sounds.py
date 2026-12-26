@@ -112,6 +112,8 @@ def main():
     plucks = [(1.0, 440), (3.0, 523.3), (5.5, 392), (7.0, 440), (9.0, 349.2), (11.0, 440), (13.0, 392), (14.5, 370)]
     music = pad * 0.3 + place(16.0, [(a, tone(1.4, f) * decay(1.4, 3.5)) for a, f in plucks]) * 0.9
     save("music", music, 0.4)
+    # 巨尸很慢很重的一脚：地面闷响，带一点碎石。
+    save("stomp", place(0.8, [(0, tone(0.7, 62, 30) * decay(0.7, 7) * 1.6), (0, smooth(noise(0.3), 30) * decay(0.3, 16) * 2.0), (0.06, smooth(noise(0.4), 6) * decay(0.4, 14) * 0.25)]), 0.85)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ func _ready() -> void:
 	_camera.near = 0.15
 	_camera.far = 230.0
 	battle.car_struck.connect(func(_at: Vector3, strength: float) -> void: shake(0.5 * strength))
+	battle.stomped.connect(func(strength: float) -> void: shake(0.3 * strength))
 
 
 func start(gun: String) -> void:

@@ -9,7 +9,7 @@ func run() -> void:
 	for test: Callable in [_test_bare_hands, _test_tree, _test_place_home, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
 			_settle, _test_first_steps, _test_two_fingers, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
-			_test_wrecked, _test_night, _test_dread, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
+			_test_wrecked, _test_night, _test_dread, _test_night_kinds, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
 		main.state.clock.hour = 8.0
@@ -1549,6 +1549,103 @@ func _test_night() -> void:
 	await _close_dialogs()
 	main.battle.clear()
 	await _enter_car()
+
+
+## 第 5 到 7 夜的来法：两边夹、酸堵炮台、大个子的脚步，都不弹字。
+func _test_night_kinds() -> void:
+	var state := main.state
+	var before := [state.threat, state.build.car_level, state.clock.day, state.car_health]
+	await _park_at(WorldMap.origin(WorldMap.zone_index(0)))
+	state.build.car_level = 5
+	var guns := state.build.mounted.duplicate()
+
+	state.build.mounted.clear()
+	await _start_kind(2)
+	_check(await _wait_for(func() -> bool: return main.dread._eyes.visible, 30.0), "两头夹：眼睛亮了")
+	var side := main.battle.wave_side(1)
+	var near := func(at: Vector3, way: float) -> bool:
+		var gap := at - main.car.position
+		return absf(angle_difference(atan2(gap.z, gap.x), way)) < 1.0
+	var here := main.dread._pairs.filter(func(pair: Dictionary) -> bool: return near.call(pair["at"], side)).size()
+	_check(here * 2 == main.dread._pairs.size() - main.dread._pairs.size() % 2 or here * 2 == main.dread._pairs.size() + 1, "眼睛一半在这边、一半在对面：%d / %d" % [here, main.dread._pairs.size()])
+	_check(await _wait_for(func() -> bool: return state.waves_done == 2 and main.battle._to_spawn.is_empty(), 40.0), "两头夹：来了")
+	var came := main.battle.foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("wave"))
+	var ours := came.filter(func(foe: Zombie) -> bool: return near.call(foe.position, side)).size()
+	var theirs := came.filter(func(foe: Zombie) -> bool: return near.call(foe.position, side + PI)).size()
+	_check(came.size() >= 4 and ours >= 2 and theirs >= 2, "两边各来一半：%d 和 %d，一共 %d" % [ours, theirs, came.size()])
+	state.build.mounted = guns
+
+	await _start_kind(3)
+	var slot: String = state.build.armed_slots()[0]
+	var head := main.car.turret(slot)
+	var spitter := main.battle._spawn("spitter", main.car.position + main.car.basis.x * 8.0)
+	spitter.stunned = 60.0
+	var edge := main.car.nearest_point(head.global_position + main.car.basis.x * 6.0)
+	main.battle.spit(spitter, edge, 1.0)
+	await _seconds(1.0)
+	_check(not main.battle.is_jammed(slot), "路过的吐酸者堵不住炮台")
+	spitter.set_meta("sticky", true)
+	main.battle.spit(spitter, edge, 1.0)
+	await _seconds(1.2)
+	var stuck := state.build.armed_slots().filter(main.battle.is_jammed)
+	_check(stuck.size() == 1 and not main.battle.gun_ready(stuck[0]), "酸落在车边，最近的一座炮台哑火：%s" % [stuck])
+	if not stuck.is_empty():
+		head = main.car.turret(stuck[0])
+		_check(head.rotation.x < -0.3 and main.dread._jams.has(stuck[0]), "炮头垂下来冒烟：%.2f %s" % [head.rotation.x, main.dread._jams.keys()])
+		main.battle.spit(spitter, edge, 1.0)
+		await _seconds(1.0)
+		_check(main.battle._jam_left[stuck[0]] <= Battle._JAM_SECONDS, "再挨一口不往上加")
+		await _seconds(5.0)
+		_check(not main.battle.is_jammed(stuck[0]) and absf(head.rotation.x) < 0.05 and main.dread._jams.is_empty(), "过几秒通了，炮头弹回来：%.2f" % head.rotation.x)
+	main.battle.spit(spitter, edge, 1.0)
+	await _seconds(1.0)
+	main.battle.end_night()
+	_check(state.build.armed_slots().all(func(gun: String) -> bool: return not main.battle.is_jammed(gun)), "天亮了炮台都通")
+
+	state.build.mounted.clear()
+	await _start_kind(4)
+	_check(await _wait_for(func() -> bool: return main.dread._eyes.visible, 30.0), "大个子：眼睛亮了")
+	_check(main.dread._pairs.size() == 1 and main.dread._pairs[0]["at"].y > main.car.position.y + 2.0 and not main.dread._cues.has("howl"), "只有一双又高又大的眼睛，不嚎")
+	var steps := [0]
+	var count := func(_strength: float) -> void: steps[0] += 1
+	main.battle.stomped.connect(count)
+	var brute := main.battle._spawn("brute", main.car.position + main.car.basis.x * 9.0)
+	brute.alert()
+	await _seconds(3.0)
+	main.battle.stomped.disconnect(count)
+	_check(steps[0] >= 2, "巨尸走近，一脚一脚地震：%d 下" % steps[0])
+	state.build.mounted = guns
+
+	main.battle.clear()
+	main.battle.end_night()
+	state.threat = before[0]
+	state.build.car_level = before[1]
+	state.clock.day = before[2]
+	state.car_health = before[3]
+	state.waves_done = 0
+	state.health = 100.0
+
+
+func _wait_for(done: Callable, seconds: float) -> bool:
+	var end := clock + seconds
+	while clock < end and not done.call():
+		await _frame()
+	return done.call()
+
+
+## 从 threat 那一夜第二波来之前半分钟开始。
+func _start_kind(threat: int) -> void:
+	main.battle.clear()
+	main.battle.end_night()
+	main.dread.reset()
+	main.state.clock.day = 40 + threat
+	main.state.clock.hour = DayClock.DUSK
+	main.state.waves_done = 1
+	main.state.threat = threat
+	main.state.car_health = main.state.build.durability()
+	main.battle.start_night()
+	main.state.clock.hour = DayClock.DUSK + (main.battle._wave_time(1) - 30.0 / DayClock.NIGHT_SECONDS) * 11.0
+	await _frame()
 
 
 ## 躺下睡觉，时间过得快；车挨打会惊醒。
