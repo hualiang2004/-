@@ -1537,6 +1537,8 @@ func _on_car_wrecked() -> void:
 	flow.try_go(GameFlow.State.IN_CAR if home else GameFlow.State.EXPLORING)
 	_stop_salvage()
 	Sounds.play("lose")
+	# 坐在车里和首领打，车被拆烂也算输给它。
+	Bosses.lose_to(state, battle.rival())
 	_switch(func() -> void:
 		var retry := state.siege
 		var lost := state.wreck_car()
@@ -1686,7 +1688,8 @@ func _talk_to_lin() -> void:
 		state.gain_supplies({"food": 3, "serum": 1})
 		for material: String in Quests.LIN_GIFT:
 			state.build.materials[material] += Quests.LIN_GIFT[material]
-		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
+		var furnace := "那台旧熔炉也搬走，废铁和木头丢进去就出钢材。" if state.gain_lin_furnace() else ""
+		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。" + furnace + "\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
 	elif not state.flags.has("filter"):
 		text = "“滤芯在工地那台蓝色的大过滤器上，小心戴安全帽的那些家伙。”"
 	Sounds.play("pickup")

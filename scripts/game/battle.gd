@@ -839,8 +839,8 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
 	var tough := Foes.toughness(state.danger())
 	if Bosses.ALL.has(kind):
-		# 首领的血是定死的，不跟着天数和昼夜变；上次没打过，这次带着伤。
-		tough = 1.0 - state.leniency() * 0.2 if kind == "zero" else Bosses.toughness(state, kind)
+		# 首领不看天数和昼夜，看人物等级；上次没打过，这次带着伤。
+		tough = Bosses.health_scale(state, kind)
 	elif kind == "brute":
 		tough *= 1.0 - state.leniency() * 0.2
 	elif night:

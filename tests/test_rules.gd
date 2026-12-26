@@ -154,6 +154,10 @@ func _test_bosses() -> void:
 	_check(weak[0] == 1.0 and is_equal_approx(weak[1], 0.8) and is_equal_approx(weak[2], 0.6) and is_equal_approx(weak[3], 0.5), "输给首领，它的血少一些：%s" % [weak])
 	loser = GameState.from_dict(_through_json(loser.to_dict()))
 	_check(loser.boss_losses == {"alpha": 4} and Bosses.toughness(loser, "croaker") == 1.0, "输过几次存档记得，不连累别的首领")
+	loser.extra_xp = Hero.LEVELS[5]
+	_check(is_equal_approx(Bosses.health_scale(loser, "croaker"), 1.6) and is_equal_approx(Bosses.health_scale(loser, "alpha"), 0.8), "人物 6 级时首领的血是 1.6 倍，输过的照样打折")
+	loser.extra_xp = Hero.LEVELS[-1]
+	_check(Bosses.health_scale(loser, "croaker") == 4.0 and Bosses.health_scale(GameState.new(), "croaker") == 1.0 and Bosses.health_scale(loser, "zero") == 1.0, "人物满级时首领的血是 4 倍，刚开局不变，零号不跟着涨")
 	Bosses.fell(loser, "alpha")
 	_check(loser.boss_losses.is_empty(), "打赢了就不记了")
 
@@ -966,6 +970,16 @@ func _test_story_order() -> void:
 	late.flags["synth"] = true
 	late.step = Quests.index_of("final")
 	_check(Quests.step(GameState.from_dict(_through_json(late.to_dict())))["id"] == "final", "已经启动合成机的旧存档什么都不用补")
+	# 林婶的熔炉：没有就给一台，“熔炉”也算学会；交过滤芯的旧存档读进来补一台，只补一次；车上有了就不再给。
+	var kind := GameState.new()
+	kind.flags["herb"] = true
+	kind = GameState.from_dict(_through_json(kind.to_dict()))
+	_check(kind.lit.has("furnace") and kind.build.found.get("furnace", 0) == 1, "交过滤芯的旧存档补一台熔炉")
+	kind = GameState.from_dict(_through_json(kind.to_dict()))
+	_check(kind.build.found.get("furnace", 0) == 1 and not kind.gain_lin_furnace(), "只送一次")
+	var rich := GameState.new()
+	rich.build.gain_found("furnace")
+	_check(not rich.gain_lin_furnace() and rich.build.found["furnace"] == 1, "已经有熔炉的不再给")
 	# 以前做好就自动放好的旧存档：都还摆在原来的地方，背包里不会多出一份。
 	var settled := GameState.new()
 	for id: String in ["bench", "fire_pit", "straw", "furnace"]:

@@ -39,6 +39,8 @@ const HINTS: Dictionary[String, String] = {"power": "croaker", "van": "oiler", "
 ## 输给它一次，它的血少几成，最多少几成。
 const EASIER := 0.2
 const EASIEST := 0.5
+## 人物每一级对上的首领，血是几倍，超过的按最后一档。人越强武器越狠，不跟着涨十几秒就倒了。
+const GROWTH: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.3, 1.6, 1.9, 2.2, 3.0, 4.0]
 
 ## 离它这么近，它就发现人；离开它守的地方这么远，它就不追了。
 const SIGHT := 16.0
@@ -105,6 +107,13 @@ static func lose_to(state: GameState, id: String) -> void:
 ## 血剩几成。
 static func toughness(state: GameState, id: String) -> float:
 	return maxf(1.0 - EASIEST, 1.0 - EASIER * state.boss_losses.get(id, 0))
+
+
+## 冒出来的时候血是原定的几倍：跟着人物等级涨，输过再打折。零号在尸潮里一起来，不跟着涨。
+static func health_scale(state: GameState, id: String) -> float:
+	if id == "zero":
+		return 1.0 - state.leniency() * 0.2
+	return GROWTH[mini(state.hero_level(), GROWTH.size()) - 1] * toughness(state, id)
 
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。
