@@ -43,13 +43,13 @@
 
 ## 专员的 skill
 
-`.claude/skills` 里装了 16 个从 GitHub 挑来的 skill，拉到 `main` 就能用。开工时先打开自己那一行里和任务对得上的，不用全读。可用列表里看不到它们，就直接读 `.claude/skills/<名字>/SKILL.md`。来源、星数和许可证见 [.claude/skills/README.md](../.claude/skills/README.md)。
+`.claude/skills` 里装了 17 个从 GitHub 挑来的 skill，拉到 `main` 就能用。开工时先打开自己那一行里和任务对得上的，不用全读。可用列表里看不到它们，就直接读 `.claude/skills/<名字>/SKILL.md`。来源、星数和许可证见 [.claude/skills/README.md](../.claude/skills/README.md)。
 
 | 专员 | skill | 用来做什么 |
 |---|---|---|
 | 美术 | `blender-core`、`blender-hardsurface-modeling`、`blender-asset-qa` | 用 bpy 建车和道具；倒角和拼接；查重叠面、悬空零件、翻面，拍多角度检查图 |
 | 美术 | `game-visuals`、`godot-shaders`、`create-game-assets` | 把“想要的感觉”变成光照和特效；写着色器；一批素材保持同一种画风 |
-| 界面 | `game-ui-ux`、`godot-ui-control` | HUD 层级、触摸热区、安全区、对比度；Godot 的容器和主题 |
+| 界面 | `game-ui-design`、`game-ui-ux`、`godot-ui-control` | 先看同类游戏的截图再定布局，每样装饰都要有用处；HUD 层级、触摸热区、安全区、对比度；Godot 的容器和主题 |
 | 地图 | `level-design`、`procedural-gen`、`godot-3d-essentials`、`performance-optimization` | 地标、引导和松紧节奏；按种子撒东西、查连通；天光和环境；查掉帧 |
 | 玩法 | `survival-crafting`、`game-feel`、`godot-gdscript`、`performance-optimization` | 采集、制作、升级的循环；命中和拾取的手感；GDScript 写法；查掉帧 |
 | 策划 | `game-docs`、`survival-crafting`、`level-design` | 方案怎么写、数值只放一处；生存制作类的设计要点；关卡节奏 |
@@ -60,6 +60,7 @@
 
 - 画风已经定了：低多边形废土（花凉 2026-12-25 定，地面颜色在 `tools/art/palette.py`，光影在 `scripts/art/moods.gd`）、蓝图加路牌黄的界面（见 docs/ui.md 的“样式”）。skill 里“先定方向、换配色、换字体”的步骤跳过。
 - 按钮用自写的多指按钮，不用 Godot 的 `Button` 和 `VirtualJoystick`。游戏没有手柄，焦点导航那几节跳过。
+- `game-ui-design` 里的 Paper 画稿和 DESIGN.md 都不用：样稿直接用游戏截图，界面规范只有 docs/ui.md 一份。别的游戏的截图只学布局，不搬图案、图标和商标，也不放进仓库。
 - 渲染器是 Mobile：没有 SSAO、SSR、SDFGI 和体积雾。
 - 模型由 `tools/art` 的脚本生成，没有 UV；人物例外，带骨骼、UV 和一套贴图，单个不超过 4500 个三角面。skill 里的面数、材质数和 UV 要求不算数。
 - 策划一个系统一个文件，放在 `docs/design`，不建 `features/` 目录，也不搬动 GDD。

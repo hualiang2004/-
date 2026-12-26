@@ -11,6 +11,15 @@
 | F11 | 加用电，直到超载 | F10 | 背包和车载箱对倒 |
 | | | F12 | 换车的等级 |
 
+## 找参考
+
+改界面以前先去 [Interface In Game](https://interfaceingame.com/) 看同类游戏的截图（花凉 2026-12-26 指定的参考网站），做法照 skill `game-ui-design`。
+
+- 按画面找：[背包](https://interfaceingame.com/screenshots/?elements=inventory)、[地图](https://interfaceingame.com/screenshots/?elements=map)、[技能树](https://interfaceingame.com/screenshots/?elements=skill-tree)、[教学](https://interfaceingame.com/screenshots/?elements=tutorial)、[任务](https://interfaceingame.com/screenshots/?elements=quest)、[设置](https://interfaceingame.com/screenshots/?elements=settings)。网站没有“求生”和“手机”的分类，要按游戏名找。
+- 只学布局和做法。截图、图标、商标归各家游戏所有，不放进游戏，也不放进仓库；网站禁止批量抓取。
+- 这个网站会拦自动访问，云端的专员只读得到文字，看不到图，不要去绕验证。要看图就用 Steam 商店页的官方截图找同一款游戏，或者请花凉截几张发来。
+- 记下学了谁的哪一处、为什么适合我们，写在拉取请求里，附上链接。
+
 ## 节点层级
 
 ```
