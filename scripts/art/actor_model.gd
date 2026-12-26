@@ -33,6 +33,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"foreman": {"models": ["foreman"], "walk": ["shamble", "stomp"], "claws": ["slash"], "stoop": 0.16, "tilt": -0.12, "reach": Vector2(0.60, 2.40), "tuck": 0.04},
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
+## 活人，夜里不用多勾那层冷光。
+const _ALIVE: Array[String] = ["hero", "lin", "can"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
@@ -164,6 +166,7 @@ static var _moves: Dictionary[String, Dictionary] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
 static var _edge := Vector3.ZERO
+static var _night := 0.0
 ## 换下几块以后的网格，按谁换下了哪几块存着。
 static var _bare: Dictionary[String, ArrayMesh] = {}
 static var _flash_material: ShaderMaterial
@@ -225,16 +228,22 @@ static func _paint(title: String) -> ShaderMaterial:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scripts/shaders/person.gdshader")
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
-		paint.set_shader_parameter("edge", _edge)
 		_paints[title] = paint
+		_light(title)
 	return _paints[title]
 
 
-## 人物轮廓上的天光，SkyLight 换天色时改。
-static func show_light(edge: Color) -> void:
+## 人物轮廓上的天光，SkyLight 换天色时改。night 是天黑到几成，天黑时丧尸比活人更亮一圈，草丛里才认得出。
+static func show_light(edge: Color, night := 0.0) -> void:
 	_edge = Vector3(edge.r, edge.g, edge.b)
-	for paint: ShaderMaterial in _paints.values():
-		paint.set_shader_parameter("edge", _edge)
+	_night = night
+	for title in _paints:
+		_light(title)
+
+
+static func _light(title: String) -> void:
+	_paints[title].set_shader_parameter("edge", _edge)
+	_paints[title].set_shader_parameter("moon", 0.0 if title in _ALIVE or title.begins_with("gear_") else _night)
 
 
 ## 穿上防具，编号和 scripts/core/gear.gd 的 Gear.ARMOR 一致，空的就是不穿。只有主角的身材合适，变成丧尸时先收起来，变回来还穿着。

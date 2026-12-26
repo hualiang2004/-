@@ -250,7 +250,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"parts": [[Vector3(0.000, 0.673, 0.000), Vector3(2.080, 1.480, 4.470), Color(0.72, 0.52, 0.20), "sedan"],
 			[Vector3(0, 1.32, 1.42), Vector3(1.50, 0.06, 1.10), Color(0.72, 0.52, 0.20), _S.BOX, Vector3(-52, 0, 0)]]},
 	"dead_pickup": {"name": "电瓶还有电的皮卡", "time": 4.0, "noise": 16, "cost": {"scrap": 6, "glass": 2, "parts": 2, "plastic": 2}, "comps": ["battery", "horn"], "holds": ["fuel", "fuel"],
-		"parts": [[Vector3(0.000, 0.774, 0.005), Vector3(2.080, 1.682, 4.920), Color(0.26, 0.42, 0.56), "pickup"],
+		"parts": [[Vector3(0.000, 0.774, 0.005), Vector3(2.080, 1.682, 4.920), Color(0.22, 0.42, 0.45), "pickup"],
 			[Vector3(0, 1.46, 1.62), Vector3(1.50, 0.06, 1.05), Color(0.26, 0.42, 0.56), _S.BOX, Vector3(-52, 0, 0)]]},
 	"blockade": {"name": "堵路的废车", "time": 6.0, "noise": 18, "cost": {"scrap": 14, "parts": 4, "glass": 2}, "comps": ["hood", "car_door", "exhaust"],
 		"parts": [[Vector3(0.000, 0.673, 0.000), Vector3(2.080, 1.480, 4.470), Color(0.36, 0.30, 0.26), "sedan"],
@@ -376,8 +376,8 @@ const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post"
 
 ## 这几样东西每件漆色不同，免得满街一个颜色。
 const _PAINTS: Dictionary[String, Array] = {
-	"sedan": [Color(0.30, 0.42, 0.43), Color(0.62, 0.22, 0.16), Color(0.72, 0.70, 0.62), Color(0.55, 0.47, 0.28), Color(0.24, 0.32, 0.46)],
-	"pickup": [Color(0.62, 0.24, 0.17), Color(0.34, 0.42, 0.30), Color(0.70, 0.66, 0.56), Color(0.24, 0.38, 0.50)],
+	"sedan": [Color(0.30, 0.42, 0.43), Color(0.62, 0.22, 0.16), Color(0.72, 0.70, 0.62), Color(0.55, 0.47, 0.28), Color(0.18, 0.33, 0.37)],
+	"pickup": [Color(0.62, 0.24, 0.17), Color(0.34, 0.42, 0.30), Color(0.70, 0.66, 0.56), Color(0.20, 0.38, 0.40)],
 	"barrel": [Color(0.62, 0.20, 0.15), Color(0.36, 0.44, 0.27), Color(0.24, 0.38, 0.56)],
 	"backpack": [Color(0.36, 0.44, 0.30), Color(0.56, 0.32, 0.18), Color(0.26, 0.38, 0.52)],
 }
