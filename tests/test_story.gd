@@ -85,10 +85,7 @@ func _do_step(id: String) -> void:
 	if rival in Bosses.missing(state) and not _tried.has(rival):
 		# 主线提到谁就顺路去会一会，打不过先放着。
 		_tried[rival] = true
-		var from := main.car.position
 		await _hunt(rival, 1)
-		# 首领的地盘不一定出要攒的料，打完回原来的地方接着攒。
-		await _travel(from)
 	match id:
 		"blood":
 			for rest in Bosses.missing(state):
