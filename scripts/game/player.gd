@@ -12,6 +12,14 @@ const _FOLLOW_DISTANCE := 5.2
 ## 起跳多快，跳得到膝盖高，大半秒落地。镜头跟着升起几成。
 const _JUMP_SPEED := 5.0
 const _JUMP_VIEW := 0.5
+## 跳的时候前面有东西挡着，多高以内、多远以内能翻过去。墙和营地护栏太高，翻不过。
+const _LEAP_HEIGHT := 1.2
+const _LEAP_REACH := 2.4
+## 离挡路的东西这么近才起翻，已经往下落得这么快就来不及了。
+const _LEAP_NEAR := 0.6
+const _LEAP_LATE := -2.5
+## 量落点时离地这么高，坡面本身才不算挡路。
+const _LEAP_SKIM := 0.15
 const _TURN_SPEED := 12.0
 ## 抡家伙的时候脚下慢下来。
 const _SWING_WALK := 0.6
@@ -34,6 +42,8 @@ var model: ActorModel
 var shelter: ZonePlan.Roof
 ## 脚下的地面有多高，由 Main 每帧更新。
 var ground := 0.0
+## 问别处的地面有多高，见 World.height。没接上就当是平地。
+var surface := Callable()
 
 var _inside := false
 ## 正坐着或者躺着，推摇杆就起身。
@@ -49,9 +59,14 @@ var _shake := 0.0
 var _facing_left := 0.0
 var _step_left := 0.0
 var _swing_left := 0.0
-## 跳起来离地多高、往上多快。只有身子和镜头升起来，碰撞的胶囊还贴着地，所以翻不过护栏、墙和山。
+## 跳起来离地多高、往上多快。只有身子和镜头升起来，碰撞的胶囊还贴着地；翻矮东西时另外按 _leap_* 走。
 var _air := 0.0
 var _rise := 0.0
+## 正翻过矮东西：从哪儿到哪儿，要几秒，过了几秒。要几秒是 0 就是没在翻。
+var _leap_from := Vector3.ZERO
+var _leap_to := Vector3.ZERO
+var _leap_span := 0.0
+var _leap_time := 0.0
 ## 镜头抬高了几成。
 var _lifted := 0.0
 ## 镜头换成屋里的样子换了几成，现在离人多远。
@@ -151,7 +166,7 @@ func carry(before: Transform3D, after: Transform3D) -> void:
 
 ## 坐下或者躺下：眼睛到 eye，朝 ahead 看。
 func rest(eye: Vector3, ahead: Vector3, pitch: float) -> void:
-	_stand_at = position if not _resting else _stand_at
+	_stand_at = (_leap_to if is_leaping() else position) if not _resting else _stand_at
 	_resting = true
 	_collider.disabled = true
 	_arm.position.y = 0.0
@@ -160,7 +175,7 @@ func rest(eye: Vector3, ahead: Vector3, pitch: float) -> void:
 
 ## 在车外躺下，例如修车铺里的草床。镜头还在身后。
 func lie_down(at: Vector3, yaw: float) -> void:
-	_stand_at = position
+	_stand_at = _leap_to if is_leaping() else position
 	_resting = true
 	_collider.disabled = true
 	model.pose = ActorModel.Pose.LIE
@@ -250,6 +265,7 @@ func jump() -> bool:
 	_rise = _JUMP_SPEED
 	_air = 0.001
 	Sounds.play("swing", -12.0, 0.2)
+	_try_leap()
 	return true
 
 
@@ -257,11 +273,83 @@ func is_airborne() -> bool:
 	return _air > 0.0
 
 
+## 面前有篱笆、栅栏、箱子这类矮东西，对面又站得下，就翻过去。落点先量好，不会卡在中间。
+func _try_leap() -> void:
+	var way := _direction()
+	way = way.normalized() if way.length_squared() > 0.01 else facing()
+	var from := position
+	if from.y - _floor_at(from) > 0.5:
+		# 站在升降架这些高处，照常跳就行。
+		return
+	var hit := false
+	var land := 0.0
+	var step := 0.1
+	while step <= _LEAP_REACH:
+		var spot := from + way * step
+		if Water.depth(Vector2(spot.x, spot.z)) > 0.0:
+			break
+		spot.y = _floor_at(spot)
+		var blocked := _is_blocked(spot + Vector3.UP * _LEAP_SKIM)
+		if not hit and step > _LEAP_NEAR and not blocked:
+			return
+		if blocked and land > 0.0:
+			break
+		hit = hit or blocked
+		if hit and not blocked:
+			land = step
+			# 过去以后再往前带半步，跑着跳的带得远些。
+			if land - _LEAP_NEAR > 0.6 and not is_moving():
+				break
+		step += 0.1
+	if land <= 0.0:
+		return
+	var to := from + way * land
+	to.y = _floor_at(to) + 0.02
+	# 对面太陡，落下去也站不住。
+	if absf(to.y - from.y) > land * tan(deg_to_rad(Relief.STEEP)):
+		return
+	var lift := _clear_height(from, to - from)
+	if lift > _LEAP_HEIGHT:
+		return
+	_rise = maxf(_rise, sqrt(2.0 * _GRAVITY * maxf(0.0, lift + 0.1 - _air)))
+	_leap_from = from
+	_leap_to = to
+	_leap_span = (_rise + sqrt(_rise * _rise + 2.0 * _GRAVITY * _air)) / _GRAVITY
+	_leap_time = 0.0
+	velocity = Vector3.ZERO
+
+
+## 抬多高才能一路平着过去，过不去就是很大的数。
+func _clear_height(from: Vector3, move: Vector3) -> float:
+	var lift := 0.2
+	while lift <= _LEAP_HEIGHT:
+		var clear := true
+		var count := ceili(move.length() / 0.2)
+		for i in count + 1:
+			if _is_blocked(from + move * i / count + Vector3.UP * lift):
+				clear = false
+				break
+		if clear:
+			return lift
+		lift += 0.1
+	return INF
+
+
+func is_leaping() -> bool:
+	return _leap_span > 0.0
+
+
+func _floor_at(at: Vector3) -> float:
+	return surface.call(at) if surface.is_valid() else ground
+
+
 func _fly(delta: float) -> void:
 	if is_airborne():
 		_rise -= _GRAVITY * delta
 		_air += _rise * delta
 		if _air <= 0.0:
+			if is_leaping():
+				position = _leap_to
 			_drop_down()
 			Sounds.play("step", -6.0, 0.15)
 	model.position.y = _air
@@ -272,6 +360,7 @@ func _fly(delta: float) -> void:
 func _drop_down() -> void:
 	_air = 0.0
 	_rise = 0.0
+	_leap_span = 0.0
 	model.position.y = 0.0
 
 
@@ -355,6 +444,15 @@ func _physics_process(delta: float) -> void:
 			get_up()
 		return
 	_swing_left -= delta
+	if is_airborne() and not is_leaping() and _rise > _LEAP_LATE and is_moving():
+		# 起跳早了，跑到跟前再翻也行。
+		_try_leap()
+	if is_leaping():
+		_leap_time = minf(_leap_time + delta, _leap_span)
+		position = _leap_from.lerp(_leap_to, _leap_time / _leap_span)
+		# 身子前倾和腿的动作按这个快慢来。
+		velocity = (_leap_to - _leap_from) / _leap_span
+		return
 	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * (_SWING_WALK if _swing_left > 0.0 else 1.0))
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
