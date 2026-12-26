@@ -175,6 +175,14 @@ func _roam(closest: float) -> void:
 			state.met[foe.kind] = true
 
 
+## 正盯着人打的首领是谁，没有是空的。
+func rival() -> String:
+	for foe in foes:
+		if foe is Boss and foe.alive and foe.hunting:
+			return foe.kind
+	return ""
+
+
 func _remove(foe: Zombie) -> void:
 	_out.erase(foe.get_meta("roam", -1))
 	foes = foes.filter(func(other: Zombie) -> bool: return other != foe)
@@ -798,6 +806,7 @@ func _drop_treasure(id: String, from: Vector3) -> void:
 	_pools.clear()
 	var target: Node3D = player if player.is_outside() and not driving else car
 	var delay := 0.0
+	effects.collect(Shapes.model_mesh(Blood.sample(id)), from, target, 0.3)
 	var crystals: Dictionary = Bosses.ALL[id]["leaves"]["crystals"]
 	for tier: String in crystals:
 		for i: int in crystals[tier]:
@@ -830,8 +839,8 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
 	var tough := Foes.toughness(state.danger())
 	if Bosses.ALL.has(kind):
-		# 首领的血是定死的，不跟着天数和昼夜变；零号上次没打过，这次带着伤。
-		tough = 1.0 - state.leniency() * 0.2 if kind == "zero" else 1.0
+		# 首领不看天数和昼夜，看人物等级；上次没打过，这次带着伤。
+		tough = Bosses.health_scale(state, kind)
 	elif kind == "brute":
 		tough *= 1.0 - state.leniency() * 0.2
 	elif night:

@@ -259,10 +259,26 @@ func _test_big_parts() -> void:
 	await _use_big("blast_plate", true, "防爆门开了")
 	state.grow_car(7)
 	await _frame()
-	await _use_big("synth", true, "两样都接上，合成机转起来了")
+	var spare: String = Bosses.missing(state)[-1]
+	for id in Bosses.missing(state).slice(0, -1):
+		Bosses.fell(state, id)
+	main.world.light_tubes()
+	await _use_big("synth", false, "差一份血样，合成机开不了")
+	var dim := _tube_faces()
+	main._on_boss_fell(spare, Bosses.fell(state, spare))
+	_check(_tube_faces() > dim, "交上最后一份，架子上多亮一支试管")
+	await _use_big("synth", true, "两样都接上，血样齐了，合成机转起来了")
 	state.flags.erase("synth")
 	state.flags.erase(Quests.BIG_PARTS)
 	state.siege = false
+
+
+## 试管架画了多少个三角面，亮一支就多一截。
+func _tube_faces() -> int:
+	for cell: World.Cell in main.world._cells.values():
+		if cell.landmarks.has("synth"):
+			return (cell.landmarks["synth"].get_meta("rack") as MeshInstance3D).mesh.get_faces().size()
+	return 0
 
 
 ## 把车停到旁边，人走过去按一下。works 是应不应该成功，flag 是成功后记下的东西。

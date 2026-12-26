@@ -8,6 +8,8 @@ uniform float hurt = 0.0;
 
 // 天光勾出来的轮廓，SkyLight 跟着天色改。越暗的时候越亮，黄昏背着光也认得出人。
 uniform vec3 edge = vec3(0.0);
+// 夜里丧尸身上多出来的一层冷光，活人是 0。
+uniform float moon = 0.0;
 
 varying vec3 at;
 
@@ -52,6 +54,7 @@ void fragment() {
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float above = 0.55 + 0.45 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	EMISSION += edge * (0.26 * tone + 0.006 + 0.8 * smoothstep(0.30, 0.95, rim) * above * (0.14 + tone)) * (1.0 - lit);
+	EMISSION += vec3(0.42, 0.62, 0.66) * moon * (0.42 * smoothstep(0.30, 0.95, rim) * above + 0.20 * tone) * (1.0 - lit);
 	// 暗部偏蓝紫。
 	ALBEDO *= mix(vec3(0.86, 0.84, 1.02), vec3(1.0), smoothstep(0.02, 0.20, dot(tone, vec3(0.33))));
 }

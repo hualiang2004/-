@@ -1315,7 +1315,7 @@ func _test_gear() -> void:
 	state.infection = 0.0
 
 
-## 首领掉的东西：晶体能镶能取，特殊图纸做得出来，抗体看得到，见过的首领上地图。
+## 首领掉的东西：晶体能镶能取，特殊图纸做得出来，血样和抗体看得到，见过的首领上地图。
 func _test_treasure() -> void:
 	var state := main.state
 	state.gift()
@@ -1333,7 +1333,13 @@ func _test_treasure() -> void:
 	await _menu("bag")
 	var panel := main.hud.bag_panel
 	await _tap(panel.grid().button("supply:antibody"))
-	_check(panel.card.title() == "抗体", "抗体在背包里看得到")
+	_check(panel.card.title() == "抗体", "旧存档的抗体在背包里看得到")
+	state.felled["alpha"] = true
+	panel.open(state, BagPanel.Tab.BAG, false)
+	await _frame()
+	await _tap(panel.grid().button("blood:alpha"))
+	_check(panel.card.title() == "狼血清", "血样在背包里看得到")
+	state.felled.clear()
 	await _tap(panel.grid().button("gem:quick"))
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "quick" and state.gems["quick"] == 0, "点晶体能直接镶到手上那把")
@@ -1354,7 +1360,7 @@ func _test_treasure() -> void:
 	_check(state.weapons[-1].plan == "riot_maul", "照特殊图纸做得出来")
 	state.met["alpha"] = true
 	await _tap(growth.nav_button("map"))
-	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上只标见过的首领")
+	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上标见过的首领，主线没提到的不标")
 	await _tap(main.hud.map_panel.close_button())
 	state.met.clear()
 	state.gems.clear()

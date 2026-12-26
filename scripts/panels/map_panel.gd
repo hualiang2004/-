@@ -98,7 +98,7 @@ func choose(at: Vector3) -> void:
 	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else ""
 	for id in _bosses():
 		if _flat(Bosses.place(id), at) < 60.0:
-			text += ("\n" if text != "" else "") + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙")
+			text += ("\n" if text != "" else "") + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙，疫苗用得上它的" + Bosses.title("blood:" + id))
 	if target != null and _flat(target, at) < 60.0:
 		text += ("\n" if text != "" else "") + "任务目标在这附近"
 	card.show_text(text, Color("ffe3a0"))
@@ -118,9 +118,8 @@ static func _finds(index: int) -> String:
 	return "、".join(kinds.slice(0, 3).map(func(id: String) -> String: return Props.ALL[id]["name"]))
 
 
-## 自己碰见过的首领。没见过的不标，零号没有固定的地盘也不标。
 func _bosses() -> Array[String]:
-	return Bosses.ALL.keys().filter(func(id: String) -> bool: return id != "zero" and (_state.met.has(id) or _state.felled.has(id)))
+	return Bosses.known(_state)
 
 
 func _press_pin() -> void:

@@ -169,7 +169,8 @@ func _apply(rain: float) -> void:
 		each.set_shader_parameter("sky_tint", glint)
 	for each: ShaderMaterial in [Shapes.material("solid"), Facades.paint()]:
 		each.set_shader_parameter("dust", _look["dust"])
-	ActorModel.show_light((haze.lerp(Color.WHITE, 0.25)).srgb_to_linear() * _look["edge"])
+	ActorModel.show_light((haze.lerp(Color.WHITE, 0.25)).srgb_to_linear() * _look["edge"], _look["stars"])
+	Landscape.show_night(_look["stars"])
 	Facades.paint().set_shader_parameter("lit", 0.10 * _look["stars"])
 	Water.paint().set_shader_parameter("sky", glint)
 	if absf(_corners.strength - _look["corner"]) > 0.005:

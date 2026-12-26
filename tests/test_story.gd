@@ -20,6 +20,8 @@ var _ready_for := 0
 var _stocked := 0
 ## 夜里怎么守：gun 上炮台，melee 站在车边抡武器。
 var _style := "gun"
+## 顺路去打过的首领。
+var _tried := {}
 
 
 func run() -> void:
@@ -79,7 +81,16 @@ func _note(id: String, spent: float) -> void:
 
 func _do_step(id: String) -> void:
 	var state := main.state
+	var rival: String = Bosses.HINTS.get(id, "")
+	if rival in Bosses.missing(state) and not _tried.has(rival):
+		# 主线提到谁就顺路去会一会，打不过先放着。
+		_tried[rival] = true
+		await _hunt(rival, 1)
 	match id:
+		"blood":
+			for rest in Bosses.missing(state):
+				await _hunt(rest, 6)
+			_check(Bosses.missing(state).is_empty(), "五份血样凑得齐，还差%s" % Bosses.names(Bosses.missing(state)))
 		"radio":
 			await _walk_to(WorldMap.LANDMARKS["radio"], func() -> bool: return main.world.nearest_landmark(main.player.position) == "radio")
 			await _frame()
@@ -296,7 +307,13 @@ func _gather_for(cost: Dictionary) -> void:
 				await _seconds(9.0)
 				continue
 		var before := main.state.salvaged
-		await _salvage_until(func() -> bool: return missing.call().is_empty() or main.state.salvaged >= before + 40 or _is_full(), _props_with(wanted))
+		# 连背着的一起算够了就回去倒，不用等背包塞满；钢材是炼出来的，炉子要吃的料另外算。
+		var enough := {}
+		for id: String in wanted:
+			if id != "steel":
+				enough[id] = mini(cost.get(id, 0) if id in missing.call() else Factory.RESERVE + 36, build.storage())
+		await _salvage_until(func() -> bool:
+			return main.state.salvaged >= before + 40 or _is_full() or enough.keys().all(func(id: String) -> bool: return build.materials[id] + _carried(id) >= enough[id]), _props_with(wanted))
 		await _drop_off()
 		if main.state.lit.has("grinder"):
 			await _seconds(4.0)
@@ -1129,6 +1146,100 @@ func _recruit_can() -> void:
 	await _gather_for(Quests.CAN_COST)
 	await _visit("can")
 	_check(main.state.flags.has("can_joined"), "阿灿能上车")
+
+
+## 去首领的地盘打倒它，最多打 times 次。
+func _hunt(id: String, times: int) -> void:
+	var state := main.state
+	var at := Bosses.place(id)
+	var began := clock
+	var tries := 0
+	while not state.felled.has(id) and tries < times and clock < _LIMIT and failures < 12:
+		if state.is_zombie:
+			await _cure()
+		_dress()
+		await _craft_weapon()
+		await _spend_crystals()
+		if state.health < state.max_health() * 0.7 or state.supplies["medkit"] < 2:
+			await _rest_up()
+		await _travel(at)
+		if state.clock.seconds_left() < 100.0:
+			await _wait_for_night()
+			await _spend_night()
+			continue
+		await _go_outside()
+		if not await _go_to(at, func() -> bool: return main.player.position.distance_to(at) < 20.0):
+			continue
+		tries += 1
+		var start := clock
+		var won := await _duel(id)
+		print("  %s第 %d 次：%s，%.0f 秒，生命 %d，急救包 %d，血 %d 成，手上%s，穿着 %s" % [Bosses.ALL[id]["name"], tries, "赢" if won else "没打过", clock - start,
+			state.health, state.supplies["medkit"], roundi(Bosses.toughness(state, id) * 10.0), state.weapon().full_title(), state.worn.values()])
+	print("  %s一共花了 %.1f 分钟" % [Bosses.ALL[id]["name"], (clock - began) / 60.0])
+
+
+## 一直打到分出输赢。
+func _duel(id: String) -> bool:
+	var state := main.state
+	_take_weapon()
+	var end := clock + 240.0
+	while clock < end and not state.felled.has(id):
+		if main.switching or not main.flow.is_on_foot() or main.hud.is_dialog_open():
+			break
+		if state.health < 45.0 and state.supplies["medkit"] > 0:
+			await _reveal("supply:medkit")
+			await _tap(main.hud.button("medkit"))
+		var boss: Boss = null
+		for foe in main.battle.foes:
+			if foe.kind == id and foe.alive:
+				boss = foe
+		if boss == null:
+			await _seconds(0.3)
+			continue
+		var pest := main.battle.nearest(main.player.position, state.weapon().reach() + 0.4, false)
+		if pest != null and pest != boss and pest.hunting and boss._windup == "":
+			_push_stick(Vector3.ZERO)
+			_hold_attack(true)
+		else:
+			_move(boss, true)
+		await _frame()
+	_push_stick(Vector3.ZERO)
+	_hold_attack(false)
+	await _until_ready()
+	await _close_dialogs()
+	return state.felled.has(id)
+
+
+## 做得出的防具做一套最好的穿上。
+func _dress() -> void:
+	var state := main.state
+	for id in Gear.ARMOR:
+		if Gear.problem(state, id) == "" and Gear.make(state, id):
+			print("  做了%s" % Gear.name_of(id))
+	for slot: String in Gear.SLOTS:
+		var best := ""
+		for id: String in state.armor:
+			if Gear.ARMOR[id]["slot"] == slot and (best == "" or Gear.value_of(state, id, "damage") > Gear.value_of(state, best, "damage")):
+				best = id
+		if best != "" and state.worn.get(slot, "") != best:
+			Gear.wear(state, best)
+	main.player.set_look(state)
+
+
+## 攒两个急救包，把伤养好。
+func _rest_up() -> void:
+	var state := main.state
+	for i in 3:
+		if state.supplies["medkit"] >= 2 or state.recipe_problem("medkit") != "":
+			break
+		await _go_inside()
+		await _menu("build")
+		await _build_item("supply:medkit")
+		await _tap(main.hud.build_panel.button("done"))
+	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
+		await _go_outside()
+		await _reveal("supply:medkit")
+		await _tap(main.hud.button("medkit"))
 
 
 func _cure() -> void:

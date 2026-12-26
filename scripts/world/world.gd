@@ -13,6 +13,9 @@ const _UNHANDY := 0.8
 ## 平地和坡面的碰撞形状记的编号，见 spot_of_shape。
 const GROUND := -2
 const LANDMARK_REACH := 2.2
+## 合成机旁边的试管架摆在哪、歪几度，相对合成机。
+const _RACK_AT := Vector3(3.3, 0, 1.0)
+const _RACK_YAW := -24.0
 ## 离格子边缘多近开始摆，多远收掉。
 const LOAD_DISTANCE := 130.0
 const DROP_DISTANCE := 165.0
@@ -900,6 +903,23 @@ func refresh_landmarks() -> void:
 				_add_landmark(cell, id, done)
 
 
+## 合成机旁边那架子上的试管，打倒一个首领亮一支。
+func light_tubes() -> void:
+	for cell: Cell in _cells.values():
+		if cell.landmarks.has("synth"):
+			_light_tubes(cell.landmarks["synth"])
+
+
+func _light_tubes(place: Node3D) -> void:
+	if place.has_meta("rack"):
+		(place.get_meta("rack") as Node).queue_free()
+	var rack := Shapes.model(Blood.rack(_state.felled.keys()))
+	place.add_child(rack)
+	rack.position = _RACK_AT
+	rack.rotation.y = deg_to_rad(_RACK_YAW)
+	place.set_meta("rack", rack)
+
+
 func _landmark_wanted(id: String) -> bool:
 	match id:
 		"sample":
@@ -940,6 +960,8 @@ func _add_landmark(cell: Cell, id: String, done: bool) -> void:
 	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > cell.plan.origin.x else 1.0) + (PI if info.has("look") else 0.0)
 	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
 	_block_landmark(cell, place, size)
+	if id == "synth":
+		_light_tubes(place)
 
 
 ## 升级大件，或者装它的底座。

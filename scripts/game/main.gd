@@ -1354,7 +1354,10 @@ func _check_infection() -> void:
 ## 首领倒下：只说拿到了什么，马上存一次。
 func _on_boss_fell(_id: String, things: Array[String]) -> void:
 	Sounds.play("win", -4.0)
-	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)))
+	var short := Bosses.missing(state)
+	var left := "五份血样齐了，合成机能启动了" if short.is_empty() else "疫苗还差 %d 份血样" % short.size()
+	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)) + ("" if state.flags.has("synth") else "\n" + left))
+	world.light_tubes()
 	_save()
 
 
@@ -1366,6 +1369,7 @@ func _on_player_down() -> void:
 	if final:
 		# 守合成机的人倒下了，这一夜就不算数。
 		state.lose_siege()
+	Bosses.lose_to(state, battle.rival())
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()
@@ -1533,6 +1537,8 @@ func _on_car_wrecked() -> void:
 	flow.try_go(GameFlow.State.IN_CAR if home else GameFlow.State.EXPLORING)
 	_stop_salvage()
 	Sounds.play("lose")
+	# 坐在车里和首领打，车被拆烂也算输给它。
+	Bosses.lose_to(state, battle.rival())
 	_switch(func() -> void:
 		var retry := state.siege
 		var lost := state.wreck_car()
@@ -1611,6 +1617,8 @@ func _use_landmark(id: String) -> void:
 					hud.show_toast("合成机响着，守到天亮就好了")
 				else:
 					_show_checklist("合成机正在预热，天黑以后会响一整夜。")
+			elif not Bosses.missing(state).is_empty():
+				hud.show_toast("疫苗还差%s的血样，凑齐了才能启动" % Bosses.names(Bosses.missing(state)))
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
@@ -1680,7 +1688,8 @@ func _talk_to_lin() -> void:
 		state.gain_supplies({"food": 3, "serum": 1})
 		for material: String in Quests.LIN_GIFT:
 			state.build.materials[material] += Quests.LIN_GIFT[material]
-		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
+		var furnace := "那台旧熔炉也搬走，废铁和木头丢进去就出钢材。" if state.gain_lin_furnace() else ""
+		text = "“水通了！草药给你，再带上一支血清。棚子后面那堆钢材和零件也拿去，把车壁加厚。" + furnace + "\n研究所在东北边的采石岭后头，隧道让废车堵着，得有切割机。\n合成机应该还能用，它一响，整片的丧尸都会来，你把车收拾结实了再去。”"
 	elif not state.flags.has("filter"):
 		text = "“滤芯在工地那台蓝色的大过滤器上，小心戴安全帽的那些家伙。”"
 	Sounds.play("pickup")

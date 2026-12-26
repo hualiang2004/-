@@ -149,6 +149,8 @@ var met: Dictionary[String, bool] = {}
 var gems: Dictionary[String, int] = {}
 var plans: Dictionary[String, bool] = {}
 var antibody := 0
+## 输给每个首领几次，打赢就不记了。
+var boss_losses: Dictionary[String, int] = {}
 ## 拆掉的物件编号 -> 第几夜过后长回来，-1 是不会再来。
 var taken: Dictionary[int, int] = {}
 ## 砍到一半的物件编号 -> 已经给到几成，走开或者读档都接着砍，不会重复给。
@@ -370,6 +372,19 @@ func grow_car(level: int) -> void:
 	# 家里的合成炉搬上车，变成一张工作台，收在背包里等着摆。
 	if moving_in and build.is_home() and lit.has("forge") and not build.owns("workbench"):
 		build.gain_found("workbench")
+
+
+## 林婶送的旧熔炉，放在背包里等着摆进车里，“熔炉”也算学会了。车上已经有一台就不给。返回给了没有。
+func gain_lin_furnace() -> bool:
+	if flags.has("lin_furnace"):
+		return false
+	flags["lin_furnace"] = true
+	if not lit.has("furnace"):
+		Tech.light(self, "furnace")
+	if build.owns("furnace"):
+		return false
+	build.gain_found("furnace")
+	return true
 
 
 ## 测试包里的“测试加料”：工坊全点亮，材料装满，人满级，车能一级级往上升。
@@ -1067,6 +1082,9 @@ static func from_dict(data: Dictionary) -> GameState:
 	if not data.has("tool") and state.lit.has("stone"):
 		state.lit["pick"] = true
 	state.hold_tool(str(data.get("tool", "")))
+	# 林婶的熔炉是后来加的，以前就交过滤芯的补上。
+	if state.flags.has("herb"):
+		state.gain_lin_furnace()
 	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
 	state.hero.load_dict(data.get("hero"))
 	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)

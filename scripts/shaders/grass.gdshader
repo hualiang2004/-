@@ -8,6 +8,8 @@ uniform vec3 dry : source_color = vec3(0.79, 0.72, 0.30);
 uniform vec3 bloom_a : source_color = vec3(1.0);
 uniform vec3 bloom_b : source_color = vec3(1.0);
 
+uniform float night = 0.0; // 夜里草伏低一截、草尖不反光，藏在里面的丧尸才露得出上半身
+
 varying vec3 tone;
 
 void vertex() {
@@ -17,6 +19,7 @@ void vertex() {
 	// 远处的草慢慢矮下去，不会在某个距离上忽然没了；同时变粗一点，免得细成闪烁的点。
 	float away = distance(at, CAMERA_POSITION_WORLD);
 	VERTEX.y *= 1.0 - smoothstep(24.0, 38.0, away);
+	VERTEX.y *= 1.0 - 0.42 * night;
 	VERTEX.xz *= 1.0 + smoothstep(8.0, 30.0, away) * 0.6;
 	VERTEX.xz += vec2(0.05, 0.02) * gust * up * up;
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.85));
@@ -24,6 +27,7 @@ void vertex() {
 	if (INSTANCE_CUSTOM.z > 0.5) {
 		tone = mix(tone, INSTANCE_CUSTOM.z > 1.5 ? bloom_b : bloom_a, smoothstep(0.80, 0.92, up));
 	}
+	tone *= 1.0 - 0.45 * night * up;
 }
 
 void fragment() {
