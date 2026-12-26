@@ -50,6 +50,13 @@ const _POOL: Array[Array] = [
 	["walker", 0, 45], ["worker", 0, 22], ["runner", 0, 12], ["bomber", 1, 9], ["spitter", 1, 11],
 	["screamer", 1, 7], ["fat", 2, 9], ["riot", 3, 10]]
 
+## 第 5 到 7 夜各有各的来法，按搬进小屋以后守过几夜认：
+## both 两头夹，一只这边一只对面；guns 吐酸的先堵炮台；heavy 来得少，全是大个子。
+const KINDS: Dictionary[int, String] = {2: "both", 3: "guns", 4: "heavy"}
+const _BIG: Array[Array] = [["fat"], ["fat", "worker"], ["brute", "fat"]]
+## 车不到几级时不来巨尸，换成胖子。
+const _BRUTE_FROM := 4
+
 
 ## 一种丧尸或者首领的资料。
 static func info(kind: String) -> Dictionary:
@@ -77,13 +84,28 @@ static func pick(nights: int, wild: bool, random: RandomNumberGenerator) -> Stri
 	return "walker"
 
 
-## 夜里第几波来哪些丧尸。
-static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := false) -> Array[String]:
+## 夜里第几波来哪些丧尸。kind 是今晚的来法，见 KINDS，空的是平常的一夜。
+static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := false, kind := "") -> Array[String]:
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([nights, wave_index])
 	var result: Array[String] = []
-	for i in count:
-		result.append(pick(nights, wild, random))
+	match kind:
+		"both":
+			# 没有胖子和防暴尸，只在最后压一只胖子。
+			for i in count:
+				result.append(pick(1, wild, random))
+			if wave_index == _BIG.size() - 1:
+				result[-1] = "fat"
+		"guns":
+			for i in count:
+				result.append("spitter" if i % 3 == 0 else ["walker", "runner", "worker"][random.randi() % 3])
+		"heavy":
+			result.assign(_BIG[wave_index].slice(0, count))
+			if nights < _BRUTE_FROM:
+				result.assign(result.map(func(id: String) -> String: return "fat" if id == "brute" else id))
+		_:
+			for i in count:
+				result.append(pick(nights, wild, random))
 	if nights == 0:
 		_thin_out(result)
 	if boss:

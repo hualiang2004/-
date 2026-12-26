@@ -12,6 +12,8 @@ signal crystal_found(tier: String)
 ## 打中首领掉了多少血，和往哪边推的；首领打中人，人掉了多少血。给界面做反馈用。
 signal boss_hit(boss: Boss, amount: float, push: Vector3)
 signal boss_struck(amount: float)
+## 巨尸在附近踩了一脚，strength 越近越大，贴着是 1。
+signal stomped(strength: float)
 ## 打赢了一个首领，things 是掉的特殊晶体、图纸、抗体的图标键。
 signal boss_fell(id: String, things: Array[String])
 
@@ -28,6 +30,11 @@ const _HIGH_POWER := 1.3
 const _HIGH_RANGE := 1.3
 const _SPAWN_DISTANCE := 27.0
 const _MAX_ACTIVE := 32
+## 堵炮台那一夜的酸：落在车边这么近，最近的炮台就哑火几秒。
+const _JAM_NEAR := 0.8
+const _JAM_SECONDS := 4.0
+## 大个子那一夜的巨尸只有平常几成的血：路过的少了，剩下的弹药还要够打胖子。
+const _HEAVY_BRUTE := 0.5
 ## 游荡的丧尸：离人这么近才摆出来，走远了就收走，同时最多这么多只。
 const _ROAM_NEAR := 62.0
 const _ROAM_FAR := 92.0
@@ -102,6 +109,8 @@ var _pool_left := 0.0
 var _side := 0.0
 var _side_key: Array = []
 var _turret_left: Dictionary[String, float] = {}
+## 被酸堵住的炮台还要哑火几秒。
+var _jam_left: Dictionary[String, float] = {}
 var _turret_look: Dictionary[String, float] = {}
 var _turret_target: Dictionary[String, Variant] = {}
 var _spike_left := 0.0
@@ -129,6 +138,7 @@ func clear(keep_raiders := false) -> void:
 	_out.clear()
 	_dead.clear()
 	_pools.clear()
+	_jam_left.clear()
 	effects.clear()
 	_send_mate_home()
 
@@ -300,6 +310,7 @@ func end_night() -> void:
 	_waves.clear()
 	_night_on = false
 	_dead.clear()
+	_jam_left.clear()
 	_send_mate_home()
 	for foe: Zombie in foes.duplicate():
 		foe.raider = false
@@ -504,9 +515,31 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 	Sounds.play("flame", -10.0)
 	target.y = world.height(target) + 0.1
-	effects.lob(foe.chest() + Vector3.UP * 0.4, target, Shapes.GOOD_GLOW, 0.7, func() -> void:
-		effects.burst(target + Vector3.UP * 0.2, Shapes.GOOD_GLOW, 6, 0.12)
+	# 会堵炮台的酸换个颜色，不然别的夜里炮台不哑火，看着像坏了。
+	var sticky: bool = foe.has_meta("sticky")
+	var color := Shapes.SOUR_GLOW if sticky else Shapes.GOOD_GLOW
+	effects.lob(foe.chest() + Vector3.UP * 0.4, target, color, 0.7, func() -> void:
+		effects.burst(target + Vector3.UP * 0.2, color, 6, 0.12)
+		if sticky and state != null and car.distance_to(target) < _JAM_NEAR:
+			_jam(target)
 		_splash(target, 1.3, amount, 6.0, true))
+
+
+## 离 at 最近的炮台哑火几秒。正堵着的再挨一口不重算，通了才能再堵，不然一只就能让炮台一直哑着。
+func _jam(at: Vector3) -> void:
+	var best := ""
+	var least := INF
+	for slot in state.build.armed_slots():
+		var head := car.turret(slot)
+		if head != null and head.global_position.distance_to(at) < least:
+			least = head.global_position.distance_to(at)
+			best = slot
+	if best != "" and not is_jammed(best):
+		_jam_left[best] = _JAM_SECONDS
+
+
+func is_jammed(slot: String) -> bool:
+	return _jam_left.has(slot)
 
 
 ## 从 at 抛一团东西到 target，落地砸到一片。pool 是地上留几秒，0 是不留。
@@ -860,10 +893,14 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 
 ## 车上和营地里的炮台各打各的。玩家正守着的那座归玩家管。
 func _run_turrets(delta: float) -> void:
+	for slot: String in _jam_left.keys():
+		_jam_left[slot] -= delta
+		if _jam_left[slot] <= 0.0:
+			_jam_left.erase(slot)
 	for slot in state.build.armed_slots():
 		_turret_left[slot] = _turret_left.get(slot, 0.0) - delta
 		var head := car.turret(slot)
-		if head == null or slot == manned_slot:
+		if head == null or slot == manned_slot or is_jammed(slot):
 			continue
 		# 不用每帧都找目标，隔一会儿看一眼就行。
 		_turret_look[slot] = _turret_look.get(slot, 0.0) - delta
@@ -929,7 +966,7 @@ func gun_sees(from: Vector3, foe: Zombie) -> bool:
 
 
 func gun_ready(slot: String) -> bool:
-	return _turret_left.get(slot, 0.0) <= 0.0
+	return _turret_left.get(slot, 0.0) <= 0.0 and not is_jammed(slot)
 
 
 ## 一座炮台打一次。target 可以是空的，那就朝 at 放空枪。boost 是伤害倍数，玩家自己瞄准更狠。
@@ -1080,13 +1117,18 @@ func wave_side(index: int) -> float:
 		_side_key = key
 		_side = _wave_dice(index, "side") * TAU
 		for turn in 8:
-			var open := 0
-			for lean: float in [-0.5, 0.0, 0.5]:
-				open += int(_can_come(center + _way(_side + lean * _WAVE_ARC) * _SPAWN_DISTANCE))
-			if open >= 2:
+			# 两头夹的那一夜，对面也得走得通。
+			if _is_open(center, _side) and (state.night_kind() != "both" or _is_open(center, _side + PI)):
 				break
 			_side += TAU / 8.0
 	return _side
+
+
+func _is_open(center: Vector3, side: float) -> bool:
+	var open := 0
+	for lean: float in [-0.5, 0.0, 0.5]:
+		open += int(_can_come(center + _way(side + lean * _WAVE_ARC) * _SPAWN_DISTANCE))
+	return open >= 2
 
 
 func wave_size(index: int) -> int:
@@ -1134,19 +1176,27 @@ func _run_night(delta: float) -> void:
 	if not _night_on:
 		start_night()
 	var home := state.build.is_home()
+	var night := state.night_kind()
 	var wild: bool = ZonePlan.ZONES[WorldMap.biome(WorldMap.index_at(focus()))].get("wild", false)
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done
 		state.waves_done += 1
-		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild))
+		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild, night))
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55
 		var side := wave_side(state.waves_done - 1) if _to_spawn.size() % _WAVE_STRAY != 0 else INF
+		if night == "both":
+			side = wave_side(state.waves_done - 1) + PI * (_to_spawn.size() % 2)
 		var kind: String = _to_spawn.pop_front()
 		var foe := _spawn(kind, WorldMap.LAIRS[kind] if kind == "zero" and _can_come(WorldMap.LAIRS[kind]) else _spawn_point(car.position if raids_car() else player.position, side))
 		foe.raider = not driving
 		foe.set_meta("wave", true)
+		if night == "guns" and kind == "spitter":
+			foe.set_meta("sticky", true)
+		elif night == "heavy" and kind == "brute":
+			foe.max_health *= _HEAVY_BRUTE
+			foe.health = foe.max_health
 		foe.set_meta("night", true)
 		foe.alert()
 	_trickle_left -= delta
@@ -1154,8 +1204,11 @@ func _run_night(delta: float) -> void:
 		# 刚输过的那几夜，还有搬进小屋的头一夜，路过的也少一些。
 		_trickle_left = _TRICKLE_SECONDS * (1.0 + state.leniency() * 0.5)
 		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2 - 2 * int(state.danger() == 0), _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
+		if night == "heavy":
+			limit /= 2
 		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
-			var stray := _spawn(Foes.pick(state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
+			# 大个子那一夜路过的也不出防暴尸，弹药留给大个子。
+			var stray := _spawn(Foes.pick(mini(state.danger(), 2) if night == "heavy" else state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)
 			# 头几夜偶尔有一只摸到门口来。
 			if not home and not driving and state.nights > 0 and _random.randf() < 0.3 and raiders_left() == 0:

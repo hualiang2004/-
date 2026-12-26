@@ -972,6 +972,11 @@ func siege_checklist() -> Array[Dictionary]:
 	]
 
 
+## 今晚的来法，见 Foes.KINDS，空的是平常的一夜。没守住的话 threat 不涨，重来还是同一种，能照着准备。
+func night_kind() -> String:
+	return "" if siege or not build.is_home() else Foes.KINDS.get(threat, "")
+
+
 ## 夜里有几波尸潮，每波几只。没有车的头几夜没有；骨架车的发动机声会引来一小波；
 ## 住进小屋以后每守一夜就更难。
 func night_waves() -> Array[int]:
@@ -989,6 +994,13 @@ func night_waves() -> Array[int]:
 			waves.remove_at(1)
 		return waves
 	var strength := maxi(2, 2 + floori(mini(danger(), 12) * 1.4) + bigger - leniency() * 2)
+	match night_kind():
+		"both":
+			return [2, strength, strength]
+		"guns":
+			return [2, maxi(2, strength - 2), maxi(2, strength - 1)]
+		"heavy":
+			return [1, 2, 2 if leniency() == 0 else 1]
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
 	# 头一回守车，最后一波也少一只。
 	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]
