@@ -806,6 +806,7 @@ func _drop_treasure(id: String, from: Vector3) -> void:
 	_pools.clear()
 	var target: Node3D = player if player.is_outside() and not driving else car
 	var delay := 0.0
+	effects.collect(Shapes.model_mesh(Blood.sample(id)), from, target, 0.3)
 	var crystals: Dictionary = Bosses.ALL[id]["leaves"]["crystals"]
 	for tier: String in crystals:
 		for i: int in crystals[tier]:

@@ -77,6 +77,11 @@ static func missing(state: GameState) -> Array[String]:
 	return result
 
 
+## 手上拿着谁的血样。启动合成机时都倒进去了。
+static func samples(state: GameState) -> Array[String]:
+	return state.felled.keys().filter(func(id: String) -> bool: return not state.flags.has("synth"))
+
+
 ## 地图上标出来的：碰见过的、打赢过的，还有主线提过的。零号没有固定的地盘，不标。
 static func known(state: GameState) -> Array[String]:
 	var hinted: Array[String] = []

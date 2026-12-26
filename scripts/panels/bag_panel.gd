@@ -202,7 +202,7 @@ func refresh() -> void:
 	var tiles: Array[TileGrid.Tile] = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" and not tile.key.begins_with("station:") or _kind == "kit" and tile.key.begins_with("station:") or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and tile.key.begins_with("gem:") or _kind == "weapon" and tile.key.begins_with("tool:"))
+			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" and not tile.key.begins_with("station:") or _kind == "kit" and tile.key.begins_with("station:") or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and (tile.key.begins_with("gem:") or tile.key.begins_with("blood:")) or _kind == "weapon" and tile.key.begins_with("tool:"))
 			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "没有等着摆的东西。\n在“成长”和“改造”里做。" if _kind == "kit" else "这一类还没有。")
 			show_stock(stock_of(state))
 		Tab.STORAGE:
@@ -274,6 +274,8 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
+	for id: String in Bosses.samples(state):
+		tiles.append(_tile("blood:" + id, Bosses.title("blood:" + id), ""))
 	if state.antibody > 0:
 		tiles.append(_tile("supply:antibody", Bosses.title("supply:antibody"), str(state.antibody)))
 	for gem in state.gems:
@@ -361,6 +363,9 @@ func _show_detail() -> void:
 		"armor":
 			_calls = GearCard.fill(card, state, id, _done)
 			return
+		"blood":
+			card.show_head("血样", Bosses.title(_chosen), "%s身上的，%s。" % [Bosses.ALL[id]["name"], Bosses.ALL[id]["blood"]["note"]], _BLUE, picture)
+			card.show_text("五份凑齐，就能去研究所启动合成机。")
 		"supply" when id == "antibody":
 			card.show_head("用品", Bosses.title(_chosen), _ANTIBODY, _BLUE, picture)
 			card.show_rows([["手上有", "%d 份" % state.antibody]])

@@ -1356,8 +1356,8 @@ func _on_boss_fell(_id: String, things: Array[String]) -> void:
 	Sounds.play("win", -4.0)
 	var short := Bosses.missing(state)
 	var left := "五份血样齐了，合成机能启动了" if short.is_empty() else "疫苗还差 %d 份血样" % short.size()
-	hud.show_toast("拿到了%s\n%s" % ["、".join(things.map(Bosses.title)), left])
-	world.refresh_landmarks()
+	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)) + ("" if state.flags.has("synth") else "\n" + left))
+	world.light_tubes()
 	_save()
 
 
