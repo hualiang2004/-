@@ -227,6 +227,7 @@ func _use_state(new_state: GameState) -> void:
 	car.rebuild(state.build, state.turret_gun())
 	car.camp.forget_ground()
 	state.scout = world.standing_spots
+	player.surface = world.height
 	var inside := state.foot == Vector3.INF
 	world.start(state, car.position if inside else state.foot)
 	shop.reset()

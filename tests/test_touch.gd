@@ -1721,7 +1721,7 @@ func _test_infection() -> void:
 	await _close_dialogs()
 
 
-## 跳起来大半秒落地，跳得过地上的酸水，翻不过护栏；在车里和半空中跳不了。
+## 跳起来大半秒落地，跳得过地上的酸水；在车里和半空中跳不了。翻得过矮篱笆，翻不过高墙和营地护栏。
 func _test_jump() -> void:
 	if not main.flow.is_on_foot():
 		await _menu("exit")
@@ -1738,10 +1738,74 @@ func _test_jump() -> void:
 		_check(absf(me.position.y - ground) < 0.1, "碰撞还贴着地")
 		await _frame()
 	_check(top > 0.6 and top < 1.0 and not me.is_airborne() and me.model.position.y == 0.0, "跳了 %.2f 米高，落回地面" % top)
+	# 在空地上立一道墙，换几种高矮和厚薄，站着跳、跑着跳都试。
+	var home := me.position
+	var spot := WorldMap.origin(WorldMap.zone_index(0)) + Vector3(0, 0.05, 22)
+	var body := StaticBody3D.new()
+	main.add_child(body)
+	for wall: Array in [[1.0, 0.12, 1, true], [1.1, 0.14, 1, true], [0.8, 1.0, 1, true], [1.5, 0.12, 1, false], [3.0, 0.3, 1, false], [1.8, 0.16, Camp.LAYER, false], [1.0, 6.0, 1, false]]:
+		body.collision_layer = wall[2]
+		var block := Shapes.add_blocker(body, spot + Vector3(0, wall[0] * 0.5, -2.0 - wall[1] * 0.5), Vector3(8, wall[0], wall[1]))
+		for running: bool in [false, true]:
+			me.teleport(spot + Vector3(0, 0, -1.6 if not running else 1.0), 0.0, -10.0)
+			await _seconds(0.3)
+			if running:
+				_push_stick(Vector3.FORWARD)
+				await _seconds(0.35)
+			main._on_action("jump")
+			await _seconds(0.15)
+			end = clock + 2.0
+			while me.is_airborne() and clock < end:
+				await _frame()
+			_push_stick(Vector3.ZERO)
+			await _seconds(0.2)
+			var over: bool = me.position.z < spot.z - 2.0 - wall[1]
+			_check(over == wall[3], "%s跳 %.1f 米高、%.1f 米厚的%s" % ["跑着" if running else "站着", wall[0], wall[1], "翻得过" if wall[3] else "翻不过"])
+			_check(not me._is_blocked(me.position + Vector3.UP * 0.02) and absf(me.position.y - spot.y) < 0.2, "落在空地上，没卡住")
+		block.free()
+	# 坡上的篱笆，上坡下坡都翻得过。
+	body.collision_layer = 1
+	var slope := _gentle_slope()
+	_check(slope != Vector3.INF, "找得到一片缓坡")
+	if slope != Vector3.INF:
+		var block := Shapes.add_blocker(body, slope + Vector3.UP * 0.2, Vector3(8, 1.6, 0.12))
+		for way: float in [-1.0, 1.0]:
+			var start := slope + Vector3(0, 0, -way * 0.6)
+			start.y = main.world.height(start) + 0.1
+			me.teleport(start, 0.0 if way < 0.0 else 180.0, -10.0)
+			await _seconds(0.3)
+			main._on_action("jump")
+			await _seconds(1.2)
+			_check((me.position.z - slope.z) * way > 0.2, "%s翻得过篱笆" % ("上坡" if main.world.height(me.position) > main.world.height(start) else "下坡"))
+			_check(absf(me.position.y - main.world.height(me.position)) < 0.25, "落在坡面上")
+		block.free()
+	body.free()
+	me.teleport(home, 0.0, -10.0)
+	await _seconds(0.3)
 	await _enter_car()
 	main._on_action("jump")
 	_check(not me.is_airborne(), "车里跳不了")
 
+
+## 附近一片十来度的缓坡，前后都空着，朝南北倾斜。
+func _gentle_slope() -> Vector3:
+	for cell in main.world.cells():
+		var area := WorldMap.area(cell.index)
+		for x in range(int(area.position.x) + 6, int(area.end.x) - 6, 3):
+			for z in range(int(area.position.y) + 6, int(area.end.y) - 6, 3):
+				var at := Vector3(x, 0, z)
+				var rise := func(way: Vector3) -> float: return main.world.height(at + way) - main.world.height(at - way)
+				var tilt := absf(rise.call(Vector3(0, 0, 2.0)))
+				if tilt < 0.6 or tilt > 1.4 or absf(rise.call(Vector3(4.0, 0, 0))) > 0.6:
+					continue
+				at.y = main.world.height(at)
+				var clear := range(-4, 5).all(func(i: int) -> bool:
+					var spot := at + Vector3(0, 0, i * 0.5)
+					spot.y = main.world.height(spot) + 0.2
+					return not main.player._is_blocked(spot))
+				if clear and Water.depth(Vector2(x, z)) < -3.0:
+					return at
+	return Vector3.INF
 
 ## 有本事的丧尸：吐酸、尖叫、砸地、扑人、炸开，都真的会用，也不会出错。
 func _test_foe_skills() -> void:

@@ -250,7 +250,7 @@ func _yard() -> void:
 		_plan._put("fence", at.x, at.y)
 
 
-## 矮矮的白木桩篱笆，跨不过去。
+## 矮矮的白木桩篱笆，走路过不去，跳得过去。
 func _pickets(from: Vector2, to: Vector2) -> void:
 	var long := from.distance_to(to)
 	var way := (to - from) / long
