@@ -91,7 +91,7 @@ const TOOLS: Dictionary[String, Dictionary] = {
 const MAKES: Dictionary[String, String] = {"stone": "axe", "pick": "pick", "crowbar": "crowbar", "wrench": "wrench"}
 ## 每档砍树、敲石头一次得几成材料、动手多快。
 const YIELDS: Array[float] = [1.0, 1.0, 1.5, 2.5]
-const SPEEDS: Array[float] = [1.0, 1.0, 2.0, 5.0]
+const SPEEDS: Array[float] = [1.0, 1.0, 2.8, 7.5]
 ## 物件表里的 time 乘上这个，就是用石斧、石镐要几秒。
 const _PACE := 2.4
 

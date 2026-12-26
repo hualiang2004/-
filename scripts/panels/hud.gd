@@ -62,7 +62,7 @@ var _stick := StickArea.new()
 ## “停车搜刮”和“车内管理”现在代表哪个操作。
 var _parking_id := ""
 var _cabin_id := ""
-## 浮动按钮现在代表什么：context 上车、对话；attack 按住拆东西；tool:axe 这样的是换成那件工具。
+## 浮动按钮现在代表什么：context 上车、对话；attack 按住拆东西；tool:axe、weapon:0 这样的是换成那一件。
 var _interact_id := ""
 var _held_interact := ""
 var _can_upgrade := true
@@ -454,7 +454,7 @@ func show_walk(context: String, target: String, ratio: float, can_drive: bool, g
 	_interact_id = "context" if context != "" else ("attack" if _called_tool == "" else _called_tool)
 	salvage_ratio = ratio
 	if _called_tool != "":
-		ui.explore.set_interact("换" + tool.title, 0.0, false, tool.icon)
+		ui.explore.set_interact("换" + (tool.title if tool.title != "" else "武器"), 0.0, false, tool.icon)
 	else:
 		ui.explore.set_interact(context if context != "" else target, ratio, context == "")
 	ui.explore.set_gunning(gun_slot != "")

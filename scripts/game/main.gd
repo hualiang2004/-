@@ -489,7 +489,7 @@ func _on_action(id: String) -> void:
 				player.set_look(state)
 		_ when id.begins_with("slot:"):
 			_use_slot(state.quick.key(state, int(id.get_slice(":", 1))))
-		_ when id.begins_with("tool:"):
+		_ when id.begins_with("tool:") or id.begins_with("weapon:"):
 			_use_slot(id)
 
 

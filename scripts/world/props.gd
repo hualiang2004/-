@@ -215,7 +215,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"parts": [[Vector3(0.006, 0.610, -0.005), Vector3(1.705, 1.420, 1.459), Color.WHITE, "ore_iron"]]},
 	"vein_copper": {"name": "铜矿", "time": 3.8, "noise": 14, "cost": {"parts": 2, "electronics": 1, "stone": 2}, "comps": [],
 		"parts": [[Vector3(-0.052, 0.559, 0.064), Vector3(1.788, 1.318, 1.382), Color.WHITE, "ore_copper"]]},
-	"vein_sulfur": {"name": "硫磺矿", "time": 3.8, "noise": 14, "cost": {"stone": 2}, "comps": [], "holds": ["ammo"],
+	"vein_sulfur": {"name": "硫磺矿", "time": 3.8, "noise": 14, "cost": {"stone": 2}, "comps": [], "holds": ["ammo", "ammo", "ammo"],
 		"parts": [[Vector3(-0.059, 0.561, 0.033), Vector3(1.834, 1.322, 1.410), Color.WHITE, "ore_sulfur"]]},
 	"rubble": {"name": "塌墙碎块", "time": 2.4, "noise": 14, "cost": {"scrap": 4, "stone": 3}, "comps": ["brick"],
 		"parts": [[Vector3(-0.30, 0.26, 0.05), Vector3(1.10, 0.40, 0.70), _S.CONCRETE, _S.SLAB, Vector3(10, 24, -16)],
@@ -348,15 +348,15 @@ const TOOL: Dictionary[String, int] = {
 	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,
 	"tomatoes": 0, "pumpkins": 0, "potatoes": 0, "mailbox": 0, "fan": 0,
 	"locker": 2, "fridge": 2, "stove": 2, "washer": 2, "vending": 2, "dumpster": 2, "toolbox": 2, "tires": 2, "gas_pump": 2,
-	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 1, "scrap_pile": 2,
+	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 0, "scrap_pile": 2,
 	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,
 	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3,
 	"vein_copper": 2, "vein_sulfur": 2,
 }
 ## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
 const VEINS: Dictionary[String, String] = {"vein_stone": "ore_stone", "vein_iron": "ore_iron", "vein_copper": "ore_copper", "vein_sulfur": "ore_sulfur"}
-## 要用镐子敲的。
-const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant"]
+## 要用镐子敲的，油桶是凿开，路牌是刨出来。
+const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant", "barrel", "stop_sign"]
 ## 要用扳手拆的。
 const WRENCH: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 
