@@ -6,11 +6,12 @@ extends Staging
 
 ## 每种地形一格几片，没写的一片，城区没有。
 const _RICH: Dictionary[String, int] = {"M": 3, "Q": 3, "X": 3, "D": 2, "S": 2, "C": 0}
-## 每种地形出什么矿，一片片轮着来。铜和硫磺要铁镐，只在远处。
+## 每种地形出什么矿，一片片轮着来。铜和硫磺要铁镐，只在远处；硫磺一块约 20 发弹药，全图只留四片。
 const _KINDS: Dictionary[String, Array] = {
 	"M": ["vein_iron", "vein_stone", "vein_iron", "vein_copper"], "Q": ["vein_stone", "vein_iron", "vein_iron"],
-	"X": ["vein_iron", "vein_sulfur", "vein_iron", "vein_stone", "vein_iron", "vein_copper"], "S": ["vein_iron", "vein_copper", "vein_iron"],
-	"D": ["vein_iron", "vein_sulfur", "vein_iron", "vein_stone"], "": ["vein_iron", "vein_stone", "vein_iron"]}
+	"X": ["vein_iron", "vein_iron", "vein_iron", "vein_stone", "vein_iron", "vein_copper", "vein_iron", "vein_sulfur", "vein_iron", "vein_stone", "vein_iron", "vein_copper"],
+	"S": ["vein_iron", "vein_copper", "vein_iron"],
+	"D": ["vein_iron", "vein_sulfur", "vein_iron", "vein_stone", "vein_iron", "vein_stone"], "": ["vein_iron", "vein_stone", "vein_iron"]}
 ## 一片至少几块矿石。
 const _LEAST := 3
 const _MOST := 4

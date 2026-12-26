@@ -360,7 +360,7 @@ func _test_two_fingers() -> void:
 	main.battle.clear()
 	var parts := main.state.parts.size()
 	_hold_attack(true)
-	await _seconds(0.4)
+	await _seconds(0.2)
 	_check(main._salvaging == spot and main.hud.salvage_ratio > 0.0, "按住攻击键就开始拆")
 	_hold_attack(false)
 	await _seconds(0.2)
@@ -1055,6 +1055,19 @@ func _test_tools_in_bar() -> void:
 	await _tap(prompt)
 	await _seconds(0.3)
 	_check(state.tool == "axe" and not prompt.text.begins_with("换"), "点一下就换上斧头：%s" % prompt.text)
+	main.battle.clear()
+	var foe := main.battle._spawn("walker", main.player.position + main.player.facing() * 6.0)
+	foe.hunting = true
+	await _seconds(0.1)
+	_check(not prompt.text.begins_with("换"), "丧尸还远，不催人换：%s" % prompt.text)
+	foe.position = main.player.position + main.player.facing() * 2.0
+	await _seconds(0.1)
+	_check(prompt.visible and prompt.text == "换武器", "拿着斧头，丧尸贴上来就提示换武器：%s" % prompt.text)
+	await _tap(prompt)
+	_check(state.tool == "" and not state.weapon().is_empty(), "点一下武器就在手上")
+	main.battle.clear()
+	state.hold_tool("axe")
+	await _seconds(0.2)
 	state.hold(1)
 	state.lit = lit
 	state.quick = quick
