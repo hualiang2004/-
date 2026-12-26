@@ -1594,7 +1594,7 @@ func _test_night_kinds() -> void:
 		_check(head.rotation.x < -0.3 and main.dread._jams.has(stuck[0]), "炮头垂下来冒烟：%.2f %s" % [head.rotation.x, main.dread._jams.keys()])
 		main.battle.spit(spitter, edge, 1.0)
 		await _seconds(1.0)
-		_check(main.battle._jam_left[stuck[0]] <= Battle._JAM_SECONDS, "再挨一口不往上加")
+		_check(main.battle._jam_left[stuck[0]] < Battle._JAM_SECONDS - 1.0, "堵着的再挨一口不重算")
 		await _seconds(5.0)
 		_check(not main.battle.is_jammed(stuck[0]) and absf(head.rotation.x) < 0.05 and main.dread._jams.is_empty(), "过几秒通了，炮头弹回来：%.2f" % head.rotation.x)
 	main.battle.spit(spitter, edge, 1.0)
@@ -1606,6 +1606,12 @@ func _test_night_kinds() -> void:
 	await _start_kind(4)
 	_check(await _wait_for(func() -> bool: return main.dread._eyes.visible, 30.0), "大个子：眼睛亮了")
 	_check(main.dread._pairs.size() == 1 and main.dread._pairs[0]["at"].y > main.car.position.y + 2.0 and not main.dread._cues.has("howl"), "只有一双又高又大的眼睛，不嚎")
+	main.battle._to_spawn.assign(["brute"])
+	await _seconds(1.0)
+	var giants := main.battle.foes.filter(func(foe: Zombie) -> bool: return foe.kind == "brute" and foe.has_meta("wave"))
+	_check(giants.size() == 1 and absf(giants[0].max_health - Foes.ALL["brute"]["health"] * Foes.toughness(state.danger()) * 0.5) < 1.0, "这一夜巨尸的血减半：%s" % [giants.map(func(foe: Zombie) -> float: return foe.max_health)])
+	for giant: Zombie in giants:
+		main.battle._remove(giant)
 	var steps := [0]
 	var count := func(_strength: float) -> void: steps[0] += 1
 	main.battle.stomped.connect(count)

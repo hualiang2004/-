@@ -112,8 +112,10 @@ def main():
     plucks = [(1.0, 440), (3.0, 523.3), (5.5, 392), (7.0, 440), (9.0, 349.2), (11.0, 440), (13.0, 392), (14.5, 370)]
     music = pad * 0.3 + place(16.0, [(a, tone(1.4, f) * decay(1.4, 3.5)) for a, f in plucks]) * 0.9
     save("music", music, 0.4)
-    # 巨尸很慢很重的一脚：地面闷响，带一点碎石。
-    save("stomp", place(0.8, [(0, tone(0.7, 62, 30) * decay(0.7, 7) * 1.6), (0, smooth(noise(0.3), 30) * decay(0.3, 16) * 2.0), (0.06, smooth(noise(0.4), 6) * decay(0.4, 14) * 0.25)]), 0.85)
+    # 巨尸很慢很重的一脚：低音给耳机，手机喇叭放不出低音，靠上面一层三百到一千赫兹的闷响和碎石。
+    thud = (tone(0.3, 620, 330) + tone(0.3, 430, 300) * 0.8) * decay(0.3, 15)
+    grit = smooth(noise(0.45), 14) - smooth(noise(0.45), 70) * 0.3
+    save("stomp", place(0.8, [(0.01, thud * 0.9), (0.05, grit * decay(0.45, 9) * 2.2), (0, tone(0.7, 62, 30) * decay(0.7, 7) * 1.6), (0, smooth(noise(0.3), 30) * decay(0.3, 16) * 2.0), (0.06, smooth(noise(0.4), 6) * decay(0.4, 14) * 0.25)]), 0.85)
 
 
 if __name__ == "__main__":

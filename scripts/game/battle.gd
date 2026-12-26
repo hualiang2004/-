@@ -33,6 +33,8 @@ const _MAX_ACTIVE := 32
 ## 堵炮台那一夜的酸：落在车边这么近，最近的炮台就哑火几秒。
 const _JAM_NEAR := 0.8
 const _JAM_SECONDS := 4.0
+## 大个子那一夜的巨尸只有平常几成的血：路过的少了，剩下的弹药还要够打胖子。
+const _HEAVY_BRUTE := 0.5
 ## 游荡的丧尸：离人这么近才摆出来，走远了就收走，同时最多这么多只。
 const _ROAM_NEAR := 62.0
 const _ROAM_FAR := 92.0
@@ -523,7 +525,7 @@ func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 		_splash(target, 1.3, amount, 6.0, true))
 
 
-## 离 at 最近的炮台哑火几秒。正堵着的再挨一口从头算，不往上加。
+## 离 at 最近的炮台哑火几秒。正堵着的再挨一口不重算，通了才能再堵，不然一只就能让炮台一直哑着。
 func _jam(at: Vector3) -> void:
 	var best := ""
 	var least := INF
@@ -532,7 +534,7 @@ func _jam(at: Vector3) -> void:
 		if head != null and head.global_position.distance_to(at) < least:
 			least = head.global_position.distance_to(at)
 			best = slot
-	if best != "":
+	if best != "" and not is_jammed(best):
 		_jam_left[best] = _JAM_SECONDS
 
 
@@ -1192,6 +1194,9 @@ func _run_night(delta: float) -> void:
 		foe.set_meta("wave", true)
 		if night == "guns" and kind == "spitter":
 			foe.set_meta("sticky", true)
+		elif night == "heavy" and kind == "brute":
+			foe.max_health *= _HEAVY_BRUTE
+			foe.health = foe.max_health
 		foe.set_meta("night", true)
 		foe.alert()
 	_trickle_left -= delta
