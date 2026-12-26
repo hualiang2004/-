@@ -19,6 +19,7 @@ func run() -> void:
 	_test_bosses()
 	_test_trophies()
 	_test_moods()
+	_test_blood()
 
 
 func _test_shapes() -> void:
@@ -418,3 +419,20 @@ func _test_moods() -> void:
 	_check(problems.is_empty(), "各处各时的光影都配得出：%s" % [problems])
 	var wet := range(1, 60).filter(func(day: int) -> bool: return Moods.rain(day, 14.5) > 0.9)
 	_check(wet.size() > 5 and wet[0] >= 3 and Moods.rain(wet[0], 9.0) == 0.0, "酸雨隔几天的下午来一场，头两天没有：%s" % [wet])
+
+
+## 六份血样都有模型，大小差不多；试管叠到架子上正好插在自己那一格，不出架子。
+func _test_blood() -> void:
+	var wrong: Array[String] = []
+	var frame := Sculpts.mesh("blood_rack").get_aabb()
+	var last := -9.0
+	for id in Blood.ORDER:
+		var bottle := Sculpts.mesh("blood_" + id).get_aabb()
+		if absf(bottle.position.y) > 0.04 or bottle.size.y < 0.45 or bottle.size.y > 0.75 or maxf(bottle.size.x, bottle.size.z) > 0.65:
+			wrong.append("%s 的瓶子 %s" % [id, bottle])
+		var tube := Sculpts.mesh("blood_tube_" + id).get_aabb()
+		if tube.get_center().x < last + 0.15 or not frame.encloses(tube):
+			wrong.append("%s 的试管 %s" % [id, tube])
+		last = tube.get_center().x
+	_check(ActorModel.BOSSES.all(func(id: String) -> bool: return id in Blood.ORDER and Blood.TINTS.has(id)) and Blood.ORDER.size() == ActorModel.BOSSES.size(), "六个首领各有一份血样")
+	_check(wrong.is_empty() and Blood.rack([]).size() == 1 and Blood.rack(["alpha", "zero"]).size() == 3, "血样大小合适，试管对得上架子：%s" % [wrong])

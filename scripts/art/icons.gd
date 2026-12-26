@@ -35,6 +35,8 @@ static func order() -> Array[String]:
 		_order.append("supply:antibody")
 		for id in Trophies.GEMS:
 			_order.append("gem:" + id)
+		for id in Blood.ORDER:
+			_order.append("blood:" + id)
 		for id in Trophies.PLANS:
 			_order.append("plan:" + id)
 		for id in Hero.STATS:
@@ -111,6 +113,8 @@ static func parts_of(key: String) -> Array:
 				[Vector3(0, 0.02, 0), Vector3(0.34, 0.20, 0.34), color.darkened(0.25), Shapes.CONE, Vector3(180, 0, 0)],
 				[Vector3(-0.26, 0.24, 0.04), Vector3(0.22, 0.50, 0.22), color.darkened(0.12), Shapes.CONE, Vector3(0, 0, 24)],
 				[Vector3(0.27, 0.20, 0.06), Vector3(0.20, 0.42, 0.20), color.lightened(0.15), Shapes.CONE, Vector3(0, 0, -28)]]
+		"blood":
+			return Blood.sample(id)
 		"tool":
 			match id:
 				"cart":

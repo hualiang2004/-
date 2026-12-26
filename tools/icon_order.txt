@@ -172,6 +172,12 @@ gem:quick
 gem:blast
 gem:crit
 gem:zap
+blood:croaker
+blood:oiler
+blood:alpha
+blood:captain
+blood:foreman
+blood:zero
 plan:riot_maul
 plan:fang_gloves
 plan:oil_thrower

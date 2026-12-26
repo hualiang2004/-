@@ -29,6 +29,8 @@ const _VIEWS: Dictionary[String, Array] = {
 	"acid_wood": [Vector2i(0, 3), 14.0, Vector3(3, 0, 20), 15.0, false],
 	"dusk_street": [Vector2i(2, 6), 18.5, Vector3(3, 0, 20), 0.0, false],
 	"dusk_wood": [Vector2i(0, 3), 18.5, Vector3(3, 0, 20), 15.0, false],
+	"night_wood": [Vector2i(0, 3), 23.0, Vector3(3, 0, 20), 50.0, false],
+	"horde_wood": [Vector2i(0, 3), 23.0, Vector3(3, 0, 20), 50.0, false],
 	"night_street": [Vector2i(2, 6), 23.0, Vector3(3, 0, 20), 0.0, false],
 	"day_street": [Vector2i(2, 6), 11.0, Vector3(3, 0, 20), 0.0, false],
 	"day_square": [Vector2i(2, 6), 11.0, Vector3(6, 0, 2), 90.0, false],
@@ -124,7 +126,7 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 		main.world.finish_loading()
 		main.player.teleport(at + Vector3.UP * (main.world.height(at) + 0.05), view[3], -8.0)
 	if "sky" in main and "forced" in main.sky:
-		main.sky.set("forced", "acid" if title.begins_with("acid") else ("horde" if title == "horde" else ""))
+		main.sky.set("forced", "acid" if title.begins_with("acid") else ("horde" if title.begins_with("horde") else ""))
 	await game._seconds(2.5)
 	main.state.clock.hour = view[1]
 	if title == "horde":
@@ -138,6 +140,8 @@ func _take(game: RefCounted, title: String, folder: String) -> void:
 	elif view[0] is Vector2i:
 		# 指定了格子的都放三只丧尸，看各种天色下认不认得出。
 		main.battle.clear()
+		# 每次都是同样几只，改前改后才好比。
+		main.battle._random.seed = 5
 		var ahead := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(view[3]))
 		for i in 3:
 			main.battle._spawn(["walker", "runner", "walker"][i], at + ahead * [7.0, 10.0, 14.0][i] + ahead.cross(Vector3.UP) * [-2.5, 2.0, 4.5][i]).rotation.y = deg_to_rad(view[3]) + PI

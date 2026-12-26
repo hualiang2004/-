@@ -30,6 +30,7 @@ static var _far_material: ShaderMaterial
 static var _border_material: ShaderMaterial
 static var _tufts: Dictionary[bool, ArrayMesh] = {}
 static var _grass_paint: Dictionary[String, ShaderMaterial] = {}
+static var _night := 0.0
 static var _ground_paint: ShaderMaterial
 static var _crop_paint: ShaderMaterial
 
@@ -293,6 +294,13 @@ static func add_reeds(parent: Node3D, beds: Array) -> void:
 		parent.add_child(bed)
 
 
+## 夜里草伏低一些、草尖暗下来，SkyLight 跟着天色改。
+static func show_night(amount: float) -> void:
+	_night = amount
+	for paint: ShaderMaterial in _grass_paint.values():
+		paint.set_shader_parameter("night", amount)
+
+
 static func _grass_material(land: String) -> ShaderMaterial:
 	if not _grass_paint.has(land):
 		var look := Lands.ALL[land]
@@ -304,6 +312,7 @@ static func _grass_material(land: String) -> ShaderMaterial:
 		if look.has("bloom"):
 			paint.set_shader_parameter("bloom_a", Color(look["bloom"][0]))
 			paint.set_shader_parameter("bloom_b", Color(look["bloom"][1]))
+		paint.set_shader_parameter("night", _night)
 		_grass_paint[land] = paint
 	return _grass_paint[land]
 
