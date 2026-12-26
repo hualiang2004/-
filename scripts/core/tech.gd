@@ -33,7 +33,7 @@ const NODES: Dictionary[String, Dictionary] = {
 	"pick": {"name": "石镐", "line": "tool", "era": 0, "needs": ["stone"], "icon": "tool:pick1",
 		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上敲石头矿、铁矿和碎墙"},
 	"crowbar": {"name": "铁工具", "line": "tool", "era": 1, "needs": ["stone", "pick"], "icon": "tool:crowbar",
-		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐快一倍、多得一半，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
+		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐快近两倍、多得一半，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
 	"wrench": {"name": "扳手", "line": "tool", "era": 1, "needs": ["crowbar"], "icon": "tool:wrench",
 		"cost": {"scrap": 14, "stone": 6}, "gives": "能拆报废车，卸下发动机和电瓶"},
 	"power": {"name": "电动工具", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:axe3",
