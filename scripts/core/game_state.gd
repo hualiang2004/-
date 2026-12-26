@@ -149,6 +149,8 @@ var met: Dictionary[String, bool] = {}
 var gems: Dictionary[String, int] = {}
 var plans: Dictionary[String, bool] = {}
 var antibody := 0
+## 输给每个首领几次，打赢就不记了。
+var boss_losses: Dictionary[String, int] = {}
 ## 拆掉的物件编号 -> 第几夜过后长回来，-1 是不会再来。
 var taken: Dictionary[int, int] = {}
 ## 砍到一半的物件编号 -> 已经给到几成，走开或者读档都接着砍，不会重复给。

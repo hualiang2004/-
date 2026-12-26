@@ -1354,7 +1354,10 @@ func _check_infection() -> void:
 ## 首领倒下：只说拿到了什么，马上存一次。
 func _on_boss_fell(_id: String, things: Array[String]) -> void:
 	Sounds.play("win", -4.0)
-	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)))
+	var short := Bosses.missing(state)
+	var left := "五份血样齐了，合成机能启动了" if short.is_empty() else "疫苗还差 %d 份血样" % short.size()
+	hud.show_toast("拿到了%s\n%s" % ["、".join(things.map(Bosses.title)), left])
+	world.refresh_landmarks()
 	_save()
 
 
@@ -1366,6 +1369,7 @@ func _on_player_down() -> void:
 	if final:
 		# 守合成机的人倒下了，这一夜就不算数。
 		state.lose_siege()
+	Bosses.lose_to(state, battle.rival())
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()
@@ -1611,6 +1615,8 @@ func _use_landmark(id: String) -> void:
 					hud.show_toast("合成机响着，守到天亮就好了")
 				else:
 					_show_checklist("合成机正在预热，天黑以后会响一整夜。")
+			elif not Bosses.missing(state).is_empty():
+				hud.show_toast("疫苗还差%s的血样，凑齐了才能启动" % Bosses.names(Bosses.missing(state)))
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")

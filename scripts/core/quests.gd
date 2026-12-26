@@ -54,6 +54,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "gen_pad", "text": "把大发电机拉回研究所，接到合成机上", "at": "gen_pad"},
 	{"id": "blast_plate", "text": "来电了，研究所的防爆门开了，去拿防爆钢板", "at": "blast_plate"},
 	{"id": "fort", "text": "把车升到 7 级：移动堡垒。今晚要靠它"},
+	{"id": "blood", "text": "疫苗要五份血样。打倒地图上标着的大家伙，一份份凑齐"},
 	{"id": "synth", "text": "都备好了，启动合成机", "at": "synth"},
 	{"id": "final", "text": "合成机要响一整夜。车停在研究所，守到天亮", "at": "synth"},
 	{"id": "free", "text": "疫苗做好了，世界在恢复。继续把车养成你的家"},
@@ -90,7 +91,10 @@ static func advance(state: GameState) -> int:
 ## 样本后来挪到了造小屋前面：已经走过那里却没拿的旧存档，回头补上这一步。
 static func load_step(saved: Variant, flags: Dictionary) -> int:
 	var at := maxi(0, index_of(str(saved)))
-	return mini(at, index_of("sample")) if not flags.has("sample") and not flags.has("synth") else at
+	if flags.has("synth"):
+		return at
+	# 血样这一步是后来加的，停在“启动合成机”的旧存档回头看一眼凑齐没有。
+	return mini(at, index_of("blood") if flags.has("sample") else index_of("sample"))
 
 
 ## 骨架车造好以后在家过的夜，天亮时记下来。
@@ -111,6 +115,10 @@ static func target(state: GameState) -> Variant:
 	var now := step(state)
 	if now["id"] == "van" and state.flags.has("plan_van"):
 		return null
+	if now["id"] == "blood":
+		var here := state.car_pose.origin
+		var places := Bosses.missing(state).map(Bosses.place)
+		return places.reduce(func(best: Vector3, at: Vector3) -> Vector3: return at if at.distance_to(here) < best.distance_to(here) else best) if not places.is_empty() else null
 	if now.get("at") == "straw":
 		var bed := state.build.homestead.placed
 		return bed["straw"].origin if bed.has("straw") else null
@@ -144,13 +152,17 @@ static func big_problem(state: GameState, id: String) -> String:
 			return "" if state.flags.has("gen_pad") else "防爆门没电，打不开"
 	return ""
 
-## 第二行提示：正在凑的部件，或者支线。
+## 第二行提示：正在凑的部件，还缺的血样，或者支线。
 static func side_text(state: GameState) -> String:
 	if state.build.stage == CarBuild.Stage.PARTS and state.step >= index_of("chassis"):
 		var names: Array[String] = []
 		for id in state.car_parts_left():
 			names.append(Tech.CAR_PARTS[id]["name"])
 		return "车还差：" + "、".join(names)
+	var short := Bosses.missing(state)
+	var now: String = step(state)["id"]
+	if now == "blood" and not short.is_empty() or Bosses.HINTS.get(now, "") in short:
+		return "疫苗还差%s的血样" % (Bosses.names(short) if now == "blood" else str(Bosses.ALL[Bosses.HINTS[now]]["name"]))
 	if state.flags.has("met_can") and not state.flags.has("can_joined"):
 		return "支线：带 %d 个电子件去工地救阿灿，车里要有一张床" % CAN_COST["electronics"]
 	return ""
@@ -223,6 +235,8 @@ static func _is_done(state: GameState, id: String) -> bool:
 			return state.flags.has("tunnel")
 		"lab":
 			return state.flags.has(BIG_PARTS) or state.flags.has("synth")
+		"blood":
+			return Bosses.missing(state).is_empty() or state.flags.has("synth")
 		"synth":
 			return state.flags.has("synth")
 		"final":

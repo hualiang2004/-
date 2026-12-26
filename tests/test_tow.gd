@@ -259,7 +259,12 @@ func _test_big_parts() -> void:
 	await _use_big("blast_plate", true, "防爆门开了")
 	state.grow_car(7)
 	await _frame()
-	await _use_big("synth", true, "两样都接上，合成机转起来了")
+	var spare: String = Bosses.missing(state)[-1]
+	for id in Bosses.missing(state).slice(0, -1):
+		Bosses.fell(state, id)
+	await _use_big("synth", false, "差一份血样，合成机开不了")
+	Bosses.fell(state, spare)
+	await _use_big("synth", true, "两样都接上，血样齐了，合成机转起来了")
 	state.flags.erase("synth")
 	state.flags.erase(Quests.BIG_PARTS)
 	state.siege = false

@@ -1341,7 +1341,7 @@ func _test_treasure() -> void:
 	_check(state.weapons[-1].plan == "riot_maul", "照特殊图纸做得出来")
 	state.met["alpha"] = true
 	await _tap(growth.nav_button("map"))
-	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上只标见过的首领")
+	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上标见过的首领，主线没提到的不标")
 	await _tap(main.hud.map_panel.close_button())
 	state.met.clear()
 	state.gems.clear()

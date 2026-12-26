@@ -91,7 +91,7 @@ func _test_hero() -> void:
 	_check(again.levels == hero.levels and again.crystals == hero.crystals, "人物等级和晶体能存档")
 
 
-## 首领：掉落每个只给一次，特殊晶体镶得上取得下，图纸照着做得出来，抗体让最后一夜少几波，存档都记得。
+## 首领：掉落每个只给一次，特殊晶体镶得上取得下，图纸照着做得出来，旧存档的抗体照样让最后一夜少几波，存档都记得。
 func _test_bosses() -> void:
 	var state := _settled()
 	for id: String in Bosses.ALL:
@@ -100,9 +100,10 @@ func _test_bosses() -> void:
 		for move: String in info["moves"]:
 			_check(info["moves"][move]["wind"] >= 0.8, "%s的%s看得清起手" % [info["name"], move])
 		var got := Bosses.fell(state, id)
-		_check(got.size() == 2 and got.all(func(thing: String) -> bool: return Bosses.title(thing) != ""), "%s掉两样：%s" % [info["name"], got.map(Bosses.title)])
+		_check(got[0] == "blood:" + id and got.size() >= 2 and got.all(func(thing: String) -> bool: return Bosses.title(thing) != ""), "%s掉血样和别的：%s" % [info["name"], got.map(Bosses.title)])
 		_check(Bosses.fell(state, id).is_empty(), "只给一次")
-	_check(state.gems.size() == 6 and state.plans.size() == Gear.PLANS.size() and state.antibody == 2, "六颗晶体、四张图纸、两份抗体")
+	_check(state.gems.size() == 6 and state.plans.size() == Gear.PLANS.size() and state.antibody == 0, "六颗晶体、四张图纸，不再掉抗体")
+	state.antibody = 2
 	_check(Bosses.waiting(state).is_empty(), "打过的不再等人")
 
 	# 特殊图纸不看等级，品质和词条是定死的。
@@ -141,6 +142,20 @@ func _test_bosses() -> void:
 	won = GameState.from_dict(_through_json(won.to_dict()))
 	_check(won.gems["zap"] == 1, "只补一次")
 	_check(Gear.sample("oil_thrower").gun_dps() > Gear.sample("flamer").gun_dps() * 2.5, "火油喷枪比普通喷火器狠得多")
+
+	# 输一次弱两成，最多弱一半，存档记得，打赢就不算了。零号有自己的算法。
+	var weak: Array[float] = []
+	var loser := GameState.new()
+	for i in 4:
+		weak.append(Bosses.toughness(loser, "alpha"))
+		Bosses.lose_to(loser, "alpha")
+	Bosses.lose_to(loser, "zero")
+	Bosses.lose_to(loser, "")
+	_check(weak[0] == 1.0 and is_equal_approx(weak[1], 0.8) and is_equal_approx(weak[2], 0.6) and is_equal_approx(weak[3], 0.5), "输给首领，它的血少一些：%s" % [weak])
+	loser = GameState.from_dict(_through_json(loser.to_dict()))
+	_check(loser.boss_losses == {"alpha": 4} and Bosses.toughness(loser, "croaker") == 1.0, "输过几次存档记得，不连累别的首领")
+	Bosses.fell(loser, "alpha")
+	_check(loser.boss_losses.is_empty(), "打赢了就不记了")
 
 	# 抗体：少两波，最后一波一只不少。
 	state.siege = true
@@ -909,13 +924,20 @@ func _test_story_order() -> void:
 		"old_trailer": func() -> void: state.build.levels["trailer"] = 2,
 		"fire_truck": func() -> void: state.build.car_level = 6,
 		"fort": func() -> void: state.build.car_level = 7,
+		"blood": func() -> void:
+			_check(Quests.target(state) != null and Quests.side_text(state).contains("鼓喉"), "凑血样时指着去哪里、还缺谁的")
+			for id in Bosses.missing(state):
+				Bosses.fell(state, id),
 		"final": func() -> void: state.flags["vaccine"] = true,
 	}
+	var hints := {}
 	var wrong: Array[String] = []
 	for step in Quests.STEPS.slice(0, -1):
 		var id: String = step["id"]
 		if Quests.step(state)["id"] != id or Quests.advance(state) != 0:
 			wrong.append(id + " 提前完成")
+		if Bosses.HINTS.has(id):
+			hints[id] = Quests.side_text(state).contains(Bosses.ALL[Bosses.HINTS[id]]["name"]) and Bosses.known(state).has(Bosses.HINTS[id])
 		if actions.has(id):
 			actions[id].call()
 		elif not Tech.NODES.has(id):
@@ -928,6 +950,22 @@ func _test_story_order() -> void:
 		if Quests.advance(state) != 1:
 			wrong.append(id + " 没有推进")
 	_check(wrong.is_empty() and Quests.step(state)["id"] == "free", "主线能从头走到尾：%s" % [wrong])
+	_check(hints.size() == Bosses.HINTS.size() and hints.values().all(func(told: bool) -> bool: return told), "路过首领附近的几步都提一句，地图上也标：%s" % hints)
+	# 血样是后来加的：停在启动合成机前面的旧存档要先凑血样，已经启动的不用。
+	var late := GameState.new()
+	late.flags.merge({"sample": true, "herb": true}, true)
+	late.step = Quests.index_of("synth")
+	_check(Quests.step(GameState.from_dict(_through_json(late.to_dict())))["id"] == "blood", "旧存档没启动合成机，先凑血样")
+	for id in Bosses.missing(late):
+		late.felled[id] = true
+	late.step = Quests.index_of("synth")
+	var ready := GameState.from_dict(_through_json(late.to_dict()))
+	Quests.advance(ready)
+	_check(Quests.step(ready)["id"] == "synth", "首领早打完的旧存档直接启动")
+	late.felled.clear()
+	late.flags["synth"] = true
+	late.step = Quests.index_of("final")
+	_check(Quests.step(GameState.from_dict(_through_json(late.to_dict())))["id"] == "final", "已经启动合成机的旧存档什么都不用补")
 	# 以前做好就自动放好的旧存档：都还摆在原来的地方，背包里不会多出一份。
 	var settled := GameState.new()
 	for id: String in ["bench", "fire_pit", "straw", "furnace"]:

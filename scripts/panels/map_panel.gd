@@ -118,9 +118,8 @@ static func _finds(index: int) -> String:
 	return "、".join(kinds.slice(0, 3).map(func(id: String) -> String: return Props.ALL[id]["name"]))
 
 
-## 自己碰见过的首领。没见过的不标，零号没有固定的地盘也不标。
 func _bosses() -> Array[String]:
-	return Bosses.ALL.keys().filter(func(id: String) -> bool: return id != "zero" and (_state.met.has(id) or _state.felled.has(id)))
+	return Bosses.known(_state)
 
 
 func _press_pin() -> void:
