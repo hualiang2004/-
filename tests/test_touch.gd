@@ -247,6 +247,9 @@ func _test_map() -> void:
 	await _menu("map")
 	var panel := main.hud.map_panel
 	_check(panel.visible and main.hud.is_blocking(), "打开地图")
+	_check(panel.places().size() >= 1 and panel.places().all(func(index: int) -> bool: return state.seen.has(index)), "左边只列去过的地方：%d 处" % panel.places().size())
+	await _tap_at(panel.place_point(0))
+	_check(WorldMap.index_at(panel._chosen) == panel.places()[0] and panel.card.title() == WorldMap.title(panel.places()[0]), "点左边的名字就选中那里")
 	var goal := WorldMap.origin(WorldMap.zone_index(0)) + Vector3(0, 0, -20)
 	await _tap_at(panel.screen_point(goal))
 	await _tap(panel.pin_button())
