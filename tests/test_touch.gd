@@ -1169,7 +1169,7 @@ func _test_quick_bar() -> void:
 	# 大件拎不起来。
 	state.bag = ["fridge"]
 	panel.refresh()
-	await _carry(panel.grid().button("junk:fridge").global_position, slots[6], 0.4)
+	await _carry(panel.cargo_point("junk:fridge"), slots[6], 0.4)
 	_check(not state.quick.key(state, 6).begins_with("junk"), "大件放不进去")
 	# 八格都满了，按“放进快捷栏”再点一格换掉。
 	var spare := state.quick.key(state, 2)
@@ -1218,12 +1218,13 @@ func _test_bag() -> void:
 	state.parts["pipe"] = 2
 	await _frame()
 	await _tap(main.hud.button("bag"))
-	_check(panel.visible and panel.grid().button("junk:fridge") != null and panel.grid().button("part:pipe") != null \
+	_check(panel.visible and panel.cargo_point("junk:chair") != Vector2.INF and panel.grid().button("part:pipe") != null \
 		and panel.grid().button("weapon:0") != null, "背包里看得到垃圾、部件和武器")
 	var hour := state.clock.hour
 	await _seconds(1.0)
 	_check(state.clock.hour == hour, "看背包时时间停住")
-	await _tap(panel.grid().button("junk:fridge"))
+	await _tap_at(panel.cargo_point("junk:fridge"))
+	_check(panel.card.title() == Props.ALL["fridge"]["name"], "点背着的一格能看说明")
 	await _tap(panel.action_button(0))
 	_check(state.bag.count("fridge") == 1, "能丢掉垃圾")
 	await _tap(panel.grid().button("supply:food"))
