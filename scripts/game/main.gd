@@ -1371,6 +1371,7 @@ func _on_player_down() -> void:
 		# 守合成机的人倒下了，这一夜就不算数。
 		state.lose_siege()
 	Bosses.lose_to(state, battle.rival())
+	var by := "最后是%s把你放倒的。" % Foes.info(battle.floored_by)["name"] if battle.floored_by != "" else ""
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()
@@ -1395,9 +1396,9 @@ func _on_player_down() -> void:
 		else:
 			_stand_at(world.grid.way_out(Shop.at("straw") + Vector3(-1.6, 0, -1.2)), 90.0)
 		_arrive_here(home)
-		hud.show_dialog("你昏倒了", "醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
-			"车" if home else "家", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
-			"\n\n没人看着，合成机停了。" + _RETRY if final else ""], [["继续", func() -> void: pass]])
+		hud.show_dialog("你昏倒了", "%s醒来时躺在%s里，不知道是怎么爬回来的。\n过去了两个小时，饱食少了 15。%s%s" % [
+			by, "车" if home else "家", "\n背着的东西掉在了倒下的地方，地图上标出来了，回去还能捡。" if lost else "",
+			"\n\n人倒下了，没人看着，合成机就停了。血少的时候先退回车里。" + _RETRY if final else ""], [["继续", func() -> void: pass]])
 		_save())
 
 
@@ -1542,6 +1543,7 @@ func _on_car_wrecked() -> void:
 	Bosses.lose_to(state, battle.rival())
 	_switch(func() -> void:
 		var retry := state.siege
+		var why := _why_lost(home)
 		var lost := state.wreck_car()
 		state.health = maxf(state.health, minf(_FAINT_HEALTH, state.max_health()))
 		battle.end_night()
@@ -1551,11 +1553,20 @@ func _on_car_wrecked() -> void:
 		else:
 			_step_outside()
 		battle.populate()
-		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s%s\n\n%s" % [
+		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s\n\n%s%s" % [why,
 			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
-			"\n合成机停了。" + _RETRY if retry else "",
-			"天黑前把营地展开，护栏和炮台升上去，记得修车。" if home else "骨架车挡不住丧尸，夜里把它停在一边，人躲回家里关好门。"], [["继续", func() -> void: pass]])
+			"\n合成机停了。" + _RETRY if retry else ""], [["继续", func() -> void: pass]])
 		_save())
+
+
+## 这一夜为什么没守住：谁砸的，加上最缺的一两样。
+func _why_lost(home: bool) -> String:
+	var lines: Array[String] = [state.guard.culprit()]
+	if home:
+		lines.append_array(state.guard.reasons(state))
+	else:
+		lines.append("骨架车挡不住丧尸，夜里停在一边，人回家关好门。")
+	return "\n".join(lines.filter(func(line: String) -> bool: return line != ""))
 
 
 func _play_ambience() -> void:
