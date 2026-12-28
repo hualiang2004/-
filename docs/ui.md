@@ -40,12 +40,12 @@ GameUI                        game_ui.tscn，整套界面的入口
 │  │  └─ Keys                 右下角：攻击（画着手上的武器）、跳，站在炮台后面时是换炮台
 │  └─ BuildHUD                build_hud.tscn
 │     ├─ Top                  同上，进改造页时收起
-│     ├─ StockPanel           左上：材料
+│     ├─ StockPanel           左上：StockBoard，家的情况和九种材料；选中一件时标出缺哪几样
 │     ├─ Middle/PowerPanel    顶部中央：用电，超载变红
 │     ├─ TopActions           右上：完成、焊接部件
 │     ├─ ManageBox            右下：站在车里时的入口按钮
 │     ├─ Catalog              底部：分类标签和横向滚动的格子
-│     ├─ Detail               右下：选中一件的说明和造价
+│     ├─ Detail               右下：选中一件的说明，造价是 NeedGrid 一样一格
 │     ├─ PlaceButtons         右下，和攻击键同一个位置：放下、转一下、收回
 │     └─ Bar                  边走边摆时（siting）底部的快捷格
 ├─ Pages                      整屏的几页和标题画面，由 Hud 放进来
@@ -104,7 +104,9 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 - 右边的说明卡是 `InfoCard`：标题、图、几行数字、要用的东西、最多四个按钮，整屏页都用它。
 - 成长 `tech_panel.gd`：左边切三页。人物和工坊中间是 `LadderView`（一根轴、六角螺母、每一级的卡片），车辆中间是 `GarageView`（大图、能造什么、7 级车）。数据分别来自 `gear.gd`、`tech.gd`、`garage.gd`。`invest_pressed` 投料，编号是节点名、`Garage.CAR` 或 `Garage.WAGON`；做武器和防具直接改 `GameState`，改完发 `changed`。
 - 武器和防具的说明卡在 `gear_card.gd`，成长页和背包的“防具”共用。`TechPanel.has_news()` 管菜单上的小菱形。
-- 地图 `map_panel.gd`：去过的格子才画地貌，没去过的只有路。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
+- 地图 `map_panel.gd`：底图是一整张手绘地形 `assets/ui/map.webp`，由 `tools/map/paint.sh` 照着真地图的高低、水、树和房子画出来，改了地形、马路、水或者房子位置要重画一遍。`map.gdshader` 按去过的格子露出来，没去过的是蓝图，只有路和山脊（`map_lines.webp`）。左边列去过的地方和图例，没去过的只写还有几处，不写名字；图例只列图上现在有的。点一下选目的地，`go_pressed` 让车沿路自动开过去，`pin_pressed` 只在方位条上标出来。
+- 背包 `bag_panel.gd`：背着的大件不进上面的格子，在底下一件占一格，空格子也画，格数就是 `bag_size()`；散木头、散石头攒满一堆才占一格，正攒着的那堆淡淡地画在下一格。车里的储物箱东西多，还是用一根条。
+- 要用的材料都用 `NeedGrid` 画：图标、名字、有多少/要多少，不够的写红字。说明卡和改造页共用。
 - 武器、防具和车的大图由 `Portraits` 现拍现存：先给一张空白的，一帧拍一张，拍好自己显出来。背包里站着的主角是 `HeroView`。没有显示器时（自动测试）退回图标。
 
 - 没拿到的特殊图纸只画剪影，不写名字和来处；地图只标自己碰见过的首领。
