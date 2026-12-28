@@ -204,6 +204,52 @@ func _test_night_kinds() -> void:
 	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
 
 
+## 守输了说得出原因：谁砸的，最缺的一两样。
+func _test_guard_log() -> void:
+	var state := _settled()
+	state.build.mounted.clear()
+	state.build.levels["fence"] = 0
+	state.build.camp = CampPlan.new()
+	var guard: GuardLog = state.guard
+	guard.begin(5, state)
+	_check(guard.culprit() == "", "没挨砸就不说是谁")
+	_check(guard.reasons(state)[0].begins_with("一座炮台都没有") and guard.reasons(state).size() == 2, "没炮台、没护栏：%s" % [guard.reasons(state)])
+	state.build.mounted["gun1"] = "turret"
+	state.build.gun_levels["gun1"] = 1
+	guard.hit("riot", 60.0)
+	guard.hit("walker", 40.0)
+	guard.hit("", 99.0)
+	_check("防暴尸" in guard.culprit() and "6 成" in guard.culprit(), "砸得最狠的是谁：" + guard.culprit())
+	_check("护甲厚" in guard.reasons(state)[0], "打不动的说要升级：%s" % [guard.reasons(state)])
+	state.supplies["ammo"] = 0
+	state.clock.hour = 1.35
+	guard.tick(9.0, state, false, 1)
+	_check("01:20" in guard.reasons(state)[0] and "酸堵哑了 9 秒" in guard.reasons(state)[1], "弹药打光、炮台被堵：%s" % [guard.reasons(state)])
+	state.clock.hour = 3.0
+	state.build.camp.ring["fence"] = true
+	state.build.levels["fence"] = 1
+	guard.tick(9.0, state, false, 0)
+	_check("01:20" in guard.reasons(state)[0] and "营地" in guard.reasons(state)[1], "营地没展开：%s" % [guard.reasons(state)])
+	var loaded := GuardLog.new()
+	loaded.load_dict(_through_json(guard.to_dict()))
+	_check(loaded.to_dict() == guard.to_dict(), "记录存得下、读得回")
+	guard.begin(5, state)
+	_check(guard.seconds == 18.0, "同一夜接着记")
+	state.car_health = state.build.durability() * 0.3
+	guard.begin(6, state)
+	_check(guard.hits.is_empty() and "3 成" in guard.reasons(state)[0], "新的一夜从头记，车没修好会说：%s" % [guard.reasons(state)])
+	state.car_health = state.build.durability()
+	guard.begin(7, state)
+	state.supplies["ammo"] = 100
+	guard.tick(100.0, state, true, 0)
+	state.build.mounted["gun2"] = "turret"
+	state.build.gun_levels["gun2"] = 1
+	_check(guard.reasons(state).size() == 1 and "火力" in guard.reasons(state)[0], "样样都备了，就说火力不够：%s" % [guard.reasons(state)])
+	loaded.load_dict({"hits": {"没这种": 3}, "dry": "坏的"})
+	loaded.load_dict([])
+	_check(not loaded.hits.has("没这种"), "坏的记录读得过去")
+
+
 ## 越强的丧尸越耐打，掉的晶体越好；夜越深来的越多越杂。
 func _test_foes() -> void:
 	var random := RandomNumberGenerator.new()
@@ -229,6 +275,7 @@ func _test_foes() -> void:
 	_check(hats.max() <= 2 and hats.max() > 0, "头一回守车，一波最多两只安全帽：%s" % [hats])
 	_check(Quests.index_of("camp") < Quests.index_of("defend"), "先造护栏再守夜")
 	_test_night_kinds()
+	_test_guard_log()
 	var state := _settled()
 	var first := state.night_waves()
 	state.threat = 6

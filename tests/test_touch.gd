@@ -1505,6 +1505,8 @@ func _test_wrecked() -> void:
 	main.battle.car_bitten(main.battle.foes[0], 5.0)
 	await _until_ready()
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud.is_dialog_open(), "车被拆烂会告诉玩家")
+	var why: String = main.hud.ui.event_popup.get_node("%Text").text
+	_check(main.state.guard.culprit() != "" and main.state.guard.culprit() in why, "说得出为什么输：" + why)
 	await _close_dialogs()
 	_check(not main.battle.is_night() and main.state.build.materials["scrap"] < scrap and main.state.part_count() == parts \
 		and main.state.build.welded.pieces.size() == 6 and main.state.nights == 0, "丢了一些材料，部件和车都在")

@@ -81,6 +81,8 @@ var state: GameState
 ## 玩家正在开车，丧尸会朝车跑过来。
 var driving := false
 var foes: Array[Zombie] = []
+## 最后是谁把人放倒的，丧尸或者首领的编号，火和酸水是空的。
+var floored_by := ""
 ## 玩家正守着哪座炮台，空的是没有。
 var manned_slot := ""
 var camp: Camp:
@@ -274,9 +276,12 @@ func _chaser(angle: float, distance: float) -> void:
 			return
 
 
-## 白天车不会彻底坏掉，只有夜里会被拆烂。
-func hurt_car(amount: float) -> void:
-	state.car_health -= amount * (1.0 - state.build.soak())
+## 白天车不会彻底坏掉，只有夜里会被拆烂。by 是谁砸的，自己撞的是空的。
+func hurt_car(amount: float, by := "") -> void:
+	amount *= 1.0 - state.build.soak()
+	state.car_health -= amount
+	if is_night():
+		state.guard.hit(by, amount)
 	if state.car_health > 0.0:
 		return
 	if is_night():
@@ -290,6 +295,7 @@ func hurt_car(amount: float) -> void:
 func start_night(skip_missed := true) -> void:
 	_night_on = true
 	_waves = state.night_waves()
+	state.guard.begin(_evening(), state)
 	# 最后一夜从干净的院子开始，难度只看尸潮。
 	if state.siege and state.waves_done == 0:
 		_send_away(42.0)
@@ -482,12 +488,12 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
-	_hurt_player(amount, bite, false, foe is Boss)
+	_hurt_player(amount, bite, false, foe is Boss, foe.kind)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:
 		foe.shove(foe.position - player.position, 2.0)
 
 
-func _hurt_player(amount: float, bite: float, acid := false, by_boss := false) -> void:
+func _hurt_player(amount: float, bite: float, acid := false, by_boss := false, by := "") -> void:
 	var before := state.health
 	state.hurt(amount, bite, acid)
 	if by_boss:
@@ -499,6 +505,7 @@ func _hurt_player(amount: float, bite: float, acid := false, by_boss := false) -
 	Sounds.play("hurt", -4.0)
 	Sounds.buzz(60)
 	if state.health <= 0.0:
+		floored_by = by
 		player_down.emit()
 
 
@@ -508,7 +515,7 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
 		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
-	hurt_car(amount)
+	hurt_car(amount, foe.kind)
 
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
@@ -518,11 +525,13 @@ func spit(foe: Zombie, target: Vector3, amount: float) -> void:
 	# 会堵炮台的酸换个颜色，不然别的夜里炮台不哑火，看着像坏了。
 	var sticky: bool = foe.has_meta("sticky")
 	var color := Shapes.SOUR_GLOW if sticky else Shapes.GOOD_GLOW
+	# 酸落地的时候它可能已经死了，先记下是谁吐的。
+	var by := foe.kind
 	effects.lob(foe.chest() + Vector3.UP * 0.4, target, color, 0.7, func() -> void:
 		effects.burst(target + Vector3.UP * 0.2, color, 6, 0.12)
 		if sticky and state != null and car.distance_to(target) < _JAM_NEAR:
 			_jam(target)
-		_splash(target, 1.3, amount, 6.0, true))
+		_splash(target, 1.3, amount, 6.0, true, false, by))
 
 
 ## 离 at 最近的炮台哑火几秒。正堵着的再挨一口不重算，通了才能再堵，不然一只就能让炮台一直哑着。
@@ -545,11 +554,12 @@ func is_jammed(slot: String) -> bool:
 ## 从 at 抛一团东西到 target，落地砸到一片。pool 是地上留几秒，0 是不留。
 func throw_at(from: Vector3, target: Vector3, color: Color, reach: float, amount: float, seconds: float, acid: bool, pool := 0.0) -> void:
 	target.y = world.height(target) + 0.1
+	var by := rival()
 	effects.lob(from, target, color, seconds, func() -> void:
 		if state == null:
 			return
 		effects.burst(target + Vector3.UP * 0.2, color, 8, 0.14)
-		_splash(target, reach, amount, 5.0, acid, true)
+		_splash(target, reach, amount, 5.0, acid, true, by)
 		if pool > 0.0:
 			add_pool(target, reach, pool, amount * 0.25, acid))
 
@@ -604,10 +614,10 @@ func sweep(at: Vector3, reach: float, amount: float, bite: float, facing := Vect
 	var away := (player.position - at) * Vector3(1, 0, 1)
 	if facing == Vector3.ZERO or away.length() < 0.6 or facing.dot(away.normalized()) > -0.2:
 		if player.is_outside() and not driving and not player.is_high() and away.length() < reach:
-			_hurt_player(amount, bite, false, true)
+			_hurt_player(amount, bite, false, true, rival())
 	if car.distance_to(at) < reach * 0.6:
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount)
+		hurt_car(amount, rival())
 	camp.splash(at, reach, amount * 1.5)
 	return state.health < before
 
@@ -623,22 +633,22 @@ func scream(foe: Zombie) -> void:
 func slam(foe: Zombie, amount: float) -> void:
 	Sounds.play("car_hit", -2.0)
 	effects.ring(foe.position, Foes.SLAM_REACH + foe.radius, Shapes.WARM_GLOW)
-	_splash(foe.position, Foes.SLAM_REACH + foe.radius, amount, 8.0)
+	_splash(foe.position, Foes.SLAM_REACH + foe.radius, amount, 8.0, false, false, foe.kind)
 	camp.splash(foe.position, Foes.SLAM_REACH + foe.radius, amount * 1.5)
 
 
 ## 一片范围里的人和车都受伤。站在升降架上只有酸液溅得到，焊了钢板的再挡掉一半。
-func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := false, by_boss := false) -> void:
+func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := false, by_boss := false, by := "") -> void:
 	if state == null:
 		return
 	if player.is_outside() and not driving and Vector2(player.position.x - at.x, player.position.z - at.z).length() < reach:
 		if not player.is_high():
-			_hurt_player(amount, bite, acid, by_boss)
+			_hurt_player(amount, bite, acid, by_boss, by)
 		elif acid:
-			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true)
+			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true, false, by)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount)
+		hurt_car(amount, by)
 
 
 ## 爆尸炸开，丧尸也会被炸到，可以拿来清场。
@@ -650,7 +660,7 @@ func _explode(at: Vector3, amount: float, hurts_us: bool) -> void:
 		if other.alive and other.position.distance_to(at) < Foes.BURST_REACH + other.radius:
 			damage(other, amount * 2.0, other.position - at + Vector3(0.01, 0, 0))
 	if hurts_us:
-		_splash(at, Foes.BURST_REACH, amount, 6.0)
+		_splash(at, Foes.BURST_REACH, amount, 6.0, false, false, "bomber")
 		camp.splash(at, Foes.BURST_REACH, amount * 2.0)
 
 
@@ -1177,6 +1187,7 @@ func _run_night(delta: float) -> void:
 		start_night()
 	var home := state.build.is_home()
 	var night := state.night_kind()
+	state.guard.tick(delta, state, camp.is_out(), _jam_left.size())
 	var wild: bool = ZonePlan.ZONES[WorldMap.biome(WorldMap.index_at(focus()))].get("wild", false)
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done

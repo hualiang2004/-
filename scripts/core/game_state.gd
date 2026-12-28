@@ -133,6 +133,8 @@ var kills := 0
 var salvaged := 0
 ## 今晚的尸潮来过几波。
 var waves_done := 0
+## 今晚守得怎么样，守输了拿来说明原因。
+var guard := GuardLog.new()
 ## 场上这一波还没打完的都是谁，读档以后它们重新赶过来。
 var wave_left: Array[String] = []
 ## 今晚守着合成机，撑到天亮疫苗就好了。
@@ -1034,7 +1036,7 @@ func to_dict() -> Dictionary:
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
-		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege,
+		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
@@ -1106,6 +1108,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		if (Foes.ALL.has(str(kind)) or str(kind) == "zero") and state.wave_left.size() < 40:
 			state.wave_left.append(str(kind))
 	state.siege = data.get("siege", false) == true
+	state.guard.load_dict(data.get("guard"))
 	state.camp_out = data.get("camp", false) == true
 	var worn: Variant = data.get("fence")
 	if worn is Dictionary:
