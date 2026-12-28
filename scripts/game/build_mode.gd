@@ -192,7 +192,7 @@ func _refresh() -> void:
 		_show_held(problem)
 		_panel.show_hint("松手就放下" if problem == "" else problem)
 	else:
-		_panel.show_items(_tab, _make_tiles(), _chosen, _status_text())
+		_panel.show_items(_tab, _make_tiles(), _chosen, state.build)
 		_panel.show_offer(_make_offer())
 		_panel.show_hint(_note if _note != "" else "" if not inside else ("拖动转头看，点地板走过去，按住家具拖走" if _standing else "拖动空白处转着看，按住家具直接拖走"))
 		_show_preview()
@@ -215,23 +215,6 @@ func _shows_camp() -> bool:
 	if _siting != "":
 		return _siting.begins_with("camp:") or state.build.open_slots(_kit_id()).any(func(slot: String) -> bool: return Catalog.slot_kind(slot) == "post")
 	return not _placing and _chosen.begins_with("track:") and Catalog.is_camp(_chosen.get_slice(":", 1))
-
-
-func _status_text() -> String:
-	var build := state.build
-	var stock: Array[String] = []
-	var index := 0
-	for material in Catalog.MATERIALS:
-		stock.append("%s %d%s" % [Catalog.MATERIALS[material], build.materials[material], "\n" if index % 2 == 1 else "    "])
-		index += 1
-	var level := build.home_level()
-	var goal := "已经是最高级"
-	if level + 1 < Catalog.HOME_LEVELS.size():
-		var next := Catalog.HOME_LEVELS[level + 1]
-		goal = "到 %d 升为“%s”" % [next["comfort"], next["name"]]
-	return "家：%s  温馨度 %d\n%s\n供电 %d / %d    耐久 %d\n%s每种最多存 %d" % [
-		Catalog.HOME_LEVELS[level]["name"], build.comfort(), goal,
-		build.power_used(), build.power_supply(), build.durability(), "".join(stock), build.storage()]
 
 
 func _make_tiles() -> Array[TileGrid.Tile]:
@@ -579,9 +562,11 @@ func _project(offer: BuildPanel.Offer, key: String, action: String, info: Dictio
 	offer.progress = build.project_progress(key, info)
 	if left.is_empty():
 		_price(offer, action, info, problem, act)
+		offer.needs = []
 		offer.cost = "材料齐了，可以动工" if offer.can_act else problem
 		return
-	offer.cost = "投了 %d%%，还差%s" % [floori(offer.progress * 100.0), Catalog.describe(left)]
+	offer.needs = Page.needs_of(state, info, build.invested.get(key, {}))
+	offer.cost = "投了 %d%%，投满才能动工" % floori(offer.progress * 100.0)
 	offer.action = "投入材料"
 	offer.can_act = left.keys().any(func(id: String) -> bool:
 		return (build.materials if Catalog.MATERIALS.has(id) else state.parts).get(id, 0) > 0)
@@ -605,7 +590,9 @@ func _supply_offer(id: String) -> BuildPanel.Offer:
 func _price(offer: BuildPanel.Offer, action: String, info: Dictionary, problem: String, act: Callable) -> void:
 	offer.action = action
 	offer.can_act = problem == ""
-	offer.cost = "需要 " + Catalog.describe(info.get("cost", {})) if offer.can_act else problem
+	offer.needs = Page.needs_of(state, info)
+	# 缺哪几样材料看图标，别的原因才写字。
+	offer.cost = "" if problem == state.build.cost_problem(info.get("cost", {})) else problem
 	offer.on_action = act
 
 

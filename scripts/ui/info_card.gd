@@ -23,7 +23,7 @@ var _ink := UiTheme.LINE
 var _rows := VBoxContainer.new()
 var _choices := GridContainer.new()
 var _needs_title := Label.new()
-var _needs := GridContainer.new()
+var _needs := NeedGrid.new()
 var _text := Label.new()
 var _buttons: Array[TouchButton] = []
 var _foot := Label.new()
@@ -55,9 +55,6 @@ func _init() -> void:
 	column.add_child(_choices)
 	_style(_needs_title, 27, Color("ffe3a0"))
 	column.add_child(_needs_title)
-	_needs.columns = 2
-	_needs.add_theme_constant_override("h_separation", 10)
-	_needs.add_theme_constant_override("v_separation", 10)
 	column.add_child(_needs)
 	_style(_text, 27, UiTheme.DIM)
 	column.add_child(_text)
@@ -161,21 +158,7 @@ func show_choices(items: Array, chosen: int) -> void:
 func show_needs(title: String, needs: Array) -> void:
 	_needs_title.text = title
 	_needs_title.visible = title != ""
-	_needs.columns = 1 if needs.size() == 1 else 2
-	while _needs.get_child_count() < needs.size():
-		var made := Control.new()
-		made.custom_minimum_size.y = 82
-		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		made.draw.connect(_draw_need.bind(made))
-		_needs.add_child(made)
-	for i in _needs.get_child_count():
-		var need := _needs.get_child(i)
-		need.visible = i < needs.size()
-		if need.visible:
-			need.set_meta("need", needs[i])
-			need.queue_redraw()
-	_needs.visible = not needs.is_empty()
+	_needs.show_needs(needs)
 
 
 ## 数值和按钮之间的一段话。
@@ -268,21 +251,6 @@ func _draw_row(row: Control) -> void:
 		wide -= maxf(96.0, UiTheme.text_width(row, str(more), 28) + 14.0)
 	UiTheme.draw_text(row, Vector2(0, 33), str(data[1]), 33, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, wide, 0)
 	row.draw_line(Vector2(0, 45), Vector2(row.size.x, 45), Color(UiTheme.LINE, 0.25), 2.0)
-
-
-func _draw_need(need: Control) -> void:
-	var data: Array = need.get_meta("need", [])
-	if data.is_empty():
-		return
-	var enough: bool = data[2] >= data[3]
-	need.draw_rect(Rect2(Vector2.ZERO, need.size), Color(UiTheme.INK, 0.62))
-	if data[0] != null:
-		need.draw_texture_rect(data[0], Rect2(6, 5, 66, 66), false)
-	UiTheme.draw_text(need, Vector2(82, 31), data[1], 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	var have := str(data[2])
-	UiTheme.draw_text(need, Vector2(82, 66), have, 32, UiTheme.GOOD if enough else UiTheme.BAD_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	UiTheme.draw_text(need, Vector2(84 + UiTheme.text_width(need, have, 32), 66), "/%d" % data[3], 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	need.draw_rect(Rect2(0, need.size.y - 5, need.size.x * clampf(float(data[2]) / maxf(1.0, data[3]), 0.0, 1.0), 5), Color("3fbf83") if enough else UiTheme.ACCENT)
 
 
 static func _style(label: Label, font_size: int, ink: Color) -> void:

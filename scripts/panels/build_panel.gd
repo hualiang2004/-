@@ -62,7 +62,7 @@ func _init(hud: BuildHUD) -> void:
 	hud.action_pressed.connect(_on_action)
 
 
-func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: String) -> void:
+func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, build: CarBuild) -> void:
 	_placing = false
 	_tiles = tiles
 	if _hud.page != BuildHUD.Page.CATALOG:
@@ -72,8 +72,24 @@ func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: S
 	for tile in tiles:
 		items.append(tile.to_item(str(tab)))
 	_hud.show_items(items, chosen)
-	_hud.show_stock(status)
+	_show_stock(build)
 	_show_top()
+
+
+func _show_stock(build: CarBuild) -> void:
+	var level := build.home_level()
+	var home := StockBoard.Home.new()
+	home.title = Catalog.HOME_LEVELS[level]["name"]
+	home.comfort = build.comfort()
+	home.durability = build.durability()
+	home.room = build.storage()
+	if level + 1 < Catalog.HOME_LEVELS.size():
+		home.goal = Catalog.HOME_LEVELS[level + 1]["comfort"]
+		home.next = Catalog.HOME_LEVELS[level + 1]["name"]
+	var items: Array[Array] = []
+	for id in Catalog.MATERIALS:
+		items.append([Icons.icon("material:" + id), Catalog.MATERIALS[id], build.materials[id]])
+	_hud.show_stock(home, items)
 
 
 ## 空的 offer 表示没有选中东西。

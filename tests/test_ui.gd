@@ -239,7 +239,18 @@ func _test_build() -> void:
 		detail.undo_removes = pair[1]
 		ui.build.show_detail(detail)
 		_check((ui.build.named_button("undo").look == TouchButton.Look.DANGER) == pair[1], "只有拆东西的键是红的：" + pair[0])
+	# 左上角标出选中的那件缺什么。
+	var home := StockBoard.Home.new()
+	home.title = "能住人"
+	home.goal = 30
+	home.room = 80
+	ui.build.show_stock(home, [[null, "木头", 12], [null, "废铁", 7], [null, "零件", 9]])
+	detail.needs = [[null, "废铁", 7, 24], [null, "零件", 6, 6]]
+	ui.build.show_detail(detail)
+	await _frames()
+	_check(ui.build.stock_board().is_visible_in_tree() and ui.build.stock_board().short_names() == ["废铁"], "左上角只标出不够的材料")
 	ui.build.show_detail(null)
+	_check(ui.build.stock_board().short_names().is_empty(), "没选中东西就不标")
 	ui.build.item_view()._speed = 0.0
 	await _tap(ui.build.item_view().reveal("toilet"))
 	_check(chosen == ["toilet"] and ui.build.page == BuildHUD.Page.PLACING and ui.build.named_button("confirm").is_visible_in_tree(), "点一下选中，出现三个按钮")

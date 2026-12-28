@@ -80,6 +80,15 @@ static func need_of(state: GameState, id: String, put: int, total: int) -> Array
 		mini(total, put + stock_count(state, id)), total]
 
 
+## 一份造价里的材料和部件，全部换成 need_of 那样的格子。paid 是已经投进去的。
+static func needs_of(state: GameState, info: Dictionary, paid := {}) -> Array:
+	var result := []
+	for list: String in ["comps", "cost"]:
+		for id: String in info.get(list, {}):
+			result.append(need_of(state, id, paid.get(id, 0), info[list][id]))
+	return result
+
+
 func _draw_stock() -> void:
 	if not _rank.is_empty():
 		UiTheme.draw_nut(_stock, Vector2(44, HEAD * 0.5), 42.0, str(_rank[0]))

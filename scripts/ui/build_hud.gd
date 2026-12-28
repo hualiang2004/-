@@ -33,6 +33,8 @@ class Detail:
 	var note := ""
 	## 造价，或者现在不能造的原因。
 	var cost := ""
+	## 要用的材料，每样是 [图片, 名字, 已经有的, 要多少]。
+	var needs: Array = []
 	var action := "" ## 按钮文字，空表示没有按钮
 	var can_act := false
 	var undo := ""
@@ -87,7 +89,7 @@ func _ready() -> void:
 	show_detail(null)
 	top.keep_track = true
 	%PowerPanel.add_theme_stylebox_override("panel", CutBox.make(UiTheme.GLASS, UiTheme.GLASS, 14.0).pad(20, 6))
-	%StockPanel.add_theme_stylebox_override("panel", UiTheme.strip(UiTheme.XP))
+	%StockPanel.add_theme_stylebox_override("panel", CutBox.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), 0.0, CutBox.Flow.RIGHT).with_edge(UiTheme.XP, SIDE_LEFT, 7.0).pad(16, 10))
 	%Detail.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.LINE.darkened(0.2)))
 	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
@@ -133,11 +135,14 @@ func category() -> String:
 
 func show_detail(detail: Detail) -> void:
 	%Detail.visible = detail != null and page == Page.CATALOG
+	%Stock.mark([] if detail == null else detail.needs)
 	if detail == null:
 		return
 	%DetailTitle.text = detail.title
 	%DetailNote.text = detail.note
+	%DetailNeeds.show_needs(detail.needs)
 	%DetailCost.text = detail.cost
+	%DetailCost.visible = detail.cost != ""
 	%DetailCost.add_theme_color_override("font_color", UiTheme.GOOD if detail.can_act else UiTheme.BAD_TEXT)
 	%DetailProgress.visible = detail.progress >= 0.0
 	%DetailProgress.value = detail.progress
@@ -164,10 +169,10 @@ func show_hint(text: String) -> void:
 	_text(%Hint, text)
 
 
-## 左上角的几行小字，例如材料库存。
-func show_stock(text: String) -> void:
-	%Stock.text = text
-	%StockPanel.visible = text != "" and page == Page.CATALOG
+## 左上角：家的情况和材料库存，每样材料是 [图片, 名字, 有多少]。
+func show_stock(home: StockBoard.Home, items: Array[Array]) -> void:
+	%Stock.show_stock(home, items)
+	%StockPanel.visible = page == Page.CATALOG
 
 
 ## 站在车里时右下角的管理入口。nearby 是手边的东西能做什么，单独一排，不会挤动固定的入口。
@@ -194,6 +199,10 @@ func tab_button(id: String) -> TouchButton:
 	return _tabs.get(id)
 
 
+func stock_board() -> StockBoard:
+	return %Stock
+
+
 ## rotate、confirm、remove、action、undo，给引导和测试用。
 func named_button(id: String) -> TouchButton:
 	return {"rotate": %Rotate, "confirm": %Confirm, "remove": %Remove, "action": %DetailAction, "undo": %DetailUndo}.get(id)
@@ -202,7 +211,7 @@ func named_button(id: String) -> TouchButton:
 func _show_page() -> void:
 	%Catalog.visible = page == Page.CATALOG
 	%Detail.visible = %Detail.visible and page == Page.CATALOG
-	%StockPanel.visible = page == Page.CATALOG and %Stock.text != ""
+	%StockPanel.visible = page == Page.CATALOG and %Stock.is_filled()
 	%PlaceButtons.visible = page == Page.PLACING
 	%ManageBox.visible = page == Page.MANAGE
 	top.visible = page == Page.MANAGE or siting

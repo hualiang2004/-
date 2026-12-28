@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/ui/item_view.gd" id="item_view"]
 [ext_resource type="Script" path="res://scripts/ui/touch_button.gd" id="touch_button"]
 [ext_resource type="Script" path="res://scripts/ui/hotbar.gd" id="hotbar"]
+[ext_resource type="Script" path="res://scripts/ui/stock_board.gd" id="stock_board"]
+[ext_resource type="Script" path="res://scripts/ui/need_grid.gd" id="need_grid"]
 
 [sub_resource type="StyleBoxEmpty" id="e"]
 
@@ -41,11 +43,11 @@ layout_mode = 1
 anchors_preset = 0
 visible = false
 
-[node name="Stock" type="Label" parent="StockPanel"]
+[node name="Stock" type="Control" parent="StockPanel"]
 unique_name_in_owner = true
+script = ExtResource("stock_board")
 mouse_filter = 2
 layout_mode = 2
-theme_override_font_sizes/font_size = 25
 
 [node name="Middle" type="VBoxContainer" parent="."]
 mouse_filter = 2
@@ -213,6 +215,12 @@ theme_override_colors/font_color = Color(0.72549, 0.823529, 0.882353, 1)
 custom_minimum_size = Vector2(400, 0)
 autowrap_mode = 1
 size_flags_vertical = 3
+
+[node name="DetailNeeds" type="GridContainer" parent="Detail/Column"]
+unique_name_in_owner = true
+script = ExtResource("need_grid")
+mouse_filter = 2
+layout_mode = 2
 
 [node name="DetailCost" type="Label" parent="Detail/Column"]
 unique_name_in_owner = true
