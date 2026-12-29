@@ -93,6 +93,7 @@
 | `scripts/panels/hud.gd`、`hud_feed.gd`、`build_panel.gd` | 把游戏状态翻译给界面，把按钮翻译给游戏 |
 | `scripts/game/` 其余 | 画面、操作和战斗 |
 | `tools/art/icons.sh` | 用 Blender 精细渲染物品图标，加了新部件或新家具后要运行，只画新加的；图标专用的模型在 `tools/art/icon_details.py` |
+| `tools/map/paint.sh` | 照着真地图画地图页的底图 `assets/ui/map.webp`，改了地形、马路、水或者房子位置后要运行 |
 | `assets/models/`、`tools/art/` | 雕好的模型和生成它们的 Blender 脚本，改完用 `tools/bake_models.gd` 转成游戏格式 |
 | `tools/art/tools.py` | 斧头、镐子等手里的工具，和石头矿、铁矿这些矿点（完整、裂开、碎块） |
 | `tools/art/blood.py` | 六个首领的血样、合成机旁的试管架，摆法在 `scripts/art/blood.gd` |

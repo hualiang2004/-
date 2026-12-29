@@ -33,7 +33,7 @@ var items: Array[UiItem] = []
 var chosen := ""
 
 ## 品质色和选没选中 -> 底板，格子一多就省得每次重做。
-static var _plates: Dictionary[String, CutBox] = {}
+static var _plates: Dictionary[String, Plate] = {}
 
 var _scroll := 0.0
 var _speed := 0.0
@@ -193,9 +193,9 @@ func _draw_thumb() -> void:
 
 ## 画一个格子。别的自绘控件也用它。
 static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, with_title := true) -> void:
-	var key := "%s%s" % [item.rarity.to_html(), picked]
+	var key := "%s%s%s" % [item.rarity.to_html(), picked, item.held]
 	if not _plates.has(key):
-		_plates[key] = UiTheme.cell(item.rarity, picked)
+		_plates[key] = UiTheme.cell(item.rarity, picked, item.held)
 	canvas.draw_style_box(_plates[key], area)
 	var fade := 1.0 if item.enabled else 0.45
 	var side := minf(area.size.x, area.size.y - (40.0 if with_title else 6.0)) - 12.0
@@ -205,10 +205,10 @@ static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, 
 	else:
 		UiGlyph.paint(canvas, item.glyph, picture.grow(-side * 0.12), Color(UiTheme.DIM, fade))
 	if with_title:
-		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 15), item.title, 23, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
+		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 14), item.title, 26, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
 	if item.badge != "":
-		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - (44.0 if with_title else 13.0)), item.badge, 28, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 14)
+		UiTheme.draw_count(canvas, area.end - Vector2(4, 44 if with_title else 6), item.badge)
 	if item.tag != "":
-		var wide := UiTheme.text_width(canvas, item.tag, 22)
-		canvas.draw_rect(Rect2(area.position, Vector2(wide + 16, 29)), UiTheme.ACCENT)
-		UiTheme.draw_text(canvas, area.position + Vector2(8, 22), item.tag, 22, UiTheme.ON_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		var wide := UiTheme.text_width(canvas, item.tag, 21)
+		canvas.draw_rect(Rect2(area.position + Vector2(2, 2), Vector2(wide + 14, 28)), Color(UiTheme.INK, 0.72))
+		UiTheme.draw_text(canvas, area.position + Vector2(9, 23), item.tag, 21, UiTheme.TAG, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)

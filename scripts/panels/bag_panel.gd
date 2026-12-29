@@ -1,7 +1,7 @@
 class_name BagPanel
 extends Page
-## 背包和属性两页。背包：左边是人和身上穿戴的三格，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明，
-## 底下是快捷栏，和走路时在同一个位置，把格子里的东西拖下来就放进去，拖出去就拿掉。
+## 背包和属性两页，照《旷野之息》的排法：左边一次只看一类，大格子左右翻页，顶上一排图标是分类；
+## 右边站着人，旁边是穿戴的三格，脚边半透明的一条是选中那件的说明。最底下是快捷栏，把格子里的东西拖下来就放进去，拖出去就拿掉。
 ## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
 signal changed
@@ -16,10 +16,13 @@ signal pack_pressed(id: String)
 
 enum Tab { BAG, STORAGE, HERO }
 
-## 背包里的分类。car 是车上的储物箱。
-const _KINDS: Array[Array] = [["all", "全部"], ["kit", "摆设"], ["weapon", "武器工具"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["junk", "大件"], ["car", "车里"]]
-const _GRAY := Color("5f7d8e")
-const _BLUE := Color("3f9fe0")
+## 背包里的分类，按翻页的先后。bulk 是背着的大件，一件占一格，空格子也画；car 是车上的储物箱。
+const _KINDS: Array[Array] = [["weapon", "武器工具", "weapon"], ["armor", "防具", "vest"], ["supply", "用品", "medkit"], ["part", "部件材料", "part"], ["kit", "摆设", "decorate"], ["bulk", "大件", "bag"], ["car", "车里", "car"]]
+## 哪种编号的东西归哪一类。
+const _KIND_OF: Dictionary[String, String] = {"tool": "weapon", "weapon": "weapon", "armor": "armor", "supply": "supply", "blood": "supply", "gem": "supply",
+	"part": "part", "material": "part", "kit": "kit", "station": "kit"}
+const _GRAY := Color("71797d")
+const _BLUE := Color("5f8296")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"food": "吃掉恢复 30 点饱食和一点生命。",
 	"medkit": "包扎伤口，恢复生命。",
@@ -49,7 +52,7 @@ var state: GameState
 var card := InfoCard.new()
 
 var _tab := Tab.BAG
-var _kind := "all"
+var _kind := "weapon"
 var _chosen := ""
 ## 说明卡正在给武器挑晶体，和挑中的那颗。
 var _fitting := false
@@ -60,20 +63,17 @@ var _picking := ""
 var _shown := ""
 ## 离车够近，或者人在车里，才能动储物箱。
 var _near_car := true
-var _grid := TileGrid.new()
+var _grid := PageGrid.new()
 var _quick := Hotbar.new()
-var _quick_note := Control.new()
 ## 手指拎着的那样，跟着手指走。
 var _ghost := Control.new()
 var _ghost_item: UiItem
-## 给底下的快捷栏留的空。
-var _floors: Array[Control] = []
 var _figure := HeroView.new()
 var _slots := TouchArea.new()
-var _vitals := Control.new()
+## 说明的底板，往右一直铺到屏幕边上。
+var _card_back := Panel.new()
 var _chips: Dictionary[String, TouchButton] = {}
 var _chip_row := HBoxContainer.new()
-var _load := Control.new()
 var _transfer: TouchButton
 var _empty: Label
 var _calls: Array[Callable] = []
@@ -84,52 +84,59 @@ var _offers: Array = []
 func _ready() -> void:
 	super()
 	closed.connect(func() -> void: _chosen = "")
-	var row := _columns()
-	var left := _column(row, 672, 16, true)
+	var row := _columns(24)
+	var middle := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
+	_chip_row.add_theme_constant_override("separation", 0)
+	_chip_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(_chip_row)
+	for pair: Array in _KINDS:
+		var chip := _button(_chip_row, pair[1], Vector2(PageGrid.WIDE / 7.0, 108), 30, TouchButton.Shape.KIND)
+		chip.glyph = pair[2]
+		chip.icon_size = 62
+		chip.stacked = true
+		chip.pressed.connect(_on_kind.bind(pair[0]))
+		_chips[pair[0]] = chip
+	middle.add_child(_space(18))
+	middle.add_child(_grid)
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.turned.connect(_on_page)
+	_grid.overflowed.connect(func(way: int) -> void:
+		if _tab == Tab.BAG and way > 0:
+			_on_kind("car")
+		elif _tab == Tab.STORAGE and way < 0:
+			_on_kind("bulk", true))
+	_empty = _text(_grid, 34, UiTheme.DIM)
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var right := _column(row, 0, 0, true)
 	var stage := Control.new()
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(stage)
+	right.add_child(stage)
+	# 从后往前：说明的底板、人、说明的字。人站在底板前面，腿不会糊掉。
+	stage.add_child(_card_back)
+	_card_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(_figure)
-	_figure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# 往左伸到屏幕边上，拿着大锤子也不会被切掉。
-	_figure.offset_left = -96
-	_figure.offset_right = -194
+	_figure.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	_figure.offset_left = -700
+	_figure.offset_right = 60
+	_figure.offset_top = -20
+	_figure.offset_bottom = 40
 	stage.add_child(_slots)
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_slots.touched.connect(_press_slot)
 	_slots.draw.connect(_draw_slots)
-	_vitals.custom_minimum_size.y = 104
-	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vitals.draw.connect(_draw_vitals)
-	left.add_child(_vitals)
-
-	var middle := _column(row, 871, 16)
-	_chip_row.add_theme_constant_override("separation", 8)
-	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	middle.add_child(_chip_row)
-	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(101, 76), 30, TouchButton.Shape.CHIP)
-		chip.pressed.connect(_on_kind.bind(pair[0]))
-		_chips[pair[0]] = chip
-	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	middle.add_child(_grid)
-	_empty = _text(_grid, 34, UiTheme.DIM)
-	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var foot := HBoxContainer.new()
-	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	foot.add_theme_constant_override("separation", 0)
-	middle.add_child(foot)
-	_load.custom_minimum_size.y = 104
-	_load.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_load.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_load.draw.connect(_draw_load)
-	foot.add_child(_load)
-	_transfer = _button(foot, "存进车里", Vector2(220, 104), 34)
+	_transfer = _button(stage, "存进车里", Vector2(230, 84), 34)
+	_transfer.position = Vector2(_SLOT.x + 24.0, 0)
 	_transfer.pressed.connect(transfer_pressed.emit)
+	stage.add_child(card)
+	card.lie_down()
+	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	card.item_rect_changed.connect(_fit_back)
+	card.minimum_size_changed.connect(_fit_card, CONNECT_DEFERRED)
 
-	_build_bar([left, middle])
-	row.add_child(card)
+	_build_bar(middle)
 	card.action_pressed.connect(_press_action)
 	card.choice_pressed.connect(func(index: int) -> void:
 		Sounds.play("tap", -12.0)
@@ -137,24 +144,30 @@ func _ready() -> void:
 		refresh())
 
 
+static func _space(tall: float) -> Control:
+	var space := Control.new()
+	space.custom_minimum_size.y = tall
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return space
+
+
 func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
 	state = new_state
 	_near_car = near_car
 	visible = true
-	_transfer.visible = near_car
 	show_tab(tab)
 
 
-## 背包分类里的“全部”“车里”，或者顶上的“属性”。人在属性页时，前两个都是回背包的那个分页。
+## 背包分类里的“武器工具”“车里”，或者顶上的“属性”。人在属性页时，前两个都是回背包的那个分页。
 func tab_button(index: int) -> TouchButton:
 	if index == Tab.HERO:
 		return nav_button("hero")
 	if _tab == Tab.HERO:
 		return nav_button("bag")
-	return _chips["car" if index == Tab.STORAGE else "all"]
+	return _chips["car" if index == Tab.STORAGE else "weapon"]
 
 
-## 背包里按种类挑的那一排：all、kit、weapon、armor……
+## 背包里按种类挑的那一排：weapon、armor、bulk……
 func kind_button(kind: String) -> TouchButton:
 	return _chips[kind]
 
@@ -167,7 +180,7 @@ func transfer_button() -> TouchButton:
 	return _transfer
 
 
-func grid() -> TileGrid:
+func grid() -> PageGrid:
 	return _grid
 
 
@@ -175,68 +188,115 @@ func grid() -> TileGrid:
 
 func show_tab(tab: Tab) -> void:
 	_tab = tab
-	_kind = "car" if tab == Tab.STORAGE else "all"
+	_kind = "car"
+	if tab == Tab.BAG:
+		# 空手进来时，先翻到有东西的那一类。
+		var groups := _bag_groups()
+		var filled := groups.filter(func(group: Array) -> bool: return not group[1].is_empty())
+		_kind = filled[0][0] if not filled.is_empty() else "weapon"
 	_reset()
 
 
-func _on_kind(kind: String) -> void:
+func _on_kind(kind: String, last := false) -> void:
 	_tab = Tab.STORAGE if kind == "car" else Tab.BAG
 	_kind = kind
 	Sounds.play("tap", -12.0)
-	_reset()
+	_reset(last)
 
 
-func _reset() -> void:
-	_grid.first_page()
+func _reset(last := false) -> void:
 	_chosen = ""
 	_fitting = false
 	_picking = ""
 	refresh()
+	_grid.open_kind(_kind, last)
+
+
+## 手指翻页翻到了另一类。
+func _on_page(kind: String) -> void:
+	if _tab == Tab.BAG and kind != _kind:
+		_kind = kind
+		_chosen = ""
+		_fitting = false
+		_picking = ""
+		refresh()
+	else:
+		_name_chips()
 
 
 func refresh() -> void:
 	state.quick.refresh(state)
 	show_nav("hero" if _tab == Tab.HERO else "bag")
+	show_life(state)
 	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
 	set_nav_mark("tree", TechPanel.has_news(state))
-	var tiles: Array[TileGrid.Tile] = []
+	var groups: Array = []
 	match _tab:
 		Tab.BAG:
-			tiles = _bag_tiles().filter(func(tile: TileGrid.Tile) -> bool: return _kind == "all" and not tile.key.begins_with("station:") or _kind == "kit" and tile.key.begins_with("station:") or tile.key.begins_with(_kind + ":") or _kind == "junk" and tile.key.begins_with("material:") or _kind == "supply" and (tile.key.begins_with("gem:") or tile.key.begins_with("blood:")) or _kind == "weapon" and tile.key.begins_with("tool:"))
-			_empty.text = "包里空空的。\n出去砸点东西回来。" if _kind == "all" else ("还没有防具。\n在“成长”的人物页里做。" if _kind == "armor" else "没有等着摆的东西。\n在“成长”和“改造”里做。" if _kind == "kit" else "这一类还没有。")
-			show_stock(stock_of(state))
+			groups = _bag_groups()
+			_empty.text = {"armor": "还没有防具。\n在“成长”的人物页里做。", "kit": "没有等着摆的东西。\n在“成长”和“改造”里做。", "weapon": "还没有武器和工具。"}.get(_kind, "这一类还没有。")
+			show_stock([])
 		Tab.STORAGE:
-			tiles = _storage_tiles()
+			groups = [["car", _storage_tiles(), 0]]
 			show_stock([])
 		Tab.HERO:
-			tiles = _hero_tiles()
-			show_stock(_crystals())
-	_empty.visible = tiles.is_empty()
-	# 选中的用光了，就选第一件。
-	if not tiles.any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen):
+			groups = [["hero", _hero_tiles(), 0]]
+			show_stock([])
+	var tiles: Array = []
+	var room := 0
+	for group: Array in groups:
+		if _tab != Tab.BAG or group[0] == _kind:
+			tiles = group[1]
+			room = group[2]
+	_empty.visible = tiles.is_empty() and room == 0
+	# 选中的用光了，就选这一类的第一件。
+	if not groups.any(func(group: Array) -> bool: return group[1].any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen)):
 		_chosen = tiles[0].key if not tiles.is_empty() else ""
 	_chip_row.visible = _tab != Tab.HERO
-	_load.get_parent().visible = _tab != Tab.HERO
-	for space in _floors + [_quick, _quick_note]:
-		space.visible = _tab != Tab.HERO
-	for kind in _chips:
-		_chips[kind].active = kind == _kind
+	_transfer.visible = _near_car and _kind in ["bulk", "car"] and _tab != Tab.HERO
+	_quick.visible = _tab != Tab.HERO
 	_grid.titled = _tab != Tab.BAG
-	_grid.cell = Vector2(136, 170) if _tab != Tab.BAG else Vector2(136, 136)
-	_grid.show_tiles(tiles, _chosen)
+	_grid.more_before = _tab == Tab.STORAGE
+	_grid.more_after = _tab == Tab.BAG
+	_grid.show_groups(groups, _chosen)
+	_name_chips()
 	_figure.show_state(state)
 	_slots.queue_redraw()
-	_vitals.queue_redraw()
-	_load.queue_redraw()
 	_show_bar()
 	_show_detail()
 
 
-func _crystals() -> Array[Array]:
-	var result: Array[Array] = []
-	for tier in Hero.TIERS:
-		result.append([Icons.icon("crystal:" + tier), state.hero.crystals[tier]])
-	return result
+## 亮着的那类上面写名字，后面跟着第几页，或者装了多少。
+func _name_chips() -> void:
+	for row: Array in _KINDS:
+		var chip := _chips[row[0]]
+		chip.active = row[0] == _kind
+		chip.text = row[1]
+		if row[0] == "bulk":
+			chip.text += " %d/%d" % [state.bag_used(), state.bag_size()]
+		elif row[0] == "car":
+			chip.text += " %d/%d" % [state.factory.trunk_count(), state.build.trunk()]
+		elif chip.active:
+			chip.text += _grid.page_note()
+	_chips["kit"].badge = "!" if not state.build.packed().is_empty() else ""
+
+
+## 背包里的东西分好类，每一项是 [类, 格子, 装得下几个]。
+func _bag_groups() -> Array:
+	var tiles := _bag_tiles()
+	var groups: Array = []
+	for row: Array in _KINDS:
+		if row[0] != "car" and row[0] != "bulk":
+			groups.append([row[0], tiles.filter(func(tile: TileGrid.Tile) -> bool: return _KIND_OF[tile.key.get_slice(":", 0)] == row[0]), 0])
+	var bulk: Array[TileGrid.Tile] = []
+	for key in _bulk_keys():
+		var tile := _tile(key, "", "")
+		tile.icon = key.get_slice("#", 0)
+		if bulk.size() >= state.bag_size():
+			tile.color = UiTheme.DANGER
+		bulk.append(tile)
+	groups.append(["bulk", bulk, maxi(state.bag_size(), bulk.size())])
+	return groups
 
 
 ## 等着摆的排在最前面，刚做好的一打开就看得见；“摆设”那一类里还列出家里已经摆着的。
@@ -257,19 +317,21 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 		if state.has_tool(id):
 			var tile := _tile("tool:" + id, Tech.tool_name(state, id), "")
 			tile.icon = Tech.tool_icon(state, id)
-			tile.tag = "手上" if state.tool == id else ""
+			tile.held = state.tool == id
 			tiles.append(tile)
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
 		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
-		tile.tag = "手上" if i == state.equipped and state.tool == "" else ("炮台" if i == state.turret_weapon else "")
+		tile.badge = str(roundi(weapon.gun_dps() if weapon.is_gun() else weapon.melee_damage()))
+		tile.held = i == state.equipped and state.tool == ""
+		tile.tag = "炮台" if i == state.turret_weapon else ""
 		tile.picture = Portraits.of(weapon)
 		tile.color = weapon.color()
 		tiles.append(tile)
 	for id in Gear.ARMOR:
 		if state.armor.has(id):
 			var tile := _tile("armor:" + id, Gear.name_of(id), "+%d" % state.armor[id] if state.armor[id] > 0 else "")
-			tile.tag = "穿着" if id in state.worn.values() else ""
+			tile.held = id in state.worn.values()
 			tiles.append(tile)
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
@@ -284,11 +346,6 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for material in Catalog.MATERIALS:
 		if state.chips.get(material, 0) > 0:
 			tiles.append(_tile("material:" + material, Catalog.MATERIALS[material], str(state.chips[material])))
-	var counts: Dictionary[String, int] = {}
-	for prop in state.bag:
-		counts[prop] = counts.get(prop, 0) + 1
-	for prop in counts:
-		tiles.append(_tile("junk:" + prop, Props.ALL[prop]["name"], "%d" % counts[prop]))
 	for id in Components.ALL:
 		if state.parts.get(id, 0) > 0:
 			tiles.append(_tile("part:" + id, Components.ALL[id]["name"], "%d" % state.parts[id]))
@@ -342,8 +399,9 @@ func _show_detail() -> void:
 	if _chosen == "":
 		card.show_head("", "", "")
 		return
-	var id := _chosen.get_slice(":", 1)
-	var picture := Icons.icon(_chosen)
+	# 同一种大件背了好几件，后面的编号带 #。
+	var id := _chosen.get_slice(":", 1).get_slice("#", 0)
+	var picture := Icons.icon(_chosen.get_slice("#", 0))
 	match _chosen.get_slice(":", 0):
 		"weapon":
 			if _fitting:
@@ -409,6 +467,8 @@ func _show_detail() -> void:
 			_show_crystal(id)
 	card.set_actions(_offers)
 	_offers.clear()
+	_fit_back()
+	_fit_card.call_deferred()
 
 
 func _show_weapon(index: int) -> void:
@@ -605,21 +665,13 @@ func _done() -> void:
 
 # ---- 快捷栏 ----
 
-func _build_bar(columns: Array[VBoxContainer]) -> void:
-	for column in columns:
-		var space := Control.new()
-		space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(space)
-		_floors.append(space)
-	# 不跟着整页缩放，和走路时那排一样大、一样的位置。
-	var sides := SafeArea.new()
-	body.get_parent().get_parent().add_child(sides)
-	sides.add_child(_quick)
+func _build_bar(column: VBoxContainer) -> void:
+	# 和上面的格子左右对齐。
+	_quick.span = PageGrid.WIDE
+	_quick.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_quick)
 	_quick.draggable = true
 	_quick.tail.hide()
-	_quick.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_quick.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_quick.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_quick.slot_pressed.connect(_press_bar)
 	_quick.slot_carried.connect(func(index: int, at: Vector2) -> void: _carry(state.quick.key(state, index), at))
 	_quick.slot_dropped.connect(func(index: int, at: Vector2, cancelled: bool) -> void:
@@ -632,10 +684,6 @@ func _build_bar(columns: Array[VBoxContainer]) -> void:
 				state.quick.clear(state, index)
 			Sounds.play("tap", -8.0)
 		_let_go())
-	sides.add_child(_quick_note)
-	_quick_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_quick_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_quick_note.draw.connect(_draw_bar_note)
 	_grid.can_lift = QuickBar.fits
 	_grid.item_carried.connect(_carry)
 	_grid.item_dropped.connect(func(key: String, at: Vector2, cancelled: bool) -> void:
@@ -649,15 +697,7 @@ func _build_bar(columns: Array[VBoxContainer]) -> void:
 	_ghost.size = Vector2.ONE * Hotbar.SLOT * 1.15
 	_ghost.visible = false
 	_ghost.draw.connect(func() -> void: ItemView.draw_cell(_ghost, Rect2(Vector2.ZERO, _ghost.size), _ghost_item, true, false))
-	sides.add_child(_ghost)
-	resized.connect(_fit_floor)
-	_fit_floor.call_deferred()
-
-
-## 整页可能缩小过，留空要按缩小以后的算。
-func _fit_floor() -> void:
-	for space in _floors:
-		space.custom_minimum_size.y = maxf(0.0, (Hotbar.SLOT + 30.0) / _grid.get_global_transform().get_scale().y - 32.0)
+	body.add_child(_ghost)
 
 
 ## 快捷栏第几格，给测试用。
@@ -679,7 +719,6 @@ func _show_bar(hover := -1) -> void:
 		_shown = _chosen
 		if chosen >= 0:
 			_quick.show_row(floori(float(chosen) / Hotbar.ROW))
-	_quick_note.queue_redraw()
 
 
 ## 快捷栏里的东西怎么画，走路时也用它，空格是 null。
@@ -722,10 +761,11 @@ func _press_bar(index: int) -> void:
 		_done()
 	elif key != "":
 		_tab = Tab.BAG
-		_kind = "all"
+		_kind = _KIND_OF[key.get_slice(":", 0)]
 		_fitting = false
 		_chosen = key
 		refresh()
+		_grid.reveal(key)
 
 
 ## 说明卡上的“放进快捷栏”。已经在里面就不用了。
@@ -764,21 +804,28 @@ func _let_go() -> void:
 	_done()
 
 
-func _draw_bar_note() -> void:
-	var pick := _picking != ""
-	UiTheme.draw_text(_quick_note, Vector2(40, -78), "快捷栏满了" if pick else "快捷栏", 34, UiTheme.ACCENT if pick else UiTheme.TEXT)
-	UiTheme.draw_text(_quick_note, Vector2(40, -36), "点一格，把它换掉" if pick else "把东西拖下来，拖出去就拿掉", 26, UiTheme.TEXT if pick else UiTheme.DIM)
+# ---- 右边 ----
+
+## 人左边的三格从上到下是头、身体、手上，点一下就去看那一类。
+const _SLOT := Vector2(112, 112)
+const _SLOT_GAP := 14.0
 
 
-# ---- 左边和底下 ----
+## 字多了往上长，字少了缩回来，底边不动。
+func _fit_card() -> void:
+	card.offset_top = -card.get_combined_minimum_size().y
 
-## 人右边的三格从上到下是头、身体、手上，点一下就去看那一类。
-const _SLOT := Rect2(0, 92, 300, 146)
-const _SLOT_GAP := 18.0
+
+## 底板跟着说明走。
+func _fit_back() -> void:
+	_card_back.visible = card.visible and _chosen != ""
+	_card_back.position = card.position
+	_card_back.size = card.size + Vector2(700, 0)
+	_card_back.add_theme_stylebox_override("panel", Plate.make(UiTheme.GLASS, UiTheme.PANEL).with_rules(UiTheme.BORDER))
 
 
 func _slot_area(index: int) -> Rect2:
-	return Rect2(_slots.size.x - _SLOT.size.x, _SLOT.position.y + index * (_SLOT.size.y + _SLOT_GAP), _SLOT.size.x, _SLOT.size.y)
+	return Rect2(Vector2(0, index * (_SLOT.y + _SLOT_GAP)), _SLOT)
 
 
 func _press_slot(at: Vector2) -> void:
@@ -796,68 +843,43 @@ func _press_slot(at: Vector2) -> void:
 func _draw_slots() -> void:
 	if state == null:
 		return
-	var level := state.hero_level()
-	UiTheme.draw_nut(_slots, Vector2(40, 38), 38.0, str(level))
-	UiTheme.draw_text(_slots, Vector2(92, 52), "丧尸" if state.is_zombie else "人物 %d 级" % level, 38, UiTheme.TEXT)
 	for i in Gear.SLOTS.size():
 		var slot: String = Gear.SLOTS.keys()[i]
 		var id: String = state.worn.get(slot, "")
 		var item := UiItem.make(slot, "")
 		item.glyph = "helmet" if slot == "head" else "vest"
 		item.enabled = id != ""
-		if id == "":
-			_draw_slot(i, item, Gear.SLOTS[slot], "没戴东西" if slot == "head" else "没穿护甲", "")
-			continue
-		item.icon = Portraits.thing("armor:" + id)
-		item.rarity = _GRAY
-		item.badge = "+%d" % state.armor[id] if state.armor[id] > 0 else ""
-		_draw_slot(i, item, Gear.SLOTS[slot], Gear.name_of(id), "丧尸穿不了" if state.is_zombie else "少掉血 %d%%" % roundi(Gear.value_of(state, id, "damage") * 100.0))
+		if id != "":
+			item.icon = Portraits.thing("armor:" + id)
+			item.rarity = _GRAY
+			item.badge = "+%d" % state.armor[id] if state.armor[id] > 0 else ""
+			item.held = true
+		ItemView.draw_cell(_slots, _slot_area(i), item, false, false)
 	var weapon := state.own_weapon()
 	var hand := UiItem.make("hand", "")
 	hand.icon = Portraits.of(weapon)
 	hand.glyph = "hand"
+	hand.enabled = not weapon.is_empty()
+	hand.held = hand.enabled
 	hand.rarity = weapon.color()
-	_draw_slot(Gear.SLOTS.size(), hand, "手上", weapon.title(), "近战 %d" % roundi(state.melee_damage()))
+	ItemView.draw_cell(_slots, _slot_area(Gear.SLOTS.size()), hand, false, false)
 
 
-func _draw_slot(index: int, item: UiItem, place: String, title: String, note: String) -> void:
-	var area := _slot_area(index)
-	ItemView.draw_cell(_slots, Rect2(area.position, Vector2.ONE * area.size.y), item, false, false)
-	var at := area.position + Vector2(area.size.y + 16, 0)
-	UiTheme.draw_text(_slots, at + Vector2(0, 28), place, 26, UiTheme.TAG)
-	UiTheme.draw_text(_slots, at + Vector2(0, 68), title.left(5), 32, UiTheme.TEXT if item.enabled else UiTheme.DIM)
-	if title.length() > 5:
-		UiTheme.draw_text(_slots, at + Vector2(0, 104), title.substr(5, 5), 32, UiTheme.TEXT)
-	UiTheme.draw_text(_slots, at + Vector2(0, 138), note, 26, UiTheme.DIM)
+# ---- 背着的大件 ----
+
+## 每一格是什么：大件一件一格，散木头、散石头攒满一堆占一格。同样的从第二件起后面加 #。
+func _bulk_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for prop in state.bag:
+		keys.append("junk:" + prop)
+	for pile in state.cargo().slice(state.bag.size()):
+		keys.append("material:" + ("wood#" if pile == "log_pile" else "stone#"))
+	for i in keys.size():
+		if keys.find(keys[i]) < i:
+			keys[i] += "#%d" % i
+	return keys
 
 
-func _draw_vitals() -> void:
-	if state == null:
-		return
-	_vitals.draw_rect(Rect2(Vector2.ZERO, _vitals.size), Color(UiTheme.INK, 0.62))
-	_vitals.draw_rect(Rect2(0, 0, _vitals.size.x, 3), Color(UiTheme.LINE, 0.5))
-	var wide := _vitals.size.x / 3.0
-	var rows: Array[Array] = [
-		["hp", "生命", str(ceili(state.health)), "/%d" % roundi(state.max_health()), UiTheme.TEXT],
-		["hunger", "饱食", str(ceili(state.food)), "/100", UiTheme.level_color(state.food / 100.0)],
-		["infection", "感染", str(ceili(state.infection)), "/100", UiTheme.SICK.lightened(0.3) if state.infection > 0.0 else UiTheme.TEXT]]
-	for i in 3:
-		var x := wide * i + 22.0
-		UiGlyph.paint(_vitals, rows[i][0], Rect2(x, 28, 48, 48), UiTheme.TEXT)
-		UiTheme.draw_text(_vitals, Vector2(x + 64, 38), rows[i][1], 27, UiTheme.DIM)
-		UiTheme.draw_text(_vitals, Vector2(x + 64, 80), rows[i][2], 38, rows[i][4])
-		UiTheme.draw_text(_vitals, Vector2(x + 68 + UiTheme.text_width(_vitals, rows[i][2], 38), 80), rows[i][3], 26, UiTheme.DIM)
-
-
-func _draw_load() -> void:
-	if state == null:
-		return
-	var storage := _tab == Tab.STORAGE
-	var have := state.factory.trunk_count() if storage else state.bag_used()
-	var room := state.build.trunk() if storage else state.bag_size()
-	_load.draw_rect(Rect2(Vector2.ZERO, _load.size), Color(UiTheme.INK, 0.62))
-	_load.draw_rect(Rect2(0, 0, _load.size.x, 3), Color(UiTheme.LINE, 0.5))
-	UiGlyph.paint(_load, "car" if storage else "bag", Rect2(22, 26, 52, 52), UiTheme.TEXT)
-	UiTheme.draw_text(_load, Vector2(94, 48), "后备箱里的大件" if storage else "背着的东西", 31, UiTheme.TEXT)
-	UiTheme.draw_text(_load, Vector2(94, 48), "%d / %d" % [have, room], 33, UiTheme.BAD_TEXT if have >= room else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _load.size.x - 120)
-	UiTheme.draw_bar(_load, Rect2(94, 66, _load.size.x - 120, 15), float(have) / maxf(1.0, room), UiTheme.DANGER if have >= room else UiTheme.ACCENT)
+## 翻到背着的那一样，返回它在屏幕上的位置，没背着是 Vector2.INF，测试用。
+func cargo_point(key: String) -> Vector2:
+	return _grid.reveal(key)

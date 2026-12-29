@@ -1,6 +1,6 @@
 class_name TechPanel
 extends Page
-## 成长页，左边切三页：
+## 成长页，左上一排图标切三页：
 ## 人物，一根轴从 1 级到 12 级，每级的卡片是学会做的武器和防具；车辆，7 级车和后面的车厢；工坊，工具和机器，从徒手到电力。
 ## 右边是选中那样的说明。工坊和车辆按“投料”放材料进去，由外面处理；人物那页直接改 GameState，改完发出 changed。
 
@@ -21,8 +21,9 @@ var card := InfoCard.new()
 
 var _view := View.SHOP
 var _sides: Array[TouchButton] = []
+## 车辆那页，挂着的车厢排在车的左边。
 var _left: VBoxContainer
-var _filter_title: Label
+var _wagon_title: Label
 var _filters: Array[TouchButton] = []
 var _wagons: Array[TouchButton] = []
 var _ladder := LadderView.new()
@@ -36,35 +37,48 @@ var _probe := Control.new()
 
 func _ready() -> void:
 	super()
-	var row := _columns(28)
-	_left = _column(row, 210, 10)
+	var row := _columns(40)
+	var side_by := _column(row, 0, 18, true)
+	# 和背包一样：左上一排图标切大类，右半排是小分类，只有字。
+	var tabs := HBoxContainer.new()
+	tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tabs.add_theme_constant_override("separation", 0)
+	side_by.add_child(tabs)
 	for view: int in View.values():
-		var side := _button(_left, _VIEWS[view][0], Vector2(210, 98), 38, TouchButton.Shape.SIDE)
+		var side := _button(tabs, _VIEWS[view][0], Vector2(142, 108), 30, TouchButton.Shape.KIND)
 		side.glyph = _VIEWS[view][1]
-		side.icon_size = 50
+		side.icon_size = 62
+		side.stacked = true
 		side.pressed.connect(_show_view.bind(view))
 		_sides.append(side)
-	_filter_title = _text(_left, 27, UiTheme.DIM)
-	_filter_title.custom_minimum_size.y = 54
-	_filter_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tabs.add_child(gap)
 	for i in Tech.LINES.size() + 1:
-		var chip := _button(_left, "", Vector2(210, 74), 34, TouchButton.Shape.CHIP)
+		var chip := _button(tabs, "", Vector2(122, 84), 34, TouchButton.Shape.CHIP)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_END
 		chip.pressed.connect(func() -> void: _set_filter(_kinds()[i][0]))
 		_filters.append(chip)
+	_left = VBoxContainer.new()
+	_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left.add_theme_constant_override("separation", 12)
+	_wagon_title = _text(_left, 32)
 	for i in 3:
-		var wagon := _button(_left, "", Vector2(210, 160), 27, TouchButton.Shape.SLOT)
+		var wagon := _button(_left, "", Vector2(220, 150), 27, TouchButton.Shape.SLOT)
 		wagon.stacked = true
-		wagon.icon_size = 84
+		wagon.icon_size = 66
 		wagon.pressed.connect(func() -> void: _press(wagon.get_meta("id")))
 		_wagons.append(wagon)
 	# 两种中间叠在一起，切过去时大小已经排好。
 	var middle := Control.new()
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(middle)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_by.add_child(middle)
 	for picture: Control in [_ladder, _garage]:
 		middle.add_child(picture)
 		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	middle.add_child(_left)
 	_ladder.card_pressed.connect(_press)
 	_garage.stage_pressed.connect(_press)
 	row.add_child(card)
@@ -123,7 +137,7 @@ func action_button() -> TouchButton:
 	return card.action(0)
 
 
-## 左边切人物、车辆、工坊的按钮。
+## 切人物、车辆、工坊的按钮。
 func view_button(view: View) -> TouchButton:
 	return _sides[view]
 
@@ -173,7 +187,7 @@ func _press(id: String) -> void:
 	choose(id)
 
 
-## 左边“只看”的分类，车辆那页没有。
+## 右半排的小分类，车辆那页没有。
 func _kinds() -> Array[Array]:
 	if _view == View.HERO:
 		return _HERO_KINDS
@@ -216,6 +230,7 @@ static func _fits(id: String, kind: String) -> bool:
 
 func refresh() -> void:
 	show_nav("tree")
+	show_life(_state)
 	set_nav_mark("hero", _state.lit.has("train") and _state.hero.can_upgrade_any())
 	var news: Array[bool] = [_hero_news(_state), _car_news(_state), _shop_news(_state)]
 	for i in _sides.size():
@@ -227,7 +242,7 @@ func refresh() -> void:
 		if _filters[i].visible:
 			_filters[i].text = kinds[i][1]
 			_filters[i].active = kinds[i][0] == _filter[_view]
-	_filter_title.text = "只看"
+	_left.visible = _view == View.CAR
 	_ladder.visible = _view != View.CAR
 	_garage.visible = _view == View.CAR
 	for wagon in _wagons:
@@ -277,7 +292,7 @@ static func _hero_news(state: GameState) -> bool:
 func _show_hero() -> void:
 	var level := _state.hero_level()
 	var progress := _state.hero_progress()
-	show_rank(level, "已经满级" if progress.y == 0 else "%d / %d 经验" % [progress.x, progress.y], 1.0 if progress.y == 0 else float(progress.x) / progress.y, UiTheme.XP)
+	show_rank("已经满级" if progress.y == 0 else "%d / %d 经验" % [progress.x, progress.y], 1.0 if progress.y == 0 else float(progress.x) / progress.y, UiTheme.XP)
 	var rungs: Array[LadderView.Rung] = []
 	for step in range(1, Hero.LEVELS.size() + 1):
 		var rung := LadderView.Rung.new()
@@ -357,7 +372,7 @@ func _show_garage() -> void:
 	var build := _state.build
 	var level := build.car_level
 	var progress := 1.0 if build.next_car().is_empty() else build.project_progress(build.car_project(), build.next_car())
-	show_rank(level, "还没有车" if level == 0 else "车辆 %d 级 · %s" % [level, Catalog.CAR_LEVELS[level - 1]["name"]], progress, UiTheme.ACCENT)
+	show_rank("还没有车" if level == 0 else "车辆 %d 级 · %s" % [level, Catalog.CAR_LEVELS[level - 1]["name"]], progress, UiTheme.ACCENT)
 	_show_wagons()
 	var chosen_id := _chosen[View.CAR]
 	var shown := int(chosen_id.get_slice(":", 1)) if chosen_id.begins_with(Garage.CAR) else maxi(1, level)
@@ -416,7 +431,7 @@ func _show_car(level: int) -> void:
 func _show_wagons() -> void:
 	var info := Garage.wagon_card(_state)
 	var next: Dictionary = info["next"]
-	_filter_title.text = "车厢 %d / %d" % [info["wagons"].size(), info["limit"]] if info["limit"] > 0 else "车厢"
+	_wagon_title.text = "车厢 %d / %d" % [info["wagons"].size(), info["limit"]] if info["limit"] > 0 else "车厢"
 	var used := 0
 	for i: int in info["wagons"].size():
 		_fill_wagon(used, "%s:%d" % [Garage.WAGON, i], info["wagons"][i]["icon"], info["wagons"][i]["name"], "挂着" if info["hitched"] else "卸在路边")
@@ -460,7 +475,7 @@ static func _shop_news(state: GameState) -> bool:
 
 
 func _show_shop() -> void:
-	show_stock(stock_of(_state, ["wood", "stone", "scrap", "steel", "parts"]))
+	show_stock([])
 	var rungs: Array[LadderView.Rung] = []
 	var newest := 0
 	for era in Tech.ERAS.size():
@@ -507,7 +522,7 @@ func _show_node() -> void:
 	var id := _chosen[View.SHOP]
 	var info := Tech.NODES[id]
 	var lit := _state.lit.has(id)
-	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("5f7d8e"), Icons.icon(info["icon"]))
+	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("71797d"), Icons.icon(info["icon"]))
 	if lit:
 		var item := Homestead.of_node(id)
 		if item == "":

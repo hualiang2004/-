@@ -22,6 +22,7 @@ class Offer extends BuildHUD.Detail:
 
 
 const TABS: Array[String] = ["生存", "储能", "防御", "储物", "车体", "墙地", "装饰", "机器", "补给"]
+const _TAB_GLYPHS: Array[String] = ["hunger", "power", "gun", "box", "car", "home", "decorate", "factory", "medkit"]
 ## 右侧卡片和底部选择栏占多大，镜头要把车让开。
 const RIGHT := BuildHUD.RIGHT
 const BOTTOM := BuildHUD.BOTTOM
@@ -45,7 +46,7 @@ func _init(hud: BuildHUD) -> void:
 	_hud = hud
 	var tabs: Array[Array] = []
 	for i in TABS.size():
-		tabs.append([str(i), TABS[i]])
+		tabs.append([str(i), TABS[i], _TAB_GLYPHS[i]])
 	hud.set_categories(tabs)
 	hud.category_selected.connect(func(id: String) -> void: tab_chosen.emit(int(id)))
 	hud.furniture_selected.connect(_on_item)
@@ -62,7 +63,7 @@ func _init(hud: BuildHUD) -> void:
 	hud.action_pressed.connect(_on_action)
 
 
-func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: String) -> void:
+func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, build: CarBuild) -> void:
 	_placing = false
 	_tiles = tiles
 	if _hud.page != BuildHUD.Page.CATALOG:
@@ -72,8 +73,24 @@ func show_items(tab: int, tiles: Array[TileGrid.Tile], chosen: String, status: S
 	for tile in tiles:
 		items.append(tile.to_item(str(tab)))
 	_hud.show_items(items, chosen)
-	_hud.show_stock(status)
+	_show_stock(build)
 	_show_top()
+
+
+func _show_stock(build: CarBuild) -> void:
+	var level := build.home_level()
+	var home := StockBoard.Home.new()
+	home.title = Catalog.HOME_LEVELS[level]["name"]
+	home.comfort = build.comfort()
+	home.durability = build.durability()
+	home.room = build.storage()
+	if level + 1 < Catalog.HOME_LEVELS.size():
+		home.goal = Catalog.HOME_LEVELS[level + 1]["comfort"]
+		home.next = Catalog.HOME_LEVELS[level + 1]["name"]
+	var items: Array[Array] = []
+	for id in Catalog.MATERIALS:
+		items.append([Icons.icon("material:" + id), Catalog.MATERIALS[id], build.materials[id]])
+	_hud.show_stock(home, items)
 
 
 ## 空的 offer 表示没有选中东西。

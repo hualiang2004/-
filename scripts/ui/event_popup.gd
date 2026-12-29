@@ -14,7 +14,7 @@ var _calls: Array[Callable] = []
 
 func _ready() -> void:
 	visible = false
-	%Card.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.ACCENT_DEEP.darkened(0.3)).with_edge(UiTheme.ACCENT, SIDE_TOP, 8.0).pad(40, 32))
+	%Card.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.ACCENT_DEEP.darkened(0.3)).with_edge(UiTheme.ACCENT, SIDE_TOP, 3.0).pad(40, 32))
 	for i in _buttons().size():
 		_buttons()[i].pressed.connect(_choose.bind(i))
 

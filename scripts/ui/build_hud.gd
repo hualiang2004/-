@@ -24,7 +24,7 @@ enum Page { MANAGE, CATALOG, PLACING }
 
 ## 底部选择栏占多高、右侧说明卡片占多宽，镜头取景时要让开。
 const BOTTOM := 262.0
-const RIGHT := 520.0
+const RIGHT := 580.0
 
 
 ## 选中那一项的说明。
@@ -33,6 +33,8 @@ class Detail:
 	var note := ""
 	## 造价，或者现在不能造的原因。
 	var cost := ""
+	## 要用的材料，每样是 [图片, 名字, 已经有的, 要多少]。
+	var needs: Array = []
 	var action := "" ## 按钮文字，空表示没有按钮
 	var can_act := false
 	var undo := ""
@@ -86,8 +88,8 @@ func _ready() -> void:
 	set_categories(CATEGORIES)
 	show_detail(null)
 	top.keep_track = true
-	%PowerPanel.add_theme_stylebox_override("panel", CutBox.make(UiTheme.GLASS, UiTheme.GLASS, 14.0).pad(20, 6))
-	%StockPanel.add_theme_stylebox_override("panel", UiTheme.strip(UiTheme.XP))
+	%PowerPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.GLASS, UiTheme.GLASS).pad(20, 6))
+	%StockPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), Plate.Flow.RIGHT).pad(20, 14))
 	%Detail.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.LINE.darkened(0.2)))
 	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
@@ -98,17 +100,24 @@ func _key_groups() -> Array[KeyGroup]:
 	return [KeyGroup.make("bar", "快捷栏", [bar], Vector2(0.5, 1.0)), KeyGroup.make("attack", "放下", [%Confirm, %PlaceExtra]), KeyGroup.make("jump", "收回", [%Remove, %Rotate])]
 
 
-## 每一项是 [编号, 文字]。
+## 每一项是 [编号, 文字, 图标]，图标可以不写，不写就是文字标签。
 func set_categories(list: Array[Array]) -> void:
 	for id in _tabs:
 		_tabs[id].queue_free()
 	_tabs.clear()
+	%Tabs.add_theme_constant_override("separation", 0 if list[0].size() > 2 else 8)
 	for pair in list:
 		var tab := TouchButton.new()
 		tab.custom_minimum_size = Vector2(124, 62)
 		tab.font_size = 30
 		tab.shape = TouchButton.Shape.CHIP
 		tab.text = pair[1]
+		if pair.size() > 2:
+			tab.shape = TouchButton.Shape.KIND
+			tab.glyph = pair[2]
+			tab.icon_size = 48
+			tab.font_size = 29
+			tab.custom_minimum_size = Vector2(124, 88)
 		tab.pressed.connect(_on_tab.bind(pair[0]))
 		%Tabs.add_child(tab)
 		_tabs[pair[0]] = tab
@@ -133,11 +142,14 @@ func category() -> String:
 
 func show_detail(detail: Detail) -> void:
 	%Detail.visible = detail != null and page == Page.CATALOG
+	%Stock.mark([] if detail == null else detail.needs)
 	if detail == null:
 		return
 	%DetailTitle.text = detail.title
 	%DetailNote.text = detail.note
+	%DetailNeeds.show_needs(detail.needs)
 	%DetailCost.text = detail.cost
+	%DetailCost.visible = detail.cost != ""
 	%DetailCost.add_theme_color_override("font_color", UiTheme.GOOD if detail.can_act else UiTheme.BAD_TEXT)
 	%DetailProgress.visible = detail.progress >= 0.0
 	%DetailProgress.value = detail.progress
@@ -164,10 +176,10 @@ func show_hint(text: String) -> void:
 	_text(%Hint, text)
 
 
-## 左上角的几行小字，例如材料库存。
-func show_stock(text: String) -> void:
-	%Stock.text = text
-	%StockPanel.visible = text != "" and page == Page.CATALOG
+## 左上角：家的情况和材料库存，每样材料是 [图片, 名字, 有多少]。
+func show_stock(home: StockBoard.Home, items: Array[Array]) -> void:
+	%Stock.show_stock(home, items)
+	%StockPanel.visible = page == Page.CATALOG
 
 
 ## 站在车里时右下角的管理入口。nearby 是手边的东西能做什么，单独一排，不会挤动固定的入口。
@@ -194,6 +206,10 @@ func tab_button(id: String) -> TouchButton:
 	return _tabs.get(id)
 
 
+func stock_board() -> StockBoard:
+	return %Stock
+
+
 ## rotate、confirm、remove、action、undo，给引导和测试用。
 func named_button(id: String) -> TouchButton:
 	return {"rotate": %Rotate, "confirm": %Confirm, "remove": %Remove, "action": %DetailAction, "undo": %DetailUndo}.get(id)
@@ -202,7 +218,7 @@ func named_button(id: String) -> TouchButton:
 func _show_page() -> void:
 	%Catalog.visible = page == Page.CATALOG
 	%Detail.visible = %Detail.visible and page == Page.CATALOG
-	%StockPanel.visible = page == Page.CATALOG and %Stock.text != ""
+	%StockPanel.visible = page == Page.CATALOG and %Stock.is_filled()
 	%PlaceButtons.visible = page == Page.PLACING
 	%ManageBox.visible = page == Page.MANAGE
 	top.visible = page == Page.MANAGE or siting
@@ -233,7 +249,7 @@ func _on_changed(field: StringName) -> void:
 			%Power.max_value = maxf(1.0, data.power_max)
 			%Power.value = data.power_used
 			var full := data.power_used == data.power_max
-			%Power.add_theme_stylebox_override("fill", CutBox.make(UiTheme.DANGER if over else (UiTheme.WARN if full else UiTheme.ACCENT), UiTheme.DANGER if over else UiTheme.ACCENT_DEEP))
+			%Power.add_theme_stylebox_override("fill", Plate.make(UiTheme.DANGER if over else (UiTheme.WARN if full else UiTheme.ACCENT), UiTheme.DANGER if over else UiTheme.ACCENT_DEEP))
 			%PowerText.text = "电力 %d / %d%s" % [data.power_used, data.power_max, "  超载" if over else ""]
 			%PowerText.add_theme_color_override("font_color", UiTheme.BAD_TEXT if over else UiTheme.TEXT)
 			%PowerGlyph.color = UiTheme.DANGER if over else UiTheme.ACCENT

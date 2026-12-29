@@ -247,7 +247,23 @@ func _test_map() -> void:
 	await _menu("map")
 	var panel := main.hud.map_panel
 	_check(panel.visible and main.hud.is_blocking(), "打开地图")
+	_check(panel.places().size() >= 1 and panel.places().all(func(index: int) -> bool: return state.seen.has(index)), "图上只写去过的地方：%d 处" % panel.places().size())
+	await _tap_at(panel.screen_point(MapPanel._spot_of(panel.places()[0])))
+	_check(WorldMap.index_at(panel._chosen) == panel.places()[0] and panel.title() == WorldMap.title(panel.places()[0]), "点一下图标就选中那里")
 	var goal := WorldMap.origin(WorldMap.zone_index(0)) + Vector3(0, 0, -20)
+	var before := panel.screen_point(goal)
+	await _swipe(before + Vector2(0, 200), before + Vector2(150, 200))
+	await _frame()
+	_check(panel.to_map(goal).x > panel.size.x * 0.5 + 80.0 and panel.title() == "", "拖着走，地图跟着手指，不会误点")
+	var wide := panel._zoom
+	_press(3, before + Vector2(-100, 0))
+	_press(4, before + Vector2(100, 0))
+	_drag(4, before + Vector2(200, 0), Vector2(100, 0))
+	await _frame()
+	_lift(3)
+	_lift(4)
+	await _frame()
+	_check(is_equal_approx(panel._zoom, wide * 1.5) and panel.title() == "", "两根手指张开就放大")
 	await _tap_at(panel.screen_point(goal))
 	await _tap(panel.pin_button())
 	_check(state.pin != Vector3.INF and state.pin.distance_to(goal) < 12.0 and not panel.visible, "在地图上标一个地方")
@@ -1129,7 +1145,7 @@ func _test_quick_bar() -> void:
 	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) >= 0, "拿在手上的一定在快捷栏里")
 	await _tap(panel.close_button())
 	await _seconds(0.3)
-	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
+	_check(main.hud.button("weapon:%d" % last).active, "亮框在手上那把上")
 	await _test_tools_in_bar()
 	# 格子全是亲手放的：一格不动，请玩家自己点一格换。
 	state.quick = QuickBar.new()
@@ -1166,7 +1182,7 @@ func _test_quick_bar() -> void:
 	# 大件拎不起来。
 	state.bag = ["fridge"]
 	panel.refresh()
-	await _carry(panel.grid().button("junk:fridge").global_position, slots[6], 0.4)
+	await _carry(panel.cargo_point("junk:fridge"), slots[6], 0.4)
 	_check(not state.quick.key(state, 6).begins_with("junk"), "大件放不进去")
 	# 八格都满了，按“放进快捷栏”再点一格换掉。
 	var spare := state.quick.key(state, 2)
@@ -1215,12 +1231,13 @@ func _test_bag() -> void:
 	state.parts["pipe"] = 2
 	await _frame()
 	await _tap(main.hud.button("bag"))
-	_check(panel.visible and panel.grid().button("junk:fridge") != null and panel.grid().button("part:pipe") != null \
+	_check(panel.visible and panel.cargo_point("junk:chair") != Vector2.INF and panel.grid().button("part:pipe") != null \
 		and panel.grid().button("weapon:0") != null, "背包里看得到垃圾、部件和武器")
 	var hour := state.clock.hour
 	await _seconds(1.0)
 	_check(state.clock.hour == hour, "看背包时时间停住")
-	await _tap(panel.grid().button("junk:fridge"))
+	await _tap_at(panel.cargo_point("junk:fridge"))
+	_check(panel.card.title() == Props.ALL["fridge"]["name"], "点背着的一格能看说明")
 	await _tap(panel.action_button(0))
 	_check(state.bag.count("fridge") == 1, "能丢掉垃圾")
 	await _tap(panel.grid().button("supply:food"))
