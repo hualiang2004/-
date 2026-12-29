@@ -13,18 +13,18 @@ const HIT_AT := 0.45
 ## undead 是普通丧尸，动作自带歪斜和胳膊，见 _UNDEAD；grasp 是伸手的架势压过动作里的胳膊几成。
 const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.0, 3.2), "idle": "breathe", "halt": "halt", "claws": ["punch", "punch_b", "punch", "punch_c"], "tuck": 0.0},
-	"lin": {"models": ["lin"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
-	"can": {"models": ["can"], "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"lin": {"models": ["lin"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"can": {"models": ["can"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
-	"walker": {"models": ["walker", "walker_b"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
-	"worker": {"models": ["worker"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
-	"runner": {"models": ["runner"], "undead": true, "walk": ["z_chase", "z_sprint"], "shift": Vector2(1.4, 2.6), "claws": ["z_swipe", "z_swipe_m", "z_grab"], "grasp": 0.15, "reach": Vector2(0.55, 0.40)},
-	"spitter": {"models": ["spitter"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_swipe"], "stoop": 0.16, "grasp": 0.6, "reach": Vector2(1.90, 1.50)},
-	"screamer": {"models": ["screamer"], "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab"], "stoop": -0.10, "tilt": -0.26, "grasp": 0.2, "reach": Vector2(0.55, 0.95)},
-	"bomber": {"models": ["bomber"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab"], "stoop": -0.10, "tilt": 0.10, "grasp": 0.3, "reach": Vector2(0.60, 0.70)},
-	"riot": {"models": ["riot"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["chop", "z_swipe"], "grasp": 0.45, "reach": Vector2(0.45, 1.30)},
-	"fat": {"models": ["fat"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab", "z_swipe"], "stoop": -0.24, "grasp": 0.0, "tuck": -0.10},
-	"brute": {"models": ["brute"], "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_swipe", "z_swipe_m"], "stoop": 0.06, "grasp": 0.0, "tuck": -0.12},
+	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
+	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
+	"runner": {"models": ["runner"], "whole": true, "undead": true, "walk": ["z_chase", "z_sprint"], "shift": Vector2(1.4, 2.6), "claws": ["z_swipe", "z_swipe_m", "z_grab"], "grasp": 0.15, "reach": Vector2(0.55, 0.40)},
+	"spitter": {"models": ["spitter"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_swipe"], "stoop": 0.16, "grasp": 0.6, "reach": Vector2(1.90, 1.50)},
+	"screamer": {"models": ["screamer"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab"], "stoop": -0.10, "tilt": -0.26, "grasp": 0.2, "reach": Vector2(0.55, 0.95)},
+	"bomber": {"models": ["bomber"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab"], "stoop": -0.10, "tilt": 0.10, "grasp": 0.3, "reach": Vector2(0.60, 0.70)},
+	"riot": {"models": ["riot"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["chop", "z_swipe"], "grasp": 0.45, "reach": Vector2(0.45, 1.30)},
+	"fat": {"models": ["fat"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab", "z_swipe"], "stoop": -0.24, "grasp": 0.0, "tuck": -0.10},
+	"brute": {"models": ["brute"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_swipe", "z_swipe_m"], "stoop": 0.06, "grasp": 0.0, "tuck": -0.12},
 	"wolf": {"models": ["wolf"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
 	"captain": {"models": ["captain"], "walk": ["shamble", "stomp"], "claws": ["bash"], "stoop": 0.10, "tuck": 0.08, "reach": Vector2(0.55, 1.60)},
 	"croaker": {"models": ["croaker"], "walk": ["shamble", "stomp"], "claws": ["slash", "claw"], "stoop": 0.22, "tilt": 0.08, "reach": Vector2(1.90, 1.50)},
@@ -35,6 +35,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 }
 ## 活人，夜里不用多勾那层冷光。
 const _ALIVE: Array[String] = ["hero", "lin", "can"]
+## 照新主角的身材重做过的人，材质用 hero.gdshader。
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
@@ -239,7 +241,7 @@ func set_look(look: String) -> void:
 static func _paint(title: String) -> ShaderMaterial:
 	if not _paints.has(title):
 		var paint := ShaderMaterial.new()
-		paint.shader = preload("res://scripts/shaders/hero.gdshader") if title in ["hero", "zombie_hero"] else preload("res://scripts/shaders/person.gdshader")
+		paint.shader = preload("res://scripts/shaders/hero.gdshader") if title in _SOFT else preload("res://scripts/shaders/person.gdshader")
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
 		_paints[title] = paint
 		_light(title)
