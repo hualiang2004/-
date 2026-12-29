@@ -65,12 +65,9 @@ var _shown := ""
 var _near_car := true
 var _grid := PageGrid.new()
 var _quick := Hotbar.new()
-var _quick_note := Control.new()
 ## 手指拎着的那样，跟着手指走。
 var _ghost := Control.new()
 var _ghost_item: UiItem
-## 给底下的快捷栏留的空。
-var _floors: Array[Control] = []
 var _figure := HeroView.new()
 var _slots := TouchArea.new()
 ## 说明的底板，往右一直铺到屏幕边上。
@@ -87,20 +84,22 @@ var _offers: Array = []
 func _ready() -> void:
 	super()
 	closed.connect(func() -> void: _chosen = "")
-	var row := _columns()
-	var middle := _column(row, 871, 14)
+	var row := _columns(24)
+	var middle := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
 	_chip_row.add_theme_constant_override("separation", 0)
+	_chip_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_chip_row)
 	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(871 / 7.0, 104), 27, TouchButton.Shape.KIND)
+		var chip := _button(_chip_row, pair[1], Vector2(PageGrid.WIDE / 7.0, 108), 30, TouchButton.Shape.KIND)
 		chip.glyph = pair[2]
-		chip.icon_size = 58
+		chip.icon_size = 62
 		chip.stacked = true
 		chip.pressed.connect(_on_kind.bind(pair[0]))
 		_chips[pair[0]] = chip
-	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.add_child(_space(18))
 	middle.add_child(_grid)
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid.turned.connect(_on_page)
 	_grid.overflowed.connect(func(way: int) -> void:
 		if _tab == Tab.BAG and way > 0:
@@ -109,7 +108,7 @@ func _ready() -> void:
 			_on_kind("bulk", true))
 	_empty = _text(_grid, 34, UiTheme.DIM)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var right := _column(row, 0, 16, true)
+	var right := _column(row, 0, 0, true)
 	var stage := Control.new()
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,31 +118,37 @@ func _ready() -> void:
 	_card_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(_figure)
 	_figure.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	_figure.offset_left = -690
-	_figure.offset_right = 40
-	_figure.offset_top = -30
-	_figure.offset_bottom = 30
+	_figure.offset_left = -700
+	_figure.offset_right = 60
+	_figure.offset_top = -20
+	_figure.offset_bottom = 40
 	stage.add_child(_slots)
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_slots.touched.connect(_press_slot)
 	_slots.draw.connect(_draw_slots)
-	_transfer = _button(stage, "存进车里", Vector2(230, 72), 31)
-	_transfer.position = Vector2(_CARD_LEFT + 14.0, 116)
+	_transfer = _button(stage, "存进车里", Vector2(230, 84), 34)
+	_transfer.position = Vector2(_SLOT.x + 24.0, 0)
 	_transfer.pressed.connect(transfer_pressed.emit)
 	stage.add_child(card)
 	card.lie_down()
 	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	card.offset_left = _CARD_LEFT
 	card.item_rect_changed.connect(_fit_back)
 	card.minimum_size_changed.connect(_fit_card, CONNECT_DEFERRED)
 
-	_build_bar([middle, right])
+	_build_bar(middle)
 	card.action_pressed.connect(_press_action)
 	card.choice_pressed.connect(func(index: int) -> void:
 		Sounds.play("tap", -12.0)
 		_gem = _gems_for(state.weapons[int(_chosen.get_slice(":", 1))])[index]
 		refresh())
+
+
+static func _space(tall: float) -> Control:
+	var space := Control.new()
+	space.custom_minimum_size.y = tall
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return space
 
 
 func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
@@ -230,13 +235,13 @@ func refresh() -> void:
 		Tab.BAG:
 			groups = _bag_groups()
 			_empty.text = {"armor": "还没有防具。\n在“成长”的人物页里做。", "kit": "没有等着摆的东西。\n在“成长”和“改造”里做。", "weapon": "还没有武器和工具。"}.get(_kind, "这一类还没有。")
-			show_stock(stock_of(state))
+			show_stock([])
 		Tab.STORAGE:
 			groups = [["car", _storage_tiles(), 0]]
 			show_stock([])
 		Tab.HERO:
 			groups = [["hero", _hero_tiles(), 0]]
-			show_stock(_crystals())
+			show_stock([])
 	var tiles: Array = []
 	var room := 0
 	for group: Array in groups:
@@ -249,10 +254,8 @@ func refresh() -> void:
 		_chosen = tiles[0].key if not tiles.is_empty() else ""
 	_chip_row.visible = _tab != Tab.HERO
 	_transfer.visible = _near_car and _kind in ["bulk", "car"] and _tab != Tab.HERO
-	for space in _floors + [_quick, _quick_note]:
-		space.visible = _tab != Tab.HERO
+	_quick.visible = _tab != Tab.HERO
 	_grid.titled = _tab != Tab.BAG
-	_grid.cell = Vector2(142, 164) if _tab != Tab.BAG else Vector2(142, 142)
 	_grid.more_before = _tab == Tab.STORAGE
 	_grid.more_after = _tab == Tab.BAG
 	_grid.show_groups(groups, _chosen)
@@ -296,13 +299,6 @@ func _bag_groups() -> Array:
 	return groups
 
 
-func _crystals() -> Array[Array]:
-	var result: Array[Array] = []
-	for tier in Hero.TIERS:
-		result.append([Icons.icon("crystal:" + tier), state.hero.crystals[tier]])
-	return result
-
-
 ## 等着摆的排在最前面，刚做好的一打开就看得见；“摆设”那一类里还列出家里已经摆着的。
 func _bag_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
@@ -326,6 +322,7 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
 		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
+		tile.badge = str(roundi(weapon.gun_dps() if weapon.is_gun() else weapon.melee_damage()))
 		tile.held = i == state.equipped and state.tool == ""
 		tile.tag = "炮台" if i == state.turret_weapon else ""
 		tile.picture = Portraits.of(weapon)
@@ -668,21 +665,13 @@ func _done() -> void:
 
 # ---- 快捷栏 ----
 
-func _build_bar(columns: Array[VBoxContainer]) -> void:
-	for column in columns:
-		var space := Control.new()
-		space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(space)
-		_floors.append(space)
-	# 不跟着整页缩放，和走路时那排一样大、一样的位置。
-	var sides := SafeArea.new()
-	body.get_parent().get_parent().add_child(sides)
-	sides.add_child(_quick)
+func _build_bar(column: VBoxContainer) -> void:
+	# 和上面的格子左右对齐。
+	_quick.span = PageGrid.WIDE
+	_quick.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_quick)
 	_quick.draggable = true
 	_quick.tail.hide()
-	_quick.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_quick.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_quick.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_quick.slot_pressed.connect(_press_bar)
 	_quick.slot_carried.connect(func(index: int, at: Vector2) -> void: _carry(state.quick.key(state, index), at))
 	_quick.slot_dropped.connect(func(index: int, at: Vector2, cancelled: bool) -> void:
@@ -695,10 +684,6 @@ func _build_bar(columns: Array[VBoxContainer]) -> void:
 				state.quick.clear(state, index)
 			Sounds.play("tap", -8.0)
 		_let_go())
-	sides.add_child(_quick_note)
-	_quick_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_quick_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_quick_note.draw.connect(_draw_bar_note)
 	_grid.can_lift = QuickBar.fits
 	_grid.item_carried.connect(_carry)
 	_grid.item_dropped.connect(func(key: String, at: Vector2, cancelled: bool) -> void:
@@ -712,15 +697,7 @@ func _build_bar(columns: Array[VBoxContainer]) -> void:
 	_ghost.size = Vector2.ONE * Hotbar.SLOT * 1.15
 	_ghost.visible = false
 	_ghost.draw.connect(func() -> void: ItemView.draw_cell(_ghost, Rect2(Vector2.ZERO, _ghost.size), _ghost_item, true, false))
-	sides.add_child(_ghost)
-	resized.connect(_fit_floor)
-	_fit_floor.call_deferred()
-
-
-## 整页可能缩小过，留空要按缩小以后的算。
-func _fit_floor() -> void:
-	for space in _floors:
-		space.custom_minimum_size.y = maxf(0.0, (Hotbar.SLOT + 30.0) / _grid.get_global_transform().get_scale().y - 32.0)
+	body.add_child(_ghost)
 
 
 ## 快捷栏第几格，给测试用。
@@ -742,7 +719,6 @@ func _show_bar(hover := -1) -> void:
 		_shown = _chosen
 		if chosen >= 0:
 			_quick.show_row(floori(float(chosen) / Hotbar.ROW))
-	_quick_note.queue_redraw()
 
 
 ## 快捷栏里的东西怎么画，走路时也用它，空格是 null。
@@ -828,18 +804,11 @@ func _let_go() -> void:
 	_done()
 
 
-func _draw_bar_note() -> void:
-	var pick := _picking != ""
-	UiTheme.draw_text(_quick_note, Vector2(40, -78), "快捷栏满了" if pick else "快捷栏", 34, UiTheme.ACCENT if pick else UiTheme.TEXT)
-	UiTheme.draw_text(_quick_note, Vector2(40, -36), "点一格，把它换掉" if pick else "把东西拖下来，拖出去就拿掉", 26, UiTheme.TEXT if pick else UiTheme.DIM)
-
-
 # ---- 右边 ----
 
 ## 人左边的三格从上到下是头、身体、手上，点一下就去看那一类。
-const _SLOT := Rect2(0, 116, 126, 126)
+const _SLOT := Vector2(112, 112)
 const _SLOT_GAP := 14.0
-const _CARD_LEFT := 158.0
 
 
 ## 字多了往上长，字少了缩回来，底边不动。
@@ -856,7 +825,7 @@ func _fit_back() -> void:
 
 
 func _slot_area(index: int) -> Rect2:
-	return Rect2(_SLOT.position.x, _SLOT.position.y + index * (_SLOT.size.y + _SLOT_GAP), _SLOT.size.x, _SLOT.size.y)
+	return Rect2(Vector2(0, index * (_SLOT.y + _SLOT_GAP)), _SLOT)
 
 
 func _press_slot(at: Vector2) -> void:

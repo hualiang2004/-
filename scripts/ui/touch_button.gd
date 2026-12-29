@@ -173,8 +173,8 @@ func _refresh() -> void:
 		Shape.SLOT:
 			style = UiTheme.cell(rim, active)
 		Shape.CHIP:
-			style = Plate.make(Color(UiTheme.LINE, 0.0), Color(UiTheme.LINE, 0.16)).with_edge(UiTheme.LIT, SIDE_BOTTOM, 4.0) if active else Plate.make(Color(UiTheme.INK, 0.2), Color(UiTheme.INK, 0.2)).with_edge(Color(UiTheme.LINE, 0.22), SIDE_BOTTOM, 2.0)
-			ink = UiTheme.TEXT if active else UiTheme.DIM
+			style = Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(UiTheme.LIT, SIDE_BOTTOM, 4.0) if active else Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(Color(UiTheme.LINE, 0.28), SIDE_BOTTOM, 2.0)
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.75)
 		Shape.SIDE:
 			style = Plate.make(Color(UiTheme.LINE, 0.24), Color(UiTheme.LINE, 0.04), Plate.Flow.RIGHT).with_edge(UiTheme.LIT, SIDE_LEFT, 5.0) if active else Plate.make(UiTheme.GLASS, Color(UiTheme.GLASS, 0.2), Plate.Flow.RIGHT)
 			ink = UiTheme.TEXT if active else UiTheme.DIM
@@ -242,7 +242,7 @@ func _bar(primary: bool) -> Plate:
 		return Plate.make(Color(UiTheme.CELL_LIT, 0.72), Color(UiTheme.CELL, 0.72)).with_line(UiTheme.LIT, 3.0)
 	var rim := Color(UiTheme.LINE, 0.5)
 	if look == Look.DANGER:
-		rim = Color(UiTheme.DANGER, 0.7)
+		rim = Color(UiTheme.LINE, 0.36)
 	elif look == Look.GOOD or active:
 		rim = UiTheme.GOOD if look == Look.GOOD else UiTheme.ACCENT
 	return Plate.make(UiTheme.PANEL, UiTheme.PANEL).with_line(rim, 2.0)

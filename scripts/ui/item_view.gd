@@ -205,7 +205,7 @@ static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, 
 	else:
 		UiGlyph.paint(canvas, item.glyph, picture.grow(-side * 0.12), Color(UiTheme.DIM, fade))
 	if with_title:
-		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 15), item.title, 23, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
+		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 14), item.title, 26, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
 	if item.badge != "":
 		UiTheme.draw_count(canvas, area.end - Vector2(4, 44 if with_title else 6), item.badge)
 	if item.tag != "":

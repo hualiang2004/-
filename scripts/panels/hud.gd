@@ -572,9 +572,9 @@ func show_dialog(title: String, text: String, options: Array) -> void:
 	ui.event_popup.open("dialog", title, text, options, "")
 
 
-## 标题画面：没有底框，看得见后面的车。
-func show_title(title: String, text: String, options: Array) -> void:
-	_title.open(title, text, options)
+## 标题画面，主角拿着 state 里手上那把武器。
+func show_title(state: GameState, title: String, text: String, options: Array) -> void:
+	_title.open(state, title, text, options)
 
 
 ## 地图、对话框或者整屏界面开着，不能走动。

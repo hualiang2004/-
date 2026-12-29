@@ -4,7 +4,7 @@ extends GridContainer
 ## 要用的材料，一样一格：图标、名字、已经有的和要多少，不够的写成红字。说明卡和改造页共用。
 
 ## 一格多高，图标跟着缩放。
-var tall := 82.0
+var tall := 90.0
 
 
 func _init() -> void:
@@ -47,9 +47,9 @@ func _draw_need(need: Control) -> void:
 	if data[0] != null:
 		need.draw_texture_rect(data[0], Rect2(6, 5, side, side), false)
 	var left := side + 16.0
-	UiTheme.draw_text(need, Vector2(left, need.size.y * 0.38), data[1], 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	UiTheme.draw_text(need, Vector2(left, need.size.y * 0.38), data[1], 28, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 	var have := str(data[2])
 	var line := need.size.y - 16.0
-	UiTheme.draw_text(need, Vector2(left, line), have, 32, UiTheme.BAD_TEXT if lacking else UiTheme.GOOD, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	UiTheme.draw_text(need, Vector2(left + 2.0 + UiTheme.text_width(need, have, 32), line), "/%d" % data[3], 26, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	UiTheme.draw_text(need, Vector2(left, line), have, 36, UiTheme.BAD_TEXT if lacking else UiTheme.GOOD, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	UiTheme.draw_text(need, Vector2(left + 2.0 + UiTheme.text_width(need, have, 36), line), "/%d" % data[3], 29, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 	need.draw_rect(Rect2(0, need.size.y - 5, need.size.x * clampf(float(data[2]) / maxf(1.0, data[3]), 0.0, 1.0), 5), UiTheme.ACCENT if lacking else Color("3fbf83"))

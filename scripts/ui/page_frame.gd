@@ -2,7 +2,7 @@
 class_name PageFrame
 extends UiTouchable
 ## 整屏页面的外框：底是虚化的游戏画面，顶上正中一排页名、右上角的叉。内容放进 body。
-## body 按 2184 宽来排版，屏幕窄就整体缩小，宽就往两边展开；高度跟着变，所以靠下的东西要锚在下面。
+## body 按 2100 宽来排版，屏幕窄就整体缩小，宽就往两边展开；高度跟着变，所以靠下的东西要锚在下面。
 
 signal closed
 ## 点了顶上的分页，id 是 set_nav 里的编号。
@@ -10,7 +10,9 @@ signal nav_pressed(id: String)
 
 const HEAD := 116.0
 ## 内容最少要这么宽才排得开。
-const WIDTH := 2184.0
+const WIDTH := 2100.0
+## 左右各空这么多，每一页都一样。
+const SIDE := 96.0
 
 ## 内容区，在分页下面，上边留了空。
 var body := Control.new()
@@ -21,8 +23,6 @@ var _back := ColorRect.new()
 var _stage := Control.new()
 var _bar := Panel.new()
 var _nav := HBoxContainer.new()
-## 页名底下的小圆点，一页一个。
-var _dots := Control.new()
 var _title := Label.new()
 var _close := TouchButton.new()
 var _tabs: Dictionary[String, TouchButton] = {}
@@ -43,8 +43,6 @@ func _init() -> void:
 	_nav.add_theme_constant_override("separation", 0)
 	_nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	_stage.add_child(_nav)
-	_stage.add_child(_dots)
-	_dots.draw.connect(_draw_dots)
 	_stage.add_child(_title)
 	_title.position = Vector2(4, 0)
 	_title.size.y = HEAD
@@ -60,7 +58,7 @@ func _init() -> void:
 	_close.pressed.connect(closed.emit)
 	_stage.add_child(_close)
 	_stage.add_child(body)
-	for node: Control in [_stage, _bar, _nav, _dots, _title, corner, body]:
+	for node: Control in [_stage, _bar, _nav, _title, corner, body]:
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -91,8 +89,7 @@ func set_nav(list: Array[Array], current: String) -> void:
 			tab.shape = TouchButton.Shape.NAV
 			tab.stacked = false
 			tab.text = row[1]
-			tab.font_size = 34
-			tab.custom_minimum_size = Vector2(126, HEAD)
+			tab.custom_minimum_size = Vector2(164, HEAD)
 			tab.pressed.connect(func() -> void:
 				if not tab.active:
 					nav_pressed.emit(row[0]))
@@ -100,9 +97,8 @@ func set_nav(list: Array[Array], current: String) -> void:
 			_tabs[row[0]] = tab
 	for id in _tabs:
 		_tabs[id].active = id == current
-		_tabs[id].font_size = 48 if id == current else 32
+		_tabs[id].font_size = 50 if id == current else 34
 		_tabs[id].visible = list.any(func(row: Array) -> bool: return row[0] == id)
-	_dots.queue_redraw()
 
 
 ## 分页上的小菱形，提醒里面有能做的事。
@@ -111,21 +107,14 @@ func set_nav_mark(id: String, on: bool) -> void:
 		_tabs[id].badge = "!" if on else ""
 
 
-func _draw_dots() -> void:
-	var shown := _tabs.values().filter(func(tab: TouchButton) -> bool: return tab.visible)
-	for i in shown.size():
-		var on: bool = shown[i].active
-		_dots.draw_circle(Vector2(_dots.size.x * 0.5 + (i - (shown.size() - 1) * 0.5) * 20.0, 0), 4.5 if on else 3.0, UiTheme.LIT if on else Color(UiTheme.DIM, 0.6), true, -1.0, true)
-
-
 func _fit() -> void:
 	if not is_inside_tree() or size.x <= 0.0:
 		return
 	var insets := Vector4.ZERO
 	if not Engine.is_editor_hint():
 		insets = SafeArea.insets_for(Rect2(DisplayServer.get_display_safe_area()), Rect2(DisplayServer.window_get_position(), DisplayServer.window_get_size()), size)
-	var left := maxf(insets.x, 40.0)
-	var room := size.x - left - maxf(insets.z, 40.0)
+	var left := maxf(insets.x, SIDE)
+	var room := size.x - left - maxf(insets.z, SIDE)
 	var shrink := minf(1.0, room / WIDTH)
 	_stage.scale = Vector2.ONE * shrink
 	_stage.position = Vector2(left, 0)
@@ -134,12 +123,10 @@ func _fit() -> void:
 	_bar.size = Vector2(_stage.size.x + 1200, HEAD)
 	_nav.position = Vector2.ZERO
 	_nav.size = Vector2(_stage.size.x, HEAD)
-	_dots.position = Vector2(0, HEAD - 15.0)
-	_dots.size = Vector2(_stage.size.x, 0)
-	_close.position = Vector2(_stage.size.x - 100.0, 0)
+	_close.position = Vector2(_stage.size.x - 89.0, 0)
 	_close.size = _close.custom_minimum_size
 	corner.position = Vector2(_stage.size.x * 0.5, 0)
-	corner.size = Vector2(_stage.size.x * 0.5 - 130.0, HEAD)
+	corner.size = Vector2(_stage.size.x * 0.5 - 110.0, HEAD)
 	body.position = Vector2(0, HEAD + 24.0)
-	body.size = Vector2(_stage.size.x, _stage.size.y - HEAD - 24.0 - maxf(insets.w, 36.0))
+	body.size = Vector2(_stage.size.x, _stage.size.y - HEAD - 24.0 - maxf(insets.w, 48.0))
 

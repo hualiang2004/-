@@ -24,7 +24,7 @@ enum Page { MANAGE, CATALOG, PLACING }
 
 ## 底部选择栏占多高、右侧说明卡片占多宽，镜头取景时要让开。
 const BOTTOM := 262.0
-const RIGHT := 520.0
+const RIGHT := 580.0
 
 
 ## 选中那一项的说明。
@@ -89,7 +89,7 @@ func _ready() -> void:
 	show_detail(null)
 	top.keep_track = true
 	%PowerPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.GLASS, UiTheme.GLASS).pad(20, 6))
-	%StockPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), Plate.Flow.RIGHT).pad(16, 10))
+	%StockPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), Plate.Flow.RIGHT).pad(20, 14))
 	%Detail.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.LINE.darkened(0.2)))
 	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
@@ -116,8 +116,8 @@ func set_categories(list: Array[Array]) -> void:
 			tab.shape = TouchButton.Shape.KIND
 			tab.glyph = pair[2]
 			tab.icon_size = 48
-			tab.font_size = 26
-			tab.custom_minimum_size = Vector2(112, 88)
+			tab.font_size = 29
+			tab.custom_minimum_size = Vector2(124, 88)
 		tab.pressed.connect(_on_tab.bind(pair[0]))
 		%Tabs.add_child(tab)
 		_tabs[pair[0]] = tab

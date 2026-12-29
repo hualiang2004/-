@@ -1,27 +1,39 @@
 class_name MapPanel
 extends Page
-## 整屏地图：去过的地方露出手绘的地形，没去过的只有空白图纸上的路和山脊。左边列着去过的地方和图例。点一下选目的地，车能自己沿路开过去。
-## 只负责画和转发点击。
+## 整屏地图，照《旷野之息》的排法：地图铺满整屏，拖着走、两指缩放；去过的地方露出等高线地形，没去过的只有深蓝格线上的路和山脊。
+## 点一下选目的地，说明直接浮在那个点旁边，车能自己沿路开过去。只负责画和转发点击。
 
 ## 让车自动开过去，或者只在方位条上标出来。
 signal go_pressed(at: Vector3)
 signal pin_pressed(at: Vector3)
 
-## 左边那栏多宽，标题、一行地方、一行图例各多高。
-const _SIDE := 420.0
-const _HEAD := 52.0
-const _ROW := 60.0
-const _KEY := 48.0
+## 一米画多大，屏幕高按 1080 算。
+const _NEAR := 3.4
+const _FAR := 0.8
+const _USUAL := 1.75
+## 浮着的说明最宽多少。
+const _NOTE := 560.0
+const _GLOW := Color("7cc4ff")
+const _SAND := Color("d8c48c")
 
 ## 整张地图的边长，米。
 static var _span := maxf(WorldMap.bounds().size.x, WorldMap.bounds().size.y)
-
-var card := InfoCard.new()
+## 图标后面那团光。
+static var _halo: GradientTexture2D
 
 var _canvas := MapCanvas.new()
-## 画好的地形，垫在画布底下。由 tools/map/paint.sh 照着真地图画出来。
-var _picture := TextureRect.new()
-var _side := TouchArea.new()
+var _picture := ColorRect.new()
+var _paint := ShaderMaterial.new()
+## 浮着的说明：名字、一行小字、一段话、按钮。
+var _note := VBoxContainer.new()
+var _title_line := Label.new()
+var _small := Label.new()
+var _words := Label.new()
+var _go: TouchButton
+var _pin: TouchButton
+## 左下角：现在的目标。
+var _quest := Label.new()
+var _tools := VBoxContainer.new()
 var _places: Array[int] = []
 var _state: GameState
 var _here := Vector3.ZERO
@@ -29,58 +41,125 @@ var _heading := 0.0
 var _car := Vector3.INF
 var _in_car := false
 var _chosen := Vector3.INF
+## 屏幕正中间是世界里的哪一点，正往哪一点滑过去。
+var _middle := Vector2.ZERO
+var _goal := Vector2.ZERO
+var _zoom := _USUAL
+var _zoom_goal := _USUAL
 
 
-## 地图那一块，点一下告诉外面点在哪。
+## 整屏的地图。一根手指拖，两根手指缩放，没挪动就松手算点了一下。
 class MapCanvas extends UiTouchable:
 	signal tapped(at: Vector2)
+	signal dragged(step: Vector2)
+	signal pinched(scale: float, at: Vector2)
+
+	const _TAP := 16.0
+
+	var _fingers: Dictionary[int, Vector2] = {}
+	var _from := Vector2.ZERO
+	var _moved := false
 
 	func _init() -> void:
 		super()
 		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
-	func touch_began(_finger: int, at: Vector2) -> void:
-		tapped.emit(at)
+	func touch_began(finger: int, at: Vector2) -> void:
+		_moved = not _fingers.is_empty()
+		_from = at
+		_fingers[finger] = at
+
+	func touch_moved(finger: int, at: Vector2, _relative: Vector2) -> void:
+		if not _fingers.has(finger):
+			return
+		var before := _fingers[finger]
+		_moved = _moved or at.distance_to(_from) > _TAP
+		_fingers[finger] = at
+		if _fingers.size() == 1:
+			if _moved:
+				dragged.emit(at - before)
+			return
+		var other := _fingers[_fingers.keys().filter(func(id: int) -> bool: return id != finger)[0]]
+		dragged.emit((at - before) * 0.5)
+		pinched.emit(at.distance_to(other) / maxf(1.0, before.distance_to(other)), (at + other) * 0.5)
+
+	func touch_ended(finger: int, cancelled: bool) -> void:
+		if _fingers.erase(finger) and _fingers.is_empty() and not _moved and not cancelled:
+			tapped.emit(_from)
 
 
 func _ready() -> void:
 	super()
-	var row := _columns()
-	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_canvas.draw.connect(_draw_map)
-	_canvas.resized.connect(_place_picture)
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("map.gdshader")
-	paint.set_shader_parameter("lines", load("res://assets/ui/map_lines.webp"))
-	paint.set_shader_parameter("paper", Color("1d1e1c"))
-	paint.set_shader_parameter("chalk", UiTheme.CELL_LIT)
-	paint.set_shader_parameter("ink", UiTheme.INK)
-	_picture.material = paint
-	_picture.texture = load("res://assets/ui/map.webp")
-	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	# 地图垫在顶栏后面，铺满整屏，不用虚化的底。
+	_back.visible = false
+	add_child(_canvas)
+	move_child(_canvas, 1)
+	_paint.shader = preload("map.gdshader")
+	_paint.set_shader_parameter("ground", load("res://assets/ui/map.webp"))
+	_paint.set_shader_parameter("lines", load("res://assets/ui/map_lines.webp"))
+	_picture.material = _paint
+	_picture.show_behind_parent = true
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 画布是容器，会把孩子撑满，所以中间隔一层。
-	var under := Control.new()
-	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	under.show_behind_parent = true
-	under.add_child(_picture)
-	_canvas.add_child(under)
-	_side.custom_minimum_size.x = _SIDE
-	_side.draw.connect(_draw_side)
-	_side.resized.connect(_side.queue_redraw)
-	_side.touched.connect(_on_side)
-	row.add_child(_side)
+	_canvas.add_child(_picture)
+	_canvas.draw.connect(_draw_map)
+	_canvas.resized.connect(_place)
 	_canvas.tapped.connect(func(at: Vector2) -> void:
 		Sounds.play("tap", -12.0)
 		choose(to_world(_canvas.get_global_transform().affine_inverse() * at)))
-	row.add_child(_canvas)
-	row.add_child(card)
-	card.action_pressed.connect(func(index: int) -> void:
-		if index == 0 and _in_car:
-			go_pressed.emit(_chosen)
-		else:
-			_press_pin())
+	_canvas.dragged.connect(func(step: Vector2) -> void:
+		_middle -= step / _zoom
+		_goal = _middle
+		_place())
+	_canvas.pinched.connect(func(ratio: float, at: Vector2) -> void: _set_zoom(_zoom * ratio, at))
+	# 画布是容器，会把孩子撑满，所以中间隔一层。
+	var over := Control.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(over)
+	over.add_child(_note)
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.add_theme_constant_override("separation", 6)
+	_note.draw.connect(_draw_shade)
+	_note.minimum_size_changed.connect(_place_note, CONNECT_DEFERRED)
+	for row: Array in [[_title_line, 54, UiTheme.LIT, 12], [_small, 31, Color("cfe8ff"), 9], [_words, 29, _SAND.lightened(0.35), 9]]:
+		_style(row[0], row[1], row[2], row[3])
+		_note.add_child(row[0])
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 14)
+	_note.add_child(row)
+	_go = _button(row, "沿路自动开过去", Vector2(292, 84), 33, TouchButton.Shape.BAR, TouchButton.Look.PRIMARY)
+	_go.pressed.connect(func() -> void: go_pressed.emit(_chosen))
+	_pin = _button(row, "", Vector2(232, 84), 33)
+	_pin.pressed.connect(_press_pin)
+	var sides := SafeArea.new()
+	sides.margin = Vector2(96, 48)
+	over.add_child(sides)
+	_style(_quest, 32, UiTheme.TEXT, 9)
+	sides.add_child(_quest)
+	_quest.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_quest.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_quest.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sides.add_child(_tools)
+	_tools.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tools.add_theme_constant_override("separation", 16)
+	for pair: Array in [["place", _go_home], ["up", func() -> void: _step_zoom(1.5)], ["down", func() -> void: _step_zoom(1.0 / 1.5)]]:
+		var tool := _button(_tools, "", Vector2(92, 92), 30, TouchButton.Shape.ROUND)
+		tool.glyph = {"place": "place", "up": "plus", "down": "minus"}[pair[0]]
+		tool.icon_size = 46
+		tool.pressed.connect(pair[1])
+	_tools.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_tools.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+static func _style(label: Label, font_size: int, ink: Color, edge: int) -> void:
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", ink)
+	label.add_theme_constant_override("outline_size", edge)
+	label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.07, 0.8))
+	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	label.custom_minimum_size.x = 0
 
 
 ## in_car 是人在能开的车上，可以让它自己开过去。
@@ -97,42 +176,56 @@ func open(state: GameState, here: Vector3, heading: float, in_car: bool) -> void
 	show_nav("map")
 	show_life(state)
 	set_nav_mark("tree", Tech.ready_count(state) > 0)
+	_quest.text = "现在的目标\n" + Quests.step(state)["text"]
+	_zoom = _USUAL
+	_zoom_goal = _USUAL
+	_look_at(here if state.pin == Vector3.INF else state.pin, true)
 	choose(state.pin)
 
 
-## 选中地图上一处。没选时右边写现在的目标。
+## 选中地图上一处，说明浮在旁边。Vector3.INF 是什么都不选。
 func choose(at: Vector3) -> void:
 	_chosen = at
-	_side.queue_redraw()
-	var target: Variant = Quests.target(_state)
-	card.clear()
+	_note.visible = at != Vector3.INF
+	_canvas.queue_redraw()
 	if at == Vector3.INF:
-		card.show_head("主线", "现在的目标", Quests.step(_state)["text"], UiTheme.ACCENT_DEEP.darkened(0.25))
-		card.show_text("点一下地图，选要去的地方。")
-		_canvas.queue_redraw()
 		return
+	var target: Variant = Quests.target(_state)
 	var index := WorldMap.index_at(at)
 	var known := _state.seen.has(index)
 	var zone := WorldMap.zone_of(index)
 	var info: Dictionary = ZonePlan.ZONES[zone] if zone >= 0 else {}
-	var note: String = info.get("note", "你从这里出发。" if index == WorldMap.home_index() else "野外，没有几间房子。")
-	card.show_head("去过 · " + str(Lands.of(index)["name"]) if known else "没去过", WorldMap.title(index) if known else "没去过的地方", note if known else "走近了才看得清。",
-		_ground(index).lightened(0.1) if known else Color("71797d"))
-	var rows: Array = [["离你", "%d 米" % roundi(_flat(at, _here))]]
-	if known and zone >= 0:
-		rows.append(["危险", "★".repeat(info["danger"])])
-	card.show_rows(rows)
-	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else ""
+	_title_line.text = WorldMap.title(index) if known else "没去过的地方"
+	var facts: Array[String] = ["%d 米" % roundi(_flat(at, _here))]
+	if known:
+		if Lands.of(index)["name"] != _title_line.text:
+			facts.append(str(Lands.of(index)["name"]))
+		if zone >= 0:
+			facts.append("危险 " + "★".repeat(info["danger"]))
+	_small.text = "    ".join(facts)
+	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else "走近了才看得清。"
 	for id in _bosses():
 		if _flat(Bosses.place(id), at) < 60.0:
-			text += ("\n" if text != "" else "") + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙，疫苗用得上它的" + Bosses.title("blood:" + id))
+			text += "\n" + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙，疫苗用得上它的" + Bosses.title("blood:" + id))
 	if target != null and _flat(target, at) < 60.0:
-		text += ("\n" if text != "" else "") + "任务目标在这附近"
-	card.show_text(text, Color("ffe3a0"))
+		text += "\n任务目标在这附近"
+	_words.text = text
 	var same := _state.pin != Vector3.INF and _flat(at, _state.pin) < 1.0
-	var pin := ["取消标记" if same else "标在方位条上", TouchButton.Look.NORMAL, true]
-	card.set_actions([["沿路自动开过去", TouchButton.Look.PRIMARY, true], pin] if _in_car else [[pin[0], TouchButton.Look.NORMAL if same else TouchButton.Look.PRIMARY, true]])
-	_canvas.queue_redraw()
+	_go.visible = _in_car
+	_pin.text = "取消标记" if same else "标在方位条上"
+	_pin.look = TouchButton.Look.PRIMARY if not _in_car and not same else TouchButton.Look.NORMAL
+	_fit_note()
+	# 点在边上，说明会挡住或者出屏，就把地图挪一点。
+	var on := to_map(at)
+	var room := _canvas.size
+	var wanted := on.clamp(Vector2(room.x * 0.14, HEAD + 130.0), Vector2(room.x * 0.62, room.y - 330.0))
+	_goal = _middle + (on - wanted) / _zoom
+	_place()
+
+
+## 选中的地方叫什么，测试用。
+func title() -> String:
+	return _title_line.text if _note.visible else ""
 
 
 ## 野外这一格散着什么，挑最多的三样。树枝、石头和灌木哪里都有，不写。
@@ -155,33 +248,105 @@ func _press_pin() -> void:
 
 
 func go_button() -> TouchButton:
-	return card.action(0)
+	return _go
 
 
 func pin_button() -> TouchButton:
-	return card.action(1 if _in_car else 0)
+	return _pin
 
 
-## 世界里的一点在屏幕上的位置，测试用。
+## 把地图挪到看得见这一点，返回它在屏幕上的位置，测试用。
 func screen_point(at: Vector3) -> Vector2:
+	choose(Vector3.INF)
+	_look_at(at, true)
 	return _canvas.get_global_transform() * to_map(at)
 
 
+func places() -> Array[int]:
+	return _places
+
+
+# ---- 挪动和缩放 ----
+
 func to_map(at: Vector3) -> Vector2:
-	var space := WorldMap.bounds()
-	return _frame().position + (Vector2(at.x, at.z) - space.position) / _span * _frame().size.x
+	return _canvas.size * 0.5 + (Vector2(at.x, at.z) - _middle) * _zoom
 
 
 func to_world(at: Vector2) -> Vector3:
 	var space := WorldMap.bounds()
-	var point := ((at - _frame().position) / _frame().size.x * _span + space.position).clamp(space.position + Vector2.ONE * 6.0, space.end - Vector2.ONE * 6.0)
+	var point := (_middle + (at - _canvas.size * 0.5) / _zoom).clamp(space.position + Vector2.ONE * 6.0, space.end - Vector2.ONE * 6.0)
 	return Vector3(point.x, 0, point.y)
 
 
-## 地图画在画布里的哪一块：正方形，尽量大，居中。
-func _frame() -> Rect2:
-	var side := minf(_canvas.size.x, _canvas.size.y)
-	return Rect2((_canvas.size - Vector2.ONE * side) * 0.5, Vector2.ONE * side)
+func _look_at(at: Vector3, now := false) -> void:
+	_goal = Vector2(at.x, at.z)
+	if now:
+		_middle = _goal
+	_place()
+
+
+func _go_home() -> void:
+	choose(Vector3.INF)
+	_look_at(_here)
+
+
+func _step_zoom(ratio: float) -> void:
+	_zoom_goal = clampf(_zoom_goal * ratio, _FAR, _NEAR)
+
+
+## 缩放时手指底下那一点不动。at 是画布上的位置。
+func _set_zoom(value: float, at: Vector2) -> void:
+	value = clampf(value, _FAR, _NEAR)
+	var hold := at - _canvas.size * 0.5
+	_middle += hold / _zoom - hold / value
+	_goal = _middle
+	_zoom = value
+	_zoom_goal = value
+	_place()
+
+
+func _process(delta: float) -> void:
+	if not visible or _state == null:
+		return
+	var ease := 1.0 - exp(-14.0 * delta)
+	if not is_equal_approx(_zoom, _zoom_goal):
+		_zoom = _zoom_goal if absf(_zoom - _zoom_goal) < 0.004 else lerpf(_zoom, _zoom_goal, ease)
+		_place()
+	if _middle != _goal:
+		_middle = _goal if _middle.distance_to(_goal) * _zoom < 0.5 else _middle.lerp(_goal, ease)
+		_place()
+
+
+## 底图、图标和说明都按现在看的地方摆好。
+func _place() -> void:
+	var space := WorldMap.bounds()
+	_middle = _middle.clamp(space.position, space.end)
+	_goal = _goal.clamp(space.position, space.end)
+	var wide := _canvas.size / _zoom
+	_paint.set_shader_parameter("from", (_middle - wide * 0.5 - space.position) / _span)
+	_paint.set_shader_parameter("span", wide / _span)
+	_paint.set_shader_parameter("screen", _canvas.size)
+	_place_note()
+	_canvas.queue_redraw()
+
+
+func _fit_note() -> void:
+	# 按实际的字数定宽，短的不留一大块空。
+	var wide := 0.0
+	for label: Label in [_title_line, _small, _words]:
+		for line in label.text.split("\n"):
+			wide = maxf(wide, UiTheme.text_width(label, line, label.get_theme_font_size("font_size")))
+	wide = clampf(wide + 6.0, 240.0, _NOTE)
+	for label: Label in [_title_line, _small, _words]:
+		label.custom_minimum_size.x = wide
+		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_note.reset_size()
+
+
+func _place_note() -> void:
+	if _chosen != Vector3.INF:
+		_note.reset_size()
+		_note.position = to_map(_chosen) + Vector2(76, -58)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
@@ -190,39 +355,26 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 # ---- 画地图 ----
 
-## 地形的颜色，说明卡上用：草皮和泥土按草长了多少掺在一起。
-static func _ground(index: int) -> Color:
-	var land := Lands.of(index)
-	return Color(land["dirt"]).lerp(Color(land["turf"]), land["lush"]).darkened(0.1)
-
-
 ## 哪几格去过，交给底图的着色器。
 func _show_seen() -> void:
 	var picture := Image.create_empty(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_L8)
 	for index: int in _state.seen:
 		picture.set_pixelv(WorldMap.cell(index), Color.WHITE)
-	(_picture.material as ShaderMaterial).set_shader_parameter("seen", ImageTexture.create_from_image(picture))
-
-
-func _place_picture() -> void:
-	_picture.position = _frame().position
-	_picture.size = _frame().size
-	_canvas.queue_redraw()
+	_paint.set_shader_parameter("seen", ImageTexture.create_from_image(picture))
 
 
 func _draw_map() -> void:
 	if _state == null:
 		return
-	_canvas.draw_rect(_frame().grow(1.0), UiTheme.BORDER, false, 2.0)
-	for index in WorldMap.count():
-		if _state.seen.has(index) and (WorldMap.zone_of(index) >= 0 or index == WorldMap.home_index()):
-			var middle := to_map(WorldMap.origin(index))
-			UiTheme.draw_text(_canvas, middle + Vector2(-100, 60), WorldMap.title(index), 28, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 200, 9)
-	_mark("home", WorldMap.LANDMARKS["bay"], UiTheme.TAG)
+	for index in _places:
+		if index != WorldMap.index_at(_chosen) or _chosen == Vector3.INF:
+			UiTheme.draw_text(_canvas, to_map(_spot_of(index)) + Vector2(-200, 74), WorldMap.title(index), 36, _SAND, HORIZONTAL_ALIGNMENT_CENTER, 400, 10)
+	for index in _places:
+		_mark("home" if index == WorldMap.home_index() else "camp", _spot_of(index), _GLOW)
 	for id in _bosses():
-		_mark("confirm" if _state.felled.has(id) else "boss", Bosses.place(id), UiTheme.DIM if _state.felled.has(id) else UiTheme.DANGER)
+		_mark("confirm" if _state.felled.has(id) else "boss", Bosses.place(id), UiTheme.DIM if _state.felled.has(id) else Color("ffe14a"))
 	if _car != Vector3.INF:
-		_mark("car", _car, UiTheme.TEXT)
+		_mark("car", _car, UiTheme.LIT)
 	if not _state.dropped.is_empty():
 		_mark("bag", Vector3(_state.dropped["at"][0], 0, _state.dropped["at"][1]), UiTheme.DANGER)
 	var target: Variant = Quests.target(_state)
@@ -230,30 +382,59 @@ func _draw_map() -> void:
 		_mark("place", target, UiTheme.ACCENT)
 	if _state.pin != Vector3.INF:
 		_mark("place", _state.pin, UiTheme.GOOD)
+	_draw_arrow(to_map(_here), -_heading)
 	if _chosen != Vector3.INF:
-		_canvas.draw_arc(to_map(_chosen), 20.0, 0.0, TAU, 32, UiTheme.GOOD, 3.0, true)
-	_draw_arrow(_canvas, to_map(_here), -_heading)
+		_draw_corners(to_map(_chosen), 44.0)
 
 
+## 一个发光的图标。
 func _mark(glyph: String, at: Vector3, ink: Color) -> void:
-	_draw_mark(_canvas, glyph, to_map(at), ink)
+	var middle := to_map(at)
+	_draw_glow(middle, 52.0, ink)
+	UiGlyph.paint(_canvas, glyph, Rect2(middle - Vector2.ONE * 25.0, Vector2.ONE * 50.0), Color(0.01, 0.03, 0.07, 0.85))
+	UiGlyph.paint(_canvas, glyph, Rect2(middle - Vector2.ONE * 21.0, Vector2.ONE * 42.0), ink.lightened(0.35))
 
 
-static func _draw_mark(canvas: Control, glyph: String, middle: Vector2, ink: Color, radius := 21.0) -> void:
-	canvas.draw_circle(middle, radius, UiTheme.INK, true, -1.0, true)
-	canvas.draw_circle(middle, radius - 1.0, ink, false, 2.5, true)
-	UiGlyph.paint(canvas, glyph, Rect2(middle - Vector2.ONE * radius * 0.67, Vector2.ONE * radius * 1.34), ink)
+func _draw_glow(middle: Vector2, radius: float, ink: Color) -> void:
+	if _halo == null:
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		ramp.colors = PackedColorArray([Color(1, 1, 1, 0.62), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.0)])
+		_halo = GradientTexture2D.new()
+		_halo.gradient = ramp
+		_halo.width = 96
+		_halo.height = 96
+		_halo.fill = GradientTexture2D.FILL_RADIAL
+		_halo.fill_from = Vector2(0.5, 0.5)
+		_halo.fill_to = Vector2(1.0, 0.5)
+	_canvas.draw_texture_rect(_halo, Rect2(middle - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, ink)
 
 
-static func _draw_arrow(canvas: Control, at: Vector2, angle: float) -> void:
+## 选中的点四角各一个小三角。
+func _draw_corners(middle: Vector2, reach: float) -> void:
+	_draw_glow(middle, reach * 1.7, Color(_GLOW, 0.8))
+	for way: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var at := middle + way * reach
+		_canvas.draw_colored_polygon(PackedVector2Array([at, at - Vector2(way.x * 18.0, 0), at - Vector2(0, way.y * 18.0)]), _GLOW.lightened(0.4))
+	_canvas.draw_circle(middle, 6.0, UiTheme.LIT, true, -1.0, true)
+
+
+## 我在哪、朝哪边。
+func _draw_arrow(at: Vector2, angle: float) -> void:
+	_draw_glow(at, 50.0, UiTheme.ACCENT)
 	var arrow := PackedVector2Array()
-	for corner: Vector2 in [Vector2(0, -17), Vector2(12, 13), Vector2(0, 6), Vector2(-12, 13)]:
+	for corner: Vector2 in [Vector2(0, -24), Vector2(17, 18), Vector2(0, 9), Vector2(-17, 18)]:
 		arrow.append(at + corner.rotated(angle))
-	canvas.draw_polyline(arrow + PackedVector2Array([arrow[0], arrow[1]]), UiTheme.INK, 7.0, true)
-	canvas.draw_colored_polygon(arrow, Color.WHITE)
+	_canvas.draw_polyline(arrow + PackedVector2Array([arrow[0], arrow[1]]), UiTheme.INK, 7.0, true)
+	_canvas.draw_colored_polygon(arrow, Color("fff0b0"))
 
 
-# ---- 左边：去过的地方和图例 ----
+## 说明后面一团很淡的暗影，没有边框。
+func _draw_shade() -> void:
+	if _halo != null:
+		_note.draw_texture_rect(_halo, Rect2(Vector2(-150, -110), _note.size + Vector2(330, 220)), false, Color(0.01, 0.03, 0.07, 1.0))
+	_note.draw_line(Vector2(0, 70), Vector2(_note.size.x, 70), Color(_GLOW, 0.5), 2.0)
+
 
 ## 有名字的几处：家、隧道和六个大地方。
 static func _named() -> Array[int]:
@@ -265,82 +446,3 @@ static func _named() -> Array[int]:
 
 static func _spot_of(index: int) -> Vector3:
 	return WorldMap.LANDMARKS["bay"] if index == WorldMap.home_index() else WorldMap.origin(index)
-
-
-func _row_area(row: int) -> Rect2:
-	return Rect2(0, _HEAD + row * (_ROW + 8.0), _side.size.x, _ROW)
-
-
-## 列表里第几行在屏幕上的位置，测试用。
-func place_point(row: int) -> Vector2:
-	return _side.get_global_transform() * _row_area(row).get_center()
-
-
-func places() -> Array[int]:
-	return _places
-
-
-func _on_side(at: Vector2) -> void:
-	var local := _side.get_global_transform().affine_inverse() * at
-	for i in _places.size():
-		if _row_area(i).has_point(local):
-			Sounds.play("tap", -12.0)
-			choose(_spot_of(_places[i]))
-
-
-func _draw_side() -> void:
-	if _state == null:
-		return
-	var wide := _side.size.x
-	var total := _named().size()
-	UiTheme.draw_text(_side, Vector2(0, 34), "去过的地方", 34, UiTheme.TEXT)
-	UiTheme.draw_text(_side, Vector2(0, 34), "%d/%d" % [_places.size(), total], 30, UiTheme.TAG, HORIZONTAL_ALIGNMENT_RIGHT, wide)
-	for i in _places.size():
-		var index := _places[i]
-		var area := _row_area(i)
-		var picked := _chosen != Vector3.INF and WorldMap.index_at(_chosen) == index
-		_side.draw_rect(area, Color(UiTheme.CELL_LIT, 0.8) if picked else Color(UiTheme.INK, 0.62))
-		_side.draw_rect(Rect2(area.position, Vector2(4, _ROW)), UiTheme.LIT if picked else _ground(index).lightened(0.25))
-		UiTheme.draw_text(_side, area.position + Vector2(22, 41), WorldMap.title(index), 29, UiTheme.TEXT)
-		UiTheme.draw_text(_side, area.position + Vector2(0, 41), "%d 米" % roundi(_flat(_spot_of(index), _here)), 26, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 14.0)
-	if _places.size() < total:
-		UiTheme.draw_text(_side, _row_area(_places.size()).position + Vector2(22, 38), "还有 %d 处没去过" % (total - _places.size()), 26, UiTheme.DIM)
-	var keys := _legend()
-	var from := _side.size.y - ceili(keys.size() / 2.0) * _KEY
-	UiTheme.draw_text(_side, Vector2(0, from - 18), "图例", 28, UiTheme.TEXT)
-	_side.draw_line(Vector2(70, from - 27), Vector2(wide, from - 27), UiTheme.BORDER, 2.0)
-	for i in keys.size():
-		var middle := Vector2(24 + i % 2 * wide * 0.5, from + (i / 2 + 0.5) * _KEY)
-		match keys[i][0]:
-			"me":
-				_draw_arrow(_side, middle, 0.0)
-			"road", "trail":
-				_side.draw_line(middle - Vector2(22, 0), middle + Vector2(22, 0), UiTheme.INK, 14.0)
-				_side.draw_line(middle - Vector2(22, 0), middle + Vector2(22, 0), keys[i][2], 9.0)
-			"ridge":
-				for x: float in [-11.0, 9.0]:
-					var peak := PackedVector2Array([middle + Vector2(x - 15, 13), middle + Vector2(x, -14), middle + Vector2(x + 15, 13)])
-					_side.draw_colored_polygon(peak, keys[i][2])
-					_side.draw_polyline(peak, UiTheme.INK, 3.0, true)
-			_:
-				_draw_mark(_side, keys[i][0], middle, keys[i][2], 19.0)
-		UiTheme.draw_text(_side, middle + Vector2(32, 9), keys[i][1], 25, UiTheme.DIM)
-
-
-## 图上现在有的才列出来，每样是 [图标, 说明, 颜色]。
-func _legend() -> Array[Array]:
-	var keys: Array[Array] = [["me", "你在这里", Color.WHITE], ["home", "家", UiTheme.TAG]]
-	if _car != Vector3.INF:
-		keys.append(["car", "车", UiTheme.TEXT])
-	if Quests.target(_state) != null:
-		keys.append(["place", "任务目标", UiTheme.ACCENT])
-	if _state.pin != Vector3.INF:
-		keys.append(["place", "你的标记", UiTheme.GOOD])
-	if not _state.dropped.is_empty():
-		keys.append(["bag", "掉的背包", UiTheme.DANGER])
-	if _bosses().any(func(id: String) -> bool: return not _state.felled.has(id)):
-		keys.append(["boss", "难对付的", UiTheme.DANGER])
-	if _bosses().any(func(id: String) -> bool: return _state.felled.has(id)):
-		keys.append(["confirm", "已经打倒", UiTheme.DIM])
-	keys.append_array([["road", "公路", Color("e8d8b0")], ["trail", "土路", Color("c4a070")], ["ridge", "翻不过去", Color("a89e8e")]])
-	return keys

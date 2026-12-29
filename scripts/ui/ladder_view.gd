@@ -12,7 +12,7 @@ enum Mark { LOCKED, OPEN, READY, DONE }
 
 class Card:
 	var id := ""
-	var kind := "" ## 名字上面的小字，例如“武器”
+	var kind := "" ## 是哪一类，例如“武器”
 	var title := ""
 	var icon: Texture2D
 	var glyph := "" ## 没有图片时画哪个图标
@@ -30,10 +30,11 @@ class Rung:
 	var cards: Array[Card] = []
 
 
-const CARD := Vector2(352, 184)
+## 最窄多宽，排得下几张就平均分，两边正好对齐。
+const CARD := Vector2(380, 190)
 const GAP := 16.0
 const _AXIS := 46.0
-const _LEFT := 226.0
+const _LEFT := 214.0
 const _TAP := 16.0
 
 var rungs: Array[Rung] = []
@@ -133,6 +134,10 @@ func _columns() -> int:
 	return maxi(1, floori((size.x - _LEFT + GAP) / (CARD.x + GAP)))
 
 
+func _card_size() -> Vector2:
+	return Vector2((size.x - _LEFT + GAP) / _columns() - GAP, CARD.y)
+
+
 func _lines(rung: Rung) -> int:
 	return maxi(1, ceili(rung.cards.size() / float(_columns())))
 
@@ -145,9 +150,10 @@ func _rung_height(rung: Rung) -> float:
 func _layout() -> Array[Array]:
 	var result: Array[Array] = []
 	var y := GAP - _scroll
+	var card := _card_size()
 	for rung in rungs:
 		for i in rung.cards.size():
-			result.append([rung.cards[i], Rect2(Vector2(_LEFT + i % _columns() * (CARD.x + GAP), y + i / _columns() * (CARD.y + GAP)), CARD)])
+			result.append([rung.cards[i], Rect2(Vector2(_LEFT + i % _columns() * (card.x + GAP), y + i / _columns() * (card.y + GAP)), card)])
 		y += _rung_height(rung)
 	return result
 
@@ -166,8 +172,6 @@ func _draw() -> void:
 		var rung := rungs[i]
 		var tall := _rung_height(rung)
 		var middle := y + CARD.y * 0.5
-		if not rung.lit:
-			draw_rect(Rect2(118, y - 8, size.x - 118, tall - 4), Color(UiTheme.INK, 0.36))
 		# 轴的上半段看这一级到没到，下半段看下一级。
 		var ink := UiTheme.ACCENT if rung.lit else Color(UiTheme.LINE, 0.5)
 		draw_line(Vector2(_AXIS, y - GAP if i > 0 else y - GAP * 2.0), Vector2(_AXIS, middle), ink, 9.0)
@@ -178,7 +182,7 @@ func _draw() -> void:
 			var note_ink := UiTheme.ACCENT if rung.now else (UiTheme.TEXT if rung.lit else UiTheme.DIM)
 			var lines := rung.note.split("\n")
 			for n in lines.size():
-				UiTheme.draw_text(self, Vector2(112, middle + 9 + (n - (lines.size() - 1) * 0.5) * 32), lines[n], 27, note_ink)
+				UiTheme.draw_text(self, Vector2(112, middle + 9 + (n - (lines.size() - 1) * 0.5) * 36), lines[n], 30, note_ink)
 		y += tall
 	for pair in _layout():
 		var area: Rect2 = pair[1]
@@ -193,42 +197,35 @@ func _draw_card(card: Card, area: Rect2, picked: bool) -> void:
 	var locked := card.mark == Mark.LOCKED
 	var key := "%s%s" % [locked, picked]
 	if not _boxes.has(key):
-		var made := Plate.make(Color(UiTheme.INK, 0.4 if locked else 0.6), Color(UiTheme.INK if locked else UiTheme.CELL_LIT, 0.4 if locked else 0.6)).with_line(Color(UiTheme.LINE, 0.1 if locked else 0.24), 2.0)
+		var made := Plate.make(Color(UiTheme.INK, 0.5 if locked else 0.78), Color(UiTheme.INK if locked else UiTheme.CELL, 0.5 if locked else 0.78)).with_line(Color(UiTheme.LINE, 0.1 if locked else 0.24), 2.0)
 		made.selected = picked
 		_boxes[key] = made
 	draw_style_box(_boxes[key], area)
 	var fade := 0.55 if locked else 1.0
-	var picture := Rect2(area.position + Vector2(CARD.x - 176, 6), Vector2(166, 132))
+	var picture := Rect2(area.position + Vector2(area.size.x - 180, 8), Vector2(168, 132))
 	if card.icon != null:
 		var shape := card.icon.get_size()
 		var fit := shape * minf(picture.size.x / shape.x, picture.size.y / shape.y)
 		draw_texture_rect(card.icon, Rect2(picture.get_center() - fit * 0.5, fit), false, UiTheme.SHADE if card.shaded else (Color(0.66, 0.68, 0.7, 0.75) if locked else Color.WHITE))
 	elif card.glyph != "":
 		UiGlyph.paint(self, card.glyph, picture.grow(-16), Color(UiTheme.DIM, fade))
-	UiTheme.draw_text(self, area.position + Vector2(18, 34), card.kind, 24, Color(UiTheme.TAG, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 	# 名字长就折成两行。
 	var title := card.title
 	if title.length() > 6:
 		var cut := 5 if title.length() > 9 else ceili(title.length() * 0.5)
-		UiTheme.draw_text(self, area.position + Vector2(18, 72), title.left(cut), 32, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
-		UiTheme.draw_text(self, area.position + Vector2(18, 110), title.substr(cut), 32, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
+		UiTheme.draw_text(self, area.position + Vector2(20, 62), title.left(cut), 36, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
+		UiTheme.draw_text(self, area.position + Vector2(20, 104), title.substr(cut), 36, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
 	else:
-		UiTheme.draw_text(self, area.position + Vector2(18, 76), title, 36, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
-	var foot := Rect2(area.position.x, area.end.y - 44, area.size.x, 44)
-	var ink := UiTheme.TEXT
-	match card.mark:
-		Mark.DONE:
-			draw_rect(foot, UiTheme.GOOD_FILL)
-		Mark.READY:
-			draw_rect(foot, UiTheme.ACCENT)
-			ink = UiTheme.ON_ACCENT
-		_:
-			draw_rect(foot, Color(UiTheme.INK, 0.7))
-			if card.progress > 0.0:
-				draw_rect(Rect2(foot.position.x, foot.end.y - 6, foot.size.x * card.progress, 6), UiTheme.ACCENT)
+		UiTheme.draw_text(self, area.position + Vector2(20, 84), title, 40, Color(UiTheme.TEXT, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 6)
+	var foot := Rect2(area.position.x, area.end.y - 48, area.size.x, 48)
+	# 只用字和线的颜色分，不铺大块的颜色。
+	var ink: Color = {Mark.DONE: UiTheme.GOOD, Mark.READY: UiTheme.ACCENT}.get(card.mark, UiTheme.TEXT)
+	draw_rect(Rect2(foot.position + Vector2(20, 0), Vector2(foot.size.x - 40, 2)), Color(UiTheme.LINE, 0.16))
+	if card.mark == Mark.READY or card.progress > 0.0:
+		draw_rect(Rect2(foot.position.x, foot.end.y - 5, foot.size.x * (1.0 if card.mark == Mark.READY else card.progress), 5), UiTheme.ACCENT)
 	var glyph: String = {Mark.DONE: "confirm", Mark.READY: "build", Mark.LOCKED: "lock"}.get(card.mark, "")
-	var x := 18.0
+	var x := 20.0
 	if glyph != "":
-		UiGlyph.paint(self, glyph, Rect2(foot.position + Vector2(16, 9), Vector2(26, 26)), Color(ink, fade))
-		x = 54.0
-	UiTheme.draw_text(self, foot.position + Vector2(x, 32), card.foot, 27, Color(ink, maxf(fade, 0.75)), HORIZONTAL_ALIGNMENT_LEFT, area.size.x - x - 8, 0)
+		UiGlyph.paint(self, glyph, Rect2(foot.position + Vector2(20, 11), Vector2(26, 26)), Color(ink, fade))
+		x = 56.0
+	UiTheme.draw_text(self, foot.position + Vector2(x, 34), card.foot, 29, Color(ink, maxf(fade, 0.75)), HORIZONTAL_ALIGNMENT_LEFT, area.size.x - x - 8, 0)

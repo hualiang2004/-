@@ -5,11 +5,10 @@ extends Control
 ## 选中一件东西时，要用到的材料亮起来，不够的标红。
 
 const COLUMNS := 3
-const CELL := Vector2(140, 76)
+const CELL := Vector2(146, 68)
 const GAP := 8.0
 ## 材料上面那几行占多高。
-const HEAD := 92.0
-const FOOT := 32.0
+const HEAD := 102.0
 
 
 ## 家的情况。goal 是升到下一级要的温馨度，满级是 0。
@@ -39,7 +38,7 @@ func show_stock(home: Home, items: Array[Array]) -> void:
 	_home = home
 	_items = items
 	var rows := ceili(items.size() / float(COLUMNS))
-	custom_minimum_size = Vector2(COLUMNS * (CELL.x + GAP) - GAP, HEAD + rows * (CELL.y + GAP) - GAP + FOOT)
+	custom_minimum_size = Vector2(COLUMNS * (CELL.x + GAP) - GAP, HEAD + rows * (CELL.y + GAP) - GAP)
 	queue_redraw()
 
 
@@ -64,15 +63,13 @@ func _draw() -> void:
 	if _home == null:
 		return
 	var wide := size.x
-	UiTheme.draw_text(self, Vector2(0, 30), _home.title, 32, UiTheme.TEXT)
-	UiTheme.draw_text(self, Vector2(0, 30), "耐久 %d" % _home.durability, 26, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide)
+	UiTheme.draw_text(self, Vector2(0, 32), _home.title, 36, UiTheme.TEXT)
+	UiTheme.draw_text(self, Vector2(0, 32), "温馨度 %d" % _home.comfort if _home.goal <= 0 else "温馨度 %d/%d" % [_home.comfort, _home.goal], 28, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide)
 	var full := _home.goal <= 0
-	UiTheme.draw_bar(self, Rect2(2, 42, wide - 4, 10), 1.0 if full else float(_home.comfort) / _home.goal, UiTheme.XP)
-	UiTheme.draw_text(self, Vector2(0, 80), "温馨度 %d" % _home.comfort if full else "温馨度 %d/%d" % [_home.comfort, _home.goal], 24, UiTheme.TAG)
-	UiTheme.draw_text(self, Vector2(0, 80), "已经是最好的家" if full else "下一级：" + _home.next, 24, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide)
+	UiTheme.draw_bar(self, Rect2(2, 46, wide - 4, 8), 1.0 if full else float(_home.comfort) / _home.goal, UiTheme.XP)
+	UiTheme.draw_text(self, Vector2(0, 88), "已经是最好的家" if full else "下一级：" + _home.next, 27, UiTheme.DIM)
 	for i in _items.size():
 		_draw_item(Rect2(Vector2(i % COLUMNS * (CELL.x + GAP), HEAD + i / COLUMNS * (CELL.y + GAP)), CELL), _items[i])
-	UiTheme.draw_text(self, Vector2(0, size.y - 4), "每种最多存 %d" % _home.room, 22, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide)
 
 
 func _draw_item(area: Rect2, item: Array) -> void:
@@ -84,9 +81,8 @@ func _draw_item(area: Rect2, item: Array) -> void:
 	if lacking:
 		draw_rect(area.grow(-1.0), UiTheme.DANGER, false, 2.0)
 	if item[0] != null:
-		draw_texture_rect(item[0], Rect2(area.position + Vector2(4, 6), Vector2(58, 58)), false, Color(1, 1, 1, clear))
-	UiTheme.draw_text(self, area.position + Vector2(66, 27), item[1], 22, Color(UiTheme.DIM, clear), HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
-	UiTheme.draw_text(self, area.position + Vector2(66, 61), str(item[2]), 34, Color(UiTheme.BAD_TEXT if lacking else UiTheme.TEXT, clear))
+		draw_texture_rect(item[0], Rect2(area.position + Vector2(6, 4), Vector2(58, 58)), false, Color(1, 1, 1, clear))
+	UiTheme.draw_text(self, area.position + Vector2(72, 47), str(item[2]), 38, Color(UiTheme.BAD_TEXT if lacking else UiTheme.TEXT, clear))
 	var ratio := clampf(float(item[2]) / maxf(1.0, _home.room), 0.0, 1.0)
-	draw_rect(Rect2(area.position.x, area.end.y - 5, area.size.x, 5), Color(UiTheme.INK, 0.8))
-	draw_rect(Rect2(area.position.x, area.end.y - 5, area.size.x * ratio, 5), Color(UiTheme.WARN if ratio >= 1.0 else UiTheme.XP, clear))
+	draw_rect(Rect2(area.position.x, area.end.y - 4, area.size.x, 4), Color(UiTheme.INK, 0.8))
+	draw_rect(Rect2(area.position.x, area.end.y - 4, area.size.x * ratio, 4), Color(UiTheme.WARN if ratio >= 1.0 else UiTheme.XP, clear))

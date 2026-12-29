@@ -37,6 +37,9 @@ const _EMPTY := UiTheme.CELL
 ## 排在格子右边的按钮，由 HudBase.set_actions 往里放。
 var tail := HBoxContainer.new()
 
+## 八格加箭头一共排多宽，0 是跟着屏幕算。背包页用它和上面的格子对齐。
+var span := 0.0
+
 ## 现在露出第几排，0 或 1。
 var row := 0
 
@@ -149,6 +152,8 @@ func _fit() -> void:
 	var room: float = get_parent().size.x
 	# 手电、八格、箭头、背包一共十格多一点，从正中间往右排得下一半。
 	var side := clampf((room * 0.5 - _KEEP - _GAP * 5.0) / (5.0 + _FLIP * 0.5), 84.0, SLOT)
+	if span > 0.0:
+		side = (span - _GAP * ROW) / (ROW + _FLIP)
 	for slot in _slots:
 		slot.icon_size = roundi(side * 0.8)
 	for child: Control in get_children() + tail.get_children():

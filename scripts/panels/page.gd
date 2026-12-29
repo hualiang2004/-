@@ -12,7 +12,7 @@ var can_forge := false
 var _stock := Control.new()
 var _stock_items: Array[Array] = []
 var _keys := TouchButton.new()
-## [等级, 文字, 条满几成, 颜色]，空的就画材料。
+## [文字, 条满几成, 颜色]，空的就画材料。
 var _rank: Array = []
 ## 左上角：等级、生命、饱食、感染。
 var _life := Control.new()
@@ -50,7 +50,7 @@ func show_nav(current: String) -> void:
 func show_stock(items: Array[Array]) -> void:
 	_stock_items = items
 	_rank = []
-	_stock.custom_minimum_size = Vector2(items.size() * 112.0, HEAD)
+	_stock.custom_minimum_size = Vector2(items.size() * 128.0, HEAD)
 	_stock.queue_redraw()
 
 
@@ -65,11 +65,11 @@ static func stock_of(state: GameState, wanted: Array = ["wood", "scrap", "steel"
 	return result
 
 
-## 右上角改成等级：螺母、一行字、一根条。人物和车辆那两页用。
-func show_rank(level: int, text: String, ratio: float, ink: Color) -> void:
+## 右上角改成等级：一行字、一根条。人物和车辆那两页用。
+func show_rank(text: String, ratio: float, ink: Color) -> void:
 	show_stock([])
-	_rank = [level, text, ratio, ink]
-	_stock.custom_minimum_size = Vector2(440, HEAD)
+	_rank = [text, ratio, ink]
+	_stock.custom_minimum_size = Vector2(330, HEAD)
 
 
 ## 手上有几份，材料和部件都能问。
@@ -106,27 +106,29 @@ func _draw_life() -> void:
 	var rows: Array[Array] = [
 		["hp", ceili(_life_of.health), _life_of.max_health()], ["hunger", ceili(_life_of.food), 100.0], ["infection", ceili(_life_of.infection), 100.0]]
 	for i in rows.size():
-		var x := 98.0 + i * 134.0
+		# 没被咬过就不写感染。
+		if i == 2 and rows[i][1] <= 0:
+			continue
+		var x := 100.0 + i * 146.0
 		var ink := UiTheme.level_color(rows[i][1] / rows[i][2])
 		if i == 2:
-			ink = UiTheme.SICK.lightened(0.3) if rows[i][1] > 0 else UiTheme.DIM
+			ink = UiTheme.SICK.lightened(0.3)
 		elif i == 0:
 			ink = Color("ff5f55")
-		UiGlyph.paint(_life, rows[i][0], Rect2(x, HEAD * 0.5 - 20, 40, 40), ink)
-		UiTheme.draw_text(_life, Vector2(x + 50, HEAD * 0.5 + 12), str(rows[i][1]), 34, UiTheme.TEXT if i == 0 else ink)
+		UiGlyph.paint(_life, rows[i][0], Rect2(x, HEAD * 0.5 - 23, 46, 46), ink)
+		UiTheme.draw_text(_life, Vector2(x + 58, HEAD * 0.5 + 13), str(rows[i][1]), 38, UiTheme.TEXT if i == 0 else ink)
 
 
 func _draw_stock() -> void:
 	if not _rank.is_empty():
-		UiTheme.draw_nut(_stock, Vector2(44, HEAD * 0.5), 42.0, str(_rank[0]))
-		UiTheme.draw_text(_stock, Vector2(104, 52), _rank[1], 32, UiTheme.TEXT)
-		UiTheme.draw_bar(_stock, Rect2(102, 70, 320, 16), _rank[2], _rank[3])
+		UiTheme.draw_text(_stock, Vector2(0, 58), _rank[0], 32, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 330)
+		UiTheme.draw_bar(_stock, Rect2(2, 74, 326, 10), _rank[1], _rank[2])
 		return
 	for i in _stock_items.size():
-		var x := i * 112.0
+		var x := i * 128.0
 		if _stock_items[i][0] != null:
-			_stock.draw_texture_rect(_stock_items[i][0], Rect2(x, HEAD * 0.5 - 26, 52, 52), false)
-		UiTheme.draw_text(_stock, Vector2(x + 54, HEAD * 0.5 + 12), str(_stock_items[i][1]), 31, UiTheme.TEXT)
+			_stock.draw_texture_rect(_stock_items[i][0], Rect2(x, HEAD * 0.5 - 28, 56, 56), false)
+		UiTheme.draw_text(_stock, Vector2(x + 62, HEAD * 0.5 + 13), str(_stock_items[i][1]), 36, UiTheme.TEXT)
 
 
 func close() -> void:

@@ -1,10 +1,13 @@
 class_name HeroView
 extends TextureRect
-## 背包和属性页左边站着的主角，拿着手上的武器。只在看得见的时候才画。
+## 背包、属性页右边和标题画面上站着的主角，拿着手上的武器。只在看得见的时候才画。
 
-const _SPACE := Vector2i(800, 1000)
+## 画多大一张，标题画面上人大，要画细一点。只在进场前改。
+var space := Vector2i(800, 1000)
+## 往哪边侧着站。
+var turn := 0.42
 ## 人从头到脚占画面几成高，脚下留一点给圆台。
-const _FILL := 0.84
+const _FILL := 0.77
 
 var _room: SubViewport
 var _camera: Camera3D
@@ -21,11 +24,11 @@ func _init() -> void:
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_room = Portraits.studio(_SPACE)
+	_room = Portraits.studio(space)
 	add_child(_room)
 	_actor = ActorModel.new("hero")
 	_room.add_child(_actor)
-	_actor.rotation.y = PI + 0.42
+	_actor.rotation.y = PI + turn
 	_camera = Camera3D.new()
 	_room.add_child(_camera)
 	_camera.fov = 20.0
@@ -45,14 +48,18 @@ func _process(delta: float) -> void:
 		_actor.hand.basis = Basis.from_euler(Vector3(-0.75, PI - 0.8, 0))
 
 
-func show_state(state: GameState) -> void:
+## spare 是空着手时替他拿的那把，不写就空着手。
+func show_state(state: GameState, spare: Weapon = null) -> void:
 	if _actor == null:
 		return
 	var weapon := state.own_weapon()
-	var now := "%s|%s|%s" % [state.is_zombie, weapon.kind(), ",".join(weapon.ids)]
+	if weapon.is_empty() and spare != null:
+		weapon = spare
+	var now := "%s|%s|%s|%s" % [state.is_zombie, weapon.kind(), ",".join(weapon.ids), state.worn]
 	if now != _shown:
 		_shown = now
 		_actor.set_look("zombie_hero" if state.is_zombie else "hero")
+		_actor.wear(state.worn.get("head", ""), state.worn.get("body", ""))
 		_actor.hold(null)
 		_frame()
 		_actor.hold(null if state.is_zombie else weapon)
@@ -68,7 +75,7 @@ func _frame() -> void:
 
 ## 脚下一小片影子。
 func _draw() -> void:
-	var tall := minf(size.y, size.x * _SPACE.y / _SPACE.x)
+	var tall := minf(size.y, size.x * space.y / space.x)
 	draw_set_transform(size * 0.5 + Vector2(0, tall * 0.42), 0.0, Vector2(1.0, 0.22))
 	for i in 3:
 		draw_circle(Vector2.ZERO, tall * (0.12 + i * 0.035), Color(UiTheme.INK, 0.2), true, -1.0, true)

@@ -166,7 +166,6 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 mouse_filter = 2
 layout_mode = 2
-alignment = 1
 theme_override_constants/separation = 8
 
 [node name="Items" type="PanelContainer" parent="Catalog/Column"]
@@ -188,7 +187,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -460.0
+offset_left = -520.0
 offset_top = -262.0
 offset_bottom = -262.0
 grow_horizontal = 0
@@ -204,15 +203,15 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 mouse_filter = 2
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 44
 
 [node name="DetailNote" type="Label" parent="Detail/Column"]
 unique_name_in_owner = true
 mouse_filter = 2
 layout_mode = 2
-theme_override_font_sizes/font_size = 25
+theme_override_font_sizes/font_size = 29
 theme_override_colors/font_color = Color(0.776471, 0.760784, 0.705882, 1)
-custom_minimum_size = Vector2(400, 0)
+custom_minimum_size = Vector2(460, 0)
 autowrap_mode = 1
 size_flags_vertical = 3
 
@@ -226,8 +225,8 @@ layout_mode = 2
 unique_name_in_owner = true
 mouse_filter = 2
 layout_mode = 2
-theme_override_font_sizes/font_size = 25
-custom_minimum_size = Vector2(400, 0)
+theme_override_font_sizes/font_size = 29
+custom_minimum_size = Vector2(460, 0)
 autowrap_mode = 1
 
 [node name="DetailProgress" type="ProgressBar" parent="Detail/Column"]

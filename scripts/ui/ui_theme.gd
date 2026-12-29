@@ -1,7 +1,7 @@
 class_name UiTheme
 extends RefCounted
 ## 透出画面的深色玻璃：整页后面是虚化压暗的游戏画面，面板和格子是半透明的黑，线很细，字是暖白。
-## 选中是亮白细框，拿着穿着的是蓝底，黄色只给主按钮、主线任务和提醒。颜色、底板和共用的小画法都在这里。
+## 选中是亮白细框，拿着穿着的是蓝底，黄色只给主线任务、进度和提醒。颜色、底板和共用的小画法都在这里。
 ## 场景里的控件用 scenes/ui/wasteland_theme.tres，数值和这里一致。
 
 const INK := Color("0c0d0d")
@@ -52,7 +52,7 @@ static func strip(ink := ACCENT, back := Color(INK, 0.78)) -> Plate:
 
 ## 装东西的格子，ink 是品质色，held 是正拿着、穿着。
 static func cell(ink: Color, picked := false, held := false) -> Plate:
-	var box := Plate.make(Color(INK, 0.72 if picked else 0.52), Color(INK.lerp(ink, 0.14), 0.78 if picked else 0.58))
+	var box := Plate.make(Color(INK, 0.9 if picked else 0.78), Color(INK.lerp(ink, 0.12), 0.9 if picked else 0.78))
 	if held:
 		box = Plate.make(Color(HELD.darkened(0.3), 0.92), Color(HELD, 0.92))
 	else:
@@ -65,7 +65,7 @@ static func cell(ink: Color, picked := false, held := false) -> Plate:
 
 ## 空着的格子，装得下多少一眼看得出。
 static func blank_cell() -> Plate:
-	return Plate.make(Color(INK, 0.22), Color(INK, 0.22)).with_line(Color(LINE, 0.13), 2.0)
+	return Plate.make(Color(INK, 0.4), Color(INK, 0.4)).with_line(Color(LINE, 0.13), 2.0)
 
 
 ## 右边的说明卡：上边一道品质色，从淡淡的品质色渐变到深色。

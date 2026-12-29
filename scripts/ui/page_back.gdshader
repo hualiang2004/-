@@ -6,7 +6,7 @@ uniform vec3 ink : source_color;
 // 糊得多厉害，是取第几层缩小图。
 uniform float blur = 3.6;
 // 最亮的地方还剩多亮。
-uniform float bright = 0.44;
+uniform float bright = 0.3;
 
 float hash(vec2 at) {
 	at = fract(at * vec2(0.1031, 0.1030));
@@ -22,7 +22,7 @@ void fragment() {
 		float turn = float(i) * 0.7853982;
 		view += textureLod(scene, SCREEN_UV + vec2(cos(turn), sin(turn)) * reach * (i % 2 == 0 ? 1.0 : 1.6), blur).rgb * 0.1;
 	}
-	view = mix(vec3(dot(view, vec3(0.299, 0.587, 0.114))), view, 0.72);
+	view = mix(vec3(dot(view, vec3(0.299, 0.587, 0.114))), view, 0.85);
 	// 亮处压得多、暗处压得少：大白天和半夜字都看得清。
 	view = (1.0 - exp(-view * 1.7)) * bright;
 	view = mix(view, ink, 0.55 * smoothstep(0.55, 1.0, UV.y));
