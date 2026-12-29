@@ -116,6 +116,9 @@ func seat(id: String, pose: Transform3D) -> Transform3D:
 
 ## 那一格的地面刚摆出来，才知道有多高。
 func _on_cell_ready(index: int) -> void:
+	# 正在换进度，格子刚换成新的，等 reset() 一起重摆。
+	if _grid != world.grid:
+		return
 	if state != null and state.build.homestead.placed.values().any(func(pose: Transform3D) -> bool: return WorldMap.index_at(pose.origin) == index):
 		refresh()
 

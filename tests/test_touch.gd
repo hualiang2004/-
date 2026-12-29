@@ -2067,6 +2067,7 @@ func _test_reopen_game() -> void:
 	await _dialog()
 	_check(main.state.build.body == "van" and main.car.position.distance_to(place) < 0.1 and main.state.build.placed.size() == before["car"]["placed"].size() \
 		and main.state.salvaged == int(before["salvaged"]), "进度都在")
+	await _test_reopen_at_shop()
 	# 退到重新开始，要多确认一次。
 	await _start_game(true)
 	await _dialog(1)
@@ -2075,3 +2076,18 @@ func _test_reopen_game() -> void:
 	await _dialog(1)
 	await _dialog(1)
 	_check(main.flow.is_on_foot() and main.state.build.stage == CarBuild.Stage.PARTS, "重新开始")
+
+
+## 在铺子旁边存的档：格子比铺子先摆好，工作台也得照样挡路。
+func _test_reopen_at_shop() -> void:
+	var kept := main.state.to_dict().duplicate(true)
+	var state := GameState.from_dict(kept)
+	state.build.homestead.place("bench", Shop.at("bench"), 0.0)
+	var near := Shop.at("piles")
+	var saved := state.to_dict()
+	saved["foot"] = [near.x, near.z]
+	SaveFile.new(TEST_SAVE).write(saved)
+	await _start_game()
+	var bench: Vector3 = main.shop._stations["bench"].position
+	_check(main.shop._solids.has("bench") and is_instance_valid(main.shop._solids["bench"]) and not main.world.grid.is_free(bench), "在铺子旁边读档，工作台还挡路")
+	SaveFile.new(TEST_SAVE).write(kept)
