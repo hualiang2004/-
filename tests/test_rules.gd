@@ -143,7 +143,7 @@ func _test_bosses() -> void:
 	_check(won.gems["zap"] == 1, "只补一次")
 	_check(Gear.sample("oil_thrower").gun_dps() > Gear.sample("flamer").gun_dps() * 2.5, "火油喷枪比普通喷火器狠得多")
 
-	# 输一次弱两成，最多弱一半，存档记得，打赢就不算了。零号有自己的算法。
+	# 输一次弱一成，最多弱三成，存档记得，打赢就不算了。零号有自己的算法。
 	var weak: Array[float] = []
 	var loser := GameState.new()
 	for i in 4:
@@ -151,13 +151,11 @@ func _test_bosses() -> void:
 		Bosses.lose_to(loser, "alpha")
 	Bosses.lose_to(loser, "zero")
 	Bosses.lose_to(loser, "")
-	_check(weak[0] == 1.0 and is_equal_approx(weak[1], 0.8) and is_equal_approx(weak[2], 0.6) and is_equal_approx(weak[3], 0.5), "输给首领，它的血少一些：%s" % [weak])
+	_check(weak[0] == 1.0 and is_equal_approx(weak[1], 0.9) and is_equal_approx(weak[2], 0.8) and is_equal_approx(weak[3], 0.7), "输给首领，它的血少一些：%s" % [weak])
 	loser = GameState.from_dict(_through_json(loser.to_dict()))
 	_check(loser.boss_losses == {"alpha": 4} and Bosses.toughness(loser, "croaker") == 1.0, "输过几次存档记得，不连累别的首领")
-	loser.extra_xp = Hero.LEVELS[5]
-	_check(is_equal_approx(Bosses.health_scale(loser, "croaker"), 1.6) and is_equal_approx(Bosses.health_scale(loser, "alpha"), 0.8), "人物 6 级时首领的血是 1.6 倍，输过的照样打折")
 	loser.extra_xp = Hero.LEVELS[-1]
-	_check(Bosses.health_scale(loser, "croaker") == 4.0 and Bosses.health_scale(GameState.new(), "croaker") == 1.0 and Bosses.health_scale(loser, "zero") == 1.0, "人物满级时首领的血是 4 倍，刚开局不变，零号不跟着涨")
+	_check(Bosses.health_scale(loser, "croaker") == 1.0 and is_equal_approx(Bosses.health_scale(loser, "alpha"), 0.7) and Bosses.health_scale(loser, "zero") == 1.0, "人物升级，首领的血不跟着涨，输过的照样打折")
 	Bosses.fell(loser, "alpha")
 	_check(loser.boss_losses.is_empty(), "打赢了就不记了")
 
@@ -170,15 +168,15 @@ func _test_bosses() -> void:
 	state.siege = false
 
 
-## 第 5 到 7 夜各换一种来法。
+## 第 5 到 8 夜各换一种来法。
 func _test_night_kinds() -> void:
 	var state := _settled()
 	state.build.car_level = 5
 	var kinds: Array[String] = []
-	for threat in 6:
+	for threat in 7:
 		state.threat = threat
 		kinds.append(state.night_kind())
-	_check(kinds == ["", "", "both", "guns", "heavy", ""], "第 5 到 7 夜各有来法，别的夜照旧：%s" % [kinds])
+	_check(kinds == ["", "", "both", "guns", "heavy", "mixed", ""], "第 5 到 8 夜各有来法，别的夜照旧：%s" % [kinds])
 	var come := func() -> Array:
 		var waves := state.night_waves()
 		return range(waves.size()).map(func(i: int) -> Array[String]: return Foes.wave(state.danger(), i, waves[i], false, false, state.night_kind()))
@@ -200,6 +198,14 @@ func _test_night_kinds() -> void:
 	state.beaten = 0
 	state.build.car_level = 3
 	_check(not "brute" in come.call()[2] and "fat" in come.call()[2], "车不到 4 级，巨尸换成胖子")
+	state.threat = 5
+	state.build.car_level = 5
+	var mixed: Array = come.call()
+	_check(mixed.map(func(wave: Array) -> int: return wave.size()) == [3, 5, 7] and not "fat" in mixed[1] and mixed[2].count("riot") == 1, "第 8 夜后两波各有主角，5 级车不来胖子：%s" % [mixed])
+	state.build.car_level = 6
+	state.build.body = "fire"
+	_check(come.call()[1].count("fat") == 1, "换了大车，第二波多一只胖子：%s" % [come.call()])
+	state.build.car_level = 5
 	state.siege = true
 	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
 

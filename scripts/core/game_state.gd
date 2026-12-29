@@ -991,7 +991,7 @@ func night_waves() -> Array[int]:
 		var waves: Array[int] = []
 		for count in SIEGE_WAVES:
 			waves.append(maxi(2, count + bigger - leniency()))
-		# 每放进去一份抗体少守一波，零号跟着的最后一波不会少。
+		# 每放进去一份抗体少守一波，少的是前面的，零号跟着的那一波不会少。
 		for i in antibody:
 			waves.remove_at(1)
 		return waves
@@ -1003,6 +1003,8 @@ func night_waves() -> Array[int]:
 			return [2, maxi(2, strength - 2), maxi(2, strength - 1)]
 		"heavy":
 			return [1, 2, 2 if leniency() == 0 else 1]
+		"mixed":
+			return [maxi(2, strength - 6), maxi(2, strength - 4), maxi(2, strength - 2)]
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
 	# 头一回守车，最后一波也少一只。
 	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]

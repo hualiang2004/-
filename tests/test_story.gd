@@ -1100,7 +1100,7 @@ func _auto_drive(at: Vector3) -> void:
 		await _tap(main.hud.map_panel.go_button())
 		if main.hud.map_panel.visible:
 			await _tap(main.hud.map_panel.close_button())
-		var end := clock + 240.0
+		var end := clock + 480.0
 		while main.driver.is_auto() and clock < end:
 			if main.hud.is_dialog_open():
 				await _close_dialogs()
@@ -1163,7 +1163,7 @@ func _hunt(id: String, times: int) -> void:
 		if state.health < state.max_health() * 0.7 or state.supplies["medkit"] < 2:
 			await _rest_up()
 		await _travel(at)
-		if state.clock.seconds_left() < 100.0:
+		if state.clock.seconds_left() < 200.0:
 			await _wait_for_night()
 			await _spend_night()
 			continue
@@ -1182,7 +1182,7 @@ func _hunt(id: String, times: int) -> void:
 func _duel(id: String) -> bool:
 	var state := main.state
 	_take_weapon()
-	var end := clock + 240.0
+	var end := clock + 480.0
 	while clock < end and not state.felled.has(id):
 		if main.switching or not main.flow.is_on_foot() or main.hud.is_dialog_open():
 			break

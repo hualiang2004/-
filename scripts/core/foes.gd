@@ -50,10 +50,13 @@ const _POOL: Array[Array] = [
 	["walker", 0, 45], ["worker", 0, 22], ["runner", 0, 12], ["bomber", 1, 9], ["spitter", 1, 11],
 	["screamer", 1, 7], ["fat", 2, 9], ["riot", 3, 10]]
 
-## 第 5 到 7 夜各有各的来法，按搬进小屋以后守过几夜认：
+## 第 5 到 8 夜各有各的来法，按搬进小屋以后守过几夜认：
 ## both 两头夹，一只这边一只对面；guns 吐酸的先堵炮台；heavy 来得少，全是大个子。
-const KINDS: Dictionary[int, String] = {2: "both", 3: "guns", 4: "heavy"}
+## 第 8 夜 mixed 把前面的都凑到一起：头一波探路，后两波各夹一只吐酸的，最后防暴尸压阵。车大、来得多时第二波再加一只胖子。
+const KINDS: Dictionary[int, String] = {2: "both", 3: "guns", 4: "heavy", 5: "mixed"}
 const _BIG: Array[Array] = [["fat"], ["fat", "worker"], ["brute", "fat"]]
+const _MIXED: Array[Array] = [["worker", "walker", "walker"], ["worker", "walker", "runner", "spitter", "walker", "fat", "worker"],
+	["riot", "walker", "runner", "spitter", "walker", "walker", "walker", "worker"]]
 ## 车不到几级时不来巨尸，换成胖子。
 const _BRUTE_FROM := 4
 
@@ -103,6 +106,9 @@ static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := f
 			result.assign(_BIG[wave_index].slice(0, count))
 			if nights < _BRUTE_FROM:
 				result.assign(result.map(func(id: String) -> String: return "fat" if id == "brute" else id))
+		"mixed":
+			for i in count:
+				result.append(_MIXED[wave_index][i % _MIXED[wave_index].size()])
 		_:
 			for i in count:
 				result.append(pick(nights, wild, random))

@@ -299,7 +299,7 @@ func start_night(skip_missed := true) -> void:
 	# 最后一夜从干净的院子开始，难度只看尸潮。
 	if state.siege and state.waves_done == 0:
 		_send_away(42.0)
-	while skip_missed and state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
+	while skip_missed and state.waves_done < _waves.size() - (2 if state.siege else 1) and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
 	_trickle_left = 2.0
 	if state.flags.has("can_joined") and _mate == null:
@@ -1192,7 +1192,8 @@ func _run_night(delta: float) -> void:
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done
 		state.waves_done += 1
-		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild, night))
+		# 零号跟着倒数第二波来，天亮以前来得及打完。
+		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 2, wild, night))
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55

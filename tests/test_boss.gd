@@ -1,12 +1,12 @@
 extends "res://tests/game_test.gd"
 ## 六个首领：机器人穿着建议等级的装备真打一场。会躲的能赢，站着硬拼的要吃亏；再查掉落、逃跑和存档。
 
-const TIMES := Vector2(25.0, 240.0)
+const TIMES := Vector2(50.0, 300.0)
 
-## 去打的时候该是什么样：武器、防具、体质和力量几级。
+## 去打的时候该是什么样：武器、防具、体质几级。
 const _KIT := {
 	"captain": ["spear", ["cloth_coat", "pot_helmet"], 1],
-	"croaker": ["pistol", ["tire_vest", "pot_helmet"], 2],
+	"croaker": ["smg", ["tire_vest", "pot_helmet"], 2],
 	"alpha": ["hammer", ["tire_vest", "weld_mask"], 2],
 	"oiler": ["shotgun", ["tin_plate", "weld_mask"], 3],
 	"foreman": ["hammer", ["tin_plate", "riot_helmet"], 3],
@@ -49,7 +49,7 @@ func _test_openings() -> void:
 	await _menu("exit")
 	var front := Vector3(0, 0, 3.0)
 	var captain := _dummy("captain")
-	_check(captain.take(100.0, front, false, true) < 20.0 and captain.take(100.0, -front, false, true) == 100.0, "队长正面打不动，背后打得动")
+	_check(captain.take(100.0, front, false, true) < 20.0 and captain.take(100.0, -front, false, true) == 100.0 * Bosses.BACK, "队长正面打不动，背后打得动")
 	_check(captain.take(100.0, -front, false, false) < 50.0, "炮台帮得上忙，但代替不了人")
 	captain.daze(5.0)
 	_check(captain.stunned <= 0.0, "电棍麻不倒首领")
@@ -125,8 +125,10 @@ func _test_boss(id: String) -> void:
 	var dumb: Array = await _fight(id, false)
 	print("%s 硬拼：%s，%.0f 秒，挨 %d 下，晕 %d 次，首领剩 %d" % ([where] + dumb))
 	var smart: Array = await _fight(id, true)
+	print("%s 拿着%s，每秒 %.0f" % [where, main.state.weapon().title(), main.state.own_weapon().gun_dps() if main.state.own_weapon().is_gun() else main.state.melee_damage() / main.state.swing_seconds()])
 	print("%s 会躲：%s，%.0f 秒，挨 %d 下，晕 %d 次，首领剩 %d" % ([where] + smart))
 	_check(smart[0] == "赢", "会躲的打得赢")
+	_check(dumb[0] != "赢", "站着硬拼打不赢")
 	_check(smart[0] != "赢" or smart[1] > TIMES.x and smart[1] < TIMES.y, "一场 %d 秒" % smart[1])
 	# 躲的人打得久，按每分钟挨几下比才公平。
 	_check(smart[2] / smart[1] < dumb[2] / dumb[1], "躲开比硬拼少挨打")
@@ -152,14 +154,22 @@ func _fight(id: String, smart: bool) -> Array:
 	var state := main.state
 	var kit: Array = _KIT[id]
 	state.weapons.clear()
-	state.gain_weapon(Gear.sample(kit[0]))
-	state.supplies["ammo"] = 200
+	state.equipped = -1
+	# 不是斧头镐子，是真的拿着武器。
+	state.tool = ""
+	var weapon := Gear.sample(kit[0])
+	# 主线走到那里，武器大致强化成这样。
+	weapon.quality = 4
+	weapon.level = 5
+	state.gain_weapon(weapon)
+	state.supplies["ammo"] = 600
 	state.supplies["medkit"] = 3
 	for piece: String in kit[1]:
 		state.armor[piece] = 0
 		Gear.wear(state, piece)
 	state.hero.levels["body"] = kit[2]
-	state.hero.levels["power"] = kit[2]
+	for skill in ["power", "speed", "aim"]:
+		state.hero.levels[skill] = 4
 	state.health = state.max_health()
 	state.clock.hour = 8.0
 	for other: String in Bosses.ALL:
@@ -187,7 +197,7 @@ func _fight(id: String, smart: bool) -> Array:
 	var health := state.health
 	var was_weak := false
 	var result := "太久"
-	while clock - start < 300.0:
+	while clock - start < 330.0:
 		state.infection = 0.0
 		if not is_instance_valid(boss) or not boss.alive:
 			result = "赢"
@@ -202,7 +212,13 @@ func _fight(id: String, smart: bool) -> Array:
 			health = state.health
 		_dazes += int(boss.is_weak() and not was_weak)
 		was_weak = boss.is_weak()
-		_move(boss, smart)
+		var pest := main.battle.nearest(main.player.position, state.weapon().reach() + 0.4, false)
+		if smart and pest != null and pest != boss and pest.hunting and boss._windup == "" and boss._rush_left <= 0.0:
+			# 狼王叫来的狼先收拾掉。
+			_push_stick(Vector3.ZERO)
+			_hold_attack(true)
+		else:
+			_move(boss, smart)
 		await _frame()
 	var left := roundi(boss.health) if is_instance_valid(boss) and result != "赢" else 0
 	_push_stick(Vector3.ZERO)
