@@ -21,6 +21,8 @@ void fragment() {
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float above = 0.55 + 0.45 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	EMISSION = edge * (0.22 * c.rgb + 0.8 * smoothstep(0.40, 0.95, rim) * above * (0.05 + c.rgb));
+	// 贴图透明度在七成半上下的地方自己发亮：丧尸的眼睛、火星。
+	EMISSION += c.rgb * 0.9 * smoothstep(0.12, 0.04, abs(c.a - 0.75));
 	EMISSION += vec3(0.42, 0.62, 0.66) * moon * (0.42 * smoothstep(0.30, 0.95, rim) * above + 0.20 * c.rgb);
 }
 

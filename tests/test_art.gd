@@ -5,6 +5,9 @@ extends "res://tests/test_case.gd"
 const _MAX_TRIANGLES := 4500
 ## 主角全场只有一个，又离镜头最近，做得细，远了有四级减面。
 const _HERO_TRIANGLES := 30000
+## 队友最多一两个，丧尸一来一群，也都有减面。
+const _MATE_TRIANGLES := 11000
+const _FOE_TRIANGLES := 8500
 
 
 func run() -> void:
@@ -63,6 +66,15 @@ func _test_budget() -> void:
 	_check(count > 0, "模型读得到")
 
 
+## 一个人最多多少三角面。
+func _people_budget(look: String, info: Dictionary) -> int:
+	if not info.get("whole", false):
+		return _MAX_TRIANGLES
+	if look.contains("hero"):
+		return _HERO_TRIANGLES
+	return _FOE_TRIANGLES if info.get("undead", false) else _MATE_TRIANGLES
+
+
 ## 每种丧尸和每个人都有自己的模型和动作，面数不超。
 func _test_people() -> void:
 	var problems: Array[String] = []
@@ -77,7 +89,7 @@ func _test_people() -> void:
 			var mesh := load("res://assets/people/%s.res" % title) as ArrayMesh
 			if mesh == null:
 				problems.append("人物读不出来 " + title)
-			elif mesh.surface_get_array_index_len(0) / 3 > (_HERO_TRIANGLES if info.get("whole", false) else _MAX_TRIANGLES):
+			elif mesh.surface_get_array_index_len(0) / 3 > _people_budget(look, info):
 				problems.append("%s 有 %d 个三角面" % [title, mesh.surface_get_array_index_len(0) / 3])
 		for key: String in ["walk", "claws", "hits", "falls"]:
 			for title: String in info.get(key, []):
