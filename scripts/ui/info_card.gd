@@ -91,7 +91,7 @@ func _init() -> void:
 
 
 ## 换成躺平的样子，底板由外面画，好让人站在底板和字中间。只在进场前叫一次。
-func lie_down() -> void:
+func lie_down(wide := LOW_WIDTH) -> void:
 	_low = true
 	var column: Control = _title.get_parent()
 	column.add_child(_head)
@@ -106,12 +106,14 @@ func lie_down() -> void:
 	custom_minimum_size.x = 0
 	_buttons[0].reparent(_pair)
 	_pair.move_child(_buttons[0], 0)
-	_rows.columns = 3
+	# 宽的那种一行多排一个。
+	_rows.columns = 4 if wide > LOW_WIDTH else 3
+	_needs.most = 3 if wide > LOW_WIDTH else 2
 	_rows.add_theme_constant_override("v_separation", 8)
 	for part: Control in [_note, _rows, _choices, _needs, _text, _foot]:
-		part.custom_minimum_size.x = LOW_WIDTH
+		part.custom_minimum_size.x = wide
 		part.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_pair.get_parent().custom_minimum_size.x = LOW_WIDTH
+	_pair.get_parent().custom_minimum_size.x = wide
 	_pair.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_pair.get_parent().get_parent().add_theme_constant_override("separation", 10)
 	for button in _buttons:

@@ -204,8 +204,10 @@ static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, 
 		canvas.draw_texture_rect(item.icon, picture.grow(-side * 0.02), false, Color(1, 1, 1, fade))
 	else:
 		UiGlyph.paint(canvas, item.glyph, picture.grow(-side * 0.12), Color(UiTheme.DIM, fade))
+	if item.fill >= 0.0:
+		canvas.draw_rect(Rect2(area.position.x, area.end.y - 8.0, area.size.x * clampf(item.fill, 0.0, 1.0), 8.0), Color("3fbf83"))
 	if with_title:
-		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 14), item.title, 26, Color(item.color, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
+		UiTheme.draw_text(canvas, area.position + Vector2(4, area.size.y - 14), item.title, 26, Color(item.color if not item.held else UiTheme.TEXT, maxf(fade, 0.7)), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 8, 5)
 	if item.badge != "":
 		UiTheme.draw_count(canvas, area.end - Vector2(4, 44 if with_title else 6), item.badge)
 	if item.tag != "":

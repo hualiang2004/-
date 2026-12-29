@@ -753,7 +753,7 @@ func _craft_weapon() -> void:
 		await _tap(panel.weapon_button(gun))
 		await _tap(panel.button("turret"))
 		_check(state.turret_gun() == state.weapons[gun], "能把合成的枪装到炮台上")
-	await _tap(panel._done)
+	await _tap(panel._close)
 
 
 static func _part_worth(id: String) -> float:
@@ -784,9 +784,11 @@ func _use_factory() -> void:
 		if not factory.owns(id):
 			if main.state.build.found.has(id) or main.state.build.craft_problem(id) == "":
 				if not main.state.build.found.has(id):
-					await _tap(panel.machine_button(id))
+					await _tap(panel.machine_tile(id))
+					await _tap(panel.action_button(0))
 				# 做好了在背包里，再点一下就是拿去车里摆。
-				await _tap(panel.machine_button(id))
+				await _tap(panel.machine_tile(id))
+				await _tap(panel.action_button(0))
 				await _until_ready()
 				if main.build_mode.is_open():
 					var good := main.build_mode._held_problem() == ""
@@ -795,12 +797,14 @@ func _use_factory() -> void:
 					await _until_ready()
 				await _menu("factory")
 		elif main.state.build.body != "taxi" and factory.levels[id] < 3 and factory.upgrade_problem(id) == "":
-			await _tap(panel.machine_button(id))
+			await _tap(panel.machine_tile(id))
+			await _tap(panel.action_button(0))
 	for i in 3:
 		# 留够自己用的才交货，第一张除外。
 		if factory.order_problem(i, main.state) == "" and (factory.delivered == 0 or factory.orders[i]["wants"].keys().all(
 				func(id: String) -> bool: return factory.stock(id, main.state) >= factory.orders[i]["wants"][id] * 2 + 10)):
-			await _tap(panel.order_button(i))
+			await _tap(panel.order_tile(i))
+			await _tap(panel.action_button(0))
 			await _close_dialogs()
 	await _tap(panel._close)
 

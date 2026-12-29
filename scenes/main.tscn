@@ -97,10 +97,9 @@ car = NodePath("../Car")
 controls = NodePath("../TouchControls")
 hud = NodePath("../Hud")
 
-[node name="Forge" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud")]
+[node name="Forge" type="Node" parent="." node_paths=PackedStringArray("car", "hud")]
 script = ExtResource("15")
 car = NodePath("../Car")
-controls = NodePath("../TouchControls")
 hud = NodePath("../Hud")
 
 [node name="Driver" type="Node3D" parent="." node_paths=PackedStringArray("car", "controls", "hud", "world", "battle", "effects")]

@@ -49,7 +49,6 @@ const _MATERIAL_NOTES: Dictionary[String, String] = {
 }
 
 var state: GameState
-var card := InfoCard.new()
 
 var _tab := Tab.BAG
 var _kind := "weapon"
@@ -70,10 +69,11 @@ var _ghost := Control.new()
 var _ghost_item: UiItem
 var _figure := HeroView.new()
 var _slots := TouchArea.new()
-## 说明的底板，往右一直铺到屏幕边上。
-var _card_back := Panel.new()
+## 右边：说明的底板、人、说明的字，从后往前。
+var _stage_card := CardStage.new()
+var card := _stage_card.card
 var _chips: Dictionary[String, TouchButton] = {}
-var _chip_row := HBoxContainer.new()
+var _chip_row: HBoxContainer
 var _transfer: TouchButton
 var _empty: Label
 var _calls: Array[Callable] = []
@@ -86,17 +86,8 @@ func _ready() -> void:
 	closed.connect(func() -> void: _chosen = "")
 	var row := _columns(24)
 	var middle := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
-	_chip_row.add_theme_constant_override("separation", 0)
-	_chip_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip_row = _kind_row(_KINDS, _chips, _on_kind)
 	middle.add_child(_chip_row)
-	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(PageGrid.WIDE / 7.0, 108), 30, TouchButton.Shape.KIND)
-		chip.glyph = pair[2]
-		chip.icon_size = 62
-		chip.stacked = true
-		chip.pressed.connect(_on_kind.bind(pair[0]))
-		_chips[pair[0]] = chip
 	middle.add_child(_space(18))
 	middle.add_child(_grid)
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -109,32 +100,20 @@ func _ready() -> void:
 	_empty = _text(_grid, 34, UiTheme.DIM)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var right := _column(row, 0, 0, true)
-	var stage := Control.new()
-	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(stage)
-	# 从后往前：说明的底板、人、说明的字。人站在底板前面，腿不会糊掉。
-	stage.add_child(_card_back)
-	_card_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(_figure)
+	right.add_child(_stage_card)
+	_stage_card.stand(_figure)
 	_figure.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	_figure.offset_left = -700
 	_figure.offset_right = 60
 	_figure.offset_top = -20
 	_figure.offset_bottom = 40
-	stage.add_child(_slots)
+	_stage_card.stand(_slots)
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_slots.touched.connect(_press_slot)
 	_slots.draw.connect(_draw_slots)
-	_transfer = _button(stage, "存进车里", Vector2(230, 84), 34)
+	_transfer = _button(_stage_card, "存进车里", Vector2(230, 84), 34)
 	_transfer.position = Vector2(_SLOT.x + 24.0, 0)
 	_transfer.pressed.connect(transfer_pressed.emit)
-	stage.add_child(card)
-	card.lie_down()
-	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	card.item_rect_changed.connect(_fit_back)
-	card.minimum_size_changed.connect(_fit_card, CONNECT_DEFERRED)
 
 	_build_bar(middle)
 	card.action_pressed.connect(_press_action)
@@ -142,13 +121,6 @@ func _ready() -> void:
 		Sounds.play("tap", -12.0)
 		_gem = _gems_for(state.weapons[int(_chosen.get_slice(":", 1))])[index]
 		refresh())
-
-
-static func _space(tall: float) -> Control:
-	var space := Control.new()
-	space.custom_minimum_size.y = tall
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return space
 
 
 func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
@@ -200,7 +172,6 @@ func show_tab(tab: Tab) -> void:
 func _on_kind(kind: String, last := false) -> void:
 	_tab = Tab.STORAGE if kind == "car" else Tab.BAG
 	_kind = kind
-	Sounds.play("tap", -12.0)
 	_reset(last)
 
 
@@ -467,23 +438,12 @@ func _show_detail() -> void:
 			_show_crystal(id)
 	card.set_actions(_offers)
 	_offers.clear()
-	_fit_back()
-	_fit_card.call_deferred()
+	_stage_card.refit(_chosen != "")
 
 
 func _show_weapon(index: int) -> void:
 	var weapon := state.weapons[index]
-	var held := state.own_weapon()
-	card.show_head(Weapon.QUALITIES[weapon.quality]["name"] + ("" if weapon.level == 0 else "  强化 +%d" % weapon.level), weapon.title(), str(weapon.info()["note"]), weapon.color(), Portraits.of(weapon, true))
-	var rows: Array = [
-		_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0),
-		_compare("每秒出手", 1.0 / weapon.swing_seconds(), 1.0 / held.swing_seconds(), 1),
-		_compare("够到", weapon.reach(), held.reach(), 1, " 米")]
-	if weapon.is_gun():
-		rows = [_compare("每秒伤害", weapon.gun_dps(), held.gun_dps(), 0), _compare("射程", weapon.fire_range(), held.fire_range() if held.is_gun() else 0.0, 0, " 米"),
-			_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0)]
-	card.show_rows(rows)
-	card.show_text(weapon.perk_text(), Color("ffe3a0"))
+	GearCard.show_weapon(card, weapon, state.own_weapon())
 	if index != state.equipped or state.tool != "":
 		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
 			if not state.take_up(index):
@@ -559,13 +519,6 @@ func _set_gem(index: int, gem: String) -> void:
 		Sounds.play("weld", -6.0)
 	_fitting = false
 	_done()
-
-
-## 一行数值，和手上那把差多少写在最右边，差得很小就不写。
-static func _compare(title: String, now: float, held: float, digits: int, unit := "") -> Array:
-	var pattern := "%.*f"
-	var gap := snappedf(now - held, pow(0.1, digits))
-	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
 
 
 ## 等着摆的一件：拿去摆，或者拆成材料。
@@ -809,19 +762,6 @@ func _let_go() -> void:
 ## 人左边的三格从上到下是头、身体、手上，点一下就去看那一类。
 const _SLOT := Vector2(112, 112)
 const _SLOT_GAP := 14.0
-
-
-## 字多了往上长，字少了缩回来，底边不动。
-func _fit_card() -> void:
-	card.offset_top = -card.get_combined_minimum_size().y
-
-
-## 底板跟着说明走。
-func _fit_back() -> void:
-	_card_back.visible = card.visible and _chosen != ""
-	_card_back.position = card.position
-	_card_back.size = card.size + Vector2(700, 0)
-	_card_back.add_theme_stylebox_override("panel", Plate.make(UiTheme.GLASS, UiTheme.PANEL).with_rules(UiTheme.BORDER))
 
 
 func _slot_area(index: int) -> Rect2:
