@@ -15,6 +15,7 @@ func run() -> void:
 	_test_icons()
 	_test_budget()
 	_test_people()
+	_test_clip_cost()
 	_test_gear()
 	# 开头那一刻场景树还没转起来，人不算在世界里。
 	await tree.process_frame
@@ -111,6 +112,18 @@ func _test_people() -> void:
 
 
 ## 七件防具都能穿、能脱，盖住的那几块真的换下来了，变成丧尸时收起来。
+## 挑动作每人每帧要做好几次，不能去读盘。1.9.0 头一次打包时每次都重读动作文件，一群丧尸就把帧拖慢了七倍。
+func _test_clip_cost() -> void:
+	var actor := ActorModel.new("walker")
+	actor._clip("z_walk")
+	var began := Time.get_ticks_usec()
+	for i in 500:
+		actor._clip("z_walk")
+	var spent := (Time.get_ticks_usec() - began) / 500.0
+	_check(spent < 100.0, "挑一次动作不到 0.1 毫秒，不读盘：%.3f 毫秒" % (spent / 1000.0))
+	actor.free()
+
+
 func _test_gear() -> void:
 	var problems: Array[String] = []
 	var whole: ArrayMesh = load("res://assets/people/hero.res")
