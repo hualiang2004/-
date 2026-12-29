@@ -507,7 +507,7 @@ func _show_node() -> void:
 	var id := _chosen[View.SHOP]
 	var info := Tech.NODES[id]
 	var lit := _state.lit.has(id)
-	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("5f7d8e"), Icons.icon(info["icon"]))
+	card.show_head(Tech.LINES[info["line"]], info["name"], info["gives"], Color("2f9e6b") if lit else Color("71797d"), Icons.icon(info["icon"]))
 	if lit:
 		var item := Homestead.of_node(id)
 		if item == "":

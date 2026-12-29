@@ -25,7 +25,7 @@ const _TAP := 16.0
 const _FLIP := 0.55
 ## 拎着东西停在箭头上这么久才翻，免得路过就翻。
 const _DWELL := 0.35
-const _EMPTY := Color("2a4a5e")
+const _EMPTY := UiTheme.CELL
 
 ## 能把格子里的东西拖走，背包页用。
 @export var draggable := false:

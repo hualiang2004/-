@@ -216,7 +216,7 @@ func _draw_machine(row: Control, id: String) -> void:
 	var tall := row.size.y
 	row.draw_rect(Rect2(Vector2.ZERO, row.size), Color(UiTheme.INK, 0.62 if built else 0.4))
 	var side := minf(tall - 10.0, 100.0)
-	row.draw_texture_rect(Icons.icon("facility:" + id), Rect2(12, (tall - side) * 0.5, side, side), false, Color.WHITE if built else Color(0.55, 0.65, 0.72, 0.8))
+	row.draw_texture_rect(Icons.icon("facility:" + id), Rect2(12, (tall - side) * 0.5, side, side), false, Color.WHITE if built else Color(0.62, 0.64, 0.66, 0.8))
 	var x := 128.0
 	var middle := tall * 0.5
 	var name_text: String = Catalog.FACILITIES[id]["name"]

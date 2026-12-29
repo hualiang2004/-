@@ -18,8 +18,8 @@ enum Tab { BAG, STORAGE, HERO }
 
 ## 背包里的分类，背着的大件不在里面，一件一格画在底下。car 是车上的储物箱。
 const _KINDS: Array[Array] = [["all", "全部"], ["kit", "摆设"], ["weapon", "武器工具"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["car", "车里"]]
-const _GRAY := Color("5f7d8e")
-const _BLUE := Color("3f9fe0")
+const _GRAY := Color("71797d")
+const _BLUE := Color("5f8296")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
 	"food": "吃掉恢复 30 点饱食和一点生命。",
 	"medkit": "包扎伤口，恢复生命。",

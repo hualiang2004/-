@@ -172,11 +172,11 @@ func _refresh() -> void:
 		Shape.SLOT:
 			style = UiTheme.cell(rim, active)
 		Shape.CHIP:
-			style = CutBox.make(Color("eaf6fc"), Color("eaf6fc")) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
-			ink = Color("0c2b42") if active else Color("cfe2ee")
+			style = CutBox.make(UiTheme.TEXT, UiTheme.TEXT) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
+			ink = UiTheme.INK if active else UiTheme.DIM
 		Shape.SIDE:
 			style = CutBox.make(UiTheme.ACCENT, UiTheme.ACCENT_DEEP, 0.0, CutBox.Flow.RIGHT) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
-			ink = UiTheme.ON_ACCENT if active else Color("cfe2ee")
+			ink = UiTheme.ON_ACCENT if active else UiTheme.DIM
 		Shape.NAV:
 			style = CutBox.make(Color(UiTheme.ACCENT, 0.0), Color(UiTheme.ACCENT, 0.26 if active else 0.0))
 			if active:
@@ -235,7 +235,7 @@ func _ring(primary: bool) -> StyleBoxFlat:
 
 func _bar(primary: bool) -> CutBox:
 	if primary:
-		var plate := CutBox.make(Color("ffd75c"), UiTheme.ACCENT_DEEP).with_line(Color("fff3c4"), 4.0)
+		var plate := CutBox.make(UiTheme.ACCENT, UiTheme.ACCENT_DEEP)
 		plate.striped = true
 		return plate
 	var rim := Color(UiTheme.LINE, 0.66)
@@ -243,7 +243,7 @@ func _bar(primary: bool) -> CutBox:
 		rim = Color(UiTheme.DANGER, 0.7)
 	elif look == Look.GOOD or active:
 		rim = UiTheme.GOOD if look == Look.GOOD else UiTheme.ACCENT
-	return CutBox.make(Color("0d2c44", 0.9), Color("0d2c44", 0.9)).with_line(rim)
+	return CutBox.make(Color(UiTheme.CELL_DARK, 0.92), Color(UiTheme.CELL_DARK, 0.92)).with_line(rim)
 
 
 func _press_down(style: StyleBox) -> void:

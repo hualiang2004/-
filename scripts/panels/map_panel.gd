@@ -1,6 +1,6 @@
 class_name MapPanel
 extends Page
-## 整屏地图：去过的地方露出手绘的地形，没去过的只有蓝图上的路和山脊。左边列着去过的地方和图例。点一下选目的地，车能自己沿路开过去。
+## 整屏地图：去过的地方露出手绘的地形，没去过的只有空白图纸上的路和山脊。左边列着去过的地方和图例。点一下选目的地，车能自己沿路开过去。
 ## 只负责画和转发点击。
 
 ## 让车自动开过去，或者只在方位条上标出来。
@@ -52,6 +52,9 @@ func _ready() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("map.gdshader")
 	paint.set_shader_parameter("lines", load("res://assets/ui/map_lines.webp"))
+	paint.set_shader_parameter("paper", UiTheme.BACK_LOW.lerp(UiTheme.BACK_HIGH, 0.45))
+	paint.set_shader_parameter("chalk", UiTheme.CELL_LIT)
+	paint.set_shader_parameter("ink", UiTheme.INK)
 	_picture.material = paint
 	_picture.texture = load("res://assets/ui/map.webp")
 	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -113,7 +116,7 @@ func choose(at: Vector3) -> void:
 	var info: Dictionary = ZonePlan.ZONES[zone] if zone >= 0 else {}
 	var note: String = info.get("note", "你从这里出发。" if index == WorldMap.home_index() else "野外，没有几间房子。")
 	card.show_head("去过 · " + str(Lands.of(index)["name"]) if known else "没去过", WorldMap.title(index) if known else "没去过的地方", note if known else "走近了才看得清。",
-		_ground(index).lightened(0.1) if known else Color("5f7d8e"))
+		_ground(index).lightened(0.1) if known else Color("71797d"))
 	var rows: Array = [["离你", "%d 米" % roundi(_flat(at, _here))]]
 	if known and zone >= 0:
 		rows.append(["危险", "★".repeat(info["danger"])])

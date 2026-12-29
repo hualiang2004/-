@@ -93,7 +93,7 @@ func _draw_stripes(canvas: RID, area: Rect2, shape: PackedVector2Array) -> void:
 		var band := PackedVector2Array([Vector2(x + lean, area.position.y), Vector2(x + lean + step, area.position.y),
 			Vector2(x + step, area.end.y), Vector2(x, area.end.y)])
 		for piece in Geometry2D.intersect_polygons(band, shape):
-			RenderingServer.canvas_item_add_polygon(canvas, piece, PackedColorArray([Color(1, 1, 1, 0.17)]))
+			RenderingServer.canvas_item_add_polygon(canvas, piece, PackedColorArray([Color(1, 1, 1, 0.07)]))
 		x += step * 2.0
 
 

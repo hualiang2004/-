@@ -2,7 +2,7 @@ class_name GearCard
 extends RefCounted
 ## 一件武器或防具的说明卡，成长页和背包共用：没做过的能做，做过的防具能穿、能强化。直接改 GameState。
 
-const _GRAY := Color("5f7d8e")
+const _GRAY := Color("71797d")
 
 
 ## 特殊图纸和普通武器用同一张卡：没找到的只给看剪影，不说从哪里来。

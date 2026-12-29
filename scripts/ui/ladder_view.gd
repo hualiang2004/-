@@ -193,7 +193,7 @@ func _draw_card(card: Card, area: Rect2, picked: bool) -> void:
 	var locked := card.mark == Mark.LOCKED
 	var key := "%s%s" % [locked, picked]
 	if not _boxes.has(key):
-		var made := CutBox.make(Color("0d2f49"), Color("123c58") if locked else Color("2b82aa"), 0.0 if picked else 22.0, CutBox.Flow.RISE)
+		var made := CutBox.make(UiTheme.CELL_DARK, UiTheme.CELL_DARK.lerp(UiTheme.CELL, 0.4) if locked else UiTheme.CELL_LIT, 0.0 if picked else 22.0, CutBox.Flow.RISE)
 		made.selected = picked
 		_boxes[key] = made
 	draw_style_box(_boxes[key], area)
@@ -202,7 +202,7 @@ func _draw_card(card: Card, area: Rect2, picked: bool) -> void:
 	if card.icon != null:
 		var shape := card.icon.get_size()
 		var fit := shape * minf(picture.size.x / shape.x, picture.size.y / shape.y)
-		draw_texture_rect(card.icon, Rect2(picture.get_center() - fit * 0.5, fit), false, UiTheme.SHADE if card.shaded else (Color(0.6, 0.7, 0.78, 0.75) if locked else Color.WHITE))
+		draw_texture_rect(card.icon, Rect2(picture.get_center() - fit * 0.5, fit), false, UiTheme.SHADE if card.shaded else (Color(0.66, 0.68, 0.7, 0.75) if locked else Color.WHITE))
 	elif card.glyph != "":
 		UiGlyph.paint(self, card.glyph, picture.grow(-16), Color(UiTheme.DIM, fade))
 	UiTheme.draw_text(self, area.position + Vector2(18, 34), card.kind, 24, Color(UiTheme.TAG, fade), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)

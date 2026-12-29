@@ -1,22 +1,25 @@
 class_name UiTheme
 extends RefCounted
-## 蓝图加路牌黄：整页是蓝图底，面板是深蓝切角，路牌黄只给选中的东西和主按钮。颜色、底板和共用的小画法都在这里。
+## 石墨加路牌黄：整页是哑光的石墨色底，面板是更深的切角板，路牌黄只给选中的东西和主按钮。颜色、底板和共用的小画法都在这里。
 ## 场景里的控件用 scenes/ui/wasteland_theme.tres，数值和这里一致。
 
-const INK := Color("071523")
+const INK := Color("0b0d0f")
+## 整屏页的底，四角和中间。
+const BACK_LOW := Color("16181b")
+const BACK_HIGH := Color("3a3f43")
 const PANEL := Color(INK, 0.76)
 ## 按钮和小条的衬底，比 PANEL 更透。
 const GLASS := Color(INK, 0.6)
-const LINE := Color("9bd8f2")
+const LINE := Color("aab3b7")
 const BORDER := Color(LINE, 0.4)
 ## 路牌黄。只给选中的、当前分页的、主按钮和主线任务用。
 const ACCENT := Color("ffc83a")
 const ACCENT_DEEP := Color("ffb11f")
 const ON_ACCENT := Color("22190a")
-const TEXT := Color("f3f9fd")
-const DIM := Color("b9d2e1")
+const TEXT := Color("f5f3ee")
+const DIM := Color("b6bab9")
 ## 说明里的小标签。
-const TAG := Color("a8e2ff")
+const TAG := Color("d9cda9")
 ## 数值正常时就是白色，出问题才变色，扫一眼只会看见有问题的那项。
 const SAFE := TEXT
 const GOOD := Color("6be8a6")
@@ -24,19 +27,19 @@ const GOOD_FILL := Color("2f9e6b")
 const WARN := Color("ff9f1c")
 const DANGER := Color("ff5b4a")
 const BAD_TEXT := Color("ff8a7c")
-const XP := Color("6fd3f5")
+const XP := Color("86b8c8")
 const SICK := Color("b67bff")
-const SHADOW := Color(0.016, 0.063, 0.106, 0.8)
-## 格子和卡片的蓝，从暗到亮。
+const SHADOW := Color(0.03, 0.034, 0.04, 0.8)
 ## 剪影：图片乘上它只剩一团深色。
-const SHADE := Color(0.03, 0.10, 0.16, 0.92)
-const CELL_DARK := Color("0b2337")
-const CELL := Color("17506f")
-const CELL_LIT := Color("2b82aa")
+const SHADE := Color(0.07, 0.08, 0.09, 0.92)
+## 格子和卡片的底，从暗到亮。
+const CELL_DARK := Color("1a1d1f")
+const CELL := Color("363c40")
+const CELL_LIT := Color("59636a")
 const CUT := 18.0
 
 
-## 深蓝切角面板。
+## 深色切角面板。
 static func panel(corner := CUT) -> CutBox:
 	return CutBox.make(PANEL, PANEL, corner).pad(18, 12)
 
@@ -48,16 +51,16 @@ static func strip(ink := ACCENT, back := PANEL) -> CutBox:
 
 ## 装东西的格子，ink 是品质色。
 static func cell(ink: Color, picked := false) -> CutBox:
-	var base := Color("123a5c") if picked else CELL_DARK
-	var box := CutBox.make(base, base.lerp(ink, 0.6 if picked else 0.42), 0.0 if picked else 20.0, CutBox.Flow.RISE)
+	var base := CELL_DARK.lerp(CELL, 0.6) if picked else CELL_DARK
+	var box := CutBox.make(base, base.lerp(ink, 0.42 if picked else 0.26), 0.0 if picked else 20.0, CutBox.Flow.RISE)
 	box.with_edge(ink, SIDE_BOTTOM, 6.0)
 	box.selected = picked
 	return box
 
 
-## 右边的说明卡：上边一道品质色，从品质色渐变到深蓝。
+## 右边的说明卡：上边一道品质色，从淡淡的品质色渐变到深色。
 static func card(ink: Color) -> CutBox:
-	return CutBox.make(INK.lerp(ink, 0.42), Color(INK, 0.86), 34.0).with_edge(ink, SIDE_TOP, 8.0).pad(28, 20)
+	return CutBox.make(INK.lerp(ink, 0.24), Color(INK, 0.86), 34.0).with_edge(ink, SIDE_TOP, 8.0).pad(28, 20)
 
 
 ## 压在画面上的字，先画一层深色边。
@@ -80,7 +83,7 @@ static func draw_bar(canvas: CanvasItem, area: Rect2, ratio: float, ink: Color, 
 	if full > 0.0:
 		var fill := area
 		fill.size.x = maxf(lean + 2.0, area.size.x * full)
-		canvas.draw_polygon(slab(fill, lean), PackedColorArray([ink.lightened(0.18), ink.lightened(0.18), ink, ink]))
+		canvas.draw_polygon(slab(fill, lean), PackedColorArray([ink.lightened(0.06), ink.lightened(0.06), ink, ink]))
 
 
 static func slab(area: Rect2, lean: float) -> PackedVector2Array:
@@ -89,7 +92,7 @@ static func slab(area: Rect2, lean: float) -> PackedVector2Array:
 
 ## 六角螺母里写等级。lit 是已经到了的，now 是现在这级。
 static func draw_nut(canvas: Control, middle: Vector2, radius: float, text: String, lit := false, now := false) -> void:
-	var inner := ACCENT if now else (Color("d08b10") if lit else Color("1b6d99"))
+	var inner := ACCENT if now else (Color("d08b10") if lit else CELL)
 	var ring := PackedVector2Array()
 	var core := PackedVector2Array()
 	for i in 7:

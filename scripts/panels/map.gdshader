@@ -1,13 +1,13 @@
 shader_type canvas_item;
-// 地图页的底图：去过的格子露出画好的地形，边上毛毛的；没去过的是一张蓝图，只看得到马路和山脊。
+// 地图页的底图：去过的格子露出画好的地形，边上毛毛的；没去过的是一张空白图纸，只看得到马路和山脊。
 
 uniform sampler2D lines : filter_linear_mipmap;
 // 一格一个像素，去过的是白的。
 uniform sampler2D seen : filter_linear, repeat_disable;
 uniform vec2 cells = vec2(10.0, 8.0);
-uniform vec3 paper : source_color = vec3(0.071, 0.2, 0.286);
-uniform vec3 chalk : source_color = vec3(0.176, 0.337, 0.439);
-uniform vec3 ink : source_color = vec3(0.027, 0.082, 0.137);
+uniform vec3 paper : source_color;
+uniform vec3 chalk : source_color;
+uniform vec3 ink : source_color;
 
 float hash(vec2 at) {
 	return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);

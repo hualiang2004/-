@@ -100,20 +100,20 @@ func _draw_gives(area: Rect2) -> void:
 	var wide := minf(224.0, (area.size.x - left - 10.0) / maxi(1, gives.size()))
 	for i in gives.size():
 		var cell := Rect2(area.position + Vector2(left + i * wide, 14), Vector2(wide - 12.0, area.size.y - 26))
-		draw_style_box(_box("give", Color("0d2f49"), Color("1d5f85"), 16.0), cell)
+		draw_style_box(_box("give", UiTheme.CELL_DARK, UiTheme.CELL, 16.0), cell)
 		if gives[i][0] != null:
 			draw_texture_rect(gives[i][0], Rect2(cell.get_center().x - 43, cell.position.y + 2, 86, 86), false)
 		UiTheme.draw_text(self, Vector2(cell.position.x + 2, cell.end.y - 12), gives[i][1], 27 if gives[i][1].length() < 7 else 23, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 4, 5)
 
 
 func _draw_stage(stage: Stage, area: Rect2, picked: bool) -> void:
-	var box := _box("%s%s" % [stage.lit, picked], Color("0d2f49"), Color("2b82aa") if stage.lit or picked else Color("123c58"), 0.0 if picked else 20.0)
+	var box := _box("%s%s" % [stage.lit, picked], UiTheme.CELL_DARK, UiTheme.CELL_LIT if stage.lit or picked else UiTheme.CELL_DARK.lerp(UiTheme.CELL, 0.4), 0.0 if picked else 20.0)
 	box.selected = picked
 	draw_style_box(box, area)
 	var clear := stage.lit or picked
 	var side := minf(area.size.x - 12.0, area.size.y - 44.0)
 	if stage.icon != null:
-		draw_texture_rect(stage.icon, Rect2(area.get_center().x - side * 0.5, area.position.y + 6, side, side), false, Color.WHITE if clear else Color(0.55, 0.65, 0.72, 0.8))
+		draw_texture_rect(stage.icon, Rect2(area.get_center().x - side * 0.5, area.position.y + 6, side, side), false, Color.WHITE if clear else Color(0.62, 0.64, 0.66, 0.8))
 	UiTheme.draw_nut(self, area.position + Vector2(34, 36), 28.0, str(stage.level), stage.lit, stage.now)
 	UiTheme.draw_text(self, Vector2(area.position.x + 2, area.end.y - 16), stage.title, 29, UiTheme.TEXT if clear else UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 4, 6)
 	if stage.now:

@@ -6,7 +6,7 @@
 [ext_resource type="Script" path="res://scripts/ui/touch_button.gd" id="4"]
 
 [sub_resource type="StyleBoxFlat" id="dim"]
-bg_color = Color(0.016, 0.063, 0.106, 0.66)
+bg_color = Color(0.03, 0.034, 0.04, 0.7)
 
 [node name="EventPopup" type="PanelContainer"]
 layout_mode = 3
