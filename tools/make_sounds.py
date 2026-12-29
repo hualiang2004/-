@@ -116,6 +116,8 @@ def main():
     thud = (tone(0.3, 620, 330) + tone(0.3, 430, 300) * 0.8) * decay(0.3, 15)
     grit = smooth(noise(0.45), 14) - smooth(noise(0.45), 70) * 0.3
     save("stomp", place(0.8, [(0.01, thud * 0.9), (0.05, grit * decay(0.45, 9) * 2.2), (0, tone(0.7, 62, 30) * decay(0.7, 7) * 1.6), (0, smooth(noise(0.3), 30) * decay(0.3, 16) * 2.0), (0.06, smooth(noise(0.4), 6) * decay(0.4, 14) * 0.25)]), 0.85)
+    # 首领露出破绽：一声脆响往上挑，和捡东西的声音分得开。
+    save("open", place(0.4, [(0, clank(0.12, 1500, 40) * 0.6), (0.03, tone(0.32, 1568) * decay(0.32, 11)), (0.03, tone(0.32, 2349) * decay(0.32, 14) * 0.6)]), 0.6)
 
 
 if __name__ == "__main__":

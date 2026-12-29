@@ -5,55 +5,88 @@ extends RefCounted
 
 ## look 还没有专门的模型时借谁的    damage 最重那一招，穿好当级防具挨四下才倒    guns 炮台打它算几成
 ## turn 转身多快，每秒几弧度    blood 做疫苗要的血样，note 有什么用    leaves 另外掉什么
-## moves 每一招：wind 摆多久架势    power 是 damage 的几成    near、far 离多远才用
+## moves 每一招：wind 摆多久架势    power 是 damage 的几成    near、far 离多远才用    act 用哪一招的动作，不写就是自己
+##    open 打空了露多久破绽，不写就不露    more 完好、破一层、破两层时各接着再来几下    next 接着的那几下摆多久架势
+##    then 破了一层以后接着出哪一招
 const ALL: Dictionary[String, Dictionary] = {
-	"captain": {"name": "防暴队长", "look": "captain", "health": 1600.0, "speed": 1.9, "damage": 36.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 1.6,
+	"captain": {"name": "防暴队长", "look": "captain", "health": 30000.0, "speed": 1.9, "damage": 36.0, "bite": 8.0, "scale": 1.5, "guns": 0.15, "turn": 1.6,
 		"blood": {"name": "原始毒株", "note": "能拿来比对病毒"},
 		"leaves": {"gem": "pierce", "plan": "riot_maul", "crystals": {"white": 6, "blue": 2}},
-		"moves": {"charge": {"wind": 1.0, "power": 1.0, "near": 4.5, "far": 12.0}, "smash": {"wind": 1.2, "power": 0.9, "near": 0.0, "far": 2.6}}},
-	"croaker": {"name": "鼓喉", "look": "croaker", "health": 1900.0, "speed": 1.6, "damage": 38.0, "bite": 10.0, "scale": 1.7, "guns": 0.35, "turn": 3.0,
+		"moves": {"charge": {"wind": 1.0, "power": 1.0, "near": 4.0, "far": 13.0, "open": 1.8, "more": [0, 1, 1], "next": 0.7},
+			"smash": {"wind": 1.2, "power": 0.9, "near": 0.0, "far": 2.6, "open": 1.8, "more": [0, 0, 1], "next": 0.8}}},
+	"croaker": {"name": "鼓喉", "look": "croaker", "health": 28000.0, "speed": 1.6, "damage": 38.0, "bite": 10.0, "scale": 1.7, "guns": 0.15, "turn": 3.0,
 		"blood": {"name": "酸囊血", "note": "让疫苗不怕酸"},
 		"leaves": {"gem": "leech", "crystals": {"white": 8, "blue": 3}},
-		"moves": {"spit": {"wind": 0.9, "power": 0.6, "near": 0.0, "far": 13.0}, "slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 3.0}}},
-	"alpha": {"name": "狼王", "look": "alpha", "health": 2100.0, "speed": 5.2, "damage": 40.0, "bite": 8.0, "scale": 1.6, "guns": 0.35, "turn": 5.0,
+		"moves": {"spit": {"wind": 0.9, "power": 0.6, "near": 3.0, "far": 13.0}, "slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 3.0, "open": 2.0, "more": [0, 1, 2], "next": 0.75},
+			"hop": {"wind": 1.1, "power": 0.9, "near": 3.0, "far": 11.0, "act": "slam", "open": 2.2}}},
+	"alpha": {"name": "狼王", "look": "alpha", "health": 23000.0, "speed": 5.2, "damage": 40.0, "bite": 8.0, "scale": 1.6, "guns": 0.15, "turn": 5.0,
 		"blood": {"name": "狼血清", "note": "天生带着抵抗力"},
 		"leaves": {"gem": "quick", "plan": "fang_gloves", "crystals": {"white": 8, "blue": 4}},
-		"moves": {"pounce": {"wind": 0.8, "power": 1.0, "near": 1.6, "far": 10.0}, "bite": {"wind": 0.8, "power": 0.5, "near": 0.0, "far": 1.6}, "howl": {"wind": 1.2, "power": 0.0}}},
-	"oiler": {"name": "火油尸", "look": "oiler", "health": 2700.0, "speed": 2.2, "damage": 48.0, "bite": 8.0, "scale": 1.5, "guns": 0.35, "turn": 4.0,
+		"moves": {"pounce": {"wind": 0.8, "power": 1.0, "near": 1.6, "far": 10.0, "open": 1.8, "more": [1, 1, 2], "next": 0.5},
+			"bite": {"wind": 0.8, "power": 0.5, "near": 0.0, "far": 1.6, "open": 1.0}, "howl": {"wind": 1.2, "power": 0.0}}},
+	"oiler": {"name": "火油尸", "look": "oiler", "health": 31000.0, "speed": 2.2, "damage": 48.0, "bite": 8.0, "scale": 1.5, "guns": 0.15, "turn": 4.0,
 		"blood": {"name": "耐热血", "note": "让疫苗不怕高温"},
 		"leaves": {"gem": "blast", "plan": "oil_thrower", "crystals": {"blue": 6, "purple": 1}},
-		"moves": {"claw": {"wind": 1.1, "power": 0.55, "near": 0.0, "far": 1.3}, "blast": {"wind": 1.2, "power": 1.0}}},
-	"foreman": {"name": "工头", "look": "foreman", "health": 3800.0, "speed": 1.8, "damage": 52.0, "bite": 8.0, "scale": 1.8, "guns": 0.35, "turn": 2.4,
+		"moves": {"claw": {"wind": 1.1, "power": 0.55, "near": 0.0, "far": 1.6, "open": 1.4, "more": [0, 1, 2], "next": 0.6},
+			"dash": {"wind": 1.0, "power": 0.7, "near": 3.0, "far": 10.0, "act": "claw", "open": 1.8}, "blast": {"wind": 1.2, "power": 1.0, "open": 3.5}}},
+	"foreman": {"name": "工头", "look": "foreman", "health": 38000.0, "speed": 1.8, "damage": 52.0, "bite": 8.0, "scale": 1.8, "guns": 0.15, "turn": 2.4,
 		"blood": {"name": "骨髓", "note": "能长出抗体"},
 		"leaves": {"gem": "crit", "crystals": {"blue": 8, "purple": 2}},
-		"moves": {"sweep": {"wind": 1.3, "power": 0.7, "near": 0.0, "far": 3.4}, "smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
-	"zero": {"name": "零号", "look": "zero", "health": 4500.0, "speed": 1.6, "damage": 48.0, "bite": 14.0, "scale": 2.2, "guns": 1.0, "turn": 1.2,
+		"moves": {"sweep": {"wind": 1.3, "power": 0.7, "near": 0.0, "far": 3.4, "open": 1.2, "then": "smash"},
+			"smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6, "open": 3.0, "next": 0.9}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
+	"zero": {"name": "零号", "look": "zero", "health": 10000.0, "speed": 1.6, "damage": 42.0, "bite": 14.0, "scale": 2.2, "guns": 0.6, "turn": 1.2,
 		"blood": {"name": "零号的血", "note": "疫苗的最后一滴"},
 		"leaves": {"gem": "zap", "plan": "zero_arc", "crystals": {"purple": 4, "gold": 2}},
-		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
+		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8, "open": 2.0, "more": [0, 0, 1], "next": 0.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
 }
 
 ## 主线走到这一步，提一句还缺谁的血样，地图上也标出来。可以先不打，启动合成机以前凑齐就行。
 const HINTS: Dictionary[String, String] = {"power": "croaker", "van": "oiler", "roof_kit": "alpha", "double": "alpha",
 	"old_trailer": "captain", "cooler": "captain", "plan_fire": "foreman", "wreck_fire": "foreman"}
+## 被它放倒以后说一句怎么打，不超过二十五个字。
+const TIPS: Dictionary[String, String] = {
+	"captain": "它正面有盾。引它撞上墙，或者等它砸空再打。",
+	"croaker": "喉囊鼓起来的时候打它，酸就吐不出来。",
+	"alpha": "背靠着树等它扑，闪开它就撞晕了。",
+	"oiler": "它越来越亮就快躲远，炸完那一下再上。",
+	"foreman": "别站着硬拼。等它砸空了，那几秒最疼。",
+	"zero": "背后的气罐最怕打，等它砸空绕过去。",
+}
 ## 输给它一次，它的血少几成，最多少几成。
-const EASIER := 0.2
-const EASIEST := 0.5
-## 人物每一级对上的首领，血是几倍，超过的按最后一档。人越强武器越狠，不跟着涨十几秒就倒了。
-const GROWTH: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.3, 1.6, 1.9, 2.2, 3.0, 4.0]
+const EASIER := 0.1
+const EASIEST := 0.3
 
 ## 离它这么近，它就发现人；离开它守的地方这么远，它就不追了。
 const SIGHT := 16.0
 const LEASH := 60.0
+## 首领砸在车上只算几成。它打得久了，照原样砸车撑不到天亮。
+const CAR := 0.55
 ## 走到这么近，地图上从此有它的记号。
 const MEET := 30.0
 ## 血掉到几成时换一次样子。
 const STAGES: Array[float] = [2.0 / 3.0, 1.0 / 3.0]
-## 露出破绽时晕多久，这时候打它多疼几成。
-const DAZE := 3.0
+## 撞上树、墙、车，或者吐酸前被打断，晕这么久。
+const DAZE := 3.5
+## 没露破绽的时候皮厚，只打得进几成；血厚的首领要等它打空、撞晕了再下手。零号有炮台一起打，薄一些。
+const HIDE := 0.3
+const HIDE_ZERO := 0.6
+## 队长没盾的那一面。
+const BACK := 0.7
+## 完好、破一层、破两层时，两招之间歇得有多短，架势最多拖长几成。拖长是让人不能掐着秒数躲。
+const PACE: Array[float] = [1.0, 0.8, 0.65]
+const STALL: Array[float] = [0.0, 0.2, 0.35]
+## 越残连招越长，躲完全套露的破绽也越久，是原来的几倍。
+const GASP: Array[float] = [1.0, 1.2, 1.5]
+## 人躲得越久它追得越快，最快一秒几米。比人走路慢一点，站住喝药、开枪就会被追上。
+const CHASE := 4.0
+## 露破绽时打它多疼几成。
 ## 鼓喉吐酸以前喉囊鼓着，这时挨够这么多就吐不出来。
 const CHOKE := 25.0
 const WEAK := 1.5
+## 人拿枪打破绽另算。子弹一发发要花钱，边退边打的人得看得出效果。
+const WEAK_SHOT := 5.0
+## 打倒过零个、一个、两个、三个以上首领，下一个的血是原定的几倍。
+const SEASONED: Array[float] = [1.0, 1.0, 1.3, 1.6]
 ## 从正面打在盾上，只剩几成。
 const SHIELD := 0.1
 ## 打在零号背后的气罐上。
@@ -109,11 +142,12 @@ static func toughness(state: GameState, id: String) -> float:
 	return maxf(1.0 - EASIEST, 1.0 - EASIER * state.boss_losses.get(id, 0))
 
 
-## 冒出来的时候血是原定的几倍：跟着人物等级涨，输过再打折。零号在尸潮里一起来，不跟着涨。
+## 冒出来的时候血是原定的几倍，输过打折。不跟着人物等级涨：武器差就得多磨一会儿，武器好了再来自然轻松。
+## 打倒过的首领多了，剩下的更经打，后期的好武器才不会一分钟就打完。
 static func health_scale(state: GameState, id: String) -> float:
 	if id == "zero":
 		return 1.0 - state.leniency() * 0.2
-	return GROWTH[mini(state.hero_level(), GROWTH.size()) - 1] * toughness(state, id)
+	return toughness(state, id) * SEASONED[mini(state.felled.size(), SEASONED.size() - 1)]
 
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。

@@ -1409,6 +1409,7 @@ func _test_boss_bar() -> void:
 	boss.stunned = 60.0
 	await _seconds(0.3)
 	_check(not bar.visible, "还没开打没有血条")
+	boss.alert()
 	battle.damage(boss, 300.0, Vector3.FORWARD)
 	await _seconds(0.3)
 	# 不是人亲手打的，首领只吃几成。
@@ -1420,7 +1421,7 @@ func _test_boss_bar() -> void:
 	main.player.shake(1.0)
 	_check(main.player._shake == 0.0, "震屏能关")
 	Comfort.shaking = true
-	battle.damage(boss, 99999.0, Vector3.FORWARD)
+	battle.damage(boss, 9999999.0, Vector3.FORWARD)
 	await _seconds(0.3)
 	_check(not bar.is_open() and bar.visible, "打倒以后空血条留一会儿")
 	await _seconds(2.5)

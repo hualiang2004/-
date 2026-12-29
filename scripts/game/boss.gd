@@ -28,6 +28,7 @@ var _rest := 1.0
 ## 冲刺：往哪边、还剩多少米、是哪一招。
 var _rush := Vector3.ZERO
 var _rush_left := 0.0
+var _rush_length := 1.0
 var _rush_move := ""
 ## 一招接着还要再来几次。
 var _again := 0
@@ -44,6 +45,12 @@ var _trail_left := 0.0
 var _burn_left := 0.0
 var _last := ""
 var _solid := 1.0
+## 正摆的是头一下，不是接着的那几下。
+var _fresh := true
+## 人躲在远处多久了。
+var _away_for := 0.0
+## 冲过的路上，再走多远留一摊。
+var _drip := 0.0
 
 
 func _init(battle: Battle, id: String, tough := 1.0) -> void:
@@ -60,7 +67,9 @@ func damage() -> float:
 
 
 func speed() -> float:
-	return _info["speed"] * (1.5 if _torn else 1.0) * (0.6 if spiked else 1.0)
+	var pace: float = _info["speed"] * (1.5 if _torn else 1.0)
+	pace = maxf(pace, minf(Bosses.CHASE, pace + _away_for * 0.6))
+	return pace * (0.6 if spiked else 1.0)
 
 
 ## 电棍、锤子这些麻不倒它，只有自己露出破绽才会晕。
@@ -80,13 +89,14 @@ func rammed(amount: float) -> void:
 
 ## 正面有盾、背后有气罐、露着破绽，都算在这里。
 func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
-	hunting = true
+	# 炮台、陷阱惹不醒它，人动手才算。
+	hunting = hunting or mine
 	_grudge = 8.0
 	edge = 1.0
 	if not mine:
 		amount *= _info["guns"]
 	if is_weak():
-		edge = Bosses.WEAK
+		edge = Bosses.WEAK_SHOT if mine and _battle.shooting else Bosses.WEAK
 		return amount * edge
 	var way := (from * Vector3(1, 0, 1)).normalized()
 	var facing := -basis.z.normalized()
@@ -97,18 +107,23 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 				_battle.effects.burst(_model.anchor("shield"), Shapes.WARM_GLOW, 4, 0.06)
 				edge = Bosses.SHIELD
 				return amount * edge
+			if mine and way != Vector3.ZERO and way.dot(facing) > 0.35:
+				return amount * Bosses.BACK
 		"zero":
 			if way.dot(facing) > 0.35:
 				_battle.effects.burst(_model.anchor("back"), Shapes.BLUE_GLOW, 5, 0.08)
 				edge = Bosses.TANKS
 				return amount * edge
 		"croaker":
-			if mine and _windup == "spit" and _again == 2:
+			if mine and _windup == "spit" and _fresh:
 				_choked += amount
 				if _choked >= Bosses.CHOKE:
 					Sounds.play_at("growl4", chest(), 6.0, 0.3)
 					_battle.effects.burst(_model.anchor("mouth"), Shapes.GOOD_GLOW, 12, 0.14)
 					_reel(Bosses.DAZE)
+	if mine:
+		edge = Bosses.HIDE_ZERO if kind == "zero" else Bosses.HIDE
+		amount *= edge
 	return amount
 
 
@@ -120,6 +135,7 @@ func _reel(seconds: float) -> void:
 	_rest = 0.8
 	_again = 0
 	_model.stun(seconds)
+	Sounds.play_at("open", chest(), 8.0)
 
 
 func tick(delta: float) -> void:
@@ -198,14 +214,16 @@ func _think(delta: float) -> void:
 	var on_foot := me.is_outside() and not _battle.driving and not me.is_high() and (not _battle.state.is_zombie or _grudge > 0.0)
 	var away := _flat(me.position)
 	var car_away := _battle.car.distance_to(position)
-	# 人在跟前就打人；人躲着或者站得远、车离得近，就去拆车。
-	var at_car := not on_foot or away > 7.0 and car_away < 9.0 and not _battle.state.build.armed_slots().is_empty() or raider and _battle.raids_car() and away > 5.0
+	_away_for = _away_for + delta if hunting and away > 6.0 else maxf(0.0, _away_for - delta * 3.0)
+	# 地盘上的首领只盯着人，人躲进车里才去拆车。夜里跟着尸潮来的先拆车，人在跟前才打人。
+	var at_car := not on_foot or raider and _battle.raids_car() and away > 5.0
 	var target := _battle.car.nearest_point(position) if at_car else me.position
 	if on_foot and away < radius + 0.4:
 		# 不让人钻进身子里面打。
 		_step((position - me.position + Vector3(0.01, 0, 0)).normalized() * Vector3(1, 0, 1) * 5.0 * delta)
 	var gap := car_away if at_car else away
-	if not raider and (Vector2(target.x - home.x, target.z - home.z).length() > Bosses.LEASH or at_car and car_away > 24.0 or not hunting and not _notices(on_foot, away)):
+	# 天黑以后人进了车，它就回去，不掺和守夜。
+	if not raider and (at_car and _battle.is_night() or Vector2(target.x - home.x, target.z - home.z).length() > Bosses.LEASH or at_car and car_away > 24.0 or not hunting and not _notices(on_foot, away)):
 		_go_home(delta)
 		return
 	if not hunting:
@@ -303,15 +321,16 @@ func _choose(gap: float, target: Vector3) -> String:
 	# 能换一招就不连着用同一招。
 	if fits.size() > 1:
 		fits.erase(_last)
-	return fits[0] if not fits.is_empty() else ""
+	return fits.pick_random() if not fits.is_empty() else ""
 
 
 func _begin(move: String, target: Vector3, at_car: bool, quick := 0.0) -> void:
-	var seconds: float = quick if quick > 0.0 else _moves[move]["wind"]
-	if quick == 0.0:
+	var seconds: float = quick if quick > 0.0 else _moves[move]["wind"] * randf_range(1.0, 1.0 + Bosses.STALL[stage])
+	_fresh = quick == 0.0
+	if _fresh:
 		_last = move
 		_choked = 0.0
-		_again = {"pounce": 1, "spit": 2}.get(move, 0)
+		_again = 2 if move == "spit" else _moves[move].get("more", [0, 0, 0])[stage]
 	_start_windup(move, target, at_car, seconds)
 	match move:
 		"howl":
@@ -325,15 +344,18 @@ func _begin(move: String, target: Vector3, at_car: bool, quick := 0.0) -> void:
 func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) -> void:
 	super(move, target, at_car, seconds)
 	if _moves.has(move):
-		_model.act(move, seconds)
+		_model.act(_moves[move].get("act", move), seconds)
 
 
 func _wind_up(delta: float) -> void:
 	_windup_left -= delta
 	if _windup_left > _LOCK:
-		if not _aims_car and _aims_panel < 0 and _windup in ["pounce", "charge", "spit", "throw", "bite"]:
+		if not _aims_car and _aims_panel < 0 and _windup in ["pounce", "charge", "hop", "dash", "spit", "throw", "bite"] or not _fresh and not _aims_car and _aims_panel < 0:
 			_aim = _battle.player.position
 		_face(_aim, delta)
+		if not _fresh and _moves[_windup]["near"] == 0.0 and _flat(_aim) > radius + 0.9:
+			# 接着的那几下边走边抡，退一步躲不开。
+			_step((_aim - position) * Vector3(1, 0, 1) / maxf(0.1, _flat(_aim)) * 3.0 * delta)
 	if fmod(_windup_left, 0.2) < delta and _windup != "bite":
 		_model.flash(Color(1.0, 0.45, 0.1))
 	if _windup_left > 0.0:
@@ -350,52 +372,48 @@ func _wind_up(delta: float) -> void:
 func _land_move(move: String) -> void:
 	var amount: float = damage() * _moves[move]["power"]
 	var facing := -basis.z.normalized()
-	_rest = 1.6
+	_rest = 1.6 * Bosses.PACE[stage]
 	match move:
 		"bite", "claw":
 			_model.swing(0.4)
-			_battle.sweep(position + facing * 0.8, radius + 1.3, amount, _info["bite"], facing)
-			_rest = 1.2
-		"pounce", "charge":
+			_follow(move, _battle.sweep(position + facing * 0.8, radius + 1.3, amount, _info["bite"], facing))
+		"pounce", "charge", "hop", "dash":
 			var gap := _flat(_aim)
 			_rush_move = move
 			_rush = facing
-			_rush_left = clampf(gap + 4.0, 5.0, 14.0)
+			_rush_left = clampf(gap, 2.0, 12.0) if move == "hop" else clampf(gap + 4.0, 5.0, 14.0)
+			_rush_length = _rush_left
+			_drip = 0.0
 			Sounds.play_at("swing", chest(), 6.0)
 		"howl":
 			_battle.effects.ring(position, 6.0, Shapes.PINK_GLOW)
 			_battle.call_help(self, "wolf", 2)
 		"smash":
-			_smash(position + facing * (1.6 if kind == "foreman" else 1.0), 2.4, amount)
-			if kind == "foreman":
-				_reel(Bosses.DAZE)
-			else:
-				# 盾砸在地上，要缓一下才提得起来。
-				stunned = 1.0
+			_follow(move, _smash(position + facing * (1.6 if kind == "foreman" else 1.0), 2.4, amount))
 		"slam":
-			_smash(position, radius + 2.4, amount)
+			_follow(move, _smash(position, radius + 2.4, amount))
 		"spit":
-			_battle.throw_at(_model.anchor("mouth"), _aim, Shapes.GOOD_GLOW, 1.4, amount, 0.7, true, 6.0)
+			_battle.throw_at(_model.anchor("mouth"), _aim, Shapes.GOOD_GLOW, 1.4, amount, 0.7, true, [6.0, 9.0, 12.0][stage])
 			if _again > 0:
 				_again -= 1
 				_begin("spit", _aim, _aims_car, 0.35)
 			else:
-				_rest = 2.4
+				_rest = 2.0 * Bosses.PACE[stage]
 		"blast":
 			Sounds.play_at("shotgun", chest(), 8.0, 0.02)
 			_battle.effects.burst(chest(), Shapes.FIRE_GLOW, 16, 0.2)
 			_battle.effects.ring(position, 4.6, Shapes.FIRE_GLOW)
-			_battle.sweep(position, 4.6, amount, 4.0)
+			var hit := _battle.sweep(position, 4.6, amount, 4.0)
 			_heat = 0.0
 			_glow()
-			_reel(4.0)
+			_follow(move, hit)
 		"sweep":
 			Sounds.play_at("swing", chest(), 8.0, 0.02)
-			_battle.sweep(position, radius + 3.4, amount, 4.0, facing)
+			_follow(move, _battle.sweep(position, radius + 3.4, amount, 4.0, facing))
 		"throw":
 			for side: float in [-1.0, 0.0, 1.0]:
 				_battle.throw_at(chest() + Vector3.UP, _aim + facing.cross(Vector3.UP) * side * 1.6, Shapes.RED, 1.1, amount, 0.9, false)
-			_rest = 2.2
+			_rest = 2.0 * Bosses.PACE[stage]
 		"shove":
 			_battle.camp.hit_panel(_aims_panel, 260.0)
 			_smash(position + facing, 2.0, amount * 0.6)
@@ -406,13 +424,35 @@ func _land_move(move: String) -> void:
 			_battle.scream(self)
 
 
-func _smash(at: Vector3, reach: float, amount: float) -> void:
+## 一下打完：还有后招就接着来；打中了人，歇一口气再说；最后一下打空了才露破绽。去拆车的不算打空。
+func _follow(move: String, hit: bool) -> void:
+	if not alive:
+		return
+	if hit:
+		_again = 0
+		_rest = 1.2 * Bosses.PACE[stage]
+		return
+	var then := move
+	if _again > 0:
+		_again -= 1
+	elif _moves[move].has("then") and stage > 0:
+		then = _moves[move]["then"]
+	else:
+		if not _aims_car:
+			_reel(_moves[move].get("open", 0.0) * Bosses.GASP[stage])
+		return
+	_begin(then, _battle.player.position if not _aims_car else _battle.car.nearest_point(position), _aims_car, _moves[then]["next"])
+
+
+## 返回砸没砸到人。
+func _smash(at: Vector3, reach: float, amount: float) -> bool:
 	Sounds.play_at("car_hit", at, 6.0)
 	_battle.effects.ring(at, reach, Shapes.WARM_GLOW)
 	_battle.effects.burst(at, Shapes.ROCK, 8, 0.14)
-	_battle.sweep(at, reach, amount, 4.0)
+	var hit := _battle.sweep(at, reach, amount, 4.0)
 	if _flat(_battle.player.position) < 14.0:
 		_battle.player.shake(0.3)
+	return hit
 
 
 ## 冲出去：路上碰到人就伤人；碰到车、树、墙就一头撞晕。
@@ -427,8 +467,8 @@ func _run_rush(delta: float) -> void:
 		if me.is_outside() and not _battle.driving and not me.is_high() and _flat(me.position) < radius + 0.7:
 			_battle.player_bitten(self, amount, _info["bite"])
 			# 扑中了就不再接第二下，不会还没回过神又挨一次。
-			_again = 0
-			_end_rush()
+			_drop_move()
+			_follow(_rush_move, true)
 			return
 		if _battle.car.covers(next, radius + 0.1):
 			_battle.car_bitten(self, amount)
@@ -440,20 +480,25 @@ func _run_rush(delta: float) -> void:
 		position = next
 	if _rush_move == "pounce":
 		_model.position.y = sin(clampf(_rush_left / 6.0, 0.0, 1.0) * PI) * 0.5
+	elif _rush_move == "hop":
+		_model.position.y = sin(clampf(_rush_left / _rush_length, 0.0, 1.0) * PI) * 1.4
+	elif _rush_move == "dash":
+		_drip -= _RUSH_SPEED * delta
+		if _drip <= 0.0:
+			_drip = 1.4
+			_battle.add_pool(position, 0.9, [4.0, 6.0, 8.0][stage], 9.0, false)
 	if _rush_left <= 0.0:
 		_end_rush()
 
 
 func _end_rush() -> void:
 	_drop_move()
-	_rest = 2.4
-	if _again > 0:
-		_again -= 1
-		# 落地马上回头再来一下。
-		_begin(_rush_move, _battle.player.position if not _aims_car else _battle.car.nearest_point(position), _aims_car, 0.5)
-	else:
-		# 停下来喘一口气，这时候追得上它。
-		stunned = 0.9
+	var hit := false
+	if _rush_move == "hop":
+		hit = _smash(position, radius + 1.8, damage() * _moves["hop"]["power"])
+		if stage > 0:
+			_battle.add_pool(position, 1.8, 6.0, damage() * 0.15, true)
+	_follow(_rush_move, hit)
 
 
 func _crash() -> void:

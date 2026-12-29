@@ -309,6 +309,11 @@ func _middle(label: Label) -> Vector2:
 
 # ---- 打首领 ----
 
+## 上一帧站在哪里，连着几帧没挪动。
+var _stood := Vector3.INF
+var _wedged := 0
+
+
 ## 打首领这一帧怎么动。smart 是看见起手就躲，不然站着硬拼。
 func _move(boss: Boss, smart: bool) -> void:
 	var me := main.player.position
@@ -323,7 +328,7 @@ func _move(boss: Boss, smart: bool) -> void:
 		_hold_attack(false)
 		_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
 		return
-	if smart and boss.kind == "croaker" and boss._windup == "spit" and boss._again == 2:
+	if smart and boss.kind == "croaker" and boss._windup == "spit" and boss._fresh:
 		# 喉囊鼓起来的时候赶紧打。
 		_hold_attack(true)
 		_push_stick(Vector3.ZERO)
@@ -345,10 +350,17 @@ func _move(boss: Boss, smart: bool) -> void:
 		var stand := tree + (boss.position - tree).normalized() * 1.7
 		_push_stick((stand - me) * Vector3(1, 0, 1) if stand.distance_to(me) > 0.5 else Vector3.ZERO)
 		return
-	_push_stick(way if gap > reach else Vector3.ZERO)
+	# 被地上的东西卡住脚，先退半步换个方向再过去。
+	_wedged = _wedged + 1 if gap > reach and me.distance_to(_stood) < 0.02 else maxi(0, _wedged - 1)
+	_stood = me
+	if _wedged > 20:
+		_wedged = 40 if _wedged == 21 else _wedged - 2
+		_push_stick(-way.rotated(Vector3.UP, 0.6))
+		return
+	_push_stick(_way_back(way) if gap > reach else Vector3.ZERO)
 
 
-## 往后退；背后顶着东西就从旁边绕，免得贴着墙白挨打。
+## 往 back 这边走；那边顶着东西就从旁边绕，免得贴着墙、树干走不动。
 func _way_back(back: Vector3) -> Vector3:
 	var me := main.player.position
 	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.4, -1.4]:
@@ -372,7 +384,9 @@ func _dodge(boss: Boss, way: Vector3, gap: float) -> void:
 	_hold_attack(false)
 	var side := way.cross(Vector3.UP)
 	match boss._windup if boss._windup != "" else boss._rush_move:
-		"pounce", "charge":
+		"hop":
+			_push_stick(side)
+		"pounce", "charge", "dash":
 			_push_stick(side if boss._windup_left < 0.27 else Vector3.ZERO)
 		"spit", "throw":
 			_push_stick(side)
@@ -380,4 +394,5 @@ func _dodge(boss: Boss, way: Vector3, gap: float) -> void:
 			_hold_attack(gap < main.state.weapon().reach())
 			_push_stick(way if gap > main.state.weapon().reach() - 0.3 else Vector3.ZERO)
 		_:
-			_push_stick(_way_back(-way))
+			# 退到够不着就行，跑太远了赶不回来打破绽。
+			_push_stick(_way_back(-way) if gap < 4.4 else Vector3.ZERO)

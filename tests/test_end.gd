@@ -32,5 +32,7 @@ func _goal() -> String:
 
 func _finish() -> void:
 	_check(main.state.flags.has("vaccine"), "机器人能通关")
-	_check(_losses <= 3, "车被拆烂 %d 次" % _losses)
+	# 首领要慢慢磨，一局守的夜从五六夜变成八到十二夜，所以按输的比例算，不按次数。
+	_check(_losses <= _watched * 0.4, "守了 %d 夜，车被拆烂 %d 次，不超过四成" % [_watched, _losses])
+	print("守了 %d 夜，车被拆烂 %d 次" % [_watched, _losses])
 	_report()

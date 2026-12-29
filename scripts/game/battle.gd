@@ -104,6 +104,8 @@ var _attack_left := 0.0
 var _ammo_debt := 0.0
 ## 这一下是玩家亲手打的，不是炮台和队友。
 var _mine := false
+## 正在算玩家打出去的子弹。
+var shooting := false
 ## 地上还没干的酸水和火：[在哪里, 多大, 还剩几秒, 每秒伤多少, 是不是酸]。
 var _pools: Array[Array] = []
 var _pool_left := 0.0
@@ -299,7 +301,7 @@ func start_night(skip_missed := true) -> void:
 	# 最后一夜从干净的院子开始，难度只看尸潮。
 	if state.siege and state.waves_done == 0:
 		_send_away(42.0)
-	while skip_missed and state.waves_done < _waves.size() - 1 and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
+	while skip_missed and state.waves_done < _waves.size() - (2 if state.siege else 1) and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
 	_trickle_left = 2.0
 	if state.flags.has("can_joined") and _mate == null:
@@ -617,7 +619,7 @@ func sweep(at: Vector3, reach: float, amount: float, bite: float, facing := Vect
 			_hurt_player(amount, bite, false, true, rival())
 	if car.distance_to(at) < reach * 0.6:
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount, rival())
+		hurt_car(amount * Bosses.CAR, rival())
 	camp.splash(at, reach, amount * 1.5)
 	return state.health < before
 
@@ -734,6 +736,7 @@ func _elements(foe: Zombie, weapon: Weapon) -> void:
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
 func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, power: float, mine := false) -> void:
 	power *= weapon.power()
+	shooting = mine
 	for muzzle in weapon.muzzles():
 		var core := Components.CORES[muzzle.core]
 		var from := holder.global_transform * muzzle.pose.origin if holder != null else fallback
@@ -780,6 +783,7 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 					if weapon.has_perk("zap"):
 						foe.daze(0.4)
 					_strike(foe, dealt[foe], (foe.position - from).normalized() * (4.0 if shots > 1 else 1.2), weapon, mine)
+	shooting = false
 	player.shake(0.06)
 
 
@@ -963,10 +967,15 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 	var from := head.global_position
 	for foe in foes:
 		var away := Vector2(foe.position.x - from.x, foe.position.z - from.z).length()
-		if foe.alive and away < best_distance and away >= too_close and gun_sees(from, foe):
+		if foe.alive and away < best_distance and away >= too_close and not is_dozing(foe) and gun_sees(from, foe):
 			best = foe
 			best_distance = away
 	return best
+
+
+## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
+static func is_dozing(foe: Zombie) -> bool:
+	return foe is Boss and not foe.raider and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。
@@ -1101,7 +1110,7 @@ func _run_mate(delta: float) -> void:
 	_mate.animate(delta, 0.0)
 	_mate_left -= delta
 	var target := nearest(_mate.position, 16.0, true)
-	if target == null:
+	if target == null or is_dozing(target):
 		return
 	var aim := target.position - _mate.position
 	_mate.rotation.y = lerp_angle(_mate.rotation.y, atan2(-aim.x, -aim.z), minf(1.0, delta * 8.0))
@@ -1192,7 +1201,8 @@ func _run_night(delta: float) -> void:
 	if state.waves_done < _waves.size() and state.clock.night_progress() >= _wave_time(state.waves_done):
 		var index := state.waves_done
 		state.waves_done += 1
-		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 1, wild, night))
+		# 零号跟着倒数第二波来，天亮以前来得及打完。
+		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 2, wild, night, state.small_car()))
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55

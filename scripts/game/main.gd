@@ -1372,6 +1372,8 @@ func _on_player_down() -> void:
 		state.lose_siege()
 	Bosses.lose_to(state, battle.rival())
 	var by := "最后是%s把你放倒的。" % Foes.info(battle.floored_by)["name"] if battle.floored_by != "" else ""
+	if Bosses.TIPS.has(battle.floored_by):
+		by += "\n%s\n" % Bosses.TIPS[battle.floored_by]
 	if home and flow.is_on_foot():
 		flow.try_go(GameFlow.State.IN_CAR)
 	_stop_salvage()

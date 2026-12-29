@@ -8,6 +8,8 @@ const _LIMIT := 9000.0 ## 游戏里两个半小时还没做完就算失败
 const _KEEP: Array[String] = ["tire", "engine", "plank", "sheet"]
 
 var _losses := 0
+## 在车上守了几夜，输的也算。
+var _watched := 0
 var _faints := 0
 ## 第几秒开始第一次守车。
 var _first_guard := 0.0
@@ -490,7 +492,7 @@ func _stay_alive() -> bool:
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
 		await _reveal("supply:medkit")
-		await _tap(main.hud.button("medkit"))
+		await _menu("medkit")
 	if state.food < 40.0 and state.supplies["food"] > 0:
 		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
@@ -966,9 +968,13 @@ func _spend_night() -> void:
 	_push_stick(Vector3.ZERO)
 	_hold_attack(false)
 	await _until_ready()
+	if state.flags.has("vaccine"):
+		# 零号倒下几秒以后才弹出结局，等它弹完再修车。
+		await _seconds(main._FALL_SECONDS + 0.5)
 	await _close_dialogs()
 	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d；%s，车 %d 级，危险 %d，炮台 %s，护栏 %d 级，弹药 %d → %d" % [nights + 1, "守住" if _losses == losses else "没守住",
 		clock - began, state.kills - kills, before, state.car_health, lowest, where_at, state.build.car_level, danger, guns, state.build.levels["fence"], ammo, state.supplies["ammo"]])
+	_watched += 1
 	_on_watch = false
 	await _repair(8)
 
@@ -1104,7 +1110,7 @@ func _auto_drive(at: Vector3) -> void:
 		await _tap(main.hud.map_panel.go_button())
 		if main.hud.map_panel.visible:
 			await _tap(main.hud.map_panel.close_button())
-		var end := clock + 240.0
+		var end := clock + 480.0
 		while main.driver.is_auto() and clock < end:
 			if main.hud.is_dialog_open():
 				await _close_dialogs()
@@ -1167,7 +1173,7 @@ func _hunt(id: String, times: int) -> void:
 		if state.health < state.max_health() * 0.7 or state.supplies["medkit"] < 2:
 			await _rest_up()
 		await _travel(at)
-		if state.clock.seconds_left() < 100.0:
+		if state.clock.seconds_left() < 200.0:
 			await _wait_for_night()
 			await _spend_night()
 			continue
@@ -1186,13 +1192,13 @@ func _hunt(id: String, times: int) -> void:
 func _duel(id: String) -> bool:
 	var state := main.state
 	_take_weapon()
-	var end := clock + 240.0
+	var end := clock + 480.0
 	while clock < end and not state.felled.has(id):
 		if main.switching or not main.flow.is_on_foot() or main.hud.is_dialog_open():
 			break
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			await _reveal("supply:medkit")
-			await _tap(main.hud.button("medkit"))
+			await _menu("medkit")
 		var boss: Boss = null
 		for foe in main.battle.foes:
 			if foe.kind == id and foe.alive:
@@ -1243,7 +1249,7 @@ func _rest_up() -> void:
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
 		await _go_outside()
 		await _reveal("supply:medkit")
-		await _tap(main.hud.button("medkit"))
+		await _menu("medkit")
 
 
 func _cure() -> void:
