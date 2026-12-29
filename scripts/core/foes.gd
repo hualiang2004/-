@@ -52,7 +52,7 @@ const _POOL: Array[Array] = [
 
 ## 第 5 到 8 夜各有各的来法，按搬进小屋以后守过几夜认：
 ## both 两头夹，一只这边一只对面；guns 吐酸的先堵炮台；heavy 来得少，全是大个子。
-## 第 8 夜 mixed 把前面的都凑到一起：头一波探路，后两波各夹一只吐酸的，最后防暴尸压阵。车大、来得多时第二波再加一只胖子。
+## 第 8 夜 mixed 把前面的都凑到一起：头一波探路，后两波各夹一只吐酸的，最后防暴尸压阵。车大、来得多时第二波再加一只胖子，车小时防暴尸换成安全帽。
 const KINDS: Dictionary[int, String] = {2: "both", 3: "guns", 4: "heavy", 5: "mixed"}
 const _BIG: Array[Array] = [["fat"], ["fat", "worker"], ["brute", "fat"]]
 const _MIXED: Array[Array] = [["worker", "walker", "walker"], ["worker", "walker", "runner", "spitter", "walker", "fat", "worker"],
@@ -87,8 +87,8 @@ static func pick(nights: int, wild: bool, random: RandomNumberGenerator) -> Stri
 	return "walker"
 
 
-## 夜里第几波来哪些丧尸。kind 是今晚的来法，见 KINDS，空的是平常的一夜。
-static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := false, kind := "") -> Array[String]:
+## 夜里第几波来哪些丧尸。kind 是今晚的来法，见 KINDS，空的是平常的一夜。small 是车还小。
+static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := false, kind := "", small := false) -> Array[String]:
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([nights, wave_index])
 	var result: Array[String] = []
@@ -109,6 +109,8 @@ static func wave(nights: int, wave_index: int, count: int, boss: bool, wild := f
 		"mixed":
 			for i in count:
 				result.append(_MIXED[wave_index][i % _MIXED[wave_index].size()])
+			if small:
+				result.assign(result.map(func(id: String) -> String: return "worker" if id == "riot" else id))
 		_:
 			for i in count:
 				result.append(pick(nights, wild, random))

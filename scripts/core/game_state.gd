@@ -46,6 +46,8 @@ const RACK_SPEED := 1.4
 const RACK_THRIFT := 0.5
 ## 最后一夜的丧尸最凶到第几夜的样子，和每一波来几只。
 const SIEGE_DANGER := 2
+## 守过这么多夜以后，涨得慢一半。
+const SLOW_FROM := 6
 const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
 const START := Vector3(17.6, 0, -5.0)
@@ -935,11 +937,13 @@ func lose_siege() -> void:
 
 
 ## 今晚的丧尸有多凶。最后一夜不跟着天数涨，回头多攒几天再来只会更轻松。
-## 平时一夜比一夜凶，但不会凶过车的等级：车还小的时候慢慢来，不会被天数追着打。
+## 平时一夜比一夜凶，后来慢一些，也不会凶过车的等级：车还小的时候慢慢来，不会被天数追着打。
 func danger() -> int:
 	if siege:
 		return mini(threat, SIEGE_DANGER)
-	return threat if build.car_level >= Catalog.CAR_LEVELS.size() else mini(threat, build.car_level)
+	# 首领要一个个磨，后面得多熬几夜，过了这一夜就两夜才凶一档。
+	var late := threat if threat <= SLOW_FROM else SLOW_FROM + (threat - SLOW_FROM) / 2
+	return late if build.car_level >= Catalog.CAR_LEVELS.size() else mini(late, build.car_level)
 
 
 ## 刚输过，这一夜该手下留情几分。
@@ -979,6 +983,11 @@ func night_kind() -> String:
 	return "" if siege or not build.is_home() else Foes.KINDS.get(threat, "")
 
 
+## 车不到 6 级，第 8 夜就少来几只。
+func small_car() -> bool:
+	return build.car_level < 6
+
+
 ## 夜里有几波尸潮，每波几只。没有车的头几夜没有；骨架车的发动机声会引来一小波；
 ## 住进小屋以后每守一夜就更难。
 func night_waves() -> Array[int]:
@@ -1004,7 +1013,12 @@ func night_waves() -> Array[int]:
 		"heavy":
 			return [1, 2, 2 if leniency() == 0 else 1]
 		"mixed":
-			return [maxi(2, strength - 6), maxi(2, strength - 4), maxi(2, strength - 2)]
+			var fewer := int(small_car())
+			return [maxi(2, strength - 6), maxi(2, strength - 4 - fewer), maxi(2, strength - 2 - fewer)]
+	# 第 8 夜来得少而精，再往后几夜一只一只加回来，不然一夜之间多出一倍，刚换上大车的人接不住。
+	var spare := 5 - 2 * maxi(0, threat - Foes.KINDS.keys().max() - 1)
+	if threat > Foes.KINDS.keys().max() and spare > 0:
+		strength = maxi(mini(strength, 4), strength - spare)
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
 	# 头一回守车，最后一波也少一只。
 	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]

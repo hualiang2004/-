@@ -11,6 +11,7 @@ const _BAR := Rect2(118, 54, 810, 40)
 const _LEAN := 14.0
 const _GOLD := Color("ffd766")
 const _GOLD_DEEP := Color("a86c12")
+const _BRIGHT := Color("fff83a")
 const _LOST := Color("ffe7ae")
 ## 挨完打等这么久，后面那层才开始追；每秒至少追上总血量的几成。
 const _HOLD := 0.45
@@ -18,6 +19,8 @@ const _CHASE := 0.12
 ## 打完以后空血条再留一会儿。
 const _LINGER := 1.1
 
+## 正露着破绽：外框变成一闪一闪的亮黄，叫人赶紧上。
+var exposed := false
 var _name := ""
 var _face: Texture2D
 var _now := 0.0
@@ -47,6 +50,7 @@ func open(title: String, face: Texture2D, now: float, most: float) -> void:
 	_trail = _now
 	_hold = 0.0
 	_linger = 0.0
+	exposed = false
 	_open = true
 	visible = true
 
@@ -67,6 +71,7 @@ func close(beaten := false) -> void:
 	if not _open:
 		return
 	_open = false
+	exposed = false
 	if beaten:
 		set_health(0.0)
 		_linger = _LINGER
@@ -100,6 +105,8 @@ func _draw() -> void:
 	modulate.a = ease_in
 	var sway := sin(Time.get_ticks_msec() * 0.09) * 7.0 * _jolt * _jolt if Comfort.shaking else 0.0
 	draw_set_transform(Vector2(sway, (ease_in - 1.0) * 60.0))
+	if exposed:
+		_draw_glow()
 	_draw_bar()
 	_draw_face()
 	UiTheme.draw_text(self, Vector2(140, 40), _name, 34, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 8)
@@ -108,11 +115,17 @@ func _draw() -> void:
 	UiTheme.draw_text(self, Vector2(_BAR.position.x, _BAR.position.y + 31), "%d / %d" % [ceili(_now), roundi(_most)], 30, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, _BAR.size.x, 8)
 
 
+func _draw_glow() -> void:
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.018)
+	draw_colored_polygon(UiTheme.slab(_BAR.grow(16.0 + 5.0 * beat), _LEAN + 8.0), Color(_BRIGHT, 0.55 + 0.35 * beat))
+	draw_colored_polygon(_hexagon(_RADIUS + 11.0 + 3.0 * beat), _BRIGHT)
+
+
 func _draw_bar() -> void:
 	# 金边：外面一圈深的，里面一圈亮的，再是深蓝底。
 	draw_colored_polygon(UiTheme.slab(_BAR.grow(9.0), _LEAN + 4.0), Color(UiTheme.INK, 0.86))
 	var edge := UiTheme.slab(_BAR.grow(7.0), _LEAN + 3.0)
-	draw_polygon(edge, PackedColorArray([_GOLD, _GOLD, _GOLD_DEEP, _GOLD_DEEP]))
+	draw_polygon(edge, PackedColorArray([_BRIGHT, _BRIGHT, _BRIGHT, _BRIGHT] if exposed else [_GOLD, _GOLD, _GOLD_DEEP, _GOLD_DEEP]))
 	draw_colored_polygon(UiTheme.slab(_BAR.grow(2.0), _LEAN), UiTheme.INK)
 	if _trail > _now:
 		_draw_fill(_trail / _most, _LOST, _LOST.darkened(0.12))

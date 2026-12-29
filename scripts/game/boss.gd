@@ -96,7 +96,7 @@ func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
 	if not mine:
 		amount *= _info["guns"]
 	if is_weak():
-		edge = Bosses.WEAK
+		edge = Bosses.WEAK_SHOT if mine and _battle.shooting else Bosses.WEAK
 		return amount * edge
 	var way := (from * Vector3(1, 0, 1)).normalized()
 	var facing := -basis.z.normalized()
@@ -135,6 +135,7 @@ func _reel(seconds: float) -> void:
 	_rest = 0.8
 	_again = 0
 	_model.stun(seconds)
+	Sounds.play_at("open", chest(), 8.0)
 
 
 func tick(delta: float) -> void:

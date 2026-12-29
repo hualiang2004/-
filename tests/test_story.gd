@@ -490,7 +490,7 @@ func _stay_alive() -> bool:
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
 		await _reveal("supply:medkit")
-		await _tap(main.hud.button("medkit"))
+		await _menu("medkit")
 	if state.food < 40.0 and state.supplies["food"] > 0:
 		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
@@ -962,6 +962,9 @@ func _spend_night() -> void:
 	_push_stick(Vector3.ZERO)
 	_hold_attack(false)
 	await _until_ready()
+	if state.flags.has("vaccine"):
+		# 零号倒下几秒以后才弹出结局，等它弹完再修车。
+		await _seconds(main._FALL_SECONDS + 0.5)
 	await _close_dialogs()
 	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d；%s，车 %d 级，危险 %d，炮台 %s，护栏 %d 级，弹药 %d → %d" % [nights + 1, "守住" if _losses == losses else "没守住",
 		clock - began, state.kills - kills, before, state.car_health, lowest, where_at, state.build.car_level, danger, guns, state.build.levels["fence"], ammo, state.supplies["ammo"]])
@@ -1188,7 +1191,7 @@ func _duel(id: String) -> bool:
 			break
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			await _reveal("supply:medkit")
-			await _tap(main.hud.button("medkit"))
+			await _menu("medkit")
 		var boss: Boss = null
 		for foe in main.battle.foes:
 			if foe.kind == id and foe.alive:
@@ -1239,7 +1242,7 @@ func _rest_up() -> void:
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
 		await _go_outside()
 		await _reveal("supply:medkit")
-		await _tap(main.hud.button("medkit"))
+		await _menu("medkit")
 
 
 func _cure() -> void:

@@ -104,6 +104,8 @@ var _attack_left := 0.0
 var _ammo_debt := 0.0
 ## 这一下是玩家亲手打的，不是炮台和队友。
 var _mine := false
+## 正在算玩家打出去的子弹。
+var shooting := false
 ## 地上还没干的酸水和火：[在哪里, 多大, 还剩几秒, 每秒伤多少, 是不是酸]。
 var _pools: Array[Array] = []
 var _pool_left := 0.0
@@ -734,6 +736,7 @@ func _elements(foe: Zombie, weapon: Weapon) -> void:
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
 func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, power: float, mine := false) -> void:
 	power *= weapon.power()
+	shooting = mine
 	for muzzle in weapon.muzzles():
 		var core := Components.CORES[muzzle.core]
 		var from := holder.global_transform * muzzle.pose.origin if holder != null else fallback
@@ -780,6 +783,7 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 					if weapon.has_perk("zap"):
 						foe.daze(0.4)
 					_strike(foe, dealt[foe], (foe.position - from).normalized() * (4.0 if shots > 1 else 1.2), weapon, mine)
+	shooting = false
 	player.shake(0.06)
 
 
@@ -1198,7 +1202,7 @@ func _run_night(delta: float) -> void:
 		var index := state.waves_done
 		state.waves_done += 1
 		# 零号跟着倒数第二波来，天亮以前来得及打完。
-		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 2, wild, night))
+		_to_spawn.append_array(Foes.wave(state.danger(), index, _waves[index], state.siege and index == _waves.size() - 2, wild, night, state.small_car()))
 	_spawn_left -= delta
 	if not _to_spawn.is_empty() and _spawn_left <= 0.0 and foes.size() < _MAX_ACTIVE:
 		_spawn_left = 0.55

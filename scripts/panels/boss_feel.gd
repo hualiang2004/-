@@ -75,6 +75,7 @@ func follow(battle: Battle, camera: Camera3D) -> void:
 				break
 	if _boss != null:
 		bar.set_health(_boss.health)
+		bar.exposed = _boss.is_weak()
 
 
 func _engage(foe: Boss, health: float) -> void:

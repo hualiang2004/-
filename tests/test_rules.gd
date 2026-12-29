@@ -159,6 +159,11 @@ func _test_bosses() -> void:
 	_check(Bosses.health_scale(loser, "croaker") == 1.0 and is_equal_approx(Bosses.health_scale(loser, "alpha"), 0.7) and Bosses.health_scale(loser, "zero") == 1.0, "人物升级，首领的血不跟着涨，输过的照样打折")
 	Bosses.fell(loser, "alpha")
 	_check(loser.boss_losses.is_empty(), "打赢了就不记了")
+	var tough := [Bosses.health_scale(loser, "foreman")]
+	for id: String in ["captain", "croaker", "oiler"]:
+		Bosses.fell(loser, id)
+		tough.append(Bosses.health_scale(loser, "foreman"))
+	_check(tough == [1.0, 1.3, 1.6, 1.6] and Bosses.health_scale(loser, "zero") == 1.0, "打倒过两个首领，剩下的更经打，零号不变：%s" % [tough])
 
 	# 抗体：少两波，最后一波一只不少。
 	state.siege = true
@@ -180,7 +185,7 @@ func _test_night_kinds() -> void:
 	_check(kinds == ["", "", "both", "guns", "heavy", "mixed", ""], "第 5 到 8 夜各有来法，别的夜照旧：%s" % [kinds])
 	var come := func() -> Array:
 		var waves := state.night_waves()
-		return range(waves.size()).map(func(i: int) -> Array[String]: return Foes.wave(state.danger(), i, waves[i], false, false, state.night_kind()))
+		return range(waves.size()).map(func(i: int) -> Array[String]: return Foes.wave(state.danger(), i, waves[i], false, false, state.night_kind(), state.small_car()))
 	state.threat = 2
 	var both: Array = come.call()
 	_check(both.map(func(wave: Array) -> int: return wave.size()) == [2, 4, 4], "两头夹：%s" % [both])
@@ -202,10 +207,15 @@ func _test_night_kinds() -> void:
 	state.threat = 5
 	state.build.car_level = 5
 	var mixed: Array = come.call()
-	_check(mixed.map(func(wave: Array) -> int: return wave.size()) == [3, 5, 7] and not "fat" in mixed[1] and mixed[2].count("riot") == 1, "第 8 夜后两波各有主角，5 级车不来胖子：%s" % [mixed])
+	_check(mixed.map(func(wave: Array) -> int: return wave.size()) == [3, 4, 6] and not "fat" in mixed[1] and not "fat" in mixed[2] and not "riot" in mixed[2], "第 8 夜 5 级车后两波少一只，防暴尸换成安全帽：%s" % [mixed])
 	state.build.car_level = 6
 	state.build.body = "fire"
-	_check(come.call()[1].count("fat") == 1, "换了大车，第二波多一只胖子：%s" % [come.call()])
+	_check(come.call()[1].count("fat") == 1 and come.call()[2].has("riot"), "换了大车，第二波多一只胖子，防暴尸压阵：%s" % [come.call()])
+	state.build.car_level = 7
+	var lasts := range(6, 11).map(func(threat: int) -> int: state.threat = threat; return state.night_waves()[-1])
+	var sorted := lasts.duplicate()
+	sorted.sort()
+	_check(lasts == sorted and lasts[1] - lasts[0] <= 2 and lasts[0] > 0, "第 8 夜以后一夜夜加回来，不会一下多一倍：%s" % [lasts])
 	state.build.car_level = 5
 	state.siege = true
 	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
@@ -287,6 +297,12 @@ func _test_foes() -> void:
 	var first := state.night_waves()
 	state.threat = 6
 	_check(state.danger() == state.build.car_level, "车还小的时候，丧尸不会凶过车的等级")
+	var small := state.build.car_level
+	state.build.car_level = Catalog.CAR_LEVELS.size()
+	var steps := range(5, 11).map(func(threat: int) -> int: state.threat = threat; return state.danger())
+	_check(steps == [5, 6, 6, 7, 7, 8], "守过六夜以后两夜才凶一档：%s" % [steps])
+	state.build.car_level = small
+	state.threat = 6
 	var later := state.night_waves()
 	_check(later[-1] > first[-1], "一夜比一夜多")
 	state.wreck_car()

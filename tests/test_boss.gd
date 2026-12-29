@@ -172,9 +172,12 @@ func _fight(id: String, smart: bool) -> Array:
 		state.hero.levels[skill] = 4
 	state.health = state.max_health()
 	state.clock.hour = 8.0
-	for other: String in Bosses.ALL:
-		if other != id:
-			state.felled[other] = true
+	# 主线先提到的几个已经打倒了，越往后的血越厚。
+	state.felled.clear()
+	for other: String in Bosses.HINTS.values():
+		if other == id:
+			break
+		state.felled[other] = true
 	var home := Bosses.place(id)
 	# 车停在远处，不帮忙。
 	var road := WorldMap.nearest_on_road(home, WorldMap.index_at(home))

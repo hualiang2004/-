@@ -19,7 +19,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"leaves": {"gem": "leech", "crystals": {"white": 8, "blue": 3}},
 		"moves": {"spit": {"wind": 0.9, "power": 0.6, "near": 3.0, "far": 13.0}, "slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 3.0, "open": 2.0, "more": [0, 1, 2], "next": 0.75},
 			"hop": {"wind": 1.1, "power": 0.9, "near": 3.0, "far": 11.0, "act": "slam", "open": 2.2}}},
-	"alpha": {"name": "狼王", "look": "alpha", "health": 25000.0, "speed": 5.2, "damage": 40.0, "bite": 8.0, "scale": 1.6, "guns": 0.15, "turn": 5.0,
+	"alpha": {"name": "狼王", "look": "alpha", "health": 23000.0, "speed": 5.2, "damage": 40.0, "bite": 8.0, "scale": 1.6, "guns": 0.15, "turn": 5.0,
 		"blood": {"name": "狼血清", "note": "天生带着抵抗力"},
 		"leaves": {"gem": "quick", "plan": "fang_gloves", "crystals": {"white": 8, "blue": 4}},
 		"moves": {"pounce": {"wind": 0.8, "power": 1.0, "near": 1.6, "far": 10.0, "open": 1.8, "more": [1, 1, 2], "next": 0.5},
@@ -83,6 +83,10 @@ const CHASE := 4.0
 ## 鼓喉吐酸以前喉囊鼓着，这时挨够这么多就吐不出来。
 const CHOKE := 25.0
 const WEAK := 1.5
+## 人拿枪打破绽另算。子弹一发发要花钱，边退边打的人得看得出效果。
+const WEAK_SHOT := 5.0
+## 打倒过零个、一个、两个、三个以上首领，下一个的血是原定的几倍。
+const SEASONED: Array[float] = [1.0, 1.0, 1.3, 1.6]
 ## 从正面打在盾上，只剩几成。
 const SHIELD := 0.1
 ## 打在零号背后的气罐上。
@@ -139,10 +143,11 @@ static func toughness(state: GameState, id: String) -> float:
 
 
 ## 冒出来的时候血是原定的几倍，输过打折。不跟着人物等级涨：武器差就得多磨一会儿，武器好了再来自然轻松。
+## 打倒过的首领多了，剩下的更经打，后期的好武器才不会一分钟就打完。
 static func health_scale(state: GameState, id: String) -> float:
 	if id == "zero":
 		return 1.0 - state.leniency() * 0.2
-	return toughness(state, id)
+	return toughness(state, id) * SEASONED[mini(state.felled.size(), SEASONED.size() - 1)]
 
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。
