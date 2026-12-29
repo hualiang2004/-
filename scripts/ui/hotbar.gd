@@ -25,7 +25,7 @@ const _TAP := 16.0
 const _FLIP := 0.55
 ## 拎着东西停在箭头上这么久才翻，免得路过就翻。
 const _DWELL := 0.35
-const _EMPTY := Color("2a4a5e")
+const _EMPTY := UiTheme.CELL
 
 ## 能把格子里的东西拖走，背包页用。
 @export var draggable := false:
@@ -36,6 +36,9 @@ const _EMPTY := Color("2a4a5e")
 
 ## 排在格子右边的按钮，由 HudBase.set_actions 往里放。
 var tail := HBoxContainer.new()
+
+## 八格加箭头一共排多宽，0 是跟着屏幕算。背包页用它和上面的格子对齐。
+var span := 0.0
 
 ## 现在露出第几排，0 或 1。
 var row := 0
@@ -149,6 +152,8 @@ func _fit() -> void:
 	var room: float = get_parent().size.x
 	# 手电、八格、箭头、背包一共十格多一点，从正中间往右排得下一半。
 	var side := clampf((room * 0.5 - _KEEP - _GAP * 5.0) / (5.0 + _FLIP * 0.5), 84.0, SLOT)
+	if span > 0.0:
+		side = (span - _GAP * ROW) / (ROW + _FLIP)
 	for slot in _slots:
 		slot.icon_size = roundi(side * 0.8)
 	for child: Control in get_children() + tail.get_children():
@@ -158,8 +163,8 @@ func _fit() -> void:
 	reset_size()
 
 
-## 按 UiItem 摆两排，空格给 null。chosen 是亮着黄框的那格，called 是该换的那件工具，会一闪一闪，没有都是 -1。
-## 黄框换了地方，或者有新叫到的工具，就自己翻到那一排；玩家自己翻过去的不会被拉回来。
+## 按 UiItem 摆两排，空格给 null。chosen 是亮着框的那格，called 是该换的那件工具，会一闪一闪，没有都是 -1。
+## 亮框换了地方，或者有新叫到的工具，就自己翻到那一排；玩家自己翻过去的不会被拉回来。
 ## 背包页里正拖着东西，不能自己翻，由那一页叫 show_row。
 func show_slots(items: Array[UiItem], chosen: int, called := -1) -> void:
 	var wanted := called if called != _called and called >= 0 else (chosen if chosen != _chosen else -1)

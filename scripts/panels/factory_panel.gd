@@ -1,7 +1,8 @@
 class_name FactoryPanel
 extends Page
-## 工坊：左边是后备箱和仓库，中间是机器，右边是幸存者的订单，右上角是工坊等级。
-## 只负责显示和转发点击；打开时每帧刷新，能看着东西一件件做出来。
+## 工坊，排法和背包一样：左上三类是机器、订单、后备箱，大格子点一下看说明，最底下和快捷栏同一处是仓库里的材料；
+## 右边转着选中的那样，脚边是说明和按钮。顶栏右边是工坊等级。
+## 除了后备箱里先拆谁、丢掉谁，别的只发信号。打开时每帧刷新，能看着东西一件件做出来。
 
 signal build_pressed(id: String)
 signal upgrade_pressed(id: String)
@@ -9,76 +10,282 @@ signal pause_pressed(id: String)
 signal deliver_pressed(index: int)
 signal skip_pressed(index: int)
 
-const _JUNK_COLUMNS := 5
-const _JUNK_ROWS := 2
+const _KINDS: Array[Array] = [["machine", "机器", "factory"], ["order", "订单", "box"], ["trunk", "后备箱", "car"]]
+const _WIDE := 880.0
+## 仓库那一排的字和格子各多高。
+const _LABEL := 46.0
+const _GAP := 8.0
+const _HINT := Color("ffe3a0")
 
 var _state: GameState
+var _grid := PageGrid.new()
+var _view := BenchView.new()
+var _stage_card := CardStage.new(_WIDE)
+var _card := _stage_card.card
+var _chips: Dictionary[String, TouchButton] = {}
 var _store := Control.new()
-var _level := Control.new()
-## 机器编号 -> {row, action, pause}
-var _machines: Dictionary[String, Dictionary] = {}
-var _orders: Array[Dictionary] = []
+var _empty: Label
+var _chosen := ""
+## 上次画的是什么，没变就不重排。
+var _shown := []
+var _calls: Array[Callable] = []
 
 
 func _ready() -> void:
 	super()
-	set_title("工坊")
-	var row := _columns(28)
-	_store.custom_minimum_size.x = 580
+	var row := _columns(24)
+	var left := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
+	left.add_child(_kind_row(_KINDS, _chips, _open_kind, "工坊升级：" + Factory.unlocks(1)))
+	left.add_child(_space(18))
+	left.add_child(_grid)
+	_grid.titled = true
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.turned.connect(_open_kind)
+	_empty = _text(_grid, 34, UiTheme.DIM, "后备箱空着。\n去外面搬点大件回来，分解机才有活干。")
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var count := Catalog.MATERIALS.size()
+	_store.custom_minimum_size = Vector2(PageGrid.WIDE, _LABEL + (PageGrid.WIDE + _GAP) / count - _GAP)
+	_store.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_store.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_store.draw.connect(_draw_store)
-	row.add_child(_store)
-	var middle := _column(row, 980, 10, true)
-	for id in Factory.MACHINES:
-		_add_machine(middle, id)
-	var right := _column(row, 540, 14)
-	_text(right, 34, UiTheme.TEXT, "幸存者的订单")
-	for i in Factory.ORDER_SLOTS:
-		_add_order(right, i)
-	_level.custom_minimum_size = Vector2(760, HEAD)
-	_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_level.draw.connect(_draw_level)
-	corner.add_child(_level)
+	left.add_child(_store)
+	var right := _column(row, 0, 0, true)
+	right.add_child(_stage_card)
+	_stage_card.stand(_view)
+	_view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_stage_card.risen.connect(func(at: float) -> void: _view.offset_bottom = maxf(120.0, at - 6.0))
+	_card.action_pressed.connect(func(index: int) -> void:
+		if index < _calls.size():
+			_calls[index].call())
+	set_nav([["factory", "工坊"]], "factory")
 
 
 func open(state: GameState) -> void:
 	visible = true
+	_state = state
+	_shown = []
+	_view.reset()
+	if _chosen == "":
+		_chosen = "facility:" + Factory.MACHINES.keys()[0]
 	refresh(state)
+	_grid.reveal(_chosen)
 
 
 # ---- 显示 ----
 
 func refresh(state: GameState) -> void:
 	_state = state
+	var factory := state.factory
+	var now := [_chosen, factory.levels.duplicate(), factory.paused.duplicate(), factory.jobs.keys(), factory.trunk.duplicate(), factory.urgent,
+		factory.experience, factory.orders.map(func(order: Dictionary) -> Variant: return ceili(order["wait"]) if order.has("wait") else order),
+		state.build.materials.duplicate(), state.supplies.duplicate(), state.build.found.duplicate(), floori(state.fuel), ceili(state.health), ceili(state.food),
+		Catalog.MATERIALS.keys().map(factory.per_minute)]
+	if now != _shown:
+		_shown = now
+		_rebuild()
+	for item in _grid.items:
+		var id := item.id.trim_prefix("facility:")
+		item.fill = factory.progress(id) if factory.jobs.has(id) else -1.0
+	_grid.queue_redraw()
+
+
+func _rebuild() -> void:
+	var factory := _state.factory
+	show_life(_state)
+	var left := factory.experience_left()
+	show_rank("%d 级  %s" % [factory.level(), "已经满级" if left == 0 else "再 %d 经验升级" % left], factory.level_progress(), UiTheme.XP)
+	var groups: Array = [["machine", _machine_tiles(), 0], ["order", _order_tiles(), 0], ["trunk", _trunk_tiles(), 0]]
+	# 选中的那种拆光了，换成这一类的第一件。
+	for group: Array in groups:
+		if group[0] == _kind_of(_chosen) and not group[1].any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen):
+			_chosen = group[1][0].key if not group[1].is_empty() else "junk:"
+	_grid.show_groups(groups, _chosen)
+	var kind := _kind_of(_chosen)
+	for id in _chips:
+		_chips[id].active = id == kind
+	_chips["trunk"].text = "后备箱 %d/%d" % [factory.trunk_count(), _state.build.trunk()]
+	_chips["order"].badge = "!" if range(Factory.ORDER_SLOTS).any(func(i: int) -> bool: return factory.order_problem(i, _state) == "") else ""
+	_empty.visible = kind == "trunk" and factory.trunk.is_empty()
 	_store.queue_redraw()
-	_level.queue_redraw()
-	for id in _machines:
-		var row := _machines[id]
-		var built := state.factory.owns(id)
-		var problem := state.factory.upgrade_problem(id) if built else ("" if state.build.found.has(id) else state.build.craft_problem(id))
-		row["row"].queue_redraw()
-		row["pause"].visible = built
-		row["pause"].text = "开机" if state.factory.paused.has(id) else "停机"
-		row["action"].text = "升级" if built else ("摆放" if state.build.found.has(id) else "造一台")
-		row["action"].look = TouchButton.Look.PRIMARY if problem == "" else TouchButton.Look.NORMAL
-		row["action"].tint = Color.TRANSPARENT if problem == "" else Color(UiTheme.DIM, 0.6)
-	for i in _orders.size():
-		var card := _orders[i]
-		var order := state.factory.orders[i]
-		card["row"].queue_redraw()
-		card["buttons"].visible = not order.has("wait")
-		if not order.has("wait"):
-			var ready := state.factory.order_problem(i, state) == ""
-			card["deliver"].look = TouchButton.Look.PRIMARY if ready else TouchButton.Look.NORMAL
-			card["deliver"].tint = Color.TRANSPARENT if ready else Color(UiTheme.DIM, 0.6)
+	_show_detail()
 
 
-## 没造的先造，造了的升级。
-func upgrade_or_build(id: String) -> void:
-	if _state.factory.owns(id):
-		upgrade_pressed.emit(id)
+static func _kind_of(key: String) -> String:
+	return {"facility": "machine", "order": "order", "junk": "trunk"}[key.get_slice(":", 0)]
+
+
+## 点了左上的分类，或者手指翻到了另一类。
+func _open_kind(kind: String) -> void:
+	if kind != _kind_of(_chosen):
+		_choose({"machine": "facility:" + str(Factory.MACHINES.keys()[0]), "order": "order:0", "trunk": "junk:"}[kind])
+	_grid.open_kind(kind)
+
+
+func _choose(key: String) -> void:
+	_chosen = key
+	refresh(_state)
+
+
+func _tile(key: String, title: String, badge: String) -> TileGrid.Tile:
+	var tile := TileGrid.Tile.new()
+	tile.key = key
+	tile.title = title
+	tile.badge = badge
+	tile.on_press = _choose.bind(key)
+	return tile
+
+
+func _machine_tiles() -> Array[TileGrid.Tile]:
+	var tiles: Array[TileGrid.Tile] = []
+	for id in Factory.MACHINES:
+		var built := _state.factory.owns(id)
+		var tile := _tile("facility:" + id, Catalog.FACILITIES[id]["name"], "%d 级" % _state.factory.levels[id] if built else "")
+		tile.bright = built
+		if built:
+			tile.tag = "停着" if _state.factory.paused.has(id) else ("可升" if _state.factory.upgrade_problem(id) == "" else "")
+		else:
+			tile.tag = "可摆" if _state.build.found.has(id) else ("可造" if _state.build.craft_problem(id) == "" else "")
+		tiles.append(tile)
+	return tiles
+
+
+func _order_tiles() -> Array[TileGrid.Tile]:
+	var tiles: Array[TileGrid.Tile] = []
+	for i in Factory.ORDER_SLOTS:
+		var order := _state.factory.orders[i]
+		var tile := _tile("order:%d" % i, "等下一张", "")
+		tile.bright = not order.has("wait")
+		if order.has("wait"):
+			tile.glyph = "box"
+			tile.badge = "%d 秒" % ceili(order["wait"])
+		else:
+			var id: String = order["wants"].keys()[0]
+			tile.icon = _icon_of(id)
+			tile.title = "要" + Factory.title(id)
+			tile.badge = "%d/%d" % [mini(_state.factory.stock(id, _state), order["wants"][id]), order["wants"][id]]
+			tile.tag = "能交" if _state.factory.order_problem(i, _state) == "" else ""
+		tiles.append(tile)
+	return tiles
+
+
+func _trunk_tiles() -> Array[TileGrid.Tile]:
+	var tiles: Array[TileGrid.Tile] = []
+	for prop in _state.factory.trunk:
+		var tile := _tile("junk:" + prop, Props.ALL[prop]["name"], str(_state.factory.trunk[prop]))
+		tile.tag = "先拆" if _state.factory.urgent == prop else ""
+		tiles.append(tile)
+	return tiles
+
+
+static func _icon_of(id: String) -> String:
+	return ("material:" if Catalog.MATERIALS.has(id) else ("part:" if Components.ALL.has(id) else "supply:")) + id
+
+
+# ---- 右边的说明 ----
+
+func _show_detail() -> void:
+	_card.clear()
+	_calls.clear()
+	var id := _chosen.get_slice(":", 1)
+	var picture := _chosen
+	var offers: Array = []
+	match _kind_of(_chosen):
+		"machine":
+			offers = _show_machine(id)
+		"order":
+			picture = ""
+			var order := _state.factory.orders[int(id)]
+			if not order.has("wait"):
+				picture = _icon_of(order["wants"].keys()[0])
+			offers = _show_order(int(id), order)
+		"trunk":
+			if id == "":
+				picture = ""
+			else:
+				offers = _show_junk(id)
+	_card.set_actions(offers)
+	if _kind_of(_chosen) == "order":
+		_view.show_picture(Icons.icon(picture) if picture != "" else null)
 	else:
-		build_pressed.emit(id)
+		_view.show_model(picture, func() -> Node3D: return Shapes.add_mesh(null, Shapes.merge(Icons.parts_of(picture), false)))
+	_stage_card.refit(picture != "" or not _chosen.begins_with("junk:"))
+
+
+func _show_machine(id: String) -> Array:
+	var factory := _state.factory
+	var build := _state.build
+	var title: String = Catalog.FACILITIES[id]["name"]
+	if not factory.owns(id):
+		var found := build.found.has(id)
+		var problem := "" if found else build.craft_problem(id)
+		_card.show_head("在背包里" if found else "还没造", title, recipe_text(id))
+		if found:
+			_card.show_text("造好了，还没摆出来。", _HINT)
+		else:
+			_card.show_needs("造一台要用", needs_of(_state, Catalog.FACILITIES[id]))
+			# 缺料在格子里已经标红，不用再说一遍。
+			if not problem.begins_with("还缺"):
+				_card.show_text(problem, _HINT)
+		_calls.append(build_pressed.emit.bind(id))
+		return [["拿去摆" if found else "造一台", TouchButton.Look.PRIMARY, problem == ""]]
+	var level := factory.levels[id]
+	var top := level >= Factory.MAX_LEVEL
+	var paused := factory.paused.has(id)
+	_card.show_head("%d 级" % level, title, recipe_text(id))
+	var rows: Array = [["干活快慢", "%.1f 倍" % factory.speed(id), "" if top else "+%.1f" % (factory.speed(id) * (Factory.SPEED_STEP - 1.0))]]
+	if id == "grinder":
+		rows.append(["比手拆多得", "%d%%" % roundi((Factory.YIELD_BASE + Factory.YIELD_STEP * (level - 1) - 1.0) * 100.0), "" if top else "+%d" % roundi(Factory.YIELD_STEP * 100.0)])
+	else:
+		rows.append(["做一份", "%.1f 秒" % (Factory.MACHINES[id]["seconds"] / factory.speed(id))])
+	_card.show_rows(rows)
+	var stalled := factory.stall(id, _state) if paused or not factory.jobs.has(id) else ""
+	if stalled != "":
+		_card.show_text(stalled, _HINT)
+	elif id == "grinder" and factory.jobs.has(id):
+		_card.show_text("正在分解" + str(Props.ALL[factory.jobs[id]["item"]]["name"]), UiTheme.GOOD)
+	else:
+		_card.show_text("正在干活", UiTheme.GOOD)
+	var problem := factory.upgrade_problem(id)
+	if top:
+		_card.show_foot("已经满级")
+	else:
+		_card.show_needs("升到 %d 级要用" % (level + 1), needs_of(_state, {"cost": factory.upgrade_cost(id)}))
+		if not problem.begins_with("还缺"):
+			_card.show_foot(problem)
+	_calls.assign([upgrade_pressed.emit.bind(id), pause_pressed.emit.bind(id)])
+	return [["升级", TouchButton.Look.PRIMARY, problem == ""], ["开机" if paused else "停机", TouchButton.Look.NORMAL, true]]
+
+
+func _show_order(index: int, order: Dictionary) -> Array:
+	if order.has("wait"):
+		_card.show_head("订单", "等下一张", "%d 秒后有人来问。" % ceili(order["wait"]))
+		return []
+	var customer := _state.factory.customer(order)
+	_card.show_head("订单", customer[0], "“%s”" % customer[1])
+	var rows: Array = []
+	for id: String in order["gives"]:
+		rows.append(["给" + Factory.title(id), str(order["gives"][id])])
+	rows.append(["工坊经验", "+%d" % order["experience"]])
+	_card.show_rows(rows)
+	_card.show_needs("要的东西", order["wants"].keys().map(func(id: String) -> Array:
+		return [Icons.icon(_icon_of(id)), Factory.title(id), _state.factory.stock(id, _state), order["wants"][id]]))
+	_calls.assign([deliver_pressed.emit.bind(index), skip_pressed.emit.bind(index)])
+	return [["交货", TouchButton.Look.PRIMARY, _state.factory.order_problem(index, _state) == ""], ["换一张", TouchButton.Look.NORMAL, true]]
+
+
+func _show_junk(prop: String) -> Array:
+	var factory := _state.factory
+	var first := factory.urgent == prop
+	_card.show_head("排队等分解", Props.ALL[prop]["name"], "能拆出" + Catalog.describe(Props.ALL[prop]["cost"]))
+	_card.show_text("下一件就拆它。" if first else "哪样材料缺，就先拆含它多的。")
+	_calls.assign([
+		func() -> void:
+			factory.put_first(prop)
+			refresh(_state),
+		func() -> void:
+			factory.throw_away(prop)
+			refresh(_state)])
+	return [["先拆它", TouchButton.Look.PRIMARY, not first], ["丢掉一件", TouchButton.Look.DANGER, true]]
 
 
 static func recipe_text(id: String) -> String:
@@ -88,182 +295,41 @@ static func recipe_text(id: String) -> String:
 	return "%s 做成 %s" % [Factory.describe(info["takes"]), Factory.describe(info["gives"])]
 
 
-# ---- 按钮，测试也用 ----
+# ---- 格子和按钮，测试也用 ----
 
-func machine_button(id: String) -> TouchButton:
-	return _machines[id]["action"]
-
-
-func pause_button(id: String) -> TouchButton:
-	return _machines[id]["pause"]
+func machine_tile(id: String) -> Control:
+	return _grid.button("facility:" + id)
 
 
-func order_button(index: int) -> TouchButton:
-	return _orders[index]["deliver"]
+func order_tile(index: int) -> Control:
+	return _grid.button("order:%d" % index)
 
 
-# ---- 搭界面 ----
-
-func _add_machine(parent: Control, id: String) -> void:
-	var row := _plate(parent)
-	row.draw.connect(_draw_machine.bind(row, id))
-	var buttons := HBoxContainer.new()
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buttons.add_theme_constant_override("separation", 10)
-	row.add_child(buttons)
-	buttons.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	buttons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	buttons.grow_vertical = Control.GROW_DIRECTION_BOTH
-	buttons.offset_right = -14
-	var pause := _button(buttons, "停机", Vector2(108, 72), 29)
-	pause.pressed.connect(pause_pressed.emit.bind(id))
-	var action := _button(buttons, "升级", Vector2(136, 72), 31)
-	action.pressed.connect(upgrade_or_build.bind(id))
-	_machines[id] = {"row": row, "action": action, "pause": pause}
-
-
-func _add_order(parent: Control, index: int) -> void:
-	var row := _plate(parent)
-	row.draw.connect(_draw_order.bind(row, index))
-	var buttons := HBoxContainer.new()
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buttons.add_theme_constant_override("separation", 12)
-	row.add_child(buttons)
-	buttons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	buttons.offset_left = 18
-	buttons.offset_right = -18
-	buttons.offset_bottom = -14
-	var deliver := _button(buttons, "交货", Vector2(0, 72), 34)
-	deliver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deliver.pressed.connect(deliver_pressed.emit.bind(index))
-	var skip := _button(buttons, "换一张", Vector2(150, 72), 29)
-	skip.pressed.connect(skip_pressed.emit.bind(index))
-	_orders.append({"row": row, "buttons": buttons, "deliver": deliver})
-
-
-static func _plate(parent: Control) -> Control:
-	var row := Control.new()
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(row)
-	return row
+## 0 是升级、造一台、交货，1 是停机、换一张。
+func action_button(index: int) -> TouchButton:
+	return _card.action(index)
 
 
 # ---- 画 ----
 
-func _draw_level() -> void:
-	if _state == null:
-		return
-	var factory := _state.factory
-	UiTheme.draw_nut(_level, Vector2(48, HEAD * 0.5), 42.0, str(factory.level()))
-	var left := factory.experience_left()
-	UiTheme.draw_text(_level, Vector2(108, 50), "已经是最高级" if left == 0 else "再 %d 经验升级" % left, 28, UiTheme.TEXT)
-	UiTheme.draw_bar(_level, Rect2(108, 66, 250, 15), factory.level_progress(), UiTheme.XP)
-	if left > 0:
-		UiTheme.draw_text(_level, Vector2(390, 66), Factory.unlocks(factory.level() + 1), 25, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, 370)
-
-
+## 仓库里的材料，一样一格，满了那格的边是橙的，左上角是一分钟做出多少。
 func _draw_store() -> void:
 	if _state == null:
 		return
-	var factory := _state.factory
-	var wide := _store.size.x
-	var have := factory.trunk_count()
-	var room := _state.build.trunk()
-	UiTheme.draw_text(_store, Vector2(0, 32), "后备箱", 34, UiTheme.TEXT)
-	UiTheme.draw_text(_store, Vector2(0, 32), "%d / %d" % [have, room], 33, UiTheme.BAD_TEXT if have >= room else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, wide)
-	UiTheme.draw_bar(_store, Rect2(0, 48, wide, 14), float(have) / maxf(1.0, room), UiTheme.DANGER if have >= room else UiTheme.ACCENT)
-	var side := (wide - 10.0 * (_JUNK_COLUMNS - 1)) / _JUNK_COLUMNS
-	var props := factory.trunk.keys()
-	for i in _JUNK_COLUMNS * _JUNK_ROWS:
-		var item := UiItem.make("", "", "", str(factory.trunk[props[i]]) if i < props.size() else "")
-		item.icon = Icons.icon("junk:" + props[i]) if i < props.size() else null
-		item.glyph = ""
-		ItemView.draw_cell(_store, Rect2(i % _JUNK_COLUMNS * (side + 10), 82 + i / _JUNK_COLUMNS * (side + 10), side, side), item, false, false)
-	var y := 82.0 + _JUNK_ROWS * (side + 10) + 44.0
-	UiTheme.draw_text(_store, Vector2(0, y), "仓库", 34, UiTheme.TEXT)
-	UiTheme.draw_text(_store, Vector2(0, y), "每种最多存 %d" % _state.build.storage(), 27, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide)
-	y += 18.0
-	var ids := Catalog.MATERIALS.keys()
-	var lines := ceili(ids.size() / 2.0)
-	var tall := minf(104.0, (_store.size.y - y - 10.0 * (lines - 1)) / lines)
-	for i in ids.size():
-		_draw_material(ids[i], Rect2(i % 2 * (wide + 10) * 0.5, y + i / 2 * (tall + 10), (wide - 10) * 0.5, tall))
-
-
-func _draw_material(id: String, area: Rect2) -> void:
-	var amount := _state.build.materials[id]
 	var room := _state.build.storage()
-	var full := amount >= room
-	_store.draw_rect(area, Color(UiTheme.INK, 0.62))
-	var side := minf(area.size.y - 10.0, 72.0)
-	_store.draw_texture_rect(Icons.icon("material:" + id), Rect2(area.position + Vector2(6, (area.size.y - side) * 0.5 - 2), Vector2.ONE * side), false)
-	var middle := area.position.y + area.size.y * 0.5
-	UiTheme.draw_text(_store, Vector2(area.position.x + 86, middle - 6), Catalog.MATERIALS[id], 25, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	UiTheme.draw_text(_store, Vector2(area.position.x + 86, middle + 28), str(amount), 33, UiTheme.WARN if full else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	var rate := _state.factory.per_minute(id)
-	if rate > 0:
-		UiTheme.draw_text(_store, Vector2(area.position.x, middle + 26), "+%d/分" % rate, 25, UiTheme.GOOD, HORIZONTAL_ALIGNMENT_RIGHT, area.size.x - 12, 0)
-	_store.draw_rect(Rect2(area.position.x, area.end.y - 5, area.size.x * clampf(float(amount) / room, 0.0, 1.0), 5), UiTheme.WARN if full else UiTheme.XP)
-
-
-func _draw_machine(row: Control, id: String) -> void:
-	if _state == null:
-		return
-	var factory := _state.factory
-	var built := factory.owns(id)
-	var tall := row.size.y
-	row.draw_rect(Rect2(Vector2.ZERO, row.size), Color(UiTheme.INK, 0.62 if built else 0.4))
-	var side := minf(tall - 10.0, 100.0)
-	row.draw_texture_rect(Icons.icon("facility:" + id), Rect2(12, (tall - side) * 0.5, side, side), false, Color.WHITE if built else Color(0.55, 0.65, 0.72, 0.8))
-	var x := 128.0
-	var middle := tall * 0.5
-	var name_text: String = Catalog.FACILITIES[id]["name"]
-	UiTheme.draw_text(row, Vector2(x, middle - 16), name_text, 31, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	var after := x + UiTheme.text_width(row, name_text, 31) + 14.0
-	var doing := recipe_text(id)
-	var price := ""
-	var wide := row.size.x - x - (290.0 if built else 170.0)
-	var bad := false
-	if built:
-		UiTheme.draw_text(row, Vector2(after, middle - 16), "%d 级" % factory.levels[id], 27, UiTheme.TAG, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-		var stalled := factory.stall(id, _state) if not factory.jobs.has(id) or factory.paused.has(id) else ""
-		if stalled != "":
-			doing = stalled
-			bad = true
-		elif id == "grinder" and factory.jobs.has(id):
-			var item: String = factory.jobs[id]["item"]
-			doing = "%s：%s" % [Props.ALL[item]["name"], Catalog.describe(Props.ALL[item]["cost"])]
-		price = "升级要 " + Catalog.describe(factory.upgrade_cost(id)) if factory.levels[id] < Factory.MAX_LEVEL else "已满级"
-		if factory.jobs.has(id):
-			row.draw_rect(Rect2(0, tall - 6, row.size.x * factory.progress(id), 6), Color("3fbf83"))
-	else:
-		var problem := _state.build.craft_problem(id)
-		if _state.build.found.has(id):
-			problem = "在背包里，还没摆出来"
-		price = "造价 " + Catalog.describe(Catalog.FACILITIES[id]["cost"]) if problem == "" else problem
-	UiTheme.draw_text(row, Vector2(x, middle + 14), doing, 24, Color("ffe3a0") if bad else UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
-	UiTheme.draw_text(row, Vector2(x, middle + 43), price, 23, Color(UiTheme.DIM, 0.8), HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
-
-
-func _draw_order(row: Control, index: int) -> void:
-	if _state == null:
-		return
-	var order := _state.factory.orders[index]
-	row.draw_rect(Rect2(Vector2.ZERO, row.size), Color(UiTheme.INK, 0.62))
-	row.draw_rect(Rect2(0, 0, 7, row.size.y), UiTheme.XP)
-	if order.has("wait"):
-		UiTheme.draw_text(row, Vector2(26, 48), "等下一张订单", 32, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-		UiTheme.draw_text(row, Vector2(26, 86), "%d 秒后有人来问" % ceili(order["wait"]), 26, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-		return
-	var customer := _state.factory.customer(order)
-	var wide := row.size.x - 44.0
-	UiTheme.draw_text(row, Vector2(26, 40), customer[0], 31, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-	UiTheme.draw_text(row, Vector2(26, 74), "“%s”" % customer[1], 24, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
-	var wants: Array[String] = []
-	for id: String in order["wants"]:
-		wants.append("%s %d/%d" % [Factory.title(id), mini(_state.factory.stock(id, _state), order["wants"][id]), order["wants"][id]])
-	var ready := _state.factory.order_problem(index, _state) == ""
-	UiTheme.draw_text(row, Vector2(26, 112), "要：" + "、".join(wants), 27, UiTheme.GOOD if ready else UiTheme.BAD_TEXT, HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
-	UiTheme.draw_text(row, Vector2(26, 148), "给：%s、经验 %d" % [Factory.describe(order["gives"]), order["experience"]], 27, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, wide, 0)
+	UiTheme.draw_text(_store, Vector2(0, _LABEL - 14.0), "仓库", 30, UiTheme.TEXT)
+	UiTheme.draw_text(_store, Vector2(0, _LABEL - 14.0), "每样最多存 %d" % room, 27, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, PageGrid.WIDE)
+	var ids := Catalog.MATERIALS.keys()
+	var side := (PageGrid.WIDE + _GAP) / ids.size() - _GAP
+	for i in ids.size():
+		var amount := _state.build.materials[ids[i]]
+		var item := UiItem.make(ids[i], "", "", str(amount))
+		item.icon = Icons.icon("material:" + ids[i])
+		item.enabled = amount > 0
+		if amount >= room:
+			item.rarity = UiTheme.WARN
+		var area := Rect2(i * (side + _GAP), _LABEL, side, side)
+		ItemView.draw_cell(_store, area, item, false, false)
+		var rate := _state.factory.per_minute(ids[i])
+		if rate > 0:
+			UiTheme.draw_text(_store, area.position + Vector2(6, 26), "+%d/分" % rate, 24, UiTheme.GOOD)

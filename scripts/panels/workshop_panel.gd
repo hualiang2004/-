@@ -12,7 +12,7 @@ signal random_pressed
 signal undo_pressed
 signal gift_pressed
 
-const LEFT := ForgePanel.LEFT
+const LEFT := 660.0
 const RIGHT := 430.0
 
 var grid := TileGrid.new(Vector2(140, 168), true)
@@ -29,7 +29,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-	var left := ForgePanel.side_box(self, SIDE_LEFT, LEFT)
+	var left := _side_box(self, SIDE_LEFT, LEFT)
 	Page._text(left, 50, UiTheme.TEXT, "焊到车上")
 	Page._text(left, 27, UiTheme.DIM, "按住一件拖到右边，松手就装好。")
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -37,7 +37,7 @@ func _ready() -> void:
 	left.add_child(grid)
 	_empty = Page._text(grid, 32, UiTheme.DIM, "还没有部件。\n去外面拆东西，马桶、柜子、汽车都行。")
 
-	var right := ForgePanel.side_box(self, SIDE_RIGHT, RIGHT)
+	var right := _side_box(self, SIDE_RIGHT, RIGHT)
 	_done = Page._button(right, "完成", Vector2(170, 84), 36)
 	_done.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_done.pressed.connect(closed.emit)
@@ -47,7 +47,7 @@ func _ready() -> void:
 	_car_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 
 	add_child(_hint)
-	ForgePanel.over_view(_hint, 31, UiTheme.TEXT)
+	_over_view(_hint, 31, UiTheme.TEXT)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_hint.offset_left = LEFT + 20
 	_hint.offset_right = -RIGHT - 20
@@ -79,6 +79,27 @@ func _ready() -> void:
 	_carry.size = Vector2(170, 170)
 	_carry.visible = false
 	add_child(_carry)
+
+
+## 3D 画面两边的整条侧栏，返回往里放东西的那一列。
+static func _side_box(page: Control, side: Side, wide: float) -> VBoxContainer:
+	var box := UiTouchable.new()
+	page.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE if side == SIDE_LEFT else Control.PRESET_RIGHT_WIDE)
+	box.offset_left = 0.0 if side == SIDE_LEFT else -wide
+	box.offset_right = wide if side == SIDE_LEFT else 0.0
+	var plate := Plate.make(Color(UiTheme.INK, 0.72), Color(UiTheme.INK, 0.72)).with_edge(UiTheme.BORDER, SIDE_RIGHT if side == SIDE_LEFT else SIDE_LEFT, 2.0).pad(26, 20)
+	box.add_theme_stylebox_override("panel", plate)
+	return Page._column(box, 0, 10)
+
+
+## 直接压在 3D 画面上的一行字。
+static func _over_view(label: Label, font_size: int, ink: Color) -> void:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", ink)
+	UiTheme.halo(label)
 
 
 func show_bag(tiles: Array[TileGrid.Tile], chosen: String) -> void:

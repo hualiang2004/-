@@ -17,8 +17,12 @@ var enabled := true
 var color := UiTheme.TEXT
 ## 品质色，格子的底和下边那条线用它。
 var rarity := UiTheme.LINE.darkened(0.35)
-## 左上角的黄色小牌，例如“手上”“穿着”。
+## 左上角的小牌，例如“可摆”“炮台”。
 var tag := ""
+## 正拿着、穿着，格子是蓝底。
+var held := false
+## 正在做的做到几成，格子底边画一条绿的。小于 0 就不画。
+var fill := -1.0
 
 
 static func make(item_id: String, item_title: String, item_category := "", item_badge := "") -> UiItem:

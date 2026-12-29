@@ -1943,7 +1943,7 @@ func _open_title() -> void:
 		_save_settings()
 		_open_title()])
 	options.append(["调按键", hud.open_keys.bind(_open_title)])
-	hud.show_title("公路求生", "丧尸爆发第二天，你在家里醒来。砍树，捡废铁，拼出第一辆车。\n再一点点把它变成会跑的工坊和家。", options)
+	hud.show_title(state, "公路求生", "丧尸爆发第二天，你在家里醒来。\n砍树，捡废铁，拼出第一辆车，把它变成会跑的家。", options)
 
 
 func _close_title() -> void:

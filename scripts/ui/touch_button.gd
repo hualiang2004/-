@@ -1,7 +1,7 @@
 @tool
 class_name TouchButton
 extends UiTouchable
-## 按钮。样子由 shape 决定，不写时自己挑：有图标的是圆键，只有字的是切角横条。
+## 按钮。样子由 shape 决定，不写时自己挑：有图标的是圆键，只有字的是横条。
 ## 按下就触发 pressed；要按住的（攻击、油门）用 held_changed 或 is_held()。
 
 signal pressed
@@ -11,11 +11,12 @@ enum Look { NORMAL, PRIMARY, GOOD, DANGER }
 enum Shape {
 	AUTO,
 	ROUND, ## 主画面右下的圆键
-	BAR, ## 切角横条，主按钮是路牌黄
+	BAR, ## 横条，主按钮底亮一点，外面一圈亮白细框
 	SLOT, ## 装东西的格子
-	CHIP, ## 分类标签，选中时白底
-	SIDE, ## 整页左侧的大分类，选中时黄底
-	NAV, ## 整页顶上的分页，选中时下面一条黄线
+	CHIP, ## 分类标签，只有字，选中时下面一条亮线
+	SIDE, ## 整页左侧的大分类，选中时左边一条亮线
+	NAV, ## 整页顶上的页名，只有字，选中的又大又亮
+	KIND, ## 图标排成一排的分类，选中的亮起来，上面写名字
 	BARE, ## 只有图标和字，主画面右上角的菜单
 	PROMPT, ## 走近东西时的提示，左边一条黄线
 }
@@ -172,29 +173,32 @@ func _refresh() -> void:
 		Shape.SLOT:
 			style = UiTheme.cell(rim, active)
 		Shape.CHIP:
-			style = CutBox.make(Color("eaf6fc"), Color("eaf6fc")) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
-			ink = Color("0c2b42") if active else Color("cfe2ee")
+			style = Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(UiTheme.LIT, SIDE_BOTTOM, 4.0) if active else Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(Color(UiTheme.LINE, 0.28), SIDE_BOTTOM, 2.0)
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.75)
 		Shape.SIDE:
-			style = CutBox.make(UiTheme.ACCENT, UiTheme.ACCENT_DEEP, 0.0, CutBox.Flow.RIGHT) if active else CutBox.make(UiTheme.GLASS, UiTheme.GLASS)
-			ink = UiTheme.ON_ACCENT if active else Color("cfe2ee")
-		Shape.NAV:
-			style = CutBox.make(Color(UiTheme.ACCENT, 0.0), Color(UiTheme.ACCENT, 0.26 if active else 0.0))
-			if active:
-				style.with_edge(UiTheme.ACCENT, SIDE_BOTTOM, 8.0)
+			style = Plate.make(Color(UiTheme.LINE, 0.24), Color(UiTheme.LINE, 0.04), Plate.Flow.RIGHT).with_edge(UiTheme.LIT, SIDE_LEFT, 5.0) if active else Plate.make(UiTheme.GLASS, Color(UiTheme.GLASS, 0.2), Plate.Flow.RIGHT)
 			ink = UiTheme.TEXT if active else UiTheme.DIM
+		Shape.NAV:
+			style = StyleBoxEmpty.new()
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.8)
+		Shape.KIND:
+			style = Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(UiTheme.LIT if active else Color(UiTheme.LINE, 0.28), SIDE_BOTTOM, 4.0 if active else 2.0)
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.68)
 		Shape.BARE:
 			style = StyleBoxEmpty.new()
 		Shape.PROMPT:
-			style = CutBox.make(Color(UiTheme.INK, 0.88), Color(UiTheme.INK, 0.62), 18.0, CutBox.Flow.RIGHT).with_edge(UiTheme.ACCENT, SIDE_LEFT, 8.0)
+			style = Plate.make(Color(UiTheme.INK, 0.74), Color(UiTheme.INK, 0.5), Plate.Flow.RIGHT).with_edge(UiTheme.ACCENT, SIDE_LEFT, 5.0)
 		_:
 			style = _bar(primary)
 			if primary:
-				ink = UiTheme.ON_ACCENT
+				ink = UiTheme.LIT
 	if tint.a > 0.0:
 		ink = tint
 	if _finger >= 0:
 		_press_down(style)
 	style.set_content_margin_all(6)
+	if kind == Shape.KIND:
+		style.content_margin_top = 34
 	if kind == Shape.PROMPT:
 		style.content_margin_left = 24
 		# 右边留出“按住”那块小牌的位置。
@@ -208,10 +212,10 @@ func _refresh() -> void:
 	_mark.glyph = glyph
 	_mark.visible = icon == null and glyph != ""
 	_mark.custom_minimum_size = Vector2.ONE * icon_size
-	_mark.color = UiTheme.ACCENT if kind == Shape.NAV and active else ink
+	_mark.color = ink
 	_mark.shadow = kind == Shape.BARE
 	_label.text = text
-	_label.visible = text != ""
+	_label.visible = text != "" and kind != Shape.KIND
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_color_override("font_color", ink)
 	_label.add_theme_constant_override("outline_size", 7 if kind == Shape.BARE else 0)
@@ -222,32 +226,30 @@ func _refresh() -> void:
 
 func _ring(primary: bool) -> StyleBoxFlat:
 	var ring := StyleBoxFlat.new()
-	ring.bg_color = Color("2a2210", 0.84) if primary else Color(UiTheme.INK, 0.74)
-	ring.border_color = UiTheme.ACCENT if primary or active else Color(1, 1, 1, 0.55)
-	ring.set_border_width_all(5 if primary else (4 if active else 3))
+	ring.bg_color = Color(UiTheme.CELL, 0.78) if primary else Color(UiTheme.INK, 0.6)
+	ring.border_color = UiTheme.LIT if primary or active else Color(UiTheme.LINE, 0.5)
+	ring.set_border_width_all(4 if primary else (3 if active else 2))
 	ring.set_corner_radius_all(roundi(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5))
 	ring.corner_detail = 16
 	if primary:
-		ring.shadow_color = Color(UiTheme.ACCENT, 0.2)
+		ring.shadow_color = Color(UiTheme.LIT, 0.16)
 		ring.shadow_size = 10
 	return ring
 
 
-func _bar(primary: bool) -> CutBox:
+func _bar(primary: bool) -> Plate:
 	if primary:
-		var plate := CutBox.make(Color("ffd75c"), UiTheme.ACCENT_DEEP).with_line(Color("fff3c4"), 4.0)
-		plate.striped = true
-		return plate
-	var rim := Color(UiTheme.LINE, 0.66)
+		return Plate.make(Color(UiTheme.CELL_LIT, 0.72), Color(UiTheme.CELL, 0.72)).with_line(UiTheme.LIT, 3.0)
+	var rim := Color(UiTheme.LINE, 0.5)
 	if look == Look.DANGER:
-		rim = Color(UiTheme.DANGER, 0.7)
+		rim = Color(UiTheme.LINE, 0.36)
 	elif look == Look.GOOD or active:
 		rim = UiTheme.GOOD if look == Look.GOOD else UiTheme.ACCENT
-	return CutBox.make(Color("0d2c44", 0.9), Color("0d2c44", 0.9)).with_line(rim)
+	return Plate.make(UiTheme.PANEL, UiTheme.PANEL).with_line(rim, 2.0)
 
 
 func _press_down(style: StyleBox) -> void:
-	if style is CutBox:
+	if style is Plate:
 		style.from = style.from.lerp(Color(1, 1, 1, maxf(style.from.a, 0.3)), 0.35)
 		style.to = style.to.lerp(Color(1, 1, 1, maxf(style.to.a, 0.3)), 0.35)
 	elif style is StyleBoxFlat:
@@ -255,12 +257,16 @@ func _press_down(style: StyleBox) -> void:
 
 
 func _draw() -> void:
+	var kind := _kind()
+	if kind == Shape.KIND and active:
+		UiTheme.draw_text(self, Vector2(-60, 26), text, font_size, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x + 120.0)
 	if badge == "":
 		return
-	var kind := _kind()
 	if badge == "!":
-		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.NAV else size.y * 0.24)
-		if kind == Shape.SIDE:
+		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.KIND else 46.0)
+		if kind == Shape.NAV:
+			middle = Vector2(size.x * 0.5 + UiTheme.text_width(self, text, font_size) * 0.5 + 14.0, size.y * 0.3)
+		elif kind == Shape.SIDE:
 			middle = Vector2(size.x - 20.0, 20.0)
 		draw_colored_polygon(_diamond(middle, 15.0), UiTheme.INK)
 		draw_colored_polygon(_diamond(middle, 10.0), UiTheme.ACCENT)
@@ -268,7 +274,7 @@ func _draw() -> void:
 	var font_size_small := 26
 	var wide := UiTheme.text_width(self, badge, font_size_small)
 	if kind in [Shape.SLOT, Shape.CHIP]:
-		UiTheme.draw_text(self, Vector2(size.x - wide - 8.0, size.y - 10.0), badge, 28, UiTheme.TEXT)
+		UiTheme.draw_count(self, size - Vector2(4, 6), badge)
 		return
 	if kind == Shape.PROMPT:
 		var tag := Rect2(size.x - wide - 44.0, (size.y - 44.0) * 0.5, wide + 24.0, 44.0)

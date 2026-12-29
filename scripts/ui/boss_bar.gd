@@ -122,7 +122,7 @@ func _draw_glow() -> void:
 
 
 func _draw_bar() -> void:
-	# 金边：外面一圈深的，里面一圈亮的，再是深蓝底。
+	# 金边：外面一圈深的，里面一圈亮的，再是深色底。
 	draw_colored_polygon(UiTheme.slab(_BAR.grow(9.0), _LEAN + 4.0), Color(UiTheme.INK, 0.86))
 	var edge := UiTheme.slab(_BAR.grow(7.0), _LEAN + 3.0)
 	draw_polygon(edge, PackedColorArray([_BRIGHT, _BRIGHT, _BRIGHT, _BRIGHT] if exposed else [_GOLD, _GOLD, _GOLD_DEEP, _GOLD_DEEP]))

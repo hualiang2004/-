@@ -1,10 +1,8 @@
 class_name ForgePanel
-extends Control
-## 合成武器的界面：左边是拆来的部件，中间是刚出炉或者正在看的武器，下面一排是炉子，
-## 右边是武器架。只负责显示和转发点击。中间空着，手指归 3D 那边转着看。
+extends Page
+## 合成武器，排法和背包一样：左上两类是部件和武器，大格子左右翻页，最底下和背包快捷栏同一处是炉子和合成键；
+## 右边转着正在看的那把武器，脚边是它的说明，强化、装炮台、拆掉都在那里。只负责显示和转发点击。
 
-signal closed
-signal weapon_chosen(index: int)
 signal slot_pressed(index: int)
 signal forge_pressed
 signal clear_pressed
@@ -14,157 +12,121 @@ signal turret_pressed
 signal scrap_pressed
 signal gift_pressed
 
-const LEFT := 660.0
-const RIGHT := 480.0
-const BOTTOM := 380.0
+const _KINDS: Array[Array] = [["part", "部件", "part"], ["weapon", "武器", "weapon"]]
+## 炉子一格多大，八格和合成键一起和上面的格子一样宽。
+const _SLOT := Vector2(84, 96)
+const _GAP := 8.0
+## 说明的字排多宽。
+const _WIDE := 880.0
 
-const _SLOT_SIZE := 100.0
+var grid := PageGrid.new()
+var view := BenchView.new()
 
-var grid := TileGrid.new(Vector2(140, 168), true)
-
-var _done: TouchButton
+var _stage_card := CardStage.new(_WIDE)
+var _chips: Dictionary[String, TouchButton] = {}
 var _empty: Label
-var _title := Label.new()
-var _perks := Label.new()
-var _summary := Label.new()
-var _hint := Label.new()
-var _crystals := Control.new()
-var _hero: Hero
-var _weapons: Array[TouchButton] = []
+var _hint: Label
 var _slots: Array[TouchButton] = []
 var _buttons: Dictionary[String, TouchButton] = {}
+var _parts: Array[TileGrid.Tile] = []
+var _weapons: Array[TileGrid.Tile] = []
+## 说明卡上每个键是做什么的，和按钮一一对应。
+var _offers: Array[String] = []
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visible = false
-	var left := side_box(self, SIDE_LEFT, LEFT)
-	Page._text(left, 50, UiTheme.TEXT, "合成武器")
-	Page._text(left, 27, UiTheme.DIM, "点部件丢进炉子。放得越多，越容易出好品质。")
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	super()
+	can_forge = true
+	var row := _columns(24)
+	var left := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
+	left.add_child(_kind_row(_KINDS, _chips, func(kind: String) -> void: grid.open_kind(kind), "放得越多，越容易出好品质"))
+	left.add_child(_space(18))
 	left.add_child(grid)
-	_empty = Page._text(grid, 32, UiTheme.DIM, "包里没有部件了。\n去外面拆东西，马桶、柜子、汽车都行。")
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.titled = true
+	grid.turned.connect(func(_kind: String) -> void: _name_chips())
+	_empty = _text(grid, 34, UiTheme.DIM)
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint = _text(left, 27, UiTheme.TEXT)
+	_hint.custom_minimum_size = Vector2(PageGrid.WIDE, 42)
+	_hint.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	left.add_child(_build_stove())
 
-	var right := side_box(self, SIDE_RIGHT, RIGHT)
-	var head := HBoxContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(head)
-	Page._text(head, 40, UiTheme.TEXT, "武器架").size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_done = Page._button(head, "完成", Vector2(170, 84), 36)
-	_done.pressed.connect(closed.emit)
-	for i in GameState.MAX_WEAPONS:
-		var row := Page._button(right, "", Vector2(0, 58), 28, TouchButton.Shape.SIDE)
-		row.pressed.connect(weapon_chosen.emit.bind(i))
-		_weapons.append(row)
-	var gap := Control.new()
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(gap)
-	_crystals.custom_minimum_size.y = 48
-	_crystals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crystals.draw.connect(_draw_crystals)
-	right.add_child(_crystals)
-	_add("strengthen", "", right, Vector2(0, 82), strengthen_pressed, 34)
-	var pair := HBoxContainer.new()
-	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pair.add_theme_constant_override("separation", 10)
-	right.add_child(pair)
-	_add("equip", "拿在手上", pair, Vector2(0, 84), equip_pressed, 34, TouchButton.Look.PRIMARY)
-	_add("scrap", "拆掉", pair, Vector2(0, 84), scrap_pressed, 34, TouchButton.Look.DANGER)
-	for id: String in ["equip", "scrap"]:
-		_buttons[id].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_add("turret", "装到炮台", right, Vector2(0, 74), turret_pressed, 32)
+	var right := _column(row, 0, 0, true)
+	right.add_child(_stage_card)
+	_stage_card.stand(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_stage_card.risen.connect(func(at: float) -> void: view.offset_bottom = maxf(120.0, at - 6.0))
+	_stage_card.card.action_pressed.connect(func(index: int) -> void:
+		if index < _offers.size():
+			{"equip": equip_pressed, "strengthen": strengthen_pressed, "turret": turret_pressed, "scrap": scrap_pressed}[_offers[index]].emit())
 	if Playtest.is_on():
-		_add("gift", "测试加料", right, Vector2(0, 60), gift_pressed, 26)
+		_buttons["gift"] = _button(_stage_card, "测试加料", Vector2(180, 64), 28)
+		_buttons["gift"].pressed.connect(gift_pressed.emit)
 
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(column)
-	column.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	column.offset_left = LEFT + 20
-	column.offset_right = -RIGHT - 20
-	column.offset_top = 24
-	for row: Array in [[_title, 60, UiTheme.TEXT], [_perks, 30, Color("ffe3a0")], [_summary, 28, UiTheme.TEXT]]:
-		column.add_child(row[0])
-		over_view(row[0], row[1], row[2])
-	add_child(_hint)
-	over_view(_hint, 32, UiTheme.TEXT)
-	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint.offset_left = LEFT + 20
-	_hint.offset_right = -RIGHT - 20
-	_hint.offset_top = -390
-	_hint.offset_bottom = -290
-	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 
-	# 炉子居中排在左右两栏之间。
-	var middle := VBoxContainer.new()
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	middle.add_theme_constant_override("separation", 16)
-	add_child(middle)
-	middle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	middle.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	middle.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	middle.offset_left = (LEFT - RIGHT) * 0.5
-	middle.offset_right = middle.offset_left
-	middle.offset_bottom = -30
-	var stove := GridContainer.new()
+## 炉子八格，后面是“清空”和合成键。
+func _build_stove() -> Control:
+	var stove := HBoxContainer.new()
 	stove.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stove.columns = Weapon.LIMIT
-	stove.add_theme_constant_override("h_separation", 6)
-	stove.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	middle.add_child(stove)
+	stove.add_theme_constant_override("separation", roundi(_GAP))
+	stove.custom_minimum_size.x = PageGrid.WIDE
+	stove.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for i in Weapon.LIMIT:
-		var slot := Page._button(stove, "", Vector2.ONE * _SLOT_SIZE, 24, TouchButton.Shape.SLOT)
-		slot.icon_size = 82
+		var slot := _button(stove, "", _SLOT, 24, TouchButton.Shape.SLOT)
+		slot.icon_size = 72
 		slot.pressed.connect(slot_pressed.emit.bind(i))
 		_slots.append(slot)
-	var fire := HBoxContainer.new()
-	fire.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fire.alignment = BoxContainer.ALIGNMENT_CENTER
-	fire.add_theme_constant_override("separation", 16)
-	middle.add_child(fire)
-	_add("forge", "随机合成", fire, Vector2(460, 118), forge_pressed, 46, TouchButton.Look.PRIMARY)
-	_add("clear", "全拿出来", fire, Vector2(180, 118), clear_pressed, 32)
+	_buttons["clear"] = _button(stove, "清空", Vector2(84, _SLOT.y), 30)
+	_buttons["clear"].pressed.connect(clear_pressed.emit)
+	_buttons["forge"] = _button(stove, "合成", Vector2(0, _SLOT.y), 40, TouchButton.Shape.BAR, TouchButton.Look.PRIMARY)
+	_buttons["forge"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_buttons["forge"].pressed.connect(forge_pressed.emit)
+	return stove
 
 
-## 3D 画面两边的整条侧栏，合成和焊接共用。返回往里放东西的那一列。
-static func side_box(page: Control, side: Side, wide: float) -> VBoxContainer:
-	var box := UiTouchable.new()
-	page.add_child(box)
-	box.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE if side == SIDE_LEFT else Control.PRESET_RIGHT_WIDE)
-	box.offset_left = 0.0 if side == SIDE_LEFT else -wide
-	box.offset_right = wide if side == SIDE_LEFT else 0.0
-	var plate := CutBox.make(Color("0d2f49", 0.93), Color(UiTheme.INK, 0.9)).with_edge(UiTheme.BORDER, SIDE_RIGHT if side == SIDE_LEFT else SIDE_LEFT, 3.0).pad(26, 20)
-	box.add_theme_stylebox_override("panel", plate)
-	return Page._column(box, 0, 10)
+func open(state: GameState) -> void:
+	visible = true
+	view.reset()
+	show_nav("weapon")
+	show_life(state)
+	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
+	set_nav_mark("tree", TechPanel.has_news(state))
+	grid.first_page()
 
 
-## 直接压在 3D 画面上的一行字。
-static func over_view(label: Label, font_size: int, ink: Color) -> void:
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", ink)
-	UiTheme.halo(label)
+# ---- 显示 ----
+
+## 左边两类格子。chosen 是正在看的第几把。
+func show_tiles(parts: Array[TileGrid.Tile], weapons: Array[TileGrid.Tile], chosen: int) -> void:
+	_parts = parts
+	_weapons = weapons
+	grid.show_groups([["part", parts, 0], ["weapon", weapons, GameState.MAX_WEAPONS]], "weapon:%d" % chosen)
+	_name_chips()
 
 
-func show_bag(tiles: Array[TileGrid.Tile]) -> void:
-	_empty.visible = tiles.is_empty()
-	grid.show_tiles(tiles, "")
+func _name_chips() -> void:
+	for id in _chips:
+		_chips[id].active = id == grid.kind()
+	_chips["part"].text = "部件" + (grid.page_note() if grid.kind() == "part" else "")
+	_chips["weapon"].text = "武器 %d/%d" % [_weapons.size(), GameState.MAX_WEAPONS]
+	_empty.visible = grid.kind() == "part" and _parts.is_empty()
+	_empty.text = "包里没有部件了。\n去外面拆东西，马桶、柜子、汽车都行。"
 
 
 ## 炉子里放了什么。problem 是现在不能合成的原因。
 func show_furnace(ids: Array[String], problem: String, owned: int) -> void:
 	for i in _slots.size():
 		_slots[i].icon = Icons.icon("part:" + ids[i]) if i < ids.size() else null
-	_buttons["forge"].text = "随机合成" if not ids.is_empty() else "随便抓几件合成"
-	_can_forge(problem == "")
+		_slots[i].fade = 1.0 if i < ids.size() else 0.7
+	_buttons["forge"].text = "合成" if not ids.is_empty() else "随便合一把"
 	_buttons["clear"].visible = not ids.is_empty()
+	_can_forge(problem == "")
 	if problem != "":
 		show_hint(problem)
 	elif ids.is_empty():
-		show_hint("包里有 %d 件部件。出什么武器、什么品质，全看运气" % owned)
+		show_hint("点部件丢进炉子，或者随便抓几件。包里有 %d 件" % owned)
 	else:
 		show_hint("放了 %d 件，点格子能拿出来" % ids.size())
 
@@ -174,75 +136,72 @@ func _can_forge(on: bool) -> void:
 	_buttons["forge"].look = TouchButton.Look.PRIMARY if on else TouchButton.Look.NORMAL
 
 
-## 转着换样子的时候，名字和按钮先不让看。
+## 转着换样子的时候，名字和数值先不让看。
 func show_rolling(on: bool) -> void:
+	view.rolling = on
 	if on:
-		_title.text = "？？？"
-		_title.modulate = Color.WHITE
-		_perks.text = ""
-		_summary.text = ""
+		var card := _stage_card.card
+		card.show_head("", "？？？", "")
+		card.show_rows([])
+		card.show_needs("", [])
+		card.show_text("")
+		_stage_card.refit(true)
 		show_hint("")
 	_can_forge(not on)
 
 
-func show_weapons(names: Array[String], colors: Array[Color], current: int) -> void:
-	for i in _weapons.size():
-		_weapons[i].visible = i < names.size()
-		if i < names.size():
-			_weapons[i].text = names[i]
-			_weapons[i].active = i == current
-			_weapons[i].tint = Color.TRANSPARENT if i == current else colors[i]
-
-
-func show_weapon(weapon: Weapon, in_hand: bool, turret_text: String, strengthen_text: String, can_strengthen: bool) -> void:
-	_title.text = weapon.full_title() if weapon != null else "还没有武器"
-	_title.modulate = weapon.color() if weapon != null else Color.WHITE
-	_perks.text = weapon.perk_text() if weapon != null else ""
-	_perks.visible = _perks.text != ""
-	_summary.text = "%s。\n%s" % [weapon.info()["note"], weapon.summary()] if weapon != null else ""
-	_rename("equip", "" if weapon == null else ("在手上" if in_hand else "拿在手上"))
-	_buttons["equip"].look = TouchButton.Look.NORMAL if in_hand else TouchButton.Look.PRIMARY
-	_rename("scrap", "" if weapon == null else "拆掉")
-	_rename("turret", turret_text)
-	_rename("strengthen", strengthen_text)
-	_buttons["strengthen"].tint = Color.TRANSPARENT if can_strengthen else Color(UiTheme.DIM, 0.6)
-
-
-func show_crystals(hero: Hero) -> void:
-	_hero = hero
-	_crystals.queue_redraw()
+## 正在看的那把，数值和手上那把比。turret 是炮台键上写什么，空的就没有这个键。
+func show_weapon(state: GameState, index: int, turret: String) -> void:
+	var weapon: Weapon = state.weapons[index] if index < state.weapons.size() else null
+	var in_hand := index == state.equipped and state.tool == ""
+	var card := _stage_card.card
+	card.clear()
+	_offers.clear()
+	if weapon == null:
+		card.show_head("", "还没有武器", "丢几件部件进炉子，出什么全看运气。")
+		_stage_card.refit(true)
+		return
+	var price := weapon.upgrade_cost()
+	var cost: Array = ["强化", "到顶了"]
+	if not price.is_empty():
+		var have: int = state.hero.crystals[price[0]]
+		cost = ["强化用" + str(Hero.CRYSTALS[price[0]]["name"]), "%d/%d" % [have, price[1]], ["不够", UiTheme.BAD_TEXT] if have < price[1] else ""]
+	GearCard.show_weapon(card, weapon, state.own_weapon(), [cost])
+	var actions: Array = [["正拿在手上" if in_hand else "拿在手上", TouchButton.Look.PRIMARY, not in_hand]]
+	_offers.append("equip")
+	if not price.is_empty():
+		actions.append(["强化", TouchButton.Look.NORMAL, state.strengthen_problem(index) == ""])
+		_offers.append("strengthen")
+	if turret != "":
+		actions.append([turret, TouchButton.Look.NORMAL, true])
+		_offers.append("turret")
+	actions.append(["拆成部件", TouchButton.Look.DANGER, true])
+	_offers.append("scrap")
+	card.set_actions(actions)
+	_stage_card.refit(true)
 
 
 func show_hint(text: String) -> void:
 	_hint.text = text
 
 
+# ---- 按钮，测试也用 ----
+
+## forge、clear、gift，或者说明卡上的 equip、strengthen、turret、scrap。没有这个键返回 null。
 func button(id: String) -> TouchButton:
-	return _buttons[id]
+	if _buttons.has(id):
+		return _buttons[id]
+	return _stage_card.card.action(_offers.find(id)) if id in _offers else null
 
 
 func slot_button(index: int) -> TouchButton:
 	return _slots[index]
 
 
-func weapon_button(index: int) -> TouchButton:
-	return _weapons[index]
+## 翻到武器那一类，返回第几把的格子。
+func weapon_button(index: int) -> Control:
+	return grid.button("weapon:%d" % index)
 
 
-func _rename(id: String, text: String) -> void:
-	_buttons[id].text = text
-	_buttons[id].visible = text != ""
-
-
-func _add(id: String, text: String, parent: Control, space: Vector2, pressed: Signal, font: int, look := TouchButton.Look.NORMAL) -> void:
-	_buttons[id] = Page._button(parent, text, space, font, TouchButton.Shape.BAR, look)
-	_buttons[id].pressed.connect(pressed.emit)
-
-
-func _draw_crystals() -> void:
-	if _hero == null:
-		return
-	var step := _crystals.size.x / Hero.TIERS.size()
-	for i in Hero.TIERS.size():
-		_crystals.draw_texture_rect(Icons.icon("crystal:" + Hero.TIERS[i]), Rect2(i * step, 0, 46, 46), false)
-		UiTheme.draw_text(_crystals, Vector2(i * step + 48, 34), str(_hero.crystals[Hero.TIERS[i]]), 30, UiTheme.TEXT)
+func title() -> String:
+	return _stage_card.card.title()
