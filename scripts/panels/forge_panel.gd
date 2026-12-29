@@ -135,7 +135,7 @@ static func side_box(page: Control, side: Side, wide: float) -> VBoxContainer:
 	box.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE if side == SIDE_LEFT else Control.PRESET_RIGHT_WIDE)
 	box.offset_left = 0.0 if side == SIDE_LEFT else -wide
 	box.offset_right = wide if side == SIDE_LEFT else 0.0
-	var plate := CutBox.make(Color("0d2f49", 0.93), Color(UiTheme.INK, 0.9)).with_edge(UiTheme.BORDER, SIDE_RIGHT if side == SIDE_LEFT else SIDE_LEFT, 3.0).pad(26, 20)
+	var plate := CutBox.make(Color(UiTheme.CELL_DARK, 0.94), Color(UiTheme.INK, 0.9)).with_edge(UiTheme.BORDER, SIDE_RIGHT if side == SIDE_LEFT else SIDE_LEFT, 3.0).pad(26, 20)
 	box.add_theme_stylebox_override("panel", plate)
 	return Page._column(box, 0, 10)
 
