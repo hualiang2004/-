@@ -216,6 +216,7 @@ static func _fits(id: String, kind: String) -> bool:
 
 func refresh() -> void:
 	show_nav("tree")
+	show_life(_state)
 	set_nav_mark("hero", _state.lit.has("train") and _state.hero.can_upgrade_any())
 	var news: Array[bool] = [_hero_news(_state), _car_news(_state), _shop_news(_state)]
 	for i in _sides.size():

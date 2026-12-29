@@ -66,10 +66,10 @@ func _frame() -> void:
 	_camera.position = Vector3(0, tall * 0.47, tall / _FILL * 0.5 / tan(deg_to_rad(_camera.fov * 0.5)))
 
 
-## 脚下的圆台。
+## 脚下一小片影子。
 func _draw() -> void:
 	var tall := minf(size.y, size.x * _SPACE.y / _SPACE.x)
-	draw_set_transform(size * 0.5 + Vector2(0, tall * 0.42), 0.0, Vector2(1.0, 0.24))
-	draw_circle(Vector2.ZERO, tall * 0.24, Color(UiTheme.INK, 0.3), true, -1.0, true)
-	draw_arc(Vector2.ZERO, tall * 0.24, 0.0, TAU, 72, Color(UiTheme.LINE, 0.25), 2.0, true)
+	draw_set_transform(size * 0.5 + Vector2(0, tall * 0.42), 0.0, Vector2(1.0, 0.22))
+	for i in 3:
+		draw_circle(Vector2.ZERO, tall * (0.12 + i * 0.035), Color(UiTheme.INK, 0.2), true, -1.0, true)
 	draw_set_transform(Vector2.ZERO)

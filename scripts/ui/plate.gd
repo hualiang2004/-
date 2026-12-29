@@ -19,6 +19,8 @@ enum Flow { DOWN, RIGHT }
 @export var selected := false
 ## 四个角里面的小折线，说明卡和面板用。
 @export var ticks := Color.TRANSPARENT
+## 上下两条细线。
+@export var rules := Color.TRANSPARENT
 
 static var _glow: StyleBoxFlat
 
@@ -41,6 +43,12 @@ func with_edge(color: Color, side: Side, width: float) -> Plate:
 func with_line(color: Color, width := 3.0) -> Plate:
 	line = color
 	line_width = width
+	return self
+
+
+## 上下各一条细线，左右敞着。
+func with_rules(color: Color) -> Plate:
+	rules = color
 	return self
 
 
@@ -73,6 +81,9 @@ func _draw(canvas: RID, area: Rect2) -> void:
 		RenderingServer.canvas_item_add_polygon(canvas, shape, inks)
 	if ticks.a > 0.0:
 		_draw_ticks(canvas, area.grow(-9.0))
+	if rules.a > 0.0:
+		RenderingServer.canvas_item_add_rect(canvas, Rect2(area.position, Vector2(area.size.x, 2)), rules)
+		RenderingServer.canvas_item_add_rect(canvas, Rect2(area.position.x, area.end.y - 2.0, area.size.x, 2), rules)
 	if edge_width > 0.0 and edge.a > 0.0:
 		_draw_edge(canvas, area)
 	if line.a > 0.0:

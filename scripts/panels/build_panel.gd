@@ -22,6 +22,7 @@ class Offer extends BuildHUD.Detail:
 
 
 const TABS: Array[String] = ["生存", "储能", "防御", "储物", "车体", "墙地", "装饰", "机器", "补给"]
+const _TAB_GLYPHS: Array[String] = ["hunger", "power", "gun", "box", "car", "home", "decorate", "factory", "medkit"]
 ## 右侧卡片和底部选择栏占多大，镜头要把车让开。
 const RIGHT := BuildHUD.RIGHT
 const BOTTOM := BuildHUD.BOTTOM
@@ -45,7 +46,7 @@ func _init(hud: BuildHUD) -> void:
 	_hud = hud
 	var tabs: Array[Array] = []
 	for i in TABS.size():
-		tabs.append([str(i), TABS[i]])
+		tabs.append([str(i), TABS[i], _TAB_GLYPHS[i]])
 	hud.set_categories(tabs)
 	hud.category_selected.connect(func(id: String) -> void: tab_chosen.emit(int(id)))
 	hud.furniture_selected.connect(_on_item)

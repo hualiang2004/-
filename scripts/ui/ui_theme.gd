@@ -10,7 +10,7 @@ const PANEL := Color(INK, 0.58)
 const GLASS := Color(INK, 0.42)
 const LINE := Color("ece5d0")
 const BORDER := Color(LINE, 0.28)
-## 暖黄。只给主按钮、主线任务和提醒用。
+## 暖黄。只给主线任务、进度和提醒用，按钮不用。
 const ACCENT := Color("f3cf73")
 const ACCENT_DEEP := Color("eec163")
 ## 选中的框、当前那一页的线，比字更亮的暖白。
@@ -63,9 +63,14 @@ static func cell(ink: Color, picked := false, held := false) -> Plate:
 	return box
 
 
+## 空着的格子，装得下多少一眼看得出。
+static func blank_cell() -> Plate:
+	return Plate.make(Color(INK, 0.22), Color(INK, 0.22)).with_line(Color(LINE, 0.13), 2.0)
+
+
 ## 右边的说明卡：上边一道品质色，从淡淡的品质色渐变到深色。
 static func card(ink: Color) -> Plate:
-	return Plate.make(Color(INK.lerp(ink, 0.12), 0.66), Color(INK, 0.6)).with_edge(Color(ink.lightened(0.15), 0.9), SIDE_TOP, 3.0).with_ticks(Color(LINE, 0.45)).pad(28, 20)
+	return Plate.make(Color(INK.lerp(ink, 0.08), 0.6), Color(INK, 0.6)).with_rules(Color(LINE, 0.38)).pad(28, 20)
 
 
 ## 压在画面上的字，先画一层深色边。
@@ -144,7 +149,7 @@ static func fade_box() -> StyleBoxTexture:
 	style.expand_margin_right = 300
 	style.expand_margin_bottom = 80
 	# 淡出的那一段放在上面，第一行字已经在暗处。
-	style.expand_margin_top = 56
+	style.expand_margin_top = 72
 	style.set_content_margin_all(8)
 	return style
 

@@ -11,11 +11,11 @@ enum Look { NORMAL, PRIMARY, GOOD, DANGER }
 enum Shape {
 	AUTO,
 	ROUND, ## 主画面右下的圆键
-	BAR, ## 横条，主按钮是黄的
+	BAR, ## 横条，主按钮底亮一点，外面一圈亮白细框
 	SLOT, ## 装东西的格子
 	CHIP, ## 分类标签，只有字，选中时下面一条亮线
 	SIDE, ## 整页左侧的大分类，选中时左边一条亮线
-	NAV, ## 整页顶上的分页，选中时下面一条亮线
+	NAV, ## 整页顶上的页名，只有字，选中的又大又亮
 	KIND, ## 图标排成一排的分类，选中的亮起来，上面写名字
 	BARE, ## 只有图标和字，主画面右上角的菜单
 	PROMPT, ## 走近东西时的提示，左边一条黄线
@@ -179,13 +179,11 @@ func _refresh() -> void:
 			style = Plate.make(Color(UiTheme.LINE, 0.24), Color(UiTheme.LINE, 0.04), Plate.Flow.RIGHT).with_edge(UiTheme.LIT, SIDE_LEFT, 5.0) if active else Plate.make(UiTheme.GLASS, Color(UiTheme.GLASS, 0.2), Plate.Flow.RIGHT)
 			ink = UiTheme.TEXT if active else UiTheme.DIM
 		Shape.NAV:
-			style = Plate.make(Color(UiTheme.LINE, 0.0), Color(UiTheme.LINE, 0.12 if active else 0.0))
-			if active:
-				style.with_edge(UiTheme.LIT, SIDE_BOTTOM, 4.0)
-			ink = UiTheme.TEXT if active else UiTheme.DIM
+			style = StyleBoxEmpty.new()
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.8)
 		Shape.KIND:
 			style = Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).with_edge(UiTheme.LIT if active else Color(UiTheme.LINE, 0.28), SIDE_BOTTOM, 4.0 if active else 2.0)
-			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.55)
+			ink = UiTheme.LIT if active else Color(UiTheme.DIM, 0.68)
 		Shape.BARE:
 			style = StyleBoxEmpty.new()
 		Shape.PROMPT:
@@ -193,7 +191,7 @@ func _refresh() -> void:
 		_:
 			style = _bar(primary)
 			if primary:
-				ink = UiTheme.ON_ACCENT
+				ink = UiTheme.LIT
 	if tint.a > 0.0:
 		ink = tint
 	if _finger >= 0:
@@ -214,7 +212,7 @@ func _refresh() -> void:
 	_mark.glyph = glyph
 	_mark.visible = icon == null and glyph != ""
 	_mark.custom_minimum_size = Vector2.ONE * icon_size
-	_mark.color = UiTheme.LIT if kind == Shape.NAV and active else ink
+	_mark.color = ink
 	_mark.shadow = kind == Shape.BARE
 	_label.text = text
 	_label.visible = text != "" and kind != Shape.KIND
@@ -228,20 +226,20 @@ func _refresh() -> void:
 
 func _ring(primary: bool) -> StyleBoxFlat:
 	var ring := StyleBoxFlat.new()
-	ring.bg_color = Color("2a2210", 0.84) if primary else Color(UiTheme.INK, 0.6)
-	ring.border_color = UiTheme.ACCENT if primary or active else Color(UiTheme.LINE, 0.55)
+	ring.bg_color = Color(UiTheme.CELL, 0.78) if primary else Color(UiTheme.INK, 0.6)
+	ring.border_color = UiTheme.LIT if primary or active else Color(UiTheme.LINE, 0.5)
 	ring.set_border_width_all(4 if primary else (3 if active else 2))
 	ring.set_corner_radius_all(roundi(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5))
 	ring.corner_detail = 16
 	if primary:
-		ring.shadow_color = Color(UiTheme.ACCENT, 0.2)
+		ring.shadow_color = Color(UiTheme.LIT, 0.16)
 		ring.shadow_size = 10
 	return ring
 
 
 func _bar(primary: bool) -> Plate:
 	if primary:
-		return Plate.make(UiTheme.ACCENT, UiTheme.ACCENT_DEEP).with_ticks(Color(UiTheme.ON_ACCENT, 0.45))
+		return Plate.make(Color(UiTheme.CELL_LIT, 0.72), Color(UiTheme.CELL, 0.72)).with_line(UiTheme.LIT, 3.0)
 	var rim := Color(UiTheme.LINE, 0.5)
 	if look == Look.DANGER:
 		rim = Color(UiTheme.DANGER, 0.7)
@@ -265,8 +263,10 @@ func _draw() -> void:
 	if badge == "":
 		return
 	if badge == "!":
-		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.NAV else size.y * 0.24)
-		if kind == Shape.SIDE:
+		var middle := Vector2(size.x * 0.5 + icon_size * 0.5, 14.0 if kind != Shape.KIND else 46.0)
+		if kind == Shape.NAV:
+			middle = Vector2(size.x * 0.5 + UiTheme.text_width(self, text, font_size) * 0.5 + 14.0, size.y * 0.3)
+		elif kind == Shape.SIDE:
 			middle = Vector2(size.x - 20.0, 20.0)
 		draw_colored_polygon(_diamond(middle, 15.0), UiTheme.INK)
 		draw_colored_polygon(_diamond(middle, 10.0), UiTheme.ACCENT)

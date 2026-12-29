@@ -4,7 +4,7 @@ extends PageFrame
 ## 点别的分页会发 nav_pressed，由 Hud 关掉这页、打开那页。
 
 const NAV: Array[Array] = [
-	["bag", "背包", "bag"], ["weapon", "合成", "craft"], ["tree", "成长", "grow"], ["hero", "属性", "hero"], ["map", "地图", "map"]]
+	["bag", "背包"], ["weapon", "合成"], ["tree", "成长"], ["hero", "属性"], ["map", "地图"]]
 
 ## 人在车里才能去合成炉，别的时候不显示那一页。
 var can_forge := false
@@ -14,6 +14,9 @@ var _stock_items: Array[Array] = []
 var _keys := TouchButton.new()
 ## [等级, 文字, 条满几成, 颜色]，空的就画材料。
 var _rank: Array = []
+## 左上角：等级、生命、饱食、感染。
+var _life := Control.new()
+var _life_of: GameState
 
 
 func _init() -> void:
@@ -22,13 +25,14 @@ func _init() -> void:
 	_stock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stock.draw.connect(_draw_stock)
 	corner.add_child(_stock)
+	_life.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_life.draw.connect(_draw_life)
+	_stage.add_child(_life)
 	# 去调按键的页面，和点分页一样由 Hud 切过去。
 	_keys.glyph = "adjust"
-	_keys.text = "按键"
-	_keys.font_size = 22
-	_keys.icon_size = 44
+	_keys.icon_size = 46
 	_keys.shape = TouchButton.Shape.BARE
-	_keys.custom_minimum_size = Vector2(96, HEAD)
+	_keys.custom_minimum_size = Vector2(72, HEAD)
 	_keys.pressed.connect(nav_pressed.emit.bind("keys"))
 	corner.add_child(_keys)
 
@@ -46,7 +50,7 @@ func show_nav(current: String) -> void:
 func show_stock(items: Array[Array]) -> void:
 	_stock_items = items
 	_rank = []
-	_stock.custom_minimum_size = Vector2(items.size() * 124.0, HEAD)
+	_stock.custom_minimum_size = Vector2(items.size() * 112.0, HEAD)
 	_stock.queue_redraw()
 
 
@@ -89,6 +93,29 @@ static func needs_of(state: GameState, info: Dictionary, paid := {}) -> Array:
 	return result
 
 
+## 左上角画人物的等级和三样数值。
+func show_life(state: GameState) -> void:
+	_life_of = state
+	_life.queue_redraw()
+
+
+func _draw_life() -> void:
+	if _life_of == null:
+		return
+	UiTheme.draw_nut(_life, Vector2(38, HEAD * 0.5), 36.0, str(_life_of.hero_level()))
+	var rows: Array[Array] = [
+		["hp", ceili(_life_of.health), _life_of.max_health()], ["hunger", ceili(_life_of.food), 100.0], ["infection", ceili(_life_of.infection), 100.0]]
+	for i in rows.size():
+		var x := 98.0 + i * 134.0
+		var ink := UiTheme.level_color(rows[i][1] / rows[i][2])
+		if i == 2:
+			ink = UiTheme.SICK.lightened(0.3) if rows[i][1] > 0 else UiTheme.DIM
+		elif i == 0:
+			ink = Color("ff5f55")
+		UiGlyph.paint(_life, rows[i][0], Rect2(x, HEAD * 0.5 - 20, 40, 40), ink)
+		UiTheme.draw_text(_life, Vector2(x + 50, HEAD * 0.5 + 12), str(rows[i][1]), 34, UiTheme.TEXT if i == 0 else ink)
+
+
 func _draw_stock() -> void:
 	if not _rank.is_empty():
 		UiTheme.draw_nut(_stock, Vector2(44, HEAD * 0.5), 42.0, str(_rank[0]))
@@ -96,10 +123,10 @@ func _draw_stock() -> void:
 		UiTheme.draw_bar(_stock, Rect2(102, 70, 320, 16), _rank[2], _rank[3])
 		return
 	for i in _stock_items.size():
-		var x := i * 124.0
+		var x := i * 112.0
 		if _stock_items[i][0] != null:
-			_stock.draw_texture_rect(_stock_items[i][0], Rect2(x, HEAD * 0.5 - 30, 60, 60), false)
-		UiTheme.draw_text(_stock, Vector2(x + 62, HEAD * 0.5 + 12), str(_stock_items[i][1]), 33, UiTheme.TEXT)
+			_stock.draw_texture_rect(_stock_items[i][0], Rect2(x, HEAD * 0.5 - 26, 52, 52), false)
+		UiTheme.draw_text(_stock, Vector2(x + 54, HEAD * 0.5 + 12), str(_stock_items[i][1]), 31, UiTheme.TEXT)
 
 
 func close() -> void:

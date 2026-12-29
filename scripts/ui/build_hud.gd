@@ -100,17 +100,24 @@ func _key_groups() -> Array[KeyGroup]:
 	return [KeyGroup.make("bar", "快捷栏", [bar], Vector2(0.5, 1.0)), KeyGroup.make("attack", "放下", [%Confirm, %PlaceExtra]), KeyGroup.make("jump", "收回", [%Remove, %Rotate])]
 
 
-## 每一项是 [编号, 文字]。
+## 每一项是 [编号, 文字, 图标]，图标可以不写，不写就是文字标签。
 func set_categories(list: Array[Array]) -> void:
 	for id in _tabs:
 		_tabs[id].queue_free()
 	_tabs.clear()
+	%Tabs.add_theme_constant_override("separation", 0 if list[0].size() > 2 else 8)
 	for pair in list:
 		var tab := TouchButton.new()
 		tab.custom_minimum_size = Vector2(124, 62)
 		tab.font_size = 30
 		tab.shape = TouchButton.Shape.CHIP
 		tab.text = pair[1]
+		if pair.size() > 2:
+			tab.shape = TouchButton.Shape.KIND
+			tab.glyph = pair[2]
+			tab.icon_size = 48
+			tab.font_size = 26
+			tab.custom_minimum_size = Vector2(112, 88)
 		tab.pressed.connect(_on_tab.bind(pair[0]))
 		%Tabs.add_child(tab)
 		_tabs[pair[0]] = tab

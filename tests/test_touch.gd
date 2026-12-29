@@ -1132,7 +1132,7 @@ func _test_quick_bar() -> void:
 	_check(state.equipped == last and state.quick.find(state, "weapon:%d" % last) >= 0, "拿在手上的一定在快捷栏里")
 	await _tap(panel.close_button())
 	await _seconds(0.3)
-	_check(main.hud.button("weapon:%d" % last).active, "黄框在手上那把上")
+	_check(main.hud.button("weapon:%d" % last).active, "亮框在手上那把上")
 	await _test_tools_in_bar()
 	# 格子全是亲手放的：一格不动，请玩家自己点一格换。
 	state.quick = QuickBar.new()

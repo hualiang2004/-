@@ -9,6 +9,8 @@ signal action_pressed(index: int)
 signal choice_pressed(index: int)
 
 const WIDTH := 552.0
+## 躺平时字和数值最宽多少，再往右留给站着的人。
+const LOW_WIDTH := 610.0
 
 var _tag := Control.new()
 var _tag_text := ""
@@ -20,13 +22,16 @@ var _image: Texture2D
 ## 只画剪影，还没弄到手的东西用。
 var _shaded := false
 var _ink := UiTheme.LINE
-var _rows := VBoxContainer.new()
+var _rows := GridContainer.new()
 var _choices := GridContainer.new()
 var _needs_title := Label.new()
 var _needs := NeedGrid.new()
 var _text := Label.new()
 var _buttons: Array[TouchButton] = []
 var _foot := Label.new()
+var _pair := HBoxContainer.new()
+## 躺平：矮矮一条，不画大图，数值横着排，按钮排一行。
+var _low := false
 
 
 func _init() -> void:
@@ -47,7 +52,8 @@ func _init() -> void:
 	_picture.draw.connect(_draw_picture)
 	_picture.resized.connect(_picture.queue_redraw)
 	column.add_child(_picture)
-	_rows.add_theme_constant_override("separation", 0)
+	_rows.add_theme_constant_override("h_separation", 10)
+	_rows.add_theme_constant_override("v_separation", 0)
 	column.add_child(_rows)
 	_choices.columns = 3
 	_choices.add_theme_constant_override("h_separation", 10)
@@ -61,8 +67,7 @@ func _init() -> void:
 	var buttons := VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	column.add_child(buttons)
-	var pair := HBoxContainer.new()
-	pair.add_theme_constant_override("separation", 14)
+	_pair.add_theme_constant_override("separation", 14)
 	for i in 4:
 		var button := TouchButton.new()
 		button.shape = TouchButton.Shape.BAR
@@ -71,9 +76,9 @@ func _init() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.visible = false
 		button.pressed.connect(action_pressed.emit.bind(i))
-		(buttons if i == 0 else pair).add_child(button)
+		(buttons if i == 0 else _pair).add_child(button)
 		_buttons.append(button)
-	buttons.add_child(pair)
+	buttons.add_child(_pair)
 	_style(_foot, 24, UiTheme.DIM)
 	column.add_child(_foot)
 	for node: Control in find_children("*", "Control", true, false):
@@ -81,6 +86,25 @@ func _init() -> void:
 			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clear()
+
+
+## 换成躺平的样子，底板由外面画，好让人站在底板和字中间。只在进场前叫一次。
+func lie_down() -> void:
+	_low = true
+	custom_minimum_size.x = 0
+	_buttons[0].reparent(_pair)
+	_pair.move_child(_buttons[0], 0)
+	_rows.columns = 3
+	_rows.add_theme_constant_override("v_separation", 8)
+	for part: Control in [_title, _note, _rows, _choices, _needs, _text, _foot]:
+		part.custom_minimum_size.x = LOW_WIDTH
+		part.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_pair.get_parent().custom_minimum_size.x = LOW_WIDTH + 130.0
+	_pair.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_pair.get_parent().get_parent().add_theme_constant_override("separation", 10)
+	for button in _buttons:
+		button.custom_minimum_size.y = 84
+		button.font_size = 33
 
 
 func clear() -> void:
@@ -107,18 +131,20 @@ func show_head(tag: String, title: String, note: String, ink := UiTheme.LINE.dar
 	_note.text = note
 	_note.visible = note != ""
 	_image = picture
+	_picture.visible = not _low
 	_picture.custom_minimum_size.y = 90 if picture != null else 0
 	# 没有图时，空出来的地方让到按钮上面，数值紧跟着说明。
 	_picture.get_parent().move_child(_picture, _note.get_index() + 1 if picture != null else _text.get_index())
 	_picture.queue_redraw()
-	add_theme_stylebox_override("panel", UiTheme.card(ink))
+	add_theme_stylebox_override("panel", UiTheme.card(ink) if not _low else Plate.make(Color.TRANSPARENT, Color.TRANSPARENT).pad(34, 20))
 
 
 ## 每行是 [名称, 数值, 和手上那件差多少]，第三项可以是空的、带正负号的文字，或者 [文字, 颜色]。
 func show_rows(rows: Array) -> void:
 	while _rows.get_child_count() < rows.size():
 		var made := Control.new()
-		made.custom_minimum_size.y = 46
+		made.custom_minimum_size.y = 82 if _low else 46
+		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		made.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		made.draw.connect(_draw_row.bind(made))
 		_rows.add_child(made)
@@ -181,11 +207,11 @@ func set_actions(actions: Array) -> void:
 		button.visible = i < actions.size()
 		if button.visible:
 			button.text = actions[i][0]
-			# 按不了的主按钮不用黄色，免得看着像能按。
+			# 按不了的主按钮退回普通样子，免得看着像能按。
 			button.look = actions[i][1] if actions[i][2] or actions[i][1] != TouchButton.Look.PRIMARY else TouchButton.Look.NORMAL
 			button.disabled = not actions[i][2]
 			# 下面一行挤三个时字小一号。
-			if i > 0:
+			if i > 0 or _low:
 				button.font_size = 34 if actions.size() < 4 else 28
 
 
@@ -243,6 +269,13 @@ func _draw_row(row: Control) -> void:
 		ink = UiTheme.GOOD
 	elif str(more).begins_with("-"):
 		ink = UiTheme.BAD_TEXT
+	if _low:
+		row.draw_rect(Rect2(Vector2.ZERO, row.size), Color(UiTheme.INK, 0.55))
+		row.draw_rect(Rect2(Vector2.ONE, row.size - Vector2(2, 2)), Color(UiTheme.LINE, 0.2), false, 2.0)
+		UiTheme.draw_text(row, Vector2(14, 31), data[0], 25, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		UiTheme.draw_text(row, Vector2(14, 69), str(data[1]), 34, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		UiTheme.draw_text(row, Vector2(0, 69), str(more), 27, ink, HORIZONTAL_ALIGNMENT_RIGHT, wide - 12.0, 0)
+		return
 	UiTheme.draw_text(row, Vector2(0, 32), data[0], 29, UiTheme.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 	if str(more) != "":
 		UiTheme.draw_text(row, Vector2(0, 32), str(more), 28, ink, HORIZONTAL_ALIGNMENT_RIGHT, wide, 0)

@@ -95,6 +95,7 @@ func open(state: GameState, here: Vector3, heading: float, in_car: bool) -> void
 	_show_seen()
 	visible = true
 	show_nav("map")
+	show_life(state)
 	set_nav_mark("tree", Tech.ready_count(state) > 0)
 	choose(state.pin)
 
