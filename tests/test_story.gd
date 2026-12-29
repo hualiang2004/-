@@ -8,6 +8,8 @@ const _LIMIT := 9000.0 ## 游戏里两个半小时还没做完就算失败
 const _KEEP: Array[String] = ["tire", "engine", "plank", "sheet"]
 
 var _losses := 0
+## 在车上守了几夜，输的也算。
+var _watched := 0
 var _faints := 0
 ## 第几秒开始第一次守车。
 var _first_guard := 0.0
@@ -968,6 +970,7 @@ func _spend_night() -> void:
 	await _close_dialogs()
 	print("  第 %d 夜%s：%d 秒，杀 %d，车体 %d → %d，生命最低 %d；%s，车 %d 级，危险 %d，炮台 %s，护栏 %d 级，弹药 %d → %d" % [nights + 1, "守住" if _losses == losses else "没守住",
 		clock - began, state.kills - kills, before, state.car_health, lowest, where_at, state.build.car_level, danger, guns, state.build.levels["fence"], ammo, state.supplies["ammo"]])
+	_watched += 1
 	_on_watch = false
 	await _repair(8)
 
