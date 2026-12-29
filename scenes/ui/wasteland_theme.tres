@@ -1,6 +1,6 @@
 [gd_resource type="Theme" format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/cut_box.gd" id="cut"]
+[ext_resource type="Script" path="res://scripts/ui/plate.gd" id="cut"]
 
 [sub_resource type="StyleBox" id="panel"]
 script = ExtResource("cut")
@@ -10,13 +10,13 @@ content_margin_right = 18.0
 content_margin_bottom = 12.0
 
 [sub_resource type="StyleBoxFlat" id="track"]
-bg_color = Color(0.043137, 0.05098, 0.058824, 0.75)
+bg_color = Color(0.047059, 0.05098, 0.05098, 0.75)
 
 [sub_resource type="StyleBoxFlat" id="fill"]
-bg_color = Color(1, 0.784314, 0.227451, 1)
+bg_color = Color(0.952941, 0.811765, 0.45098, 1)
 
 [resource]
-Label/colors/font_color = Color(0.960784, 0.952941, 0.933333, 1)
+Label/colors/font_color = Color(0.964706, 0.945098, 0.886275, 1)
 PanelContainer/styles/panel = SubResource("panel")
 ProgressBar/styles/background = SubResource("track")
 ProgressBar/styles/fill = SubResource("fill")

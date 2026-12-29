@@ -88,8 +88,8 @@ func _ready() -> void:
 	set_categories(CATEGORIES)
 	show_detail(null)
 	top.keep_track = true
-	%PowerPanel.add_theme_stylebox_override("panel", CutBox.make(UiTheme.GLASS, UiTheme.GLASS, 14.0).pad(20, 6))
-	%StockPanel.add_theme_stylebox_override("panel", CutBox.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), 0.0, CutBox.Flow.RIGHT).with_edge(UiTheme.XP, SIDE_LEFT, 7.0).pad(16, 10))
+	%PowerPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.GLASS, UiTheme.GLASS).pad(20, 6))
+	%StockPanel.add_theme_stylebox_override("panel", Plate.make(UiTheme.PANEL, Color(UiTheme.INK, 0.5), Plate.Flow.RIGHT).pad(16, 10))
 	%Detail.add_theme_stylebox_override("panel", UiTheme.card(UiTheme.LINE.darkened(0.2)))
 	%Catalog.add_theme_stylebox_override("panel", UiTheme.fade_box())
 	_show_page()
@@ -242,7 +242,7 @@ func _on_changed(field: StringName) -> void:
 			%Power.max_value = maxf(1.0, data.power_max)
 			%Power.value = data.power_used
 			var full := data.power_used == data.power_max
-			%Power.add_theme_stylebox_override("fill", CutBox.make(UiTheme.DANGER if over else (UiTheme.WARN if full else UiTheme.ACCENT), UiTheme.DANGER if over else UiTheme.ACCENT_DEEP))
+			%Power.add_theme_stylebox_override("fill", Plate.make(UiTheme.DANGER if over else (UiTheme.WARN if full else UiTheme.ACCENT), UiTheme.DANGER if over else UiTheme.ACCENT_DEEP))
 			%PowerText.text = "电力 %d / %d%s" % [data.power_used, data.power_max, "  超载" if over else ""]
 			%PowerText.add_theme_color_override("font_color", UiTheme.BAD_TEXT if over else UiTheme.TEXT)
 			%PowerGlyph.color = UiTheme.DANGER if over else UiTheme.ACCENT

@@ -220,9 +220,9 @@ func _build_right() -> void:
 	menu.alignment = BoxContainer.ALIGNMENT_END
 	menu.add_theme_constant_override("separation", 8)
 	_right.add_child(menu)
-	var back := CutBox.make(Color(UiTheme.INK, 0.44), Color(UiTheme.INK, 0.78), 0.0, CutBox.Flow.RIGHT).pad(16, 6)
+	var back := Plate.make(Color(UiTheme.INK, 0.44), Color(UiTheme.INK, 0.78), Plate.Flow.RIGHT).pad(16, 6)
 	for pair: Array in [[_car, _car_face, RIGHT - 32.0, 74.0, back, _draw_car],
-			[_clock, _clock_face, 200.0, 34.0, CutBox.make(Color(UiTheme.INK, 0.0), Color(UiTheme.INK, 0.7), 0.0, CutBox.Flow.RIGHT).pad(16, 4), _draw_clock]]:
+			[_clock, _clock_face, 200.0, 34.0, Plate.make(Color(UiTheme.INK, 0.0), Color(UiTheme.INK, 0.7), Plate.Flow.RIGHT).pad(16, 4), _draw_clock]]:
 		_right.add_child(pair[0])
 		pair[0].size_flags_horizontal = Control.SIZE_SHRINK_END
 		pair[0].add_theme_stylebox_override("panel", pair[4])

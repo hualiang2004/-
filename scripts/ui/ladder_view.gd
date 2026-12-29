@@ -48,7 +48,7 @@ var _travel := 0.0
 ## 页面刚打开还没排好版时要滚到哪张卡，排好再滚。
 var _wanted := ""
 
-static var _boxes: Dictionary[String, CutBox] = {}
+static var _boxes: Dictionary[String, Plate] = {}
 
 
 func _init() -> void:
@@ -193,7 +193,7 @@ func _draw_card(card: Card, area: Rect2, picked: bool) -> void:
 	var locked := card.mark == Mark.LOCKED
 	var key := "%s%s" % [locked, picked]
 	if not _boxes.has(key):
-		var made := CutBox.make(UiTheme.CELL_DARK, UiTheme.CELL_DARK.lerp(UiTheme.CELL, 0.4) if locked else UiTheme.CELL_LIT, 0.0 if picked else 22.0, CutBox.Flow.RISE)
+		var made := Plate.make(Color(UiTheme.INK, 0.4 if locked else 0.6), Color(UiTheme.INK if locked else UiTheme.CELL_LIT, 0.4 if locked else 0.6)).with_line(Color(UiTheme.LINE, 0.1 if locked else 0.24), 2.0)
 		made.selected = picked
 		_boxes[key] = made
 	draw_style_box(_boxes[key], area)

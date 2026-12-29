@@ -110,7 +110,7 @@ func _test_binding() -> void:
 	await _frames()
 	_check("超载" in ui.build.get_node("%PowerText").text, "用电超了会写超载")
 	var panel: StyleBox = load("res://scenes/ui/wasteland_theme.tres").get_stylebox("panel", "PanelContainer")
-	_check(panel is CutBox and panel.from.is_equal_approx(UiTheme.PANEL), "主题和代码里的颜色一致")
+	_check(panel is Plate and panel.from.is_equal_approx(UiTheme.PANEL), "主题和代码里的颜色一致")
 
 
 func _bar(hud: HudBase, field: StringName) -> StatBar:

@@ -80,7 +80,9 @@ func _draw_item(area: Rect2, item: Array) -> void:
 	var lacking: bool = wanted and not _marks[item[1]]
 	# 选中东西以后，用不到的材料暗下去。
 	var clear := 1.0 if wanted or _marks.is_empty() else 0.45
-	draw_rect(area, Color(UiTheme.DANGER.darkened(0.55), 0.85) if lacking else Color(UiTheme.CELL if wanted else UiTheme.INK, 0.8 if wanted else 0.7))
+	draw_rect(area, Color(UiTheme.CELL if wanted and not lacking else UiTheme.INK, 0.7 if wanted else 0.5))
+	if lacking:
+		draw_rect(area.grow(-1.0), UiTheme.DANGER, false, 2.0)
 	if item[0] != null:
 		draw_texture_rect(item[0], Rect2(area.position + Vector2(4, 6), Vector2(58, 58)), false, Color(1, 1, 1, clear))
 	UiTheme.draw_text(self, area.position + Vector2(66, 27), item[1], 22, Color(UiTheme.DIM, clear), HORIZONTAL_ALIGNMENT_LEFT, -1, 4)

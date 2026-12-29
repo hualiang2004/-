@@ -52,7 +52,7 @@ func _ready() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("map.gdshader")
 	paint.set_shader_parameter("lines", load("res://assets/ui/map_lines.webp"))
-	paint.set_shader_parameter("paper", UiTheme.BACK_LOW.lerp(UiTheme.BACK_HIGH, 0.45))
+	paint.set_shader_parameter("paper", Color("1d1e1c"))
 	paint.set_shader_parameter("chalk", UiTheme.CELL_LIT)
 	paint.set_shader_parameter("ink", UiTheme.INK)
 	_picture.material = paint
@@ -212,8 +212,7 @@ func _place_picture() -> void:
 func _draw_map() -> void:
 	if _state == null:
 		return
-	_canvas.draw_rect(_frame().grow(3.0), UiTheme.INK, false, 6.0)
-	_canvas.draw_rect(_frame().grow(7.0), UiTheme.BORDER, false, 3.0)
+	_canvas.draw_rect(_frame().grow(1.0), UiTheme.BORDER, false, 2.0)
 	for index in WorldMap.count():
 		if _state.seen.has(index) and (WorldMap.zone_of(index) >= 0 or index == WorldMap.home_index()):
 			var middle := to_map(WorldMap.origin(index))
@@ -300,7 +299,7 @@ func _draw_side() -> void:
 		var area := _row_area(i)
 		var picked := _chosen != Vector3.INF and WorldMap.index_at(_chosen) == index
 		_side.draw_rect(area, Color(UiTheme.CELL_LIT, 0.8) if picked else Color(UiTheme.INK, 0.62))
-		_side.draw_rect(Rect2(area.position, Vector2(7, _ROW)), UiTheme.ACCENT if picked else _ground(index).lightened(0.25))
+		_side.draw_rect(Rect2(area.position, Vector2(4, _ROW)), UiTheme.LIT if picked else _ground(index).lightened(0.25))
 		UiTheme.draw_text(_side, area.position + Vector2(22, 41), WorldMap.title(index), 29, UiTheme.TEXT)
 		UiTheme.draw_text(_side, area.position + Vector2(0, 41), "%d 米" % roundi(_flat(_spot_of(index), _here)), 26, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 14.0)
 	if _places.size() < total:

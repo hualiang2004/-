@@ -27,7 +27,7 @@ var picture: Texture2D
 var strip_title := ""
 var gives: Array[Array] = []
 
-static var _boxes: Dictionary[String, CutBox] = {}
+static var _boxes: Dictionary[String, Plate] = {}
 
 
 func _init() -> void:
@@ -79,9 +79,9 @@ func _draw_picture(area: Rect2) -> void:
 	# 脚下一个压扁的圆台。
 	draw_set_transform(Vector2(area.get_center().x, area.position.y + area.size.y * 0.74), 0.0, Vector2(1.0, 0.2))
 	var radius := area.size.x * 0.36
-	draw_circle(Vector2.ZERO, radius, Color(UiTheme.CELL_LIT, 0.28), true, -1.0, true)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 96, Color(UiTheme.LINE, 0.85), 5.0, true)
-	draw_arc(Vector2.ZERO, radius + 22.0, 0.0, TAU, 96, Color(UiTheme.LINE, 0.25), 12.0, true)
+	draw_circle(Vector2.ZERO, radius, Color(UiTheme.INK, 0.3), true, -1.0, true)
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 96, Color(UiTheme.LINE, 0.4), 2.0, true)
+	draw_arc(Vector2.ZERO, radius + 22.0, 0.0, TAU, 96, Color(UiTheme.LINE, 0.12), 6.0, true)
 	draw_set_transform(Vector2.ZERO)
 	if picture == null:
 		return
@@ -92,7 +92,7 @@ func _draw_picture(area: Rect2) -> void:
 
 func _draw_gives(area: Rect2) -> void:
 	draw_rect(area, Color(UiTheme.INK, 0.5))
-	draw_rect(Rect2(area.position, Vector2(area.size.x, 3)), Color(UiTheme.LINE, 0.5))
+	draw_rect(Rect2(area.position, Vector2(area.size.x, 2)), Color(UiTheme.LINE, 0.35))
 	var lines := strip_title.split("\n")
 	for i in lines.size():
 		UiTheme.draw_text(self, area.position + Vector2(22, area.size.y * 0.5 + 12 + (i - (lines.size() - 1) * 0.5) * 42), lines[i], 32, UiTheme.TEXT)
@@ -100,14 +100,14 @@ func _draw_gives(area: Rect2) -> void:
 	var wide := minf(224.0, (area.size.x - left - 10.0) / maxi(1, gives.size()))
 	for i in gives.size():
 		var cell := Rect2(area.position + Vector2(left + i * wide, 14), Vector2(wide - 12.0, area.size.y - 26))
-		draw_style_box(_box("give", UiTheme.CELL_DARK, UiTheme.CELL, 16.0), cell)
+		draw_style_box(_box("give", Color(UiTheme.INK, 0.5), Color(UiTheme.INK, 0.5)), cell)
 		if gives[i][0] != null:
 			draw_texture_rect(gives[i][0], Rect2(cell.get_center().x - 43, cell.position.y + 2, 86, 86), false)
 		UiTheme.draw_text(self, Vector2(cell.position.x + 2, cell.end.y - 12), gives[i][1], 27 if gives[i][1].length() < 7 else 23, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 4, 5)
 
 
 func _draw_stage(stage: Stage, area: Rect2, picked: bool) -> void:
-	var box := _box("%s%s" % [stage.lit, picked], UiTheme.CELL_DARK, UiTheme.CELL_LIT if stage.lit or picked else UiTheme.CELL_DARK.lerp(UiTheme.CELL, 0.4), 0.0 if picked else 20.0)
+	var box := _box("%s%s" % [stage.lit, picked], Color(UiTheme.INK, 0.5), Color(UiTheme.CELL_LIT if stage.lit or picked else UiTheme.INK, 0.5))
 	box.selected = picked
 	draw_style_box(box, area)
 	var clear := stage.lit or picked
@@ -121,7 +121,7 @@ func _draw_stage(stage: Stage, area: Rect2, picked: bool) -> void:
 		UiTheme.draw_text(self, Vector2(area.end.x - 72, area.position.y + 32), "现在", 25, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 66, 0)
 
 
-static func _box(key: String, from: Color, to: Color, corner: float) -> CutBox:
+static func _box(key: String, from: Color, to: Color) -> Plate:
 	if not _boxes.has(key):
-		_boxes[key] = CutBox.make(from, to, corner, CutBox.Flow.RISE)
+		_boxes[key] = Plate.make(from, to).with_line(Color(UiTheme.LINE, 0.17), 2.0)
 	return _boxes[key]

@@ -70,6 +70,6 @@ func _frame() -> void:
 func _draw() -> void:
 	var tall := minf(size.y, size.x * _SPACE.y / _SPACE.x)
 	draw_set_transform(size * 0.5 + Vector2(0, tall * 0.42), 0.0, Vector2(1.0, 0.24))
-	draw_circle(Vector2.ZERO, tall * 0.24, Color(UiTheme.LINE, 0.1), true, -1.0, true)
-	draw_arc(Vector2.ZERO, tall * 0.24, 0.0, TAU, 72, Color(UiTheme.LINE, 0.4), 4.0, true)
+	draw_circle(Vector2.ZERO, tall * 0.24, Color(UiTheme.INK, 0.3), true, -1.0, true)
+	draw_arc(Vector2.ZERO, tall * 0.24, 0.0, TAU, 72, Color(UiTheme.LINE, 0.25), 2.0, true)
 	draw_set_transform(Vector2.ZERO)

@@ -181,7 +181,7 @@ func set_actions(actions: Array) -> void:
 		button.visible = i < actions.size()
 		if button.visible:
 			button.text = actions[i][0]
-			# 按不了的主按钮不用路牌黄，免得看着像能按。
+			# 按不了的主按钮不用黄色，免得看着像能按。
 			button.look = actions[i][1] if actions[i][2] or actions[i][1] != TouchButton.Look.PRIMARY else TouchButton.Look.NORMAL
 			button.disabled = not actions[i][2]
 			# 下面一行挤三个时字小一号。
@@ -213,8 +213,9 @@ func _draw_tag() -> void:
 	if _tag_text == "":
 		return
 	var wide := UiTheme.text_width(_tag, _tag_text, 26)
-	_tag.draw_rect(Rect2(0, 0, wide + 24, 36), _tag_ink.lightened(0.1))
-	UiTheme.draw_text(_tag, Vector2(12, 27), _tag_text, 26, UiTheme.INK, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	_tag.draw_rect(Rect2(0, 0, wide + 24, 36), Color(UiTheme.INK, 0.6))
+	_tag.draw_rect(Rect2(1, 1, wide + 22, 34), Color(_tag_ink.lightened(0.25), 0.8), false, 2.0)
+	UiTheme.draw_text(_tag, Vector2(12, 27), _tag_text, 26, _tag_ink.lightened(0.55), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 
 
 func _draw_picture() -> void:
@@ -222,9 +223,6 @@ func _draw_picture() -> void:
 		return
 	var middle := _picture.size * 0.5
 	var radius := minf(_picture.size.x * 0.4, _picture.size.y * 0.46)
-	_picture.draw_circle(middle, radius, Color(UiTheme.INK.lerp(_ink, 0.5), 0.5), true, -1.0, true)
-	_picture.draw_arc(middle, radius, 0.0, TAU, 64, Color(_ink.lightened(0.3), 0.6), 3.0, true)
-	_picture.draw_arc(middle, radius + 9.0, 0.0, TAU, 64, Color(_ink.lightened(0.3), 0.2), 7.0, true)
 	var shape := _image.get_size()
 	var room := Vector2(_picture.size.x, radius * 2.0) if shape.x > shape.y * 1.2 else Vector2.ONE * radius * 1.7
 	var fit := shape * minf(room.x / shape.x, room.y / shape.y)

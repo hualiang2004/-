@@ -1,7 +1,7 @@
 @tool
 class_name PageFrame
 extends UiTouchable
-## 整屏页面的外框：哑光的深色底、顶上一排分页、右上角的叉。内容放进 body。
+## 整屏页面的外框：底是虚化的游戏画面，顶上一排分页、右上角的叉。内容放进 body。
 ## body 按 2184 宽来排版，屏幕窄就整体缩小，宽就往两边展开；高度跟着变，所以靠下的东西要锚在下面。
 
 signal closed
@@ -29,12 +29,7 @@ var _tabs: Dictionary[String, TouchButton] = {}
 func _init() -> void:
 	super()
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("page_back.gdshader")
-	paint.set_shader_parameter("low", UiTheme.BACK_LOW)
-	paint.set_shader_parameter("high", UiTheme.BACK_HIGH)
-	paint.set_shader_parameter("line", UiTheme.LINE)
-	_back.material = paint
+	_back.material = UiTheme.blurred()
 	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_back)
 	var holder := Control.new()
@@ -42,7 +37,7 @@ func _init() -> void:
 	add_child(holder)
 	holder.add_child(_stage)
 	_stage.add_child(_bar)
-	_bar.add_theme_stylebox_override("panel", CutBox.make(Color(UiTheme.INK, 0.9), Color(UiTheme.INK, 0.66)).with_edge(UiTheme.BORDER, SIDE_BOTTOM, 3.0))
+	_bar.add_theme_stylebox_override("panel", Plate.make(Color(UiTheme.INK, 0.42), Color(UiTheme.INK, 0.42)).with_edge(UiTheme.BORDER, SIDE_BOTTOM, 2.0))
 	_nav.add_theme_constant_override("separation", 4)
 	_stage.add_child(_nav)
 	_stage.add_child(_title)
@@ -131,5 +126,4 @@ func _fit() -> void:
 	corner.size = Vector2(_stage.size.x * 0.5 - 130.0, HEAD)
 	body.position = Vector2(0, HEAD + 24.0)
 	body.size = Vector2(_stage.size.x, _stage.size.y - HEAD - 24.0 - maxf(insets.w, 36.0))
-	(_back.material as ShaderMaterial).set_shader_parameter("area", size)
 

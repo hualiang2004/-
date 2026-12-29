@@ -20,6 +20,7 @@ var _tabs: Dictionary[String, TouchButton] = {}
 
 func _ready() -> void:
 	visible = false
+	material = UiTheme.blurred()
 	%BagItems.item_pressed.connect(func(id: String) -> void: transfer_requested.emit(id, true))
 	%VehicleItems.item_pressed.connect(func(id: String) -> void: transfer_requested.emit(id, false))
 	%StoreAll.pressed.connect(func() -> void: store_all_requested.emit(_category))

@@ -60,7 +60,7 @@ class Board:
 func _init() -> void:
 	super()
 	visible = false
-	add_theme_stylebox_override("panel", CutBox.make(Color(UiTheme.INK, 0.62), Color(UiTheme.INK, 0.34)))
+	add_theme_stylebox_override("panel", Plate.make(Color(UiTheme.INK, 0.62), Color(UiTheme.INK, 0.34)))
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
@@ -168,7 +168,7 @@ func _fill_ride(hud: CruiseHUD) -> void:
 
 func _build_panel() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_theme_stylebox_override("panel", CutBox.make(Color(UiTheme.INK, 0.94), Color(UiTheme.INK, 0.94), 18.0).with_line(Color(UiTheme.LINE, 0.66)).pad(20, 14))
+	_panel.add_theme_stylebox_override("panel", Plate.make(Color(UiTheme.INK, 0.94), Color(UiTheme.INK, 0.9)).with_line(Color(UiTheme.LINE, 0.66)).pad(20, 14))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
 	_panel.add_child(rows)

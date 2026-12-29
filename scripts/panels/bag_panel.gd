@@ -1,6 +1,6 @@
 class_name BagPanel
 extends Page
-## 背包和属性两页。背包：左边是人和身上穿戴的三格，中间是格子，最后一个分类是车里的储物箱，右边是选中那件的说明，
+## 背包和属性两页。背包：左边是格子，中间是人和身上穿戴的三格，右边是选中那件的说明，格子的最后一个分类是车里的储物箱，
 ## 底下是快捷栏，和走路时在同一个位置，把格子里的东西拖下来就放进去，拖出去就拿掉。
 ## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
@@ -17,7 +17,7 @@ signal pack_pressed(id: String)
 enum Tab { BAG, STORAGE, HERO }
 
 ## 背包里的分类，背着的大件不在里面，一件一格画在底下。car 是车上的储物箱。
-const _KINDS: Array[Array] = [["all", "全部"], ["kit", "摆设"], ["weapon", "武器工具"], ["armor", "防具"], ["part", "部件"], ["supply", "用品"], ["car", "车里"]]
+const _KINDS: Array[Array] = [["all", "全部", "bag"], ["kit", "摆设", "decorate"], ["weapon", "武器工具", "weapon"], ["armor", "防具", "vest"], ["part", "部件", "part"], ["supply", "用品", "medkit"], ["car", "车里", "car"]]
 const _GRAY := Color("71797d")
 const _BLUE := Color("5f8296")
 const _SUPPLY_NOTES: Dictionary[String, String] = {
@@ -76,9 +76,9 @@ var _chip_row := HBoxContainer.new()
 var _load := Control.new()
 ## 背着的东西，一件一格，空格子也画出来。
 var _cargo := TouchArea.new()
-## 点的是第几格。同一种背了好几件时，黄框只圈点的那件。
+## 点的是第几格。同一种背了好几件时，亮框只圈点的那件。
 var _cargo_at := -1
-var _blank := CutBox.make(Color(UiTheme.INK, 0.5), Color(UiTheme.INK, 0.28), 20.0).with_line(Color(UiTheme.LINE, 0.28), 2.0)
+var _blank := Plate.make(Color(UiTheme.INK, 0.2), Color(UiTheme.INK, 0.2)).with_line(Color(UiTheme.LINE, 0.13), 2.0)
 var _transfer: TouchButton
 var _empty: Label
 var _calls: Array[Callable] = []
@@ -97,8 +97,9 @@ func _ready() -> void:
 	left.add_child(stage)
 	stage.add_child(_figure)
 	_figure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# 往左伸到屏幕边上，拿着大锤子也不会被切掉。
-	_figure.offset_left = -96
+	# 往格子那边伸一点，拿着大锤子也不会被切掉。
+	_figure.offset_left = -60
+	_figure.offset_top = 40
 	_figure.offset_right = -194
 	stage.add_child(_slots)
 	_slots.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -110,11 +111,15 @@ func _ready() -> void:
 	left.add_child(_vitals)
 
 	var middle := _column(row, 871, 16)
-	_chip_row.add_theme_constant_override("separation", 8)
+	row.move_child(middle, 0)
+	_chip_row.add_theme_constant_override("separation", 0)
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	middle.add_child(_chip_row)
 	for pair: Array in _KINDS:
-		var chip := _button(_chip_row, pair[1], Vector2(114, 76), 30, TouchButton.Shape.CHIP)
+		var chip := _button(_chip_row, pair[1], Vector2(871 / 7.0, 104), 27, TouchButton.Shape.KIND)
+		chip.glyph = pair[2]
+		chip.icon_size = 58
+		chip.stacked = true
 		chip.pressed.connect(_on_kind.bind(pair[0]))
 		_chips[pair[0]] = chip
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -273,19 +278,20 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 		if state.has_tool(id):
 			var tile := _tile("tool:" + id, Tech.tool_name(state, id), "")
 			tile.icon = Tech.tool_icon(state, id)
-			tile.tag = "手上" if state.tool == id else ""
+			tile.held = state.tool == id
 			tiles.append(tile)
 	for i in state.weapons.size():
 		var weapon := state.weapons[i]
 		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
-		tile.tag = "手上" if i == state.equipped and state.tool == "" else ("炮台" if i == state.turret_weapon else "")
+		tile.held = i == state.equipped and state.tool == ""
+		tile.tag = "炮台" if i == state.turret_weapon else ""
 		tile.picture = Portraits.of(weapon)
 		tile.color = weapon.color()
 		tiles.append(tile)
 	for id in Gear.ARMOR:
 		if state.armor.has(id):
 			var tile := _tile("armor:" + id, Gear.name_of(id), "+%d" % state.armor[id] if state.armor[id] > 0 else "")
-			tile.tag = "穿着" if id in state.worn.values() else ""
+			tile.held = id in state.worn.values()
 			tiles.append(tile)
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
@@ -845,8 +851,8 @@ func _draw_slot(index: int, item: UiItem, place: String, title: String, note: St
 func _draw_vitals() -> void:
 	if state == null:
 		return
-	_vitals.draw_rect(Rect2(Vector2.ZERO, _vitals.size), Color(UiTheme.INK, 0.62))
-	_vitals.draw_rect(Rect2(0, 0, _vitals.size.x, 3), Color(UiTheme.LINE, 0.5))
+	_vitals.draw_rect(Rect2(Vector2.ZERO, _vitals.size), Color(UiTheme.INK, 0.48))
+	_vitals.draw_rect(Rect2(0, 0, _vitals.size.x, 2), Color(UiTheme.LINE, 0.35))
 	var wide := _vitals.size.x / 3.0
 	var rows: Array[Array] = [
 		["hp", "生命", str(ceili(state.health)), "/%d" % roundi(state.max_health()), UiTheme.TEXT],
@@ -873,8 +879,8 @@ func _draw_load() -> void:
 		return
 	var have := state.factory.trunk_count()
 	var room := state.build.trunk()
-	_load.draw_rect(Rect2(Vector2.ZERO, _load.size), Color(UiTheme.INK, 0.62))
-	_load.draw_rect(Rect2(0, 0, _load.size.x, 3), Color(UiTheme.LINE, 0.5))
+	_load.draw_rect(Rect2(Vector2.ZERO, _load.size), Color(UiTheme.INK, 0.48))
+	_load.draw_rect(Rect2(0, 0, _load.size.x, 2), Color(UiTheme.LINE, 0.35))
 	UiGlyph.paint(_load, "car", Rect2(22, 26, 52, 52), UiTheme.TEXT)
 	UiTheme.draw_text(_load, Vector2(94, 48), "后备箱里的大件", 31, UiTheme.TEXT)
 	UiTheme.draw_text(_load, Vector2(94, 48), "%d / %d" % [have, room], 33, UiTheme.BAD_TEXT if have >= room else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, _load.size.x - 120)

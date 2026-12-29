@@ -1,23 +1,25 @@
 class_name UiTheme
 extends RefCounted
-## 石墨加路牌黄：整页是哑光的石墨色底，面板是更深的切角板，路牌黄只给选中的东西和主按钮。颜色、底板和共用的小画法都在这里。
+## 透出画面的深色玻璃：整页后面是虚化压暗的游戏画面，面板和格子是半透明的黑，线很细，字是暖白。
+## 选中是亮白细框，拿着穿着的是蓝底，黄色只给主按钮、主线任务和提醒。颜色、底板和共用的小画法都在这里。
 ## 场景里的控件用 scenes/ui/wasteland_theme.tres，数值和这里一致。
 
-const INK := Color("0b0d0f")
-## 整屏页的底，四角和中间。
-const BACK_LOW := Color("16181b")
-const BACK_HIGH := Color("3a3f43")
-const PANEL := Color(INK, 0.76)
+const INK := Color("0c0d0d")
+const PANEL := Color(INK, 0.58)
 ## 按钮和小条的衬底，比 PANEL 更透。
-const GLASS := Color(INK, 0.6)
-const LINE := Color("aab3b7")
-const BORDER := Color(LINE, 0.4)
-## 路牌黄。只给选中的、当前分页的、主按钮和主线任务用。
-const ACCENT := Color("ffc83a")
-const ACCENT_DEEP := Color("ffb11f")
+const GLASS := Color(INK, 0.42)
+const LINE := Color("ece5d0")
+const BORDER := Color(LINE, 0.28)
+## 暖黄。只给主按钮、主线任务和提醒用。
+const ACCENT := Color("f3cf73")
+const ACCENT_DEEP := Color("eec163")
+## 选中的框、当前那一页的线，比字更亮的暖白。
+const LIT := Color("fffbe8")
+## 正拿着、穿着的那格，底是蓝的。
+const HELD := Color("3d9be0")
 const ON_ACCENT := Color("22190a")
-const TEXT := Color("f5f3ee")
-const DIM := Color("b6bab9")
+const TEXT := Color("f6f1e2")
+const DIM := Color("c6c2b4")
 ## 说明里的小标签。
 const TAG := Color("d9cda9")
 ## 数值正常时就是白色，出问题才变色，扫一眼只会看见有问题的那项。
@@ -33,34 +35,37 @@ const SHADOW := Color(0.03, 0.034, 0.04, 0.8)
 ## 剪影：图片乘上它只剩一团深色。
 const SHADE := Color(0.07, 0.08, 0.09, 0.92)
 ## 格子和卡片的底，从暗到亮。
-const CELL_DARK := Color("1a1d1f")
-const CELL := Color("363c40")
-const CELL_LIT := Color("59636a")
-const CUT := 18.0
+const CELL_DARK := Color("141515")
+const CELL := Color("3b3b38")
+const CELL_LIT := Color("5d5c55")
 
 
-## 深色切角面板。
-static func panel(corner := CUT) -> CutBox:
-	return CutBox.make(PANEL, PANEL, corner).pad(18, 12)
+## 半透明的黑面板，四角有小折线。
+static func panel() -> Plate:
+	return Plate.make(PANEL, PANEL).with_ticks(Color(LINE, 0.4)).pad(18, 12)
 
 
 ## 左边一道色条、往右淡出的条子，压在画面上用。
-static func strip(ink := ACCENT, back := PANEL) -> CutBox:
-	return CutBox.make(back, Color(back, 0.0), 0.0, CutBox.Flow.RIGHT).with_edge(ink, SIDE_LEFT, 7.0).pad(22, 8)
+static func strip(ink := ACCENT, back := Color(INK, 0.78)) -> Plate:
+	return Plate.make(back, Color(back, 0.0), Plate.Flow.RIGHT).with_edge(ink, SIDE_LEFT, 4.0).pad(22, 8)
 
 
-## 装东西的格子，ink 是品质色。
-static func cell(ink: Color, picked := false) -> CutBox:
-	var base := CELL_DARK.lerp(CELL, 0.6) if picked else CELL_DARK
-	var box := CutBox.make(base, base.lerp(ink, 0.42 if picked else 0.26), 0.0 if picked else 20.0, CutBox.Flow.RISE)
-	box.with_edge(ink, SIDE_BOTTOM, 6.0)
+## 装东西的格子，ink 是品质色，held 是正拿着、穿着。
+static func cell(ink: Color, picked := false, held := false) -> Plate:
+	var box := Plate.make(Color(INK, 0.72 if picked else 0.52), Color(INK.lerp(ink, 0.14), 0.78 if picked else 0.58))
+	if held:
+		box = Plate.make(Color(HELD.darkened(0.3), 0.92), Color(HELD, 0.92))
+	else:
+		box.with_edge(Color(ink.lightened(0.15), 0.9), SIDE_BOTTOM, 3.0)
+	if not picked:
+		box.with_line(Color(LINE, 0.17), 2.0)
 	box.selected = picked
 	return box
 
 
 ## 右边的说明卡：上边一道品质色，从淡淡的品质色渐变到深色。
-static func card(ink: Color) -> CutBox:
-	return CutBox.make(INK.lerp(ink, 0.24), Color(INK, 0.86), 34.0).with_edge(ink, SIDE_TOP, 8.0).pad(28, 20)
+static func card(ink: Color) -> Plate:
+	return Plate.make(Color(INK.lerp(ink, 0.12), 0.66), Color(INK, 0.6)).with_edge(Color(ink.lightened(0.15), 0.9), SIDE_TOP, 3.0).with_ticks(Color(LINE, 0.45)).pad(28, 20)
 
 
 ## 压在画面上的字，先画一层深色边。
@@ -71,19 +76,24 @@ static func draw_text(canvas: Control, at: Vector2, text: String, font_size: int
 	canvas.draw_string(font, at, text, align, width, font_size, ink)
 
 
+## 格子右下角的数，衬一块小黑底。corner 是格子的右下角。
+static func draw_count(canvas: Control, corner: Vector2, text: String, font_size := 26) -> void:
+	var wide := maxf(30.0, text_width(canvas, text, font_size) + 14.0)
+	var area := Rect2(corner - Vector2(wide, font_size + 6.0), Vector2(wide, font_size + 6.0))
+	canvas.draw_rect(area, Color(INK, 0.9))
+	canvas.draw_rect(area.grow(-1.0), Color(LINE, 0.3), false, 2.0)
+	draw_text(canvas, Vector2(area.position.x, area.end.y - 7.0), text, font_size, TEXT, HORIZONTAL_ALIGNMENT_CENTER, wide, 0)
+
+
 static func text_width(canvas: Control, text: String, font_size: int) -> float:
 	return canvas.get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
-## 斜着的数值条。
+## 数值条。
 static func draw_bar(canvas: CanvasItem, area: Rect2, ratio: float, ink: Color, back := Color(INK, 0.75)) -> void:
-	var lean := minf(area.size.y * 0.36, 14.0)
-	canvas.draw_colored_polygon(slab(area.grow(2.0), lean), back)
-	var full := clampf(ratio, 0.0, 1.0)
-	if full > 0.0:
-		var fill := area
-		fill.size.x = maxf(lean + 2.0, area.size.x * full)
-		canvas.draw_polygon(slab(fill, lean), PackedColorArray([ink.lightened(0.06), ink.lightened(0.06), ink, ink]))
+	canvas.draw_rect(area.grow(2.0), back)
+	if ratio > 0.0:
+		canvas.draw_rect(Rect2(area.position, Vector2(maxf(2.0, area.size.x * minf(ratio, 1.0)), area.size.y)), ink)
 
 
 static func slab(area: Rect2, lean: float) -> PackedVector2Array:
@@ -92,7 +102,7 @@ static func slab(area: Rect2, lean: float) -> PackedVector2Array:
 
 ## 六角螺母里写等级。lit 是已经到了的，now 是现在这级。
 static func draw_nut(canvas: Control, middle: Vector2, radius: float, text: String, lit := false, now := false) -> void:
-	var inner := ACCENT if now else (Color("d08b10") if lit else CELL)
+	var inner := ACCENT if now else (Color("8a6f35") if lit else CELL)
 	var ring := PackedVector2Array()
 	var core := PackedVector2Array()
 	for i in 7:
@@ -108,6 +118,14 @@ static func draw_nut(canvas: Control, middle: Vector2, radius: float, text: Stri
 	var wide := text_width(canvas, text, font_size)
 	var tall := font.get_ascent(font_size) - font.get_descent(font_size)
 	canvas.draw_string(font, middle + Vector2(-wide * 0.5, tall * 0.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ON_ACCENT if now else TEXT)
+
+
+## 铺满全屏的底：后面的画面虚化压暗。给一块全屏控件当材质。
+static func blurred() -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("page_back.gdshader")
+	paint.set_shader_parameter("ink", INK)
+	return paint
 
 
 ## 屏幕底部往上淡出的暗色，衬着一排格子。超出安全区一直铺到屏幕边。

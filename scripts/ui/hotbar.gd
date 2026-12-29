@@ -158,8 +158,8 @@ func _fit() -> void:
 	reset_size()
 
 
-## 按 UiItem 摆两排，空格给 null。chosen 是亮着黄框的那格，called 是该换的那件工具，会一闪一闪，没有都是 -1。
-## 黄框换了地方，或者有新叫到的工具，就自己翻到那一排；玩家自己翻过去的不会被拉回来。
+## 按 UiItem 摆两排，空格给 null。chosen 是亮着框的那格，called 是该换的那件工具，会一闪一闪，没有都是 -1。
+## 亮框换了地方，或者有新叫到的工具，就自己翻到那一排；玩家自己翻过去的不会被拉回来。
 ## 背包页里正拖着东西，不能自己翻，由那一页叫 show_row。
 func show_slots(items: Array[UiItem], chosen: int, called := -1) -> void:
 	var wanted := called if called != _called and called >= 0 else (chosen if chosen != _chosen else -1)

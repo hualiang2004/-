@@ -42,7 +42,7 @@ func _draw_need(need: Control) -> void:
 	if data.is_empty():
 		return
 	var lacking := is_short(data)
-	need.draw_rect(Rect2(Vector2.ZERO, need.size), Color(UiTheme.INK, 0.62))
+	need.draw_rect(Rect2(Vector2.ZERO, need.size), Color(UiTheme.INK, 0.48))
 	var side := need.size.y - 16.0
 	if data[0] != null:
 		need.draw_texture_rect(data[0], Rect2(6, 5, side, side), false)

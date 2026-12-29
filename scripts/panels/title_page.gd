@@ -13,7 +13,7 @@ var _actions: Array[Callable] = []
 func _init() -> void:
 	super()
 	visible = false
-	add_theme_stylebox_override("panel", CutBox.make(Color(UiTheme.INK, 0.82), Color(UiTheme.INK, 0.0), 0.0, CutBox.Flow.RIGHT))
+	add_theme_stylebox_override("panel", Plate.make(Color(UiTheme.INK, 0.82), Color(UiTheme.INK, 0.0), Plate.Flow.RIGHT))
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
@@ -94,7 +94,7 @@ func _choose(index: int) -> void:
 	act.call()
 
 
-## 名字下面一道路牌黄的斜纹。
+## 名字下面一道黄的斜纹。
 static func _draw_stripe(stripe: Control) -> void:
 	for i in 15:
 		var x := i * 38.0
