@@ -110,14 +110,13 @@ func _ready() -> void:
 	_root.add_child(boss_feel)
 	boss_feel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	build_panel = BuildPanel.new(ui.build)
-	# 合成和焊接中间要透出 3D，两边的侧栏避开刘海。整屏页自己会避。
+	# 焊接中间要透出 3D，两边的侧栏避开刘海。整屏页自己会避。
 	var sides := SafeArea.new()
 	sides.margin = Vector2.ZERO
 	ui.pages.add_child(sides)
 	workshop_panel = WorkshopPanel.new()
 	sides.add_child(workshop_panel)
 	forge_panel = ForgePanel.new()
-	sides.add_child(forge_panel)
 	factory_panel = FactoryPanel.new()
 	bag_panel = BagPanel.new()
 	map_panel = MapPanel.new()
@@ -136,7 +135,7 @@ func _ready() -> void:
 
 
 func _pages() -> Array[Page]:
-	return [factory_panel, bag_panel, map_panel, tech_panel]
+	return [factory_panel, forge_panel, bag_panel, map_panel, tech_panel]
 
 
 ## 点了顶上的分页：先照常关掉这页，再打开那页。背包和属性是同一页，直接切。
@@ -145,6 +144,10 @@ func _go_page(id: String, from: Page) -> void:
 		bag_panel.show_tab(BagPanel.Tab.HERO if id == "hero" else BagPanel.Tab.BAG)
 		return
 	from.closed.emit()
+	# 离开合成炉要黑一下屏，等人回到原处再开下一页。
+	if from == forge_panel:
+		while forge_panel.visible or _fade.visible:
+			await get_tree().process_frame
 	if id == "keys":
 		open_keys()
 		return
@@ -186,7 +189,7 @@ func _connect_ui() -> void:
 
 
 func _process(delta: float) -> void:
-	var page_open := _title.visible or key_page.visible or workshop_panel.visible or forge_panel.visible or _pages().any(func(page: Page) -> bool: return page.visible)
+	var page_open := _title.visible or key_page.visible or workshop_panel.visible or _pages().any(func(page: Page) -> bool: return page.visible)
 	ui.huds_visible = not page_open
 	if not page_open:
 		for page in _pages():

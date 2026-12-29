@@ -156,6 +156,41 @@ static func _column(parent: Control, wide: float, gap := 14, grow := false) -> V
 	return column
 
 
+## 左上角一排图标分类，每一项是 [编号, 名字, 图标]，按了把编号交给 pick，按钮记进 chips。
+## 那条线一直拉到和格子一样宽，note 是写在线上右边的一句话。
+static func _kind_row(kinds: Array[Array], chips: Dictionary[String, TouchButton], pick: Callable, note := "") -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 0)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	row.custom_minimum_size.x = PageGrid.WIDE
+	for kind: Array in kinds:
+		var chip := _button(row, kind[1], Vector2(PageGrid.WIDE / 7.0, 108), 30, TouchButton.Shape.KIND)
+		chip.glyph = kind[2]
+		chip.icon_size = 62
+		chip.stacked = true
+		chip.pressed.connect(func() -> void:
+			Sounds.play("tap", -12.0)
+			pick.call(kind[0]))
+		chips[kind[0]] = chip
+	if kinds.size() < 7:
+		var rest := Control.new()
+		rest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rest.draw.connect(func() -> void:
+			rest.draw_rect(Rect2(0, rest.size.y - 2.0, rest.size.x, 2.0), Color(UiTheme.LINE, 0.28))
+			UiTheme.draw_text(rest, Vector2(0, rest.size.y - 26.0), note, 28, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, rest.size.x))
+		row.add_child(rest)
+	return row
+
+
+static func _space(tall: float) -> Control:
+	var space := Control.new()
+	space.custom_minimum_size.y = tall
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return space
+
+
 static func _text(parent: Control, font_size: int, ink := UiTheme.TEXT, text := "") -> Label:
 	var label := Label.new()
 	label.text = text

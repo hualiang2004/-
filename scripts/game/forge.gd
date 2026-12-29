@@ -1,54 +1,31 @@
 class_name Forge
-extends Node3D
+extends Node
 ## 合成武器：把部件丢进炉子，点一下随机出一把。种类、品质、词条都由 Weapon.roll 决定，玩家不能挑；
-## 出来以后能用晶体强化，或者拆掉收回一半部件。这里只管镜头、手指和武器架。
+## 出来以后能用晶体强化，或者拆掉收回一半部件。画面和手指归 ForgePanel，这里只管规则和先后。
 
 signal changed
 signal closed
 
-const _STAGE := Vector3(0, 400, 0)
 ## 出结果之前飞快换样子的时长。
 const _ROLL_SECONDS := 1.0
 const _ROLL_STEP := 0.08
 
 @export var car: Car
-@export var controls: TouchControls
 @export var hud: Hud
 
 var state: GameState
 
 var _panel: ForgePanel
-var _camera := Camera3D.new()
-var _room := Node3D.new()
-var _bench := Node3D.new()
 var _index := 0
 ## 丢进炉子、还没开始合成的部件，这时还算在包里。
 var _loaded: Array[String] = []
-var _model: MeshInstance3D
-var _yaw := 80.0
-var _pitch := -14.0
-var _zoom := 1.0
-var _touching := false
 var _roll_left := 0.0
 var _step_left := 0.0
-var _sparks := Node3D.new()
-## 刚变了样子，弹一下。
-var _pop := 0.0
 
 
 func _ready() -> void:
-	add_child(_camera)
-	_camera.near = 0.05
-	_camera.fov = 45.0
-	add_child(_room)
-	_room.position = _STAGE
-	_build_room()
-	_room.add_child(_bench)
-	_room.add_child(_sparks)
-	_room.visible = false
 	_panel = hud.forge_panel
 	_panel.closed.connect(closed.emit)
-	_panel.weapon_chosen.connect(_on_weapon)
 	_panel.slot_pressed.connect(_on_slot)
 	_panel.forge_pressed.connect(_on_forge)
 	_panel.clear_pressed.connect(func() -> void:
@@ -61,49 +38,25 @@ func _ready() -> void:
 	_panel.gift_pressed.connect(func() -> void:
 		state.gift()
 		_changed())
-	controls.pointed.connect(_on_pointed)
-	controls.released.connect(func(_at: Vector2) -> void: _touching = false)
-	controls.pinched.connect(func(ratio: float) -> void:
-		if is_open():
-			_zoom = clampf(_zoom / ratio, 0.5, 1.6))
 
 
 func _process(delta: float) -> void:
 	if not is_open():
 		return
 	_run_roll(delta)
-	# 没人碰的时候自己慢慢转，看清每一面。
-	if not _touching:
-		_yaw += delta * (14.0 if _roll_left <= 0.0 else 260.0)
-	_pop = move_toward(_pop, 0.0, delta * 2.5)
-	if _model != null:
-		_model.scale = Vector3.ONE * (1.0 + sin(_pop * PI) * 0.25)
-	var box := _model.get_aabb() if _model != null and _model.mesh != null else AABB(Vector3(-0.1, -0.1, 0), Vector3(0.2, 0.2, 1.0))
-	_bench.position = -box.get_center()
-	BuildMode.orbit(_camera, _STAGE + Vector3(0, 0.05, 0), _yaw, _pitch, clampf(box.size.length() * 1.25, 0.9, 3.0) * _zoom,
-		get_viewport().get_visible_rect().size, ForgePanel.LEFT, ForgePanel.RIGHT, ForgePanel.BOTTOM * 0.4)
 
 
 func open() -> void:
-	_panel.visible = true
-	_room.visible = true
+	_panel.open(state)
 	_index = clampi(state.equipped, 0, maxi(0, state.weapons.size() - 1))
 	_loaded.clear()
 	_roll_left = 0.0
-	_yaw = 80.0
-	_zoom = 1.0
-	_camera.make_current()
 	_refresh()
-	_process(0.0)
 
 
 func close() -> void:
 	_loaded.clear()
-	_panel.visible = false
-	_room.visible = false
-	if _model != null:
-		_model.queue_free()
-		_model = null
+	_panel.close()
 
 
 func is_open() -> bool:
@@ -132,40 +85,31 @@ func _refresh() -> void:
 			tile.badge = "×%d" % left
 			tile.on_press = _load_part.bind(id)
 			tiles.append(tile)
-	_panel.show_bag(tiles)
 	var problem := state.synthesize_problem(_loaded)
 	_panel.show_furnace(_loaded, problem, state.part_count())
-	var names: Array[String] = []
-	var colors: Array[Color] = []
+	var weapons: Array[TileGrid.Tile] = []
 	for i in state.weapons.size():
-		var marks := ("  手上" if i == state.equipped else "") + ("  炮台" if i == state.turret_weapon else "")
-		names.append(state.weapons[i].full_title() + marks)
-		colors.append(state.weapons[i].color())
-	_panel.show_weapons(names, colors, _index)
+		var own := state.weapons[i]
+		var tile := TileGrid.Tile.new()
+		tile.key = "weapon:%d" % i
+		tile.title = own.info()["name"]
+		tile.badge = str(roundi(own.gun_dps() if own.is_gun() else own.melee_damage()))
+		tile.held = i == state.equipped and state.tool == ""
+		tile.tag = "炮台" if i == state.turret_weapon else ""
+		tile.picture = Portraits.of(own)
+		tile.color = own.color()
+		tile.on_press = _on_weapon.bind(i)
+		weapons.append(tile)
+	_panel.show_tiles(tiles, weapons, _index)
 	var turret := ""
 	if weapon() != null and weapon().is_gun() and not state.build.slots_with("turret").is_empty():
 		turret = "从炮台取下" if _index == state.turret_weapon else "装到炮台"
-	_panel.show_weapon(weapon(), _index == state.equipped, turret, _strengthen_text(), weapon() != null and state.strengthen_problem(_index) == "")
-	_panel.show_crystals(state.hero)
+	_panel.show_weapon(state, _index, turret)
 	_show_model(weapon())
 
 
-func _strengthen_text() -> String:
-	if weapon() == null:
-		return ""
-	var price := weapon().upgrade_cost()
-	if price.is_empty():
-		return "已强化到顶"
-	return "强化  %s %d" % [Hero.CRYSTALS[price[0]]["name"], price[1]]
-
-
 func _show_model(shown: Weapon) -> void:
-	if _model != null:
-		_model.queue_free()
-		_model = null
-	if shown != null:
-		_model = WeaponModels.build(shown)
-		_bench.add_child(_model)
+	_panel.view.show_model("" if shown == null else "%s|%s|%s" % [shown.kind(), shown.plan, ",".join(shown.ids)], WeaponModels.build.bind(shown))
 
 
 # ---- 操作 ----
@@ -236,20 +180,9 @@ func _reveal() -> void:
 
 ## 品质越高动静越大。
 func _celebrate(quality: int) -> void:
-	_pop = 1.0
 	Sounds.play("win" if quality >= 2 else "pickup", -4.0)
 	Sounds.buzz(30 + quality * 40)
-	for i in 8 + quality * 10:
-		var spark := Shapes.add_mesh(_sparks, Shapes.model_mesh([[Vector3.ZERO, Vector3.ONE * 0.035, Shapes.WARM_GLOW, Shapes.BALL]]))
-		var tint := StandardMaterial3D.new()
-		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tint.albedo_color = Weapon.QUALITIES[quality]["color"]
-		spark.material_override = tint
-		var away := Vector3(randf_range(-1, 1), randf_range(-0.6, 1), randf_range(-1, 1)).normalized() * randf_range(0.4, 0.9)
-		var tween := spark.create_tween()
-		tween.tween_property(spark, "position", away, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tween.parallel().tween_property(spark, "scale", Vector3.ONE * 0.05, 0.7).set_ease(Tween.EASE_IN)
-		tween.tween_callback(spark.queue_free)
+	_panel.view.burst(Weapon.QUALITIES[quality]["color"], 8 + quality * 10)
 
 
 func _on_strengthen() -> void:
@@ -264,14 +197,6 @@ func _on_strengthen() -> void:
 	_panel.show_hint("运气爆了，品质升到%s！" % Weapon.QUALITIES[weapon().quality]["name"] if better else "强化成功，伤害更高了")
 	_celebrate(weapon().quality if better else 0)
 	Sounds.play("weld", -6.0)
-
-
-func _on_pointed(_at: Vector2, relative: Vector2) -> void:
-	if not is_open():
-		return
-	_touching = true
-	_yaw -= relative.x * 0.3
-	_pitch = clampf(_pitch - relative.y * 0.2, -80.0, 50.0)
 
 
 func _on_weapon(index: int) -> void:
@@ -314,28 +239,3 @@ func _on_scrap() -> void:
 func _changed() -> void:
 	changed.emit()
 	_refresh()
-
-
-# ---- 车间 ----
-
-func _build_room() -> void:
-	var parts: Array = [
-		[Vector3(0, -1.05, 0), Vector3(14, 0.1, 14), Shapes.CONCRETE.darkened(0.35), Shapes.SLAB],
-		[Vector3(0, 2.0, -7), Vector3(14, 6, 0.2), Shapes.CAR_BODY.darkened(0.35), Shapes.SLAB],
-		[Vector3(0, 2.0, 7), Vector3(14, 6, 0.2), Shapes.CAR_BODY.darkened(0.35), Shapes.SLAB],
-		[Vector3(-7, 2.0, 0), Vector3(0.2, 6, 14), Shapes.CAR_BODY.darkened(0.25), Shapes.SLAB],
-		[Vector3(7, 2.0, 0), Vector3(0.2, 6, 14), Shapes.CAR_BODY.darkened(0.25), Shapes.SLAB],
-		[Vector3(0, 5.0, 0), Vector3(14, 0.2, 14), Shapes.BLACK, Shapes.SLAB],
-		# 工作台在武器下方。
-		[Vector3(0, -0.55, 0.4), Vector3(1.5, 0.10, 2.8), Shapes.DARK_WOOD],
-		[Vector3(-0.6, -0.8, -0.8), Vector3(0.12, 0.5, 0.12), Shapes.DARK_STEEL],
-		[Vector3(0.6, -0.8, -0.8), Vector3(0.12, 0.5, 0.12), Shapes.DARK_STEEL],
-		[Vector3(-0.6, -0.8, 1.6), Vector3(0.12, 0.5, 0.12), Shapes.DARK_STEEL],
-		[Vector3(0.6, -0.8, 1.6), Vector3(0.12, 0.5, 0.12), Shapes.DARK_STEEL],
-	]
-	for i in 6:
-		var angle := TAU * i / 6.0 + 0.3
-		parts.append([Vector3(cos(angle) * 6.0, -0.7, sin(angle) * 6.0), Vector3(1.0, 1.2, 0.9),
-			[Shapes.WOOD, Shapes.RED, Shapes.STEEL, Shapes.BLUE, Shapes.RUST, Shapes.ORANGE][i]])
-		parts.append([Vector3(cos(angle + 0.25) * 6.7, 1.9, sin(angle + 0.25) * 6.7), Vector3(0.5, 0.5, 0.5), Shapes.WARM_GLOW, Shapes.BALL])
-	Shapes.add_mesh(_room, Shapes.merge(parts, false))

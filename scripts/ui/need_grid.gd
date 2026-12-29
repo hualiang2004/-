@@ -5,6 +5,8 @@ extends GridContainer
 
 ## 一格多高，图标跟着缩放。
 var tall := 90.0
+## 一行最多排几样。
+var most := 2
 
 
 func _init() -> void:
@@ -16,7 +18,7 @@ func _init() -> void:
 
 ## 每样是 [图片, 名字, 已经有的, 要多少]。
 func show_needs(needs: Array) -> void:
-	columns = 1 if needs.size() == 1 else 2
+	columns = clampi(needs.size(), 1, most)
 	while get_child_count() < needs.size():
 		var made := Control.new()
 		made.custom_minimum_size.y = tall

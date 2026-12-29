@@ -49,6 +49,27 @@ static func fill(card: InfoCard, state: GameState, id: String, done: Callable) -
 			done.call()]
 
 
+## 一把武器的名字和数值，和手上那把比着看。more 是接着排的几行。背包和合成页共用。
+static func show_weapon(card: InfoCard, weapon: Weapon, held: Weapon, more: Array = []) -> void:
+	card.show_head(Weapon.QUALITIES[weapon.quality]["name"] + ("" if weapon.level == 0 else "  强化 +%d" % weapon.level), weapon.title(), str(weapon.info()["note"]), weapon.color(), Portraits.of(weapon, true))
+	var rows: Array = [
+		_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0),
+		_compare("每秒出手", 1.0 / weapon.swing_seconds(), 1.0 / held.swing_seconds(), 1),
+		_compare("够到", weapon.reach(), held.reach(), 1, " 米")]
+	if weapon.is_gun():
+		rows = [_compare("每秒伤害", weapon.gun_dps(), held.gun_dps(), 0), _compare("射程", weapon.fire_range(), held.fire_range() if held.is_gun() else 0.0, 0, " 米"),
+			_compare("近战伤害", weapon.melee_damage(), held.melee_damage(), 0)]
+	card.show_rows(rows + more)
+	card.show_text(weapon.perk_text(), Color("ffe3a0"))
+
+
+## 一行数值，和手上那把差多少写在最右边，差得很小就不写。
+static func _compare(title: String, now: float, held: float, digits: int, unit := "") -> Array:
+	var pattern := "%.*f"
+	var gap := snappedf(now - held, pow(0.1, digits))
+	return [title, pattern % [digits, now] + unit, "" if is_zero_approx(gap) else ("+" if gap > 0.0 else "-") + pattern % [digits, absf(gap)]]
+
+
 static func _show_owned(card: InfoCard, state: GameState, id: String, done: Callable) -> Array[Callable]:
 	var slot: String = Gear.ARMOR[id]["slot"]
 	var worn: bool = state.worn.get(slot, "") == id
