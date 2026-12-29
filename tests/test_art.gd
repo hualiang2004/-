@@ -3,6 +3,8 @@ extends "res://tests/test_case.gd"
 
 ## 一个模型最多多少三角面。整车、整棵树这类大件也不该超过，手机画不动。
 const _MAX_TRIANGLES := 4500
+## 主角全场只有一个，又离镜头最近，做得细，远了有四级减面。
+const _HERO_TRIANGLES := 30000
 
 
 func run() -> void:
@@ -15,6 +17,7 @@ func run() -> void:
 	await tree.process_frame
 	_test_tools()
 	_test_sway()
+	await _test_ragdoll()
 	_test_undead()
 	_test_bosses()
 	_test_trophies()
@@ -67,17 +70,18 @@ func _test_people() -> void:
 		if not ActorModel.LOOKS.has(kind):
 			problems.append("丧尸没有样子 " + kind)
 	var moves: Resource = load("res://assets/people/moves.res")
+	var fine: Resource = load("res://assets/people/moves_hero.res")
 	for look in ActorModel.LOOKS:
 		var info: Dictionary = ActorModel.LOOKS[look]
 		for title: String in info["models"]:
 			var mesh := load("res://assets/people/%s.res" % title) as ArrayMesh
 			if mesh == null:
 				problems.append("人物读不出来 " + title)
-			elif mesh.surface_get_array_index_len(0) / 3 > _MAX_TRIANGLES:
+			elif mesh.surface_get_array_index_len(0) / 3 > (_HERO_TRIANGLES if info.get("whole", false) else _MAX_TRIANGLES):
 				problems.append("%s 有 %d 个三角面" % [title, mesh.surface_get_array_index_len(0) / 3])
 		for key: String in ["walk", "claws", "hits", "falls"]:
 			for title: String in info.get(key, []):
-				if not moves.has_meta(title):
+				if not moves.has_meta(title) and not (info.get("whole", false) and fine.has_meta("h_" + title)):
 					problems.append("%s 缺动作 %s" % [look, title])
 	_check(problems.is_empty(), "人物的模型和动作都齐全：%s" % [problems])
 	# 挥一下、挨打、换样子、倒下，都不能出错。
@@ -109,7 +113,7 @@ func _test_gear() -> void:
 			left -= lumps[lump].size()
 		if actor._gear.size() != 1 or actor._mesh.mesh.surface_get_array_index_len(0) != left:
 			problems.append(id)
-		elif left / 3 + actor._gear[0].mesh.surface_get_array_index_len(0) / 3 > _MAX_TRIANGLES * 1.25:
+		elif left / 3 + actor._gear[0].mesh.surface_get_array_index_len(0) / 3 > _HERO_TRIANGLES * 1.05:
 			problems.append(id + " 太重")
 		actor.swing(0.8)
 		for i in 6:
@@ -157,8 +161,8 @@ func _test_tools() -> void:
 						if rad_to_deg(actor._turns[bone].angle_to(last[bone])) > 25.0:
 							popped.append("%s 第 %d 块骨头" % [title, bone])
 			last = actor._turns.duplicate()
-		# 量的是手腕，离手心本来就有 5 厘米；往后抡到头时左手会松开一点。
-		if far > 0.14:
+		# 量的是手腕，离手心本来就有 8 厘米；往后抡到头时左手会松开一点。
+		if far > 0.17:
 			loose.append("%s 差 %.2f 米" % [title, far])
 		for i in 30:
 			actor._skip = 0
@@ -225,11 +229,11 @@ func _test_sway() -> void:
 		if i > 30 and i < 120:
 			wide = maxf(wide, rad_to_deg(asin(clampf(arm.x, -1.0, 1.0))))
 			together += int(knee * elbow > 0.004)
-		for bone in 16:
+		for bone in actor._count:
 			var now := bones.get_bone_pose_rotation(bone)
-			if last.size() == 16 and i > 118:
+			if last.size() == actor._count and i > 118:
 				jumpy = maxf(jumpy, rad_to_deg(last[bone].angle_to(now)))
-			if last.size() < 16:
+			if last.size() < actor._count:
 				last.append(now)
 			else:
 				last[bone] = now
@@ -287,6 +291,62 @@ func _test_sway() -> void:
 	var wolf := ActorModel.new("wolf")
 	_check(wolf._sway == null, "只有主角算惯性")
 	wolf.free()
+
+
+## 倒地走真物理：身子会躺平、不穿地，膝盖和胳膊肘只往人能弯的方向弯；一群人一起倒时，多出来的放动作。
+func _test_ragdoll() -> void:
+	var ground := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	(slab.shape as BoxShape3D).size = Vector3(40, 1, 40)
+	slab.position.y = -0.5
+	ground.add_child(slab)
+	ground.position = Vector3(500, 0, 500)
+	tree.root.add_child(ground)
+	await tree.physics_frame
+	await tree.physics_frame
+	var crowd: Array[ActorModel] = []
+	for i in Ragdoll.LIMIT + 2:
+		var actor := ActorModel.new(["hero", "zombie_hero", "walker"][i % 3])
+		tree.root.add_child(actor)
+		actor.global_position = ground.position + Vector3(i * 4 - 12, 0, 0)
+		actor.animate(0.1, 0.0)
+		actor._blow = Vector3(0, 0, 3.0 if i % 2 == 0 else -3.0)
+		actor.fall_down()
+		crowd.append(actor)
+	var falling := crowd.filter(func(actor: ActorModel) -> bool: return _doll(actor) != null)
+	var problems: Array[String] = []
+	if falling.size() != Ragdoll.LIMIT:
+		problems.append("%d 个人用物理倒" % falling.size())
+	for i in 90:
+		await tree.physics_frame
+		for actor: ActorModel in falling:
+			var doll := _doll(actor)
+			if doll == null:
+				continue
+			doll.copy()
+			var bones := actor._skeleton
+			for bone: int in [5, 11, 8, 14]:
+				var turn := bones.get_bone_pose_rotation(bone)
+				var bend := wrapf(2.0 * atan2(turn.x, turn.w), -PI, PI) * (1.0 if bone in [5, 11] else -1.0)
+				if i > 5 and bend < -0.35:
+					problems.append("第 %d 块骨头反着弯了 %.0f 度" % [bone, rad_to_deg(-bend)])
+	for actor: ActorModel in falling:
+		for bone: int in [0, 2, 3]:
+			var high := (actor._skeleton.global_transform * actor._skeleton.get_bone_global_pose(bone)).origin.y
+			if high > 0.55 or high < 0.0:
+				problems.append("第 %d 块骨头离地 %.2f 米" % [bone, high])
+	for actor in crowd:
+		actor.free()
+	ground.free()
+	_check(problems.is_empty(), "倒地像真人摔倒：%s" % [problems.slice(0, 6)])
+
+
+func _doll(actor: ActorModel) -> Ragdoll:
+	for child in actor.get_children():
+		if child is Ragdoll:
+			return child
+	return null
 
 
 ## 六个首领：每招都能演完，三档破损都换得了样子，要害的位置在身上。
@@ -376,7 +436,7 @@ func _test_undead() -> void:
 				seen["front"] = minf(seen["front"], head)
 				for bone in 16:
 					var now := bones.get_bone_pose_rotation(bone)
-					if last.size() == 16:
+					if last.size() == actor._count:
 						if rad_to_deg(last[bone].angle_to(now)) > 45.0:
 							popped.append("%s 的 %s 一帧转了 %.0f 度（%s，第 %d 帧）" % [look, bones.get_bone_name(bone), rad_to_deg(last[bone].angle_to(now)), actor._swing.get("name", ""), i])
 						last[bone] = now

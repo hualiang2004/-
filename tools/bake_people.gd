@@ -10,7 +10,7 @@ func _initialize() -> void:
 	var folder := OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(_TO)
 	for file in DirAccess.get_files_at(folder):
-		if file == "moves.json":
+		if file.begins_with("moves"):
 			_bake_moves(folder.path_join(file))
 		elif file.get_extension() == "json":
 			_bake(folder, file.get_basename())
@@ -44,7 +44,7 @@ func _bake(folder: String, title: String) -> void:
 	# 骨头的名字、上一级和关节位置跟着网格走。
 	result.set_meta("bones", data["bones"])
 	# 主角穿防具、首领破损时要换下几块，记住每块是哪些三角。
-	if title == "hero" or title in ActorModel.BOSSES:
+	if title in ["hero", "zombie_hero"] or title in ActorModel.BOSSES:
 		var lumps := {}
 		for lump: String in data["parts"]:
 			lumps[lump] = PackedInt32Array(data["parts"][lump])
@@ -64,7 +64,7 @@ func _bake_moves(path: String) -> void:
 		clip["turns"] = PackedFloat32Array(clip["turns"])
 		clip["hips"] = PackedFloat32Array(clip["hips"])
 		result.set_meta(title, clip)
-	ResourceSaver.save(result, _TO.path_join("moves.res"), ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(result, _TO.path_join(path.get_file().get_basename() + ".res"), ResourceSaver.FLAG_COMPRESS)
 	print("动作 ", data.size(), " 个")
 
 
