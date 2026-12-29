@@ -617,7 +617,7 @@ func sweep(at: Vector3, reach: float, amount: float, bite: float, facing := Vect
 			_hurt_player(amount, bite, false, true, rival())
 	if car.distance_to(at) < reach * 0.6:
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount, rival())
+		hurt_car(amount * Bosses.CAR, rival())
 	camp.splash(at, reach, amount * 1.5)
 	return state.health < before
 
@@ -963,10 +963,15 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 	var from := head.global_position
 	for foe in foes:
 		var away := Vector2(foe.position.x - from.x, foe.position.z - from.z).length()
-		if foe.alive and away < best_distance and away >= too_close and gun_sees(from, foe):
+		if foe.alive and away < best_distance and away >= too_close and not is_dozing(foe) and gun_sees(from, foe):
 			best = foe
 			best_distance = away
 	return best
+
+
+## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
+static func is_dozing(foe: Zombie) -> bool:
+	return foe is Boss and not foe.raider and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。
@@ -1101,7 +1106,7 @@ func _run_mate(delta: float) -> void:
 	_mate.animate(delta, 0.0)
 	_mate_left -= delta
 	var target := nearest(_mate.position, 16.0, true)
-	if target == null:
+	if target == null or is_dozing(target):
 		return
 	var aim := target.position - _mate.position
 	_mate.rotation.y = lerp_angle(_mate.rotation.y, atan2(-aim.x, -aim.z), minf(1.0, delta * 8.0))

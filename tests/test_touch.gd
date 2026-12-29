@@ -1381,6 +1381,7 @@ func _test_boss_bar() -> void:
 	boss.stunned = 60.0
 	await _seconds(0.3)
 	_check(not bar.visible, "还没开打没有血条")
+	boss.alert()
 	battle.damage(boss, 300.0, Vector3.FORWARD)
 	await _seconds(0.3)
 	# 不是人亲手打的，首领只吃几成。

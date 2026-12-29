@@ -89,7 +89,8 @@ func rammed(amount: float) -> void:
 
 ## 正面有盾、背后有气罐、露着破绽，都算在这里。
 func take(amount: float, from: Vector3, _pierce: bool, mine: bool) -> float:
-	hunting = true
+	# 炮台、陷阱惹不醒它，人动手才算。
+	hunting = hunting or mine
 	_grudge = 8.0
 	edge = 1.0
 	if not mine:
@@ -213,14 +214,15 @@ func _think(delta: float) -> void:
 	var away := _flat(me.position)
 	var car_away := _battle.car.distance_to(position)
 	_away_for = _away_for + delta if hunting and away > 6.0 else maxf(0.0, _away_for - delta * 3.0)
-	# 人在跟前就打人；人躲着或者站得远、车离得近，就去拆车。
-	var at_car := not on_foot or away > 7.0 and car_away < 9.0 and not _battle.state.build.armed_slots().is_empty() or raider and _battle.raids_car() and away > 5.0
+	# 地盘上的首领只盯着人，人躲进车里才去拆车。夜里跟着尸潮来的先拆车，人在跟前才打人。
+	var at_car := not on_foot or raider and _battle.raids_car() and away > 5.0
 	var target := _battle.car.nearest_point(position) if at_car else me.position
 	if on_foot and away < radius + 0.4:
 		# 不让人钻进身子里面打。
 		_step((position - me.position + Vector3(0.01, 0, 0)).normalized() * Vector3(1, 0, 1) * 5.0 * delta)
 	var gap := car_away if at_car else away
-	if not raider and (Vector2(target.x - home.x, target.z - home.z).length() > Bosses.LEASH or at_car and car_away > 24.0 or not hunting and not _notices(on_foot, away)):
+	# 天黑以后人进了车，它就回去，不掺和守夜。
+	if not raider and (at_car and _battle.is_night() or Vector2(target.x - home.x, target.z - home.z).length() > Bosses.LEASH or at_car and car_away > 24.0 or not hunting and not _notices(on_foot, away)):
 		_go_home(delta)
 		return
 	if not hunting:

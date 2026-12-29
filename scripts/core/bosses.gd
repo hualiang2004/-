@@ -34,7 +34,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"leaves": {"gem": "crit", "crystals": {"blue": 8, "purple": 2}},
 		"moves": {"sweep": {"wind": 1.3, "power": 0.7, "near": 0.0, "far": 3.4, "open": 1.2, "then": "smash"},
 			"smash": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.6, "open": 3.0, "next": 0.9}, "throw": {"wind": 0.9, "power": 0.6, "near": 6.0, "far": 18.0}}},
-	"zero": {"name": "零号", "look": "zero", "health": 12000.0, "speed": 1.6, "damage": 48.0, "bite": 14.0, "scale": 2.2, "guns": 0.6, "turn": 1.2,
+	"zero": {"name": "零号", "look": "zero", "health": 10000.0, "speed": 1.6, "damage": 42.0, "bite": 14.0, "scale": 2.2, "guns": 0.6, "turn": 1.2,
 		"blood": {"name": "零号的血", "note": "疫苗的最后一滴"},
 		"leaves": {"gem": "zap", "plan": "zero_arc", "crystals": {"purple": 4, "gold": 2}},
 		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8, "open": 2.0, "more": [0, 0, 1], "next": 0.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
@@ -43,6 +43,15 @@ const ALL: Dictionary[String, Dictionary] = {
 ## 主线走到这一步，提一句还缺谁的血样，地图上也标出来。可以先不打，启动合成机以前凑齐就行。
 const HINTS: Dictionary[String, String] = {"power": "croaker", "van": "oiler", "roof_kit": "alpha", "double": "alpha",
 	"old_trailer": "captain", "cooler": "captain", "plan_fire": "foreman", "wreck_fire": "foreman"}
+## 被它放倒以后说一句怎么打，不超过二十五个字。
+const TIPS: Dictionary[String, String] = {
+	"captain": "它正面有盾。引它撞上墙，或者等它砸空再打。",
+	"croaker": "喉囊鼓起来的时候打它，酸就吐不出来。",
+	"alpha": "背靠着树等它扑，闪开它就撞晕了。",
+	"oiler": "它越来越亮就快躲远，炸完那一下再上。",
+	"foreman": "别站着硬拼。等它砸空了，那几秒最疼。",
+	"zero": "背后的气罐最怕打，等它砸空绕过去。",
+}
 ## 输给它一次，它的血少几成，最多少几成。
 const EASIER := 0.1
 const EASIEST := 0.3
@@ -50,6 +59,8 @@ const EASIEST := 0.3
 ## 离它这么近，它就发现人；离开它守的地方这么远，它就不追了。
 const SIGHT := 16.0
 const LEASH := 60.0
+## 首领砸在车上只算几成。它打得久了，照原样砸车撑不到天亮。
+const CAR := 0.55
 ## 走到这么近，地图上从此有它的记号。
 const MEET := 30.0
 ## 血掉到几成时换一次样子。

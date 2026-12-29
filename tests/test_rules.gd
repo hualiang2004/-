@@ -99,6 +99,7 @@ func _test_bosses() -> void:
 		_check(ActorModel.LOOKS.has(id) or ActorModel.LOOKS.has(info["look"]), info["name"] + "有样子")
 		for move: String in info["moves"]:
 			_check(info["moves"][move]["wind"] >= 0.8, "%s的%s看得清起手" % [info["name"], move])
+		_check(Bosses.TIPS[id].length() <= 25, "%s怎么打，一行说完" % info["name"])
 		var got := Bosses.fell(state, id)
 		_check(got[0] == "blood:" + id and got.size() >= 2 and got.all(func(thing: String) -> bool: return Bosses.title(thing) != ""), "%s掉血样和别的：%s" % [info["name"], got.map(Bosses.title)])
 		_check(Bosses.fell(state, id).is_empty(), "只给一次")
