@@ -179,6 +179,8 @@ var _held_for := 1.0
 var _moving := false
 
 static var _moves: Dictionary[String, Dictionary] = {}
+## 主角那份动作文件里有哪些动作。
+static var _own: Dictionary[String, bool] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
 static var _edge := Vector3.ZERO
@@ -812,9 +814,11 @@ func _play(title: String, time: float, weight := 1.0, from := 0, to := _BONES) -
 func _clip(title: String) -> Dictionary:
 	if title.begins_with("h_"):
 		return _move(title)
-	if _look["whole"] and (load("res://assets/people/moves_hero.res") as Resource).has_meta("h_" + title):
-		return _move("h_" + title)
-	return _move(title)
+	if _look["whole"] and _own.is_empty():
+		# 只读一次记下来。每帧都 load 的话，没人留着这个文件，每次都要从盘上重读，一群丧尸就卡了。
+		for own in (load("res://assets/people/moves_hero.res") as Resource).get_meta_list():
+			_own[String(own)] = true
+	return _move("h_" + title if _look["whole"] and _own.has("h_" + title) else title)
 
 
 ## 这个动作的步子和胯要放大多少倍才合这个人的腿。
