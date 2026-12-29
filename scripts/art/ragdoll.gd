@@ -8,6 +8,13 @@ extends Node3D
 const LIMIT := 5
 ## 摔多久算摔稳。
 const SECONDS := 2.2
+## 倒下那一刻关节最多弯到允许范围的几成，留一点余量，一动不会又顶到头。
+const _WITHIN := 0.9
+## 每块身体最快多少米每秒、每秒最多转多少弧度。真人摔倒到不了这么快，超过就是关节在乱弹。
+const _FASTEST := 8.0
+const _SPINNIEST := 18.0
+## 从倒下前的姿势过渡到刚体的姿势要多久。
+const _EASE := 0.12
 
 const _HIPS := 0
 const _SPINE := 1
@@ -36,6 +43,8 @@ var _scale := 1.0
 var _bodies: Dictionary[int, RigidBody3D] = {}
 var _joints: Array[RID] = []
 var _age := 0.0
+## 倒下前骨架每根骨头的转向。
+var _before: Array[Quaternion] = []
 
 
 ## 脚下有实地、同时倒的人不多，才值得用物理。
@@ -72,10 +81,20 @@ func _build(speed: Vector3, push: Vector3) -> void:
 	for bone in _LUMPS:
 		if _LUMPS[bone][0] >= 0:
 			_joint(bone)
+	for i in _skeleton.get_bone_count():
+		_before.append(_skeleton.get_bone_pose_rotation(i))
+	var turns: Dictionary[int, Quaternion] = {}
 	for bone in _LUMPS:
-		var pose := _skeleton.get_bone_global_pose(bone)
+		var above: int = _LUMPS[bone][0]
+		var turn := place.basis.get_rotation_quaternion() * _skeleton.get_bone_global_pose(bone).basis.get_rotation_quaternion()
+		var at := place.origin + place.basis * _skeleton.get_bone_global_pose(bone).origin * _scale
+		if above >= 0:
+			# 驼背、伸手的姿势会弯过关节的范围，直接交给物理引擎会被一把弹飞，先收回来，再按关节接好位置。
+			turn = turns[above] * _within(bone, turns[above].inverse() * turn)
+			at = _bodies[above].global_position + turns[above] * _apart(bone)
+		turns[bone] = turn
 		var body := _bodies[bone]
-		body.global_transform = Transform3D(place.basis * pose.basis.orthonormalized(), place.origin + place.basis * pose.origin * _scale)
+		body.global_transform = Transform3D(Basis(turn), at)
 		var share := {_CHEST: 1.0, _HEAD: 1.25, _HIPS: 0.55}.get(bone, 0.35 if bone in [7, 8, 13, 14] else 0.9) as float
 		body.linear_velocity = speed + push * share
 	# 每次倒得都不太一样：腿先软，身子歪向一边。
@@ -120,7 +139,7 @@ func _joint(bone: int) -> void:
 	var lump := _LUMPS[bone]
 	var bend: Array = lump[4]
 	var above: int = lump[0]
-	var apart := (_skeleton.get_bone_global_rest(bone).origin - _skeleton.get_bone_global_rest(above).origin) * _scale
+	var apart := _apart(bone)
 	var joint := PhysicsServer3D.joint_create()
 	_joints.append(joint)
 	var a := _bodies[above].get_rid()
@@ -134,11 +153,49 @@ func _joint(bone: int) -> void:
 		PhysicsServer3D.hinge_joint_set_param(joint, PhysicsServer3D.HINGE_JOINT_LIMIT_UPPER, bend[1])
 	else:
 		# 锥形关节的轴是自己的 X，顺着骨头。
-		var holder := _bodies[bone].get_child(0) as CollisionShape3D
-		var along := Basis(Quaternion(Vector3.RIGHT, holder.position.normalized()))
+		var along := Basis(_along(bone))
 		PhysicsServer3D.joint_make_cone_twist(joint, a, Transform3D(along, apart), b, Transform3D(along, Vector3.ZERO))
 		PhysicsServer3D.cone_twist_joint_set_param(joint, PhysicsServer3D.CONE_TWIST_JOINT_SWING_SPAN, bend[0])
 		PhysicsServer3D.cone_twist_joint_set_param(joint, PhysicsServer3D.CONE_TWIST_JOINT_TWIST_SPAN, bend[1])
+
+
+## 身子摆正时，这块刚体的关节离上一块的原点多远。
+func _apart(bone: int) -> Vector3:
+	var above: int = _LUMPS[bone][0]
+	return (_skeleton.get_bone_global_rest(bone).origin - _skeleton.get_bone_global_rest(above).origin) * _scale
+
+
+## 锥形关节的轴朝哪边：自己的 X 顺着骨头。
+func _along(bone: int) -> Quaternion:
+	return Quaternion(Vector3.RIGHT, (_bodies[bone].get_child(0) as CollisionShape3D).position.normalized())
+
+
+## 把这块身体相对上一块的转向收进关节允许的范围。
+func _within(bone: int, turn: Quaternion) -> Quaternion:
+	var bend: Array = _LUMPS[bone][4]
+	if bend.size() == 3:
+		return Quaternion(Vector3.RIGHT, clampf(_twist(turn), bend[0] * _WITHIN, bend[1] * _WITHIN))
+	var along := _along(bone)
+	var local := along.inverse() * turn * along
+	var swing := local * Quaternion(Vector3.RIGHT, _twist(local)).inverse()
+	if swing.w < 0.0:
+		swing = -swing
+	var wide := swing.get_angle()
+	if wide > bend[0] * _WITHIN:
+		swing = Quaternion.IDENTITY.slerp(swing, bend[0] * _WITHIN / wide)
+	var twist := clampf(_twist(local), -bend[1] * _WITHIN, bend[1] * _WITHIN)
+	return (along * swing * Quaternion(Vector3.RIGHT, twist) * along.inverse()).normalized()
+
+
+## 绕自己的 X 转了多少弧度。
+static func _twist(turn: Quaternion) -> float:
+	return wrapf(2.0 * atan2(turn.x, turn.w), -PI, PI)
+
+
+func _physics_process(_delta: float) -> void:
+	for body: RigidBody3D in _bodies.values():
+		body.linear_velocity = body.linear_velocity.limit_length(_FASTEST)
+		body.angular_velocity = body.angular_velocity.limit_length(_SPINNIEST)
 
 
 func _process(delta: float) -> void:
@@ -159,6 +216,9 @@ func copy() -> void:
 	_skeleton.set_bone_pose_rotation(_HIPS, turns[_HIPS])
 	for bone: int in [_CHEST, _HEAD, 4, 10, 5, 11, 7, 13, 8, 14]:
 		_bend(bone, turns[bone])
+	if _age < _EASE:
+		for i in _before.size():
+			_skeleton.set_bone_pose_rotation(i, _before[i].slerp(_skeleton.get_bone_pose_rotation(i), smoothstep(0.0, _EASE, _age)))
 
 
 func _bend(bone: int, turn: Quaternion) -> void:
@@ -178,5 +238,5 @@ func _bend(bone: int, turn: Quaternion) -> void:
 	var bend: Array = _LUMPS[bone][4]
 	if bend.size() == 3:
 		# 身子重重压上来那一下，引擎会让关节超一点，画出来的不能反着弯。
-		local = Quaternion(Vector3.RIGHT, clampf(wrapf(2.0 * atan2(local.x, local.w), -PI, PI), bend[0], bend[1]))
+		local = Quaternion(Vector3.RIGHT, clampf(_twist(local), bend[0], bend[1]))
 	_skeleton.set_bone_pose_rotation(bone, local)

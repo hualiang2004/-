@@ -21,6 +21,7 @@ func run() -> void:
 	_test_tools()
 	_test_sway()
 	await _test_ragdoll()
+	await _test_hunched_fall()
 	_test_undead()
 	_test_bosses()
 	_test_trophies()
@@ -352,6 +353,50 @@ func _test_ragdoll() -> void:
 		actor.free()
 	ground.free()
 	_check(problems.is_empty(), "倒地像真人摔倒：%s" % [problems.slice(0, 6)])
+
+
+## 驼着背、发着晕倒下，尸体不能飞上天：胯不高过 1.6 米，也不会挪出去 4 米。
+func _test_hunched_fall() -> void:
+	var ground := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	(slab.shape as BoxShape3D).size = Vector3(80, 1, 40)
+	slab.position.y = -0.5
+	ground.add_child(slab)
+	ground.position = Vector3(500, 0, 500)
+	tree.root.add_child(ground)
+	await tree.physics_frame
+	await tree.physics_frame
+	var problems: Array[String] = []
+	for kind: String in ["spitter", "brute", "runner", "worker"]:
+		var crowd: Array[ActorModel] = []
+		for i in Ragdoll.LIMIT:
+			var actor := ActorModel.new(kind)
+			tree.root.add_child(actor)
+			actor.global_position = ground.position + Vector3(i * 12 - 24, 0, 0)
+			# 站着晃一阵，每只停在不同的一刻，再挨一下。
+			for step in 20 + i * 7:
+				actor.animate(1.0 / 30.0, 0.0)
+			actor.flinch()
+			actor.animate(1.0 / 30.0, 0.0)
+			actor._blow = Vector3(0, 0, 2.0 * i)
+			actor.fall_down()
+			crowd.append(actor)
+		if crowd.any(func(actor: ActorModel) -> bool: return _doll(actor) == null):
+			problems.append("%s 没用物理倒" % kind)
+		for i in 60:
+			await tree.physics_frame
+			for actor in crowd:
+				var doll := _doll(actor)
+				if doll == null:
+					continue
+				var hips := doll._bodies[0].global_position - actor.global_position
+				if hips.y > 1.6 or Vector2(hips.x, hips.z).length() > 4.0:
+					problems.append("%s 的胯飞到 %.1v" % [kind, hips])
+		for actor in crowd:
+			actor.free()
+	ground.free()
+	_check(problems.is_empty(), "驼背发晕时倒下不会飞：%s" % [problems.slice(0, 6)])
 
 
 func _doll(actor: ActorModel) -> Ragdoll:
