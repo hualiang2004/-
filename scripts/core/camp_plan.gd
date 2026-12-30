@@ -8,7 +8,7 @@ const RING: Array[String] = ["fence", "spikes", "beacon"]
 ## 单独立着的，底座从中心往两边各伸出多远。
 const FEET: Dictionary[String, Vector2] = {
 	"campfire": Vector2(0.70, 0.70), "lift": Vector2(1.05, 0.95), "post1": Vector2(0.52, 0.52), "post2": Vector2(0.52, 0.52),
-	"sawmill": Vector2(0.80, 0.45), "drill": Vector2(0.50, 0.50),
+	"sawmill": Vector2(0.45, 0.76), "drill": Vector2(0.50, 0.46),
 }
 const NAMES: Dictionary[String, String] = {
 	"fence": "护栏", "spikes": "地刺", "beacon": "营地灯", "campfire": "篝火", "lift": "升降架", "post1": "一号炮架", "post2": "二号炮架",
@@ -84,7 +84,7 @@ static func usual(id: String) -> Spot:
 		"post1":
 			return Spot.new(Vector2i(1, -1), Vector2(2.65, -1.15))
 		"sawmill":
-			return Spot.new(Vector2i(-1, 0), Vector2(-0.95, -0.8), 90.0)
+			return Spot.new(Vector2i(-1, 0), Vector2(-0.95, -0.8))
 		"drill":
 			return Spot.new(Vector2i(-1, 0), Vector2(-0.95, 1.0))
 	return Spot.new(Vector2i(-1, 1), Vector2(-1.15, 1.15))

@@ -27,6 +27,8 @@ track:lift
 track:posts
 track:beacon
 track:campfire
+track:sawmill
+track:drill
 mount:turret
 mount:scatter
 mount:flamer

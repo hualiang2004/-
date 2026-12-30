@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "workshop": _workshop,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -99,6 +99,45 @@ func _build() -> void:
 	await _game._settle()
 	_game.main.state.gift()
 	await _game._menu("build")
+
+
+## 林子边展开营地，锯木架和钻机在干活。
+func _rigs() -> void:
+	await _camp_with_rigs()
+	var main: Node = _game.main
+	var trees: Array = main.world.standing_spots().filter(func(spot: ZonePlan.Spot) -> bool: return spot.prop in ["tree", "pine"] and spot.position.distance_to(main.car.position) < Factory.DIG_REACH)
+	print("22 米内有 %d 棵树" % trees.size())
+	main.state.factory.levels["sawmill"] = 1
+	main.state.factory.jobs["sawmill"] = {"done": 38.4, "need": 40.0}
+	main.player.teleport(main.car.transform * Vector3(-7.5, 0.05, 3.5), 0.0, -8.0)
+	var way: Vector3 = main.car.transform * Vector3(-1.5, 0, 0) - main.player.position
+	main.player.teleport(main.player.position, rad_to_deg(atan2(-way.x, -way.z)), -8.0)
+	await _game._seconds(1.4)
+
+
+func _workshop() -> void:
+	await _camp_with_rigs()
+	await _game._menu("factory")
+	_game.main.hud.factory_panel._choose("facility:sawmill")
+
+
+func _camp_with_rigs() -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	for i in 6:
+		main.state.gift()
+	for node in Tech.NODES:
+		main.state.lit[node] = true
+	main.state.build.grow_to(4)
+	for track: String in ["fence", "campfire", "sawmill", "drill"]:
+		main.state.build.levels[track] = 1
+		main.state.build.camp.put_usual(track)
+	main.car.rebuild(main.state.build)
+	await _game._park_at(WorldMap.origin(WorldMap.zone_index(5)) + Vector3(0, 0, 30))
+	main.state.clock.hour = 10.0
+	main.battle.clear()
+	main.car.camp.deploy()
+	await _game._seconds(1.5)
 
 
 func _bag() -> void:
