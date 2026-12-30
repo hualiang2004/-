@@ -5,6 +5,9 @@ extends RefCounted
 
 ## 车里的东西。放地上的原点在占地中心的地板上，靠背朝 -X，正面朝 +X；挂墙和吊顶的见下面的说明。
 const FACILITIES: Dictionary[String, Array] = {
+	# 停车时摆在车外的两台机器，样子在 tools/art/yard.py。
+	"sawmill": [[Vector3(0, 0.8244, 0), Vector3(0.89, 1.6487, 1.50), Color.WHITE, "home_sawmill"]],
+	"drill": [[Vector3(-0.0142, 0.893, 0), Vector3(0.9743, 1.786, 0.8948), Color.WHITE, "home_drill"]],
 	"bed": [
 		[Vector3(0, 0.15, 0), Vector3(0.96, 0.30, 1.96), Shapes.DARK_WOOD],
 		[Vector3(0, 0.37, 0), Vector3(0.90, 0.14, 1.88), Shapes.CREAM],
@@ -482,7 +485,7 @@ const FACILITIES: Dictionary[String, Array] = {
 	],
 }
 
-## 机器上会动的部分：外形、位置，axis 是转动的轴，bob 是上下起落的幅度。
+## 机器上会动的部分：外形、位置，axis 是转动的轴，bob 是上下起落的幅度，两样可以都有。
 const MOVING: Dictionary[String, Dictionary] = {
 	"grinder": {"at": Vector3(0, 0.68, 0), "axis": Vector3.BACK, "parts": [
 		[Vector3.ZERO, Vector3(0.16, 0.36, 0.16), Shapes.DARK_STEEL, Shapes.ROD, Vector3(90, 0, 0)],
@@ -504,6 +507,10 @@ const MOVING: Dictionary[String, Dictionary] = {
 		[Vector3.ZERO, Vector3(0.22, 0.03, 0.05), Shapes.STEEL],
 		[Vector3(0.10, -0.04, 0), Vector3(0.05, 0.10, 0.05), Shapes.BLUE_GLOW]]},
 	"drone": {"at": Vector3(0, 0.80, 0), "bob": 0.05, "parts": DRONE},
+	"sawmill": {"at": Vector3(0, 0.72, 0.10), "axis": Vector3.RIGHT, "parts": [
+		[Vector3.ZERO, Vector3(0.06, 0.5955, 0.5999), Color.WHITE, "yard_mill_blade"]]},
+	"drill": {"at": Vector3(0, 1.02, 0), "bob": 0.10, "axis": Vector3.UP, "parts": [
+		[Vector3(0.0025, -0.371, 0), Vector3(0.209, 1.158, 0.2113), Color.WHITE, "yard_drill_bit"]]},
 }
 
 ## 拾荒无人机，停在机座上和飞在外面用同一个样子。

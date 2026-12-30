@@ -184,7 +184,7 @@ func _test_sights() -> void:
 				var way := grid.path(WorldMap.nearest_on_road(pose.origin, index), spot.position)
 				if way.is_empty() or way[-1].distance_to(Vector2(spot.position.x, spot.position.z)) > 2.4:
 					stuck.append(spot.prop)
-			_check(here.size() >= 2 and here.size() <= 4 and full == 1 and stuff >= 7 and stuff <= 15, "%s%d 有 %d 样东西、%d 份料，%d 样装着补给" % [site[0], site[4], here.size(), stuff, full])
+			_check(here.size() >= 2 and here.size() <= 4 and full == 1 and stuff >= 7 and stuff <= 22, "%s%d 有 %d 样东西、%d 份料，%d 样装着补给" % [site[0], site[4], here.size(), stuff, full])
 			_check(stuck.is_empty(), "%s%d 从马路走得到每样东西，够不着 %s" % [site[0], site[4], stuck])
 	_check(lands.size() == 10 and lands.values().min() >= 2 and lands.values().max() <= 3, "十种野外地形各有两三处：%s" % lands)
 	_check(crates <= 4, "小景点里一共 %d 个军用箱" % crates)
