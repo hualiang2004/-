@@ -3,6 +3,12 @@ extends Node
 ## 所有声音。合成的音效出自 tools/make_sounds.py，录音出自 tools/mix_sounds.py。用法：Sounds.play("hit")。
 
 const _VOICES := 10
+## 外面的声音走单独一路，人在车里时隔着车壁变闷。
+const _OUTSIDE := "Outside"
+const _OPEN := 20000.0
+const _MUFFLED := 620.0
+## 雨和炉火由下面几个函数管，不归 ambience 管。
+const _OWN: Array[String] = ["rain", "roof", "fire"]
 
 static var _instance: Sounds
 
@@ -17,10 +23,23 @@ var _fades: Dictionary[String, Tween] = {}
 var _streams: Dictionary[String, AudioStream] = {}
 ## 同一种声音不在同一瞬间叠很多层。
 var _last_played: Dictionary[String, int] = {}
+var _muffle := AudioEffectLowPassFilter.new()
+var _muffling: Tween
+static var _inside := false
+static var _raining := 0.0
+static var _burning := false
 
 
 func _ready() -> void:
 	_instance = self
+	if AudioServer.get_bus_index(_OUTSIDE) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, _OUTSIDE)
+	var bus := AudioServer.get_bus_index(_OUTSIDE)
+	while AudioServer.get_bus_effect_count(bus) > 0:
+		AudioServer.remove_bus_effect(bus, 0)
+	_muffle.cutoff_hz = _OPEN
+	AudioServer.add_bus_effect(bus, _muffle)
 	for i in _VOICES:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
@@ -28,17 +47,23 @@ func _ready() -> void:
 		var spot := AudioStreamPlayer3D.new()
 		spot.unit_size = 14.0
 		spot.max_distance = 110.0
+		spot.bus = _OUTSIDE
 		add_child(spot)
 		_spots.append(spot)
-	for key: String in ["music", "wind", "night", "crickets", "engine"]:
-		var stream: AudioStreamWAV = _stream(key).duplicate()
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+	for key: String in ["music", "wind", "night", "crickets", "engine"] + _OWN:
+		var stream := _stream(key).duplicate()
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		else:
+			(stream as AudioStreamOggVorbis).loop = true
 		var player := AudioStreamPlayer.new()
 		player.stream = stream
 		player.volume_db = -60.0
+		player.bus = _OUTSIDE if key in ["wind", "night", "crickets", "rain"] else &"Master"
 		add_child(player)
 		_loops[key] = player
+	_settle()
 
 
 func _exit_tree() -> void:
@@ -57,7 +82,8 @@ static func ambience(levels: Dictionary) -> void:
 	if _instance == null:
 		return
 	for key in _instance._loops:
-		fade(key, levels.get(key, -60.0))
+		if not key in _OWN:
+			fade(key, levels.get(key, -60.0))
 
 
 ## 只调一条背景声，-60 是关掉。
@@ -72,6 +98,40 @@ static func fade(key: String, volume: float) -> void:
 		_instance._fades[key].kill()
 	_instance._fades[key] = _instance.create_tween()
 	_instance._fades[key].tween_property(player, "volume_db", volume, 1.2)
+
+
+## 人进了车里还是在外面。进去以后外面的声音发闷，雨打在铁皮车顶上。
+static func shut_in(inside: bool) -> void:
+	if inside != _inside:
+		_inside = inside
+		_settle()
+
+
+## 雨下多大，0 到 1。
+static func rain(share: float) -> void:
+	if absf(share - _raining) > 0.1 or (share == 0.0) != (_raining == 0.0):
+		_raining = share
+		_settle()
+
+
+## 车里有没有生着炉子。
+static func hearth(burning: bool) -> void:
+	if burning != _burning:
+		_burning = burning
+		_settle()
+
+
+static func _settle() -> void:
+	if _instance == null:
+		return
+	var wet := linear_to_db(maxf(_raining, 0.001))
+	fade("rain", -60.0 if _raining <= 0.0 else -9.0 + wet)
+	fade("roof", -60.0 if _raining <= 0.0 or not _inside else -11.0 + wet)
+	fade("fire", -15.0 if _burning and _inside else -60.0)
+	if _instance._muffling != null:
+		_instance._muffling.kill()
+	_instance._muffling = _instance.create_tween()
+	_instance._muffling.tween_property(_instance._muffle, "cutoff_hz", _MUFFLED if _inside else _OPEN, 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT if _inside else Tween.EASE_IN)
 
 
 ## 从世界里的一个地方传来，听得出在哪边、多远。
@@ -113,5 +173,6 @@ func _is_repeat(key: String) -> bool:
 
 func _stream(key: String) -> AudioStream:
 	if not _streams.has(key):
-		_streams[key] = load("res://assets/sounds/%s.wav" % key)
+		var path := "res://assets/sounds/%s.wav" % key
+		_streams[key] = load(path if ResourceLoader.exists(path) else path.replace(".wav", ".ogg"))
 	return _streams[key]

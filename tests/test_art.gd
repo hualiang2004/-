@@ -28,6 +28,7 @@ func run() -> void:
 	_test_trophies()
 	_test_moods()
 	_test_blood()
+	_test_cabin()
 
 
 func _test_shapes() -> void:
@@ -549,6 +550,8 @@ func _test_moods() -> void:
 	_check(problems.is_empty(), "各处各时的光影都配得出：%s" % [problems])
 	var wet := range(1, 60).filter(func(day: int) -> bool: return Moods.rain(day, 14.5) > 0.9)
 	_check(wet.size() > 5 and wet[0] >= 3 and Moods.rain(wet[0], 9.0) == 0.0, "酸雨隔几天的下午来一场，头两天没有：%s" % [wet])
+	var late := range(1, 60).filter(func(day: int) -> bool: return Moods.rain(day, 20.5) > 0.9)
+	_check(late.size() > 15 and late[0] >= 3 and not late.any(func(day: int) -> bool: return day in wet), "也有从傍晚下到半夜的，不和下午那场挤在一天")
 
 
 ## 六份血样都有模型，大小差不多；试管叠到架子上正好插在自己那一格，不出架子。
@@ -566,3 +569,29 @@ func _test_blood() -> void:
 		last = tube.get_center().x
 	_check(ActorModel.BOSSES.all(func(id: String) -> bool: return id in Blood.ORDER and Blood.TINTS.has(id)) and Blood.ORDER.size() == ActorModel.BOSSES.size(), "六个首领各有一份血样")
 	_check(wrong.is_empty() and Blood.rack([]).size() == 1 and Blood.rack(["alpha", "zero"]).size() == 3, "血样大小合适，试管对得上架子：%s" % [wrong])
+
+
+## 做过新内部的车厢：五面墙都在，好在布置时收起来；细家具不超出原来占的盒子，存档里摆好的不会撞上。
+func _test_cabin() -> void:
+	var bad: Array[String] = []
+	for level in range(2, Catalog.CAR_LEVELS.size() + 1):
+		var build := CarBuild.new()
+		build.stage = CarBuild.Stage.HOME
+		build.car_level = level
+		build.levels["trailer"] = 3
+		build._update_shell()
+		for storey in build.rooms():
+			var cabin := Cabin.new(build, storey, -1.0, Vector3(build.room(storey).end.x - 0.13, 0, -0.52))
+			var empty := cabin.walls.keys().filter(func(wall: String) -> bool: return cabin.walls[wall].get_child_count() == 0)
+			var loose := cabin.find_children("*", "MeshInstance3D", true, false).filter(func(part: MeshInstance3D) -> bool: return part.layers != Cabin.LAYER)
+			if cabin.walls.size() != 5 or not empty.is_empty() or not loose.is_empty():
+				bad.append("%d 级 %s 空的墙 %s 层不对的 %d 件" % [level, build.room_name(storey), empty, loose.size()])
+			cabin.free()
+	_check(bad.is_empty(), "每种车每一层五面墙都搭出来了，东西都在车厢那一层：%s" % [bad])
+	var wrong: Array[String] = []
+	for id in Catalog.FACILITIES:
+		if not Sculpts.has("home_" + id):
+			wrong.append(id + " 没有细模型")
+		elif not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
+			wrong.append("%s %s %s" % [id, PartModels.bounds(id), Sculpts.mesh("home_" + id).get_aabb()])
+	_check(wrong.is_empty(), "细家具和原来占的地方一样大：%s" % [wrong])

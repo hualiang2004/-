@@ -1,24 +1,10 @@
 class_name Surfaces
 extends RefCounted
-## 墙纸和地板的花纹。图案在运行时画成一小张可以无缝拼接的贴图；
-## 按物体自身的坐标铺，墙上开了窗，花纹也不会断。花色见 Catalog 的 WALLPAPERS 和 FLOORINGS。
+## 墙纸和地板的花纹小样，界面上选花色时用；车里墙上的花纹由 cabin.gdshader 画。花色见 Catalog 的 WALLPAPERS 和 FLOORINGS。
 
-## 一张贴图铺多大，单位米。
-const _TILE := 0.96
 const _PIXELS := 96
 
-static var _materials: Dictionary[Dictionary, ShaderMaterial] = {}
 static var _images: Dictionary[Dictionary, ImageTexture] = {}
-
-
-static func material(info: Dictionary) -> ShaderMaterial:
-	if not _materials.has(info):
-		var result := ShaderMaterial.new()
-		result.shader = preload("res://scripts/shaders/surface.gdshader")
-		result.set_shader_parameter("pattern", texture(info))
-		result.set_shader_parameter("tile", _TILE)
-		_materials[info] = result
-	return _materials[info]
 
 
 static func texture(info: Dictionary) -> ImageTexture:
