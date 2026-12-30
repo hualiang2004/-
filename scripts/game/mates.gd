@@ -117,7 +117,11 @@ func _guard_cold() -> void:
 	if _guards.is_empty():
 		for i in Crew.COLD_GUARD:
 			_guards.append(battle.post("walker", world.grid.way_out(at + Vector3(-2.1 + i * 1.4, 0, 2.0 + 1.1 * (i % 2)))))
-	elif _guards.all(func(foe: Variant) -> bool: return not is_instance_valid(foe) or not foe.alive):
+	if not state.flags.has("cold_heard") and battle.focus().distance_to(at) < 16.0:
+		state.flags["cold_heard"] = true
+		Sounds.play_at("clank", at, -4.0)
+		said.emit("后屋的冷库里，有人在砸门")
+	if _guards.all(func(foe: Variant) -> bool: return not is_instance_valid(foe) or not foe.alive):
 		state.flags["cold_clear"] = true
 
 
