@@ -486,7 +486,9 @@ func _stay_alive() -> bool:
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
 		await _reveal("supply:medkit")
-		await _menu("medkit")
+		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+		if not state.is_zombie:
+			await _menu("medkit")
 	if state.food < 40.0 and state.supplies["food"] > 0:
 		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
@@ -1156,7 +1158,9 @@ func _duel(id: String) -> bool:
 			break
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			await _reveal("supply:medkit")
-			await _menu("medkit")
+			# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+			if not state.is_zombie:
+				await _menu("medkit")
 		var boss: Boss = null
 		for foe in main.battle.foes:
 			if foe.kind == id and foe.alive:
@@ -1207,7 +1211,9 @@ func _rest_up() -> void:
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
 		await _go_outside()
 		await _reveal("supply:medkit")
-		await _menu("medkit")
+		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+		if not state.is_zombie:
+			await _menu("medkit")
 
 
 func _cure() -> void:

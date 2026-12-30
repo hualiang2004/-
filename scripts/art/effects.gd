@@ -37,9 +37,12 @@ func collect(mesh: Mesh, from: Vector3, target: Node3D, delay: float, size := 1.
 	tween.tween_property(item, "position", top, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tween.parallel().tween_property(item, "rotation", Vector3(1, 2, 1) * _random.randf_range(1.0, 2.5), 0.28 + delay)
 	tween.tween_interval(delay)
+	# 拿东西的人可能先不在了，直接记着他引擎会报错。
+	var goal: WeakRef = weakref(target)
 	tween.tween_method(func(t: float) -> void:
-		if is_instance_valid(target):
-			item.position = top.lerp(target.global_position + Vector3.UP, t * t)
+		var to: Node3D = goal.get_ref()
+		if to != null:
+			item.position = top.lerp(to.global_position + Vector3.UP, t * t)
 			item.scale = Vector3.ONE * size * (1.0 - t * 0.7), 0.0, 1.0, 0.32)
 	tween.tween_callback(item.queue_free)
 
