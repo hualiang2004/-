@@ -54,8 +54,9 @@ var _lights: Array[Dictionary] = []
 var _wipers: Array[Node3D] = []
 var _charm: Node3D
 var _duck: Node3D
-## 灯暗到几成，首领来的时候会闪。
+## 灯暗到几成，车被砸时会闪。整间屋子都靠这些灯，所以闪得缓一点，也不全黑。
 var dim := 1.0
+var _dimmed := 1.0
 var _wiped := 0.0
 var _time := 0.0
 var _groan := 9.0
@@ -184,10 +185,11 @@ func _process(delta: float) -> void:
 	# 外面越暗，灯显得越亮、越暖。
 	var dusk := 1.0 - smoothstep(0.05, 0.55, day.get_luminance())
 	var gain := lerpf(0.55, 1.25, dusk)
+	_dimmed = move_toward(_dimmed, lerpf(0.45, 1.0, dim), delta * 5.0)
 	var tints := PackedVector3Array()
 	for light in _lights:
 		var color := (light["color"] as Color).srgb_to_linear()
-		var power: float = light["power"] * gain * dim
+		var power: float = light["power"] * gain * _dimmed
 		if light.get("fire", false):
 			power *= 1.0 + 0.16 * sin(_time * 9.0) * sin(_time * 5.3 + 1.0) + 0.07 * sin(_time * 23.0)
 		tints.append(Vector3(color.r, color.g, color.b) * power * 3.2)
