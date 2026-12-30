@@ -66,10 +66,10 @@ const BIG_PARTS := "big_parts"
 const HAULS: Dictionary[String, String] = {"cooler": "cooler_pad", "big_gen": "gen_pad"}
 
 ## 送回滤芯，林婶给的钢材和零件，正好把车升到 3 级。
-const LIN_GIFT: Dictionary[String, int] = {"steel": 32, "parts": 32}
+const LIN_GIFT: Dictionary[String, int] = {"steel": 28, "parts": 28}
 
 ## 诊所里顺手带走的一包，造小屋最缺的玻璃和布料。
-const CLINIC_GIFT: Dictionary[String, int] = {"cloth": 24, "glass": 24, "scrap": 32}
+const CLINIC_GIFT: Dictionary[String, int] = {"cloth": 20, "glass": 16, "scrap": 28}
 
 ## 支线：救出机械师阿灿。
 const CAN_COST := {"electronics": 6}

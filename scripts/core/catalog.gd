@@ -24,10 +24,10 @@ const MATERIALS: Dictionary[String, String] = {
 
 ## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
 ## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
-const CAR_PRICES: Array[int] = [1, 5, 6, 6, 6, 6, 6]
+const CAR_PRICES: Array[float] = [1, 3.5, 3.5, 3, 3, 3, 3]
 ## 车上的炮台、营地、改造、家具，看要几级车；要先点亮解锁树的机器另算。防御涨得少，免得守不住夜。
-const FIT_PRICES: Array[int] = [2, 2, 2, 3, 4, 4, 4]
-const MACHINE_PRICE := 3
+const FIT_PRICES: Array[float] = [2, 2, 2, 2, 2.5, 3, 3]
+const MACHINE_PRICE := 2.0
 ## 整张地图上就那么点，机器也做不快的，只乘一半倍数，不然跑遍地图也凑不齐。
 const SCARCE: Array[String] = ["glass", "electronics"]
 
@@ -391,16 +391,16 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 
 
 ## 造价乘上几倍，部件不乘。
-static func priced(info: Dictionary, times: int) -> Dictionary:
+static func priced(info: Dictionary, times: float) -> Dictionary:
 	var result := info.duplicate()
 	if info.has("cost"):
 		result["cost"] = {}
 		for material: String in info["cost"]:
-			result["cost"][material] = info["cost"][material] * (ceili(times * 0.5) if material in SCARCE else times)
+			result["cost"][material] = ceili(info["cost"][material] * (maxf(1.0, times * 0.5) if material in SCARCE else times))
 	return result
 
 
-static func _fit_price(info: Dictionary) -> int:
+static func _fit_price(info: Dictionary) -> float:
 	return MACHINE_PRICE if info.has("tech") else FIT_PRICES[int(info.get("car", 1)) - 1]
 
 

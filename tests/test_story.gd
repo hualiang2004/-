@@ -41,6 +41,8 @@ func run() -> void:
 	while main.state.step < Quests.index_of(_goal()) and clock < _LIMIT and failures < 12:
 		var id: String = Quests.step(main.state)["id"]
 		var began := clock
+		if main.state.lit.has("bench"):
+			await _craft_weapon()
 		await _do_step(id)
 		await _frame()
 		_note(id, clock - began)
@@ -456,9 +458,11 @@ func _fight_nearby() -> bool:
 			or not main.battle.can_see(player + Vector3.UP * 1.1, foe.chest()):
 		_hold_attack(false)
 		return false
-	_push_stick(Vector3.ZERO)
 	_take_weapon()
 	_hold_attack(true)
+	# 前期的武器一下打不死，边打边退，让它够不着；退到武器快够不着就站住。
+	var back := (player - foe.position) * Vector3(1, 0, 1)
+	_push_stick(_way_back(back.normalized()) if back.length() - foe.radius < main.state.own_weapon().reach() - 0.5 else Vector3.ZERO)
 	return true
 
 

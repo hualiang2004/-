@@ -10,9 +10,9 @@ const LINES: Dictionary[String, String] = {
 const ERAS: Array[String] = ["徒手", "铁器", "机械", "电力"]
 
 ## 造价乘几倍：先看 PRICES 里有没有点名，没有就按时代。下面写的是底数。调前期快慢只改这里。
-const PRICES: Dictionary[String, int] = {"bench": 3, "stone": 4, "pick": 4, "fire_pit": 2, "cart": 4, "crowbar": 6, "wrench": 6}
-const ERA_PRICES: Array[int] = [3, 4, 5, 6]
-const CAR_PART_PRICE := 8
+const PRICES: Dictionary[String, float] = {"cart": 3, "crowbar": 4, "wrench": 4}
+const ERA_PRICES: Array[float] = [2, 2.5, 3, 3]
+const CAR_PART_PRICE := 5.0
 
 ## line 哪一条线    era 哪个时代    needs 要先点亮哪些    cost、comps 投多少材料和部件
 ## icon 图标编号，见 Icons    gives 点亮以后有什么

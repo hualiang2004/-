@@ -31,6 +31,10 @@ const ALL: Dictionary[String, Dictionary] = {
 		"crystal": {"blue": 1.0, "purple": 1.0, "gold": 0.35}},
 }
 
+## 啃车的劲不到这么多就算小个子，车体只剩这几成时它们再啃也没用，要等大个子来拆。
+const WEAK := 0.5
+const SHELL := 0.3
+
 ## 精英：发红光，又大又硬，一定掉好晶体。
 const ELITE := {"health": 2.3, "damage": 1.35, "scale": 1.2}
 const ELITE_DAY := 0.04

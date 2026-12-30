@@ -344,6 +344,13 @@ func _test_window_foes() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.state.clock.is_night() and main.battle.is_visible_in_tree(), "白天坐在车里，窗外的丧尸看得见")
 	_check(range(3).any(func(i: int) -> bool: return out[i].position.distance_to(from[i]) > 0.5), "它们在慢慢走")
 	_check(main.battle.hunting_count() == 0 and main.state.car_health == health and out.all(func(foe: Zombie) -> bool: return main.car.distance_to(foe.position) > 6.0), "不追人，不碰车，也不贴到车门口")
+	# 小个子啃得烂外壳，啃不穿骨架；巨尸才拆得掉。
+	main.battle.car_bitten(out[0], 99999.0)
+	var left := main.state.car_health
+	_check(is_equal_approx(left, main.state.build.durability() * Foes.SHELL), "游荡者最多把车啃到三成：%.0f" % left)
+	main.battle.car_bitten(out[2], 20.0)
+	_check(main.state.car_health < left, "胖子还能接着拆")
+	main.state.car_health = health
 	main.battle.clear()
 
 

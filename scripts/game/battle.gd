@@ -528,7 +528,13 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
 		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
-	hurt_car(amount * Foes.info(foe.kind).get("car", 1.0), foe.kind)
+	var share: float = Foes.info(foe.kind).get("car", 1.0)
+	amount *= share
+	if share < Foes.WEAK:
+		# 小个子只能把外壳啃烂，啃不穿骨架。
+		amount = minf(amount, (state.car_health - state.build.durability() * Foes.SHELL) / (1.0 - state.build.soak()))
+	if amount > 0.0:
+		hurt_car(amount, foe.kind)
 
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
