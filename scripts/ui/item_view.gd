@@ -213,4 +213,4 @@ static func draw_cell(canvas: Control, area: Rect2, item: UiItem, picked: bool, 
 	if item.tag != "":
 		var wide := UiTheme.text_width(canvas, item.tag, 21)
 		canvas.draw_rect(Rect2(area.position + Vector2(2, 2), Vector2(wide + 14, 28)), Color(UiTheme.INK, 0.72))
-		UiTheme.draw_text(canvas, area.position + Vector2(9, 23), item.tag, 21, UiTheme.TAG, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		UiTheme.draw_text(canvas, area.position + Vector2(9, 23), item.tag, 21, UiTheme.ACCENT if item.hot else UiTheme.TAG, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)

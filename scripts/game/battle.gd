@@ -396,6 +396,17 @@ func tick(delta: float) -> void:
 	ticked.emit(delta)
 
 
+## 白天停着车坐在里面：窗外的丧尸照样慢慢走，不追人、不打车，也不靠近车门。
+func idle(delta: float) -> void:
+	_roam_left -= delta
+	if _roam_left <= 0.0:
+		_roam_left = 0.4
+		_roam(42.0)
+	for foe in foes:
+		if foe.alive and not foe is Boss:
+			foe.amble(delta)
+
+
 ## 让挤在一起的丧尸散开。
 func spacing(self_foe: Zombie) -> Vector3:
 	var push := Vector3.ZERO
@@ -434,7 +445,7 @@ func player_attack() -> bool:
 		# 在台子上抡不到地上的丧尸。
 		return false
 	_attack_left = state.swing_seconds()
-	player.swing(_attack_left)
+	player.swing(_attack_left, "", is_boss_near())
 	get_tree().create_timer(_attack_left * HIT_AT * 0.6, false).timeout.connect(Sounds.play.bind("swing", -6.0))
 	var target := close if close != null else nearest(player.position, weapon.reach() + 1.4, false)
 	if target != null:
@@ -517,7 +528,13 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
 		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
-	hurt_car(amount, foe.kind)
+	var share: float = Foes.info(foe.kind).get("car", 1.0)
+	amount *= share
+	if share < Foes.WEAK:
+		# 小个子只能把外壳啃烂，啃不穿骨架。
+		amount = minf(amount, (state.car_health - state.build.durability() * Foes.SHELL) / (1.0 - state.build.soak()))
+	if amount > 0.0:
+		hurt_car(amount, foe.kind)
 
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
@@ -650,7 +667,7 @@ func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := fals
 			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true, false, by)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount, by)
+		hurt_car(amount * (Foes.info(by).get("car", 1.0) if by != "" else 1.0), by)
 
 
 ## 爆尸炸开，丧尸也会被炸到，可以拿来清场。
@@ -735,7 +752,7 @@ func _elements(foe: Zombie, weapon: Weapon) -> void:
 
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
 func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, power: float, mine := false) -> void:
-	power *= weapon.power()
+	power *= weapon.power() * weapon.shot_scale()
 	shooting = mine
 	for muzzle in weapon.muzzles():
 		var core := Components.CORES[muzzle.core]

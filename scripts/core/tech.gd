@@ -9,9 +9,14 @@ const LINES: Dictionary[String, String] = {
 }
 const ERAS: Array[String] = ["徒手", "铁器", "机械", "电力"]
 
+## 造价乘几倍：先看 PRICES 里有没有点名，没有就按时代。下面写的是底数。调前期快慢只改这里。
+const PRICES: Dictionary[String, float] = {"cart": 3, "crowbar": 5, "wrench": 6, "power": 2}
+const ERA_PRICES: Array[float] = [2, 2.5, 3, 3]
+const CAR_PART_PRICE := 8.0
+
 ## line 哪一条线    era 哪个时代    needs 要先点亮哪些    cost、comps 投多少材料和部件
 ## icon 图标编号，见 Icons    gives 点亮以后有什么
-const NODES: Dictionary[String, Dictionary] = {
+static var NODES: Dictionary[String, Dictionary] = _priced({
 	# ---- 工坊 ----
 	"bench": {"name": "木工作台", "line": "shop", "era": 0, "needs": [], "icon": "facility:workbench",
 		"cost": {"wood": 8, "stone": 2}, "gives": "支起一张台子，能做工具了"},
@@ -33,16 +38,16 @@ const NODES: Dictionary[String, Dictionary] = {
 	"pick": {"name": "石镐", "line": "tool", "era": 0, "needs": ["stone"], "icon": "tool:pick1",
 		"cost": {"wood": 2, "stone": 3}, "gives": "拿在手上敲石头矿、铁矿和碎墙"},
 	"crowbar": {"name": "铁工具", "line": "tool", "era": 1, "needs": ["stone", "pick"], "icon": "tool:crowbar",
-		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐快近两倍、多得一半，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
+		"cost": {"scrap": 10, "wood": 6}, "gives": "铁斧和铁镐一下掉两份，敲得动铜矿和硫磺矿；撬棍能撬铁皮柜、家电、轮胎"},
 	"wrench": {"name": "扳手", "line": "tool", "era": 1, "needs": ["crowbar"], "icon": "tool:wrench",
 		"cost": {"scrap": 14, "stone": 6}, "gives": "能拆报废车，卸下发动机和电瓶"},
 	"power": {"name": "电动工具", "line": "tool", "era": 2, "needs": ["wrench", "furnace"], "icon": "tool:axe3",
-		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "电锯眨眼放倒一棵树，风镐碎矿飞快；切割机能拆发电机、钢筋和堵路的废车"},
+		"cost": {"steel": 12, "parts": 12, "electronics": 5}, "gives": "电锯、风镐一下掉四份；切割机能拆发电机、钢筋和堵路的废车"},
 	"drone": {"name": "拾荒无人机", "line": "tool", "era": 3, "needs": ["power", "circuit"], "icon": "facility:drone",
 		"cost": {"steel": 10, "electronics": 24, "plastic": 24}, "gives": "车里能造无人机，自己飞出去捡东西"},
 	# ---- 车 ----
 	"cart": {"name": "手推车", "line": "car", "era": 0, "needs": ["bench"], "icon": "tool:cart",
-		"cost": {"wood": 20, "scrap": 4}, "gives": "一次多背 14 件，发动机这样的大件也拉得动"},
+		"cost": {"wood": 20, "scrap": 4}, "gives": "一次多背 24 件，发动机这样的大件也拉得动"},
 	# ---- 武器和防御 ----
 	"spear": {"name": "木矛", "line": "fight", "era": 0, "needs": ["bench"], "icon": "tool:spear",
 		"cost": {"wood": 6, "stone": 3}, "gives": "一根够得着丧尸、丧尸够不着你的矛"},
@@ -56,17 +61,17 @@ const NODES: Dictionary[String, Dictionary] = {
 	"straw": {"name": "修好床", "line": "life", "era": 0, "needs": ["fire_pit"], "icon": "tool:straw",
 		"cost": {"wood": 8, "cloth": 2}, "gives": "把塌了的床修好，夜里能在家睡觉，时间过得快"},
 	"pack": {"name": "大背包", "line": "life", "era": 1, "needs": ["straw"], "icon": "tool:pack",
-		"cost": {"cloth": 14, "wood": 6}, "gives": "身上多背 8 件"},
+		"cost": {"cloth": 14, "wood": 6}, "gives": "身上多背 12 件"},
 	"train": {"name": "人物属性", "line": "life", "era": 1, "needs": ["straw"], "icon": "stat:body",
 		"cost": {"wood": 12, "cloth": 6}, "gives": "打丧尸掉的晶体能用来练力量、体质、枪法"},
 	"kitchen": {"name": "厨房和净水器", "line": "life", "era": 2, "needs": ["furnace"], "icon": "facility:kitchen",
 		"cost": {"steel": 6, "glass": 14, "scrap": 16}, "gives": "车里能造厨房、冰箱、净水器，每天早上有热饭"},
 	"solar": {"name": "种植箱", "line": "life", "era": 3, "needs": ["kitchen", "circuit"], "icon": "facility:planter",
 		"cost": {"steel": 10, "glass": 24, "electronics": 16}, "gives": "车里能种粮食，电瓶组能升到最高"},
-}
+})
 
 ## 骨架车的七样部件，按装上去的顺序。comp 是背包里的部件，cost 是用材料现做，kit 是独一份的大件。
-const CAR_PARTS: Dictionary[String, Dictionary] = {
+static var CAR_PARTS: Dictionary[String, Dictionary] = _priced_parts({
 	"frame": {"name": "车架", "kit": true, "where": "家后院的废铁堆，要撬棍"},
 	"engine": {"name": "发动机", "comp": "engine", "count": 1, "where": "镇子北口的黄色轿车，要扳手"},
 	"battery": {"name": "电瓶", "comp": "battery", "count": 1, "where": "镇子北口的蓝色皮卡，要扳手"},
@@ -74,7 +79,7 @@ const CAR_PARTS: Dictionary[String, Dictionary] = {
 	"steering": {"name": "方向盘", "comp": "steering", "count": 1, "where": "随便哪辆报废轿车，要扳手"},
 	"seat": {"name": "座椅", "cost": {"wood": 6, "cloth": 8}, "where": "木头和布料现做"},
 	"tank": {"name": "油箱", "cost": {"scrap": 12}, "where": "废铁现敲一个"},
-}
+})
 ## 没有手推车搬不动的部件。
 const BULKY: Array[String] = ["engine"]
 
@@ -89,11 +94,26 @@ const TOOLS: Dictionary[String, Dictionary] = {
 }
 ## 点亮这几个节点，新做好的那件当场拿在手上。
 const MAKES: Dictionary[String, String] = {"stone": "axe", "pick": "pick", "crowbar": "crowbar", "wrench": "wrench"}
-## 每档砍树、敲石头一次得几成材料、动手多快。
-const YIELDS: Array[float] = [1.0, 1.0, 1.5, 2.5]
-const SPEEDS: Array[float] = [1.0, 1.0, 2.8, 7.5]
-## 物件表里的 time 乘上这个，就是用石斧、石镐要几秒。
-const _PACE := 2.4
+## 每一档抡一下掉几份东西、一下几秒。工具越好砍完得越快，同一棵树给的一样多。
+const PER_HIT: Array[int] = [1, 1, 2, 4]
+const BEATS: Array[float] = [1.2, 1.2, 1.0, 0.8]
+## 抡到几成的时候打中，和 ActorModel.HIT_AT 一样。
+const _HIT_AT := 0.45
+
+
+static func _priced(all: Dictionary) -> Dictionary[String, Dictionary]:
+	var result: Dictionary[String, Dictionary] = {}
+	for id: String in all:
+		result[id] = Catalog.priced(all[id], PRICES.get(id, ERA_PRICES[all[id]["era"]]))
+	return result
+
+
+static func _priced_parts(all: Dictionary) -> Dictionary[String, Dictionary]:
+	var result: Dictionary[String, Dictionary] = {}
+	for id: String in all:
+		result[id] = Catalog.priced(all[id], CAR_PART_PRICE)
+	return result
+
 
 static func title(id: String) -> String:
 	return NODES[id]["name"]
@@ -152,9 +172,24 @@ static func tool_problem(lit: Dictionary, prop: String) -> String:
 	return "螺丝锈死了，要一把扳手" if id == "wrench" else "要%s才%s，去“成长”里做" % [TOOLS[id]["names"][needed], TOOLS[id]["verb"]]
 
 
-## 用现在的家伙拆这件东西要几秒。boost 是力气加的倍数。
-static func salvage_seconds(lit: Dictionary, prop: String, boost: float) -> float:
-	return Props.ALL[prop]["time"] * _PACE / (SPEEDS[level_for(lit, prop)] * boost)
+## 用现在的家伙拆这件东西，抡一下几秒。boost 是力气加的倍数。
+static func beat(lit: Dictionary, prop: String, boost: float) -> float:
+	return BEATS[level_for(lit, prop)] / boost
+
+
+## 抡一下掉几份。
+static func per_hit(lit: Dictionary, prop: String) -> int:
+	return PER_HIT[level_for(lit, prop)]
+
+
+## 还剩 pieces 份东西，从头抡到拆完要几秒。
+static func salvage_seconds(lit: Dictionary, prop: String, pieces: int, boost: float) -> float:
+	return (ceili(maxi(1, pieces) / float(per_hit(lit, prop))) - 1 + _HIT_AT) * beat(lit, prop, boost)
+
+
+## 这个节点现在有没有用，没用的不在成长页上出现。
+static func is_open_now(id: String) -> bool:
+	return id != "forge" or Weapon.forging
 
 
 ## 前面的都点亮了没有。
@@ -167,6 +202,8 @@ static func problem(state: GameState, id: String) -> String:
 	var info := NODES[id]
 	if state.lit.has(id):
 		return "已经点亮"
+	if not is_open_now(id):
+		return "先收起来了"
 	for other: String in info["needs"]:
 		if not state.lit.has(other):
 			return "先点亮“%s”" % title(other)
@@ -177,7 +214,7 @@ static func problem(state: GameState, id: String) -> String:
 ## 往里投手上有的材料，满了就点亮。返回投了什么；点亮了的话 state.lit 里就有它了。
 static func invest(state: GameState, id: String) -> Dictionary:
 	var info := NODES[id]
-	if state.lit.has(id) or not is_open(state.lit, id):
+	if state.lit.has(id) or not is_open_now(id) or not is_open(state.lit, id):
 		return {}
 	var put := state.build.invest("tech:" + id, info, state.parts)
 	if state.build.project_left("tech:" + id, info).is_empty():
@@ -205,7 +242,7 @@ static func light(state: GameState, id: String) -> void:
 static func reachable(state: GameState) -> Array[String]:
 	var result: Array[String] = []
 	for id in NODES:
-		if not state.lit.has(id) and is_open(state.lit, id):
+		if not state.lit.has(id) and is_open_now(id) and is_open(state.lit, id):
 			result.append(id)
 	return result
 

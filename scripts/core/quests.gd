@@ -18,7 +18,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "fire", "text": "点亮“篝火”，在屋外找个地方摆下，再把床修好，夜里才睡得着"},
 	{"id": "board", "text": "天黑前点亮“木板封门”，丧尸就进不来"},
 	{"id": "night", "text": "门封好了，去床边睡到天亮", "at": "straw"},
-	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 14 件"},
+	{"id": "cart", "text": "点亮“木矛”防身，再造一辆“手推车”，一次能多背 24 件"},
 	{"id": "crowbar", "text": "拿镐子敲铁矿和矿石堆，攒废铁点亮“铁工具”"},
 	{"id": "chassis", "text": "用撬棍撬开后院的废铁堆，底下压着车架", "at": "scrap"},
 	{"id": "wrench", "text": "点亮“扳手”，才拆得动报废车"},
@@ -66,10 +66,10 @@ const BIG_PARTS := "big_parts"
 const HAULS: Dictionary[String, String] = {"cooler": "cooler_pad", "big_gen": "gen_pad"}
 
 ## 送回滤芯，林婶给的钢材和零件，正好把车升到 3 级。
-const LIN_GIFT: Dictionary[String, int] = {"steel": 8, "parts": 8}
+const LIN_GIFT: Dictionary[String, int] = {"steel": 28, "parts": 28}
 
-## 诊所里顺手带走的一包，正好补上合成炉缺的料。
-const CLINIC_GIFT: Dictionary[String, int] = {"cloth": 6, "glass": 6, "scrap": 8}
+## 诊所里顺手带走的一包，造小屋最缺的玻璃和布料。
+const CLINIC_GIFT: Dictionary[String, int] = {"cloth": 20, "glass": 16, "scrap": 28}
 
 ## 支线：救出机械师阿灿。
 const CAN_COST := {"electronics": 6}
@@ -169,6 +169,8 @@ static func side_text(state: GameState) -> String:
 
 
 static func _is_done(state: GameState, id: String) -> bool:
+	if id == "forge" and not Weapon.forging:
+		return true
 	if state.lit.has(id) and id in ["stone", "pick", "board", "crowbar", "wrench", "power"]:
 		return true
 	match id:

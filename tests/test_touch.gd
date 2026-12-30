@@ -7,8 +7,8 @@ func run() -> void:
 	await _start_game()
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_place_home, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
-			_settle, _test_first_steps, _test_two_fingers, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
-			_test_driving, _test_walk_inside_van, _test_forge, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
+			_settle, _test_first_steps, _test_window_foes, _test_two_fingers, _test_gains, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
+			_test_driving, _test_walk_inside_van, _test_arms, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_night_kinds, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
 		# 每一项都从早上开始，免得查到一半天黑。
@@ -25,7 +25,7 @@ func _test_bare_hands() -> void:
 	_check(main.hud.button("drive") == null and main.hud.button("camp") == null, "没有车就没有开车的按钮")
 	for i in 3:
 		await _take(_nearest("branches"))
-	_check(state.bag_used() == 3 and state.chips["wood"] == 6 and state.build.materials["wood"] == 0, "捡起来先背着")
+	_check(state.chips["wood"] == 3 * Props.ALL["branches"]["cost"]["wood"] and state.bag_used() > 0 and state.build.materials["wood"] == 0, "捡起来先背着：%s" % state.chips)
 	# 树还砍不动，会说清楚要什么。
 	var tree := _nearest("tree")
 	await _stand_by(tree)
@@ -66,7 +66,8 @@ func _test_tree() -> void:
 	await _tap(panel.tile("bench"))
 	await _tap(panel.action_button())
 	_check(state.lit.has("bench"), "投满就点亮")
-	for id in Tech.NODES:
+	_check(not TechPanel._fits("forge", TechPanel._ALL), "收起来的合成炉不在树上")
+	for id: String in Tech.NODES.keys().filter(Tech.is_open_now):
 		await _tap(panel.tile(id))
 		_check(panel.chosen() == id, "点得到 " + id)
 	for id: String in ["stone", "pick", "spear", "board", "fire_pit", "straw", "crowbar"]:
@@ -104,7 +105,7 @@ func _test_tree() -> void:
 	var early: int = state.chips.get("wood", 0)
 	_check(main.world.has_spot(tree) and early > 0 and state.cut[tree] < 1.0, "树没倒就先拿到木头：%d" % early)
 	await _take(tree)
-	_check(state.chips["wood"] == state._raw_yield("tree")["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
+	_check(state.chips["wood"] == Props.ALL["tree"]["cost"]["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
 	state.unload()
 
 
@@ -328,6 +329,31 @@ func _test_frame_drive() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "能走进小屋")
 
 
+## 白天坐在车里往外看：丧尸照样慢慢走，不追人、不碰车。
+func _test_window_foes() -> void:
+	main.battle.clear()
+	var car := main.car.position
+	var out: Array[Zombie] = []
+	var from: Array[Vector3] = []
+	for i in 3:
+		out.append(main.battle._spawn(["walker", "wolf", "fat"][i], main.world.grid.way_out(car + Vector3(-12 + i * 12, 0, 13))))
+		out[i].provoke()
+		from.append(out[i].position)
+	var health := main.state.car_health
+	await _seconds(12.0)
+	_check(main.flow.state == GameFlow.State.IN_CAR and not main.state.clock.is_night() and main.battle.is_visible_in_tree(), "白天坐在车里，窗外的丧尸看得见")
+	_check(range(3).any(func(i: int) -> bool: return out[i].position.distance_to(from[i]) > 0.5), "它们在慢慢走")
+	_check(main.battle.hunting_count() == 0 and main.state.car_health == health and out.all(func(foe: Zombie) -> bool: return main.car.distance_to(foe.position) > 6.0), "不追人，不碰车，也不贴到车门口")
+	# 小个子啃得烂外壳，啃不穿骨架；巨尸才拆得掉。
+	main.battle.car_bitten(out[0], 99999.0)
+	var left := main.state.car_health
+	_check(is_equal_approx(left, main.state.build.durability() * Foes.SHELL), "游荡者最多把车啃到三成：%.0f" % left)
+	main.battle.car_bitten(out[2], 20.0)
+	_check(main.state.car_health < left, "胖子还能接着拆")
+	main.state.car_health = health
+	main.battle.clear()
+
+
 func _test_first_steps() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "坐在小屋里")
 	var seat := main.player.position
@@ -374,19 +400,24 @@ func _test_two_fingers() -> void:
 	_take_tool("bench")
 	await _stand_by(spot)
 	main.battle.clear()
+	# 用石斧，一下只掉一份，才来得及拆到一半松手。
+	var lit := main.state.lit.duplicate()
+	for better: String in ["power", "crowbar"]:
+		main.state.lit.erase(better)
 	var parts := main.state.parts.size()
 	_hold_attack(true)
-	await _seconds(0.2)
+	# 抡到第一下打中才算拆了一点。
+	await _seconds(0.8)
 	_check(main._salvaging == spot and main.hud.salvage_ratio > 0.0, "按住攻击键就开始拆")
 	_hold_attack(false)
 	await _seconds(0.2)
-	var cracked: float = main._cracks[spot]
+	var cracked: float = main.state.cut.get(spot, 0.0)
 	_check(main._salvaging < 0 and cracked > 0.02 and not main.state.taken.has(spot), "松手就停")
 	_push_stick(Vector3.FORWARD)
 	await _seconds(0.5)
 	_push_stick(Vector3.ZERO)
 	await _stand_by(spot)
-	_check(is_equal_approx(main._cracks[spot], cracked), "走开再回来，进度还在")
+	_check(is_equal_approx(main.state.cut.get(spot, 0.0), cracked), "走开再回来，进度还在")
 	# 有丧尸扑过来时，攻击键先打丧尸。
 	var foe := main.battle._spawn("walker", main.player.position + Vector3(0, 0, 1.0))
 	foe.provoke()
@@ -396,8 +427,9 @@ func _test_two_fingers() -> void:
 	main.battle.clear()
 	await _stand_by(spot)
 	_hold_attack(true)
-	await _seconds(4.0)
+	await _seconds(8.0)
 	_hold_attack(false)
+	main.state.lit = lit
 	_check(main.state.taken.has(spot) and main.state.parts.size() > parts, "拆完拿到部件")
 	_check(main.world.nearest_spot(main.player.position) != spot, "拆掉的东西消失了")
 	await _enter_car()
@@ -1003,59 +1035,81 @@ func _test_camp() -> void:
 	state.health = state.max_health()
 
 
-## 合成武器：丢部件进炉子，出什么全看运气；出来以后能强化、装炮台、拆掉。
-func _test_forge() -> void:
-	await _menu("weapon")
-	var panel := main.hud.forge_panel
+## 从背包翻到装备页，武器防具都在这里。
+func _open_gear() -> BagPanel:
+	var panel := main.hud.bag_panel
+	if not panel.visible:
+		await _menu("bag")
+	await _tap(panel.tab_button(BagPanel.Tab.GEAR))
+	return panel
+
+
+## 说明卡上写着这几个字的键，没有是 null。
+func _card_button(panel: BagPanel, text: String) -> TouchButton:
+	for i in 6:
+		if panel.action_button(i).visible and panel.action_button(i).text == text:
+			return panel.action_button(i)
+	_check(false, "说明卡上有“%s”" % text)
+	return null
+
+
+## 装备页里的武器：照配方做一把枪，强化、拿在手上、装炮台、拆掉，都不用换页。
+func _test_arms() -> void:
 	var state := main.state
-	await _put("receiver")
-	await _put("exhaust")
-	await _put("pipe")
-	_check(main.forge._loaded.size() == 3 and state.parts.has("receiver"), "丢进炉子还没用掉")
-	await _tap(panel.slot_button(2))
-	_check(main.forge._loaded.size() == 2, "点炉子里的能拿出来")
-	await _tap(panel.button("clear"))
-	_check(main.forge._loaded.is_empty(), "能全拿出来")
-	await _put("receiver")
-	await _put("exhaust")
-	var owned := state.part_count()
-	var count := state.weapons.size()
-	await _tap(panel.button("forge"))
-	_check(main.forge.is_rolling() and panel.title() == "？？？", "先转一会儿吊胃口")
-	await _tap(panel.weapon_button(0))
-	await _tap(panel.button("scrap"))
-	_check(state.weapons.size() == count + 1, "转的时候不能乱动")
-	await _wait_roll()
-	var gun := main.forge.weapon()
-	_check(gun == state.weapons[-1] and gun.is_gun() and state.part_count() == owned - 2 and panel.title() == gun.title(), "合出一把：" + gun.full_title())
-	var yaw := panel.view.yaw
-	var middle := panel.view.get_global_rect().get_center()
-	await _swipe(middle, middle + Vector2(140, 0))
-	_check(absf(panel.view.yaw - yaw) > 10.0, "拖着武器转着看")
+	_check(main.hud.button("weapon") == null, "没有合成的入口了")
+	state.gift()
+	state.extra_xp = Hero.LEVELS[-1]
+	state.lit["bench"] = true
+	while state.weapons.size() >= GameState.MAX_WEAPONS:
+		state.weapons.pop_back()
+	state.weapons.assign(state.weapons.filter(func(weapon: Weapon) -> bool: return weapon.kind() != "shotgun"))
+	state.equipped = mini(state.equipped, state.weapons.size() - 1)
+	state.gain_part("receiver", 1)
+	state.gain_part("pipe", 1)
+	state.hero.crystals["white"] = 20
+	await _menu("gear")
+	var panel := main.hud.bag_panel
+	_check(panel.visible and panel._tab == BagPanel.Tab.GEAR and panel.nav_button("weapon") == null, "车里的“装备”直接打开这一页，顶上没有合成")
+	for id: String in Gear.ARMOR:
+		_check(panel.grid().button("armor:" + id) != null, "防具和武器在同一页：" + Gear.name_of(id))
+	await _tap(panel.grid().button("gear:shotgun"))
+	await _tap(panel.action_button(0))
+	var gun := state.weapons[-1]
+	_check(gun.kind() == "shotgun" and panel.card.title() == gun.title(), "做好以后接着就看那一把：" + panel.card.title())
 	var damage := gun.gun_dps()
-	await _tap(panel.button("strengthen"))
+	await _tap(_card_button(panel, "强化"))
 	_check(gun.level == 1 and gun.gun_dps() > damage, "用晶体强化")
-	await _tap(panel.button("equip"))
+	if state.own_weapon() != gun:
+		await _tap(_card_button(panel, "拿在手上"))
 	_check(state.weapon() == gun, "拿在手上")
-	await _tap(panel.button("turret"))
+	await _tap(_card_button(panel, "装到炮台"))
 	_check(state.turret_gun() == gun and main.car.turret("gun1").has_node("Gun"), "装到炮台")
-	# 什么都不放，随便抓几件。
-	for i in 2:
-		var made := await _forge()
-		_check(made != gun and made.ids.size() >= GameState.FORGE_PARTS.x, "随便抓几件也能合：" + made.full_title())
-	await _tap(panel.weapon_button(state.weapons.find(gun)))
-	count = state.weapons.size()
-	await _tap(panel.button("scrap"))
-	_check(state.weapons.size() == count - 1 and state.turret_gun() == null, "拆掉后炮台恢复原样")
-	await _tap(panel.button("equip"))
+	await _tap(_card_button(panel, "从炮台取下"))
+	_check(state.turret_gun() == null, "从炮台取下")
+	await _tap(_card_button(panel, "装到炮台"))
+	var count := state.weapons.size()
+	await _tap(_card_button(panel, "拆成部件"))
+	_check(state.weapons.size() == count - 1 and state.turret_gun() == null and not main.car.turret("gun1").has_node("Gun"), "拆掉后炮台恢复原样")
+	_check(panel.grid().button("gear:shotgun") != null, "拆了又能照配方再做")
 	await _tap(panel.nav_button("bag"))
-	for i in 90:
-		if main.hud.bag_panel.visible:
-			break
-		await _frame()
-	_check(main.hud.bag_panel.visible and not panel.visible and main.flow.state == GameFlow.State.IN_CAR, "从顶上直接翻到背包")
-	await _tap(main.hud.bag_panel.close_button())
+	_check(panel.visible and panel._tab == BagPanel.Tab.BAG and main.flow.state == GameFlow.State.IN_CAR, "从顶上直接翻到背包")
+	await _tap(panel.close_button())
+	if state.weapons.is_empty():
+		state.gain_weapon(Gear.sample("club"))
 	_check(not state.weapon().is_empty(), "手上还有武器")
+
+
+## 砍一下得多少在旁边蹦出来：每下一行，不并在一起，过一会儿自己没了。
+func _test_gains() -> void:
+	var at := main.player.position + main.player.facing() * 2.0
+	main.hud.gain(at, "wood", 2, 12)
+	await _seconds(0.3)
+	main.hud.gain(at, "wood", 3, 15)
+	main.hud.gain(at, "pipe", 1)
+	await _frame()
+	_check(main.hud.gains.rows() == 3, "每下一行")
+	await _seconds(2.0)
+	_check(main.hud.gains.rows() == 0, "过一会儿自己没了")
 
 
 ## 工具从格子上点一下就拿起来；走近树却拿着武器，浮动按钮变成“换斧头”，点一下换好。
@@ -1147,7 +1201,7 @@ func _test_quick_bar() -> void:
 		state.gain_weapon(more)
 	await _seconds(0.3)
 	var last := state.weapons.size() - 1
-	await _menu("bag")
+	await _open_gear()
 	await _tap(panel.grid().button("weapon:%d" % last))
 	var owned := state.weapons.size()
 	await _tap(panel.action_button(0))
@@ -1165,7 +1219,7 @@ func _test_quick_bar() -> void:
 	for i in range(4, QuickBar.SIZE):
 		state.quick._slots[i] = "supply:serum"
 	state.equipped = 0
-	await _menu("bag")
+	await _open_gear()
 	await _tap(panel.grid().button("weapon:%d" % last))
 	await _tap(panel.action_button(0))
 	_check(state.equipped == last and state.quick.key(state, 1) == "weapon:1" and panel._picking != "", "满了就等玩家挑一格")
@@ -1175,7 +1229,7 @@ func _test_quick_bar() -> void:
 	state.quick = QuickBar.new()
 	await _tap(panel.close_button())
 	await _seconds(0.3)
-	await _menu("bag")
+	await _open_gear()
 	panel.show_bar_row(0)
 	var slots: Array = range(8).map(func(i: int) -> Vector2: return panel.bar_slot(i).get_global_rect().get_center())
 	# 按住一会儿拎起来，拖到第八格。
@@ -1192,7 +1246,7 @@ func _test_quick_bar() -> void:
 	_check(state.quick.key(state, 2) == "weapon:0", "选中以后点空格子也能放")
 	# 大件拎不起来。
 	state.bag = ["fridge"]
-	panel.refresh()
+	await _tap(panel.tab_button(BagPanel.Tab.BAG))
 	await _carry(panel.cargo_point("junk:fridge"), slots[6], 0.4)
 	_check(not state.quick.key(state, 6).begins_with("junk"), "大件放不进去")
 	# 八格都满了，按“放进快捷栏”再点一格换掉。
@@ -1201,8 +1255,9 @@ func _test_quick_bar() -> void:
 	for i in QuickBar.SIZE:
 		if state.quick.key(state, i) == "":
 			state.quick._slots[i] = "supply:serum"
+	await _open_gear()
 	await _tap(panel.grid().button("weapon:0"))
-	var buttons := range(4).map(func(i: int) -> TouchButton: return panel.action_button(i)).filter(func(button: TouchButton) -> bool: return button.visible and button.text == "放进快捷栏")
+	var buttons := range(6).map(func(i: int) -> TouchButton: return panel.action_button(i)).filter(func(button: TouchButton) -> bool: return button.visible and button.text == "放进快捷栏")
 	_check(buttons.size() == 1, "说明卡上有“放进快捷栏”")
 	if not buttons.is_empty():
 		await _tap(buttons[0])
@@ -1225,12 +1280,6 @@ func _carry(from: Vector2, to: Vector2, wait: float) -> void:
 	await _frame()
 
 
-func _wait_roll() -> void:
-	var end := clock + 3.0
-	while main.forge.is_rolling() and clock < end:
-		await _frame()
-
-
 ## 背包、储物箱和人物三页，点得开、看得见、用得了。
 func _test_bag() -> void:
 	var state := main.state
@@ -1242,8 +1291,7 @@ func _test_bag() -> void:
 	state.parts["pipe"] = 2
 	await _frame()
 	await _tap(main.hud.button("bag"))
-	_check(panel.visible and panel.cargo_point("junk:chair") != Vector2.INF and panel.grid().button("part:pipe") != null \
-		and panel.grid().button("weapon:0") != null, "背包里看得到垃圾、部件和武器")
+	_check(panel.visible and panel.cargo_point("junk:chair") != Vector2.INF and panel.grid().button("part:pipe") != null, "背包里看得到垃圾和部件")
 	var hour := state.clock.hour
 	await _seconds(1.0)
 	_check(state.clock.hour == hour, "看背包时时间停住")
@@ -1254,23 +1302,25 @@ func _test_bag() -> void:
 	await _tap(panel.grid().button("supply:food"))
 	await _tap(panel.action_button(0))
 	_check(state.food > 60.0 and state.supplies["food"] == 1, "能吃东西")
+	await _open_gear()
 	await _tap(panel.grid().button("weapon:0"))
 	await _tap(panel.action_button(0))
 	_check(state.equipped == 0, "能换武器")
+	await _tap(panel.tab_button(BagPanel.Tab.BAG))
 	var pipes: int = state.parts["pipe"]
 	await _tap(panel.grid().button("part:pipe"))
 	await _tap(panel.action_button(0))
 	_check(state.parts.get("pipe", 0) == pipes - 1, "能把部件敲成材料")
 	# 每一样都点开看看说明。分解机先停下，免得正要点的那件被它拿走。
 	state.factory.paused["grinder"] = true
-	for tab: int in [2, 0, 1]:
+	for tab: int in [2, 3, 0, 1]:
 		await _tap(panel.tab_button(tab))
 		for tile: TileGrid.Tile in panel.grid()._tiles.duplicate():
 			# 开着背包分解机也在转，排队的大件可能正好拆完。
 			if panel.grid().button(tile.key) == null and tile.key.begins_with("junk:"):
 				continue
 			await _tap(panel.grid().button(tile.key))
-			_check(panel.card.title() != "" and panel.card.note() != "" and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
+			_check(panel.card.title() != "" and (panel.card.note() != "" or panel.card.title() == "还没找到") and (panel.card.picture() != null or tile.key.begins_with("weapon:")), "%s 有说明和图标" % tile.key)
 	state.factory.store("toilet")
 	state.factory.paused.erase("grinder")
 	await _tap(panel.tab_button(1))
@@ -1307,26 +1357,25 @@ func _reach_storage() -> void:
 	await _tap(main.hud.bag_panel.close_button())
 
 
-## 在成长的人物页做防具和武器，去背包里穿上、强化，挨打少掉血。
+## 在装备页做防具和武器，当场穿上、强化，挨打少掉血。
 func _test_gear() -> void:
 	var state := main.state
 	state.gift()
 	state.gift()
 	state.extra_xp = Hero.LEVELS[-1]
-	await _menu("tree")
-	var growth := main.hud.tech_panel
-	for id: String in ["tire_vest", "pot_helmet"]:
-		await _tap(growth.tile("gear:" + id))
-		await _tap(growth.action_button())
-		_check(state.armor.has(id) and id in state.worn.values(), "能做，做好直接穿上：" + Gear.name_of(id))
-	if state.weapons.size() >= GameState.MAX_WEAPONS:
+	state.weapons.assign(state.weapons.filter(func(weapon: Weapon) -> bool: return weapon.kind() != "axe"))
+	while state.weapons.size() >= GameState.MAX_WEAPONS:
 		state.weapons.pop_back()
+	state.equipped = mini(state.equipped, state.weapons.size() - 1)
+	var panel := await _open_gear()
+	for id: String in ["tire_vest", "pot_helmet"]:
+		await _tap(panel.grid().button("armor:" + id))
+		await _tap(panel.action_button(0))
+		_check(state.armor.has(id) and id in state.worn.values(), "能做，做好直接穿上：" + Gear.name_of(id))
 	var before := state.weapons.size()
-	await _tap(growth.tile("gear:axe"))
-	await _tap(growth.action_button())
+	await _tap(panel.grid().button("gear:axe"))
+	await _tap(panel.action_button(0))
 	_check(state.weapons.size() == before + 1 and state.weapons[-1].kind() == "axe", "照配方做得出一把斧子")
-	await _tap(growth.nav_button("bag"))
-	var panel := main.hud.bag_panel
 	await _tap(panel.grid().button("armor:pot_helmet"))
 	await _tap(panel.action_button(0))
 	_check(not state.worn.has("head"), "能脱下来")
@@ -1372,22 +1421,20 @@ func _test_treasure() -> void:
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "quick" and state.gems["quick"] == 0, "点晶体能直接镶到手上那把")
 	await _tap(panel.grid().button("weapon:0"))
-	await _tap(panel.action_button(2))
+	await _tap(_card_button(panel, "换晶体"))
 	await _tap(panel.card.choice(panel._gems_for(state.weapons[0]).find("pierce")))
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "pierce" and state.gems["quick"] == 1, "能换一颗，原来那颗退回背包")
-	await _tap(panel.action_button(2))
+	await _tap(_card_button(panel, "换晶体"))
 	await _tap(panel.action_button(0))
 	_check(state.weapons[0].gem == "" and state.gems["pierce"] == 1, "能取下来")
-	await _tap(panel.nav_button("tree"))
-	var growth := main.hud.tech_panel
-	await _tap(growth.tile("gear:zero_arc"))
-	_check(growth.card.title() == "还没找到" and not growth.action_button().visible, "没拿到的图纸不说是什么")
-	await _tap(growth.tile("gear:riot_maul"))
-	await _tap(growth.action_button())
+	await _tap(panel.grid().button("gear:zero_arc"))
+	_check(panel.card.title() == "还没找到" and not panel.action_button(0).visible, "没拿到的图纸不说是什么")
+	await _tap(panel.grid().button("gear:riot_maul"))
+	await _tap(panel.action_button(0))
 	_check(state.weapons[-1].plan == "riot_maul", "照特殊图纸做得出来")
 	state.met["alpha"] = true
-	await _tap(growth.nav_button("map"))
+	await _tap(panel.nav_button("map"))
 	_check(main.hud.map_panel._bosses() == ["alpha"], "地图上标见过的首领，主线没提到的不标")
 	await _tap(main.hud.map_panel.close_button())
 	state.met.clear()
@@ -1526,12 +1573,12 @@ func _test_wrecked() -> void:
 	await _wait_dusk()
 	main.state.supplies["ammo"] = 0
 	# 头一波哪一刻到，每晚差着几秒。
-	var end := clock + 45.0
+	var end := clock + 75.0
 	while clock < end and main.battle.raiders_left() == 0:
 		await _seconds(0.5)
 	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")
 	main.state.car_health = 1.0
-	main.battle.car_bitten(main.battle.foes[0], 5.0)
+	main.battle.car_bitten(main.battle._spawn("brute", main.car.position + Vector3(0, 0, 9)), 5.0)
 	await _until_ready()
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud.is_dialog_open(), "车被拆烂会告诉玩家")
 	var why: String = main.hud.ui.event_popup.get_node("%Text").text

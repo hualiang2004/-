@@ -91,8 +91,7 @@ func open(state: GameState) -> void:
 	view.reset()
 	show_nav("weapon")
 	show_life(state)
-	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
-	set_nav_mark("tree", TechPanel.has_news(state))
+	show_marks(state)
 	grid.first_page()
 
 

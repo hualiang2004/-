@@ -1,7 +1,8 @@
 class_name BagPanel
 extends Page
-## 背包和属性两页，照《旷野之息》的排法：左边一次只看一类，大格子左右翻页，顶上一排图标是分类；
-## 右边站着人，旁边是穿戴的三格，脚边半透明的一条是选中那件的说明。最底下是快捷栏，把格子里的东西拖下来就放进去，拖出去就拿掉。
+## 背包、装备和属性三页，照《旷野之息》的排法：左边一次只看一类，大格子左右翻页，顶上一排图标是分类；
+## 右边站着人，左上方是穿戴的三格，脚边半透明的一条是选中那件的说明。最底下是快捷栏，把格子里的东西拖下来就放进去，拖出去就拿掉。
+## 装备：武器、防具和特殊图纸全在一起，先是手上有的，再是会做的，最后是等级还不到的。做、拿、穿、强化、装炮台、镶晶体都在这一页。
 ## 属性：用晶体升的几项。直接改 GameState，改完发出 changed。
 
 signal changed
@@ -14,12 +15,12 @@ signal place_pressed(key: String)
 ## 把家里摆着的一样设施收回背包。
 signal pack_pressed(id: String)
 
-enum Tab { BAG, STORAGE, HERO }
+enum Tab { BAG, STORAGE, HERO, GEAR }
 
 ## 背包里的分类，按翻页的先后。bulk 是背着的大件，一件占一格，空格子也画；car 是车上的储物箱。
-const _KINDS: Array[Array] = [["weapon", "武器工具", "weapon"], ["armor", "防具", "vest"], ["supply", "用品", "medkit"], ["part", "部件材料", "part"], ["kit", "摆设", "decorate"], ["bulk", "大件", "bag"], ["car", "车里", "car"]]
+const _KINDS: Array[Array] = [["tool", "工具", "build"], ["supply", "用品", "medkit"], ["part", "部件材料", "part"], ["kit", "摆设", "decorate"], ["bulk", "大件", "bag"], ["car", "车里", "car"]]
 ## 哪种编号的东西归哪一类。
-const _KIND_OF: Dictionary[String, String] = {"tool": "weapon", "weapon": "weapon", "armor": "armor", "supply": "supply", "blood": "supply", "gem": "supply",
+const _KIND_OF: Dictionary[String, String] = {"tool": "tool", "weapon": "gear", "armor": "gear", "gear": "gear", "supply": "supply", "blood": "supply", "gem": "supply",
 	"part": "part", "material": "part", "kit": "kit", "station": "kit"}
 const _GRAY := Color("71797d")
 const _BLUE := Color("5f8296")
@@ -51,7 +52,7 @@ const _MATERIAL_NOTES: Dictionary[String, String] = {
 var state: GameState
 
 var _tab := Tab.BAG
-var _kind := "weapon"
+var _kind := "tool"
 var _chosen := ""
 ## 说明卡正在给武器挑晶体，和挑中的那颗。
 var _fitting := false
@@ -74,6 +75,8 @@ var _stage_card := CardStage.new()
 var card := _stage_card.card
 var _chips: Dictionary[String, TouchButton] = {}
 var _chip_row: HBoxContainer
+## 装备页顶上那两行字：能做几件，下一级学会什么。
+var _news := Control.new()
 var _transfer: TouchButton
 var _empty: Label
 var _calls: Array[Callable] = []
@@ -88,6 +91,12 @@ func _ready() -> void:
 	var middle := _column(row, PageGrid.WIDE + PageGrid.PEEK, 0)
 	_chip_row = _kind_row(_KINDS, _chips, _on_kind)
 	middle.add_child(_chip_row)
+	# 和分类那一排一样高，换页时格子不跳。
+	_news.custom_minimum_size = Vector2(PageGrid.WIDE, 108)
+	_news.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_news.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_news.draw.connect(_draw_news)
+	middle.add_child(_news)
 	middle.add_child(_space(18))
 	middle.add_child(_grid)
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -112,7 +121,7 @@ func _ready() -> void:
 	_slots.touched.connect(_press_slot)
 	_slots.draw.connect(_draw_slots)
 	_transfer = _button(_stage_card, "存进车里", Vector2(230, 84), 34)
-	_transfer.position = Vector2(_SLOT.x + 24.0, 0)
+	_transfer.position = Vector2(0, _SLOT.y + 24.0)
 	_transfer.pressed.connect(transfer_pressed.emit)
 
 	_build_bar(middle)
@@ -130,16 +139,16 @@ func open(new_state: GameState, tab: Tab, near_car: bool) -> void:
 	show_tab(tab)
 
 
-## 背包分类里的“武器工具”“车里”，或者顶上的“属性”。人在属性页时，前两个都是回背包的那个分页。
+## 背包分类里的“工具”“车里”，或者顶上的“装备”“属性”。人在后两页时，前两个都是回背包的那个分页。
 func tab_button(index: int) -> TouchButton:
-	if index == Tab.HERO:
-		return nav_button("hero")
-	if _tab == Tab.HERO:
+	if index == Tab.HERO or index == Tab.GEAR:
+		return nav_button("hero" if index == Tab.HERO else "gear")
+	if _tab == Tab.HERO or _tab == Tab.GEAR:
 		return nav_button("bag")
-	return _chips["car" if index == Tab.STORAGE else "weapon"]
+	return _chips["car" if index == Tab.STORAGE else "tool"]
 
 
-## 背包里按种类挑的那一排：weapon、armor、bulk……
+## 背包里按种类挑的那一排：tool、supply、bulk……
 func kind_button(kind: String) -> TouchButton:
 	return _chips[kind]
 
@@ -160,13 +169,17 @@ func grid() -> PageGrid:
 
 func show_tab(tab: Tab) -> void:
 	_tab = tab
-	_kind = "car"
+	_kind = {Tab.STORAGE: "car", Tab.HERO: "hero", Tab.GEAR: "gear"}.get(tab, "tool")
 	if tab == Tab.BAG:
 		# 空手进来时，先翻到有东西的那一类。
 		var groups := _bag_groups()
 		var filled := groups.filter(func(group: Array) -> bool: return not group[1].is_empty())
-		_kind = filled[0][0] if not filled.is_empty() else "weapon"
+		_kind = filled[0][0] if not filled.is_empty() else "tool"
 	_reset()
+	if tab == Tab.GEAR and not state.own_weapon().is_empty():
+		# 先看手上那把，别的都拿它来比。
+		_chosen = "weapon:%d" % state.equipped
+		refresh()
 
 
 func _on_kind(kind: String, last := false) -> void:
@@ -197,15 +210,14 @@ func _on_page(kind: String) -> void:
 
 func refresh() -> void:
 	state.quick.refresh(state)
-	show_nav("hero" if _tab == Tab.HERO else "bag")
+	show_nav({Tab.HERO: "hero", Tab.GEAR: "gear"}.get(_tab, "bag"))
 	show_life(state)
-	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
-	set_nav_mark("tree", TechPanel.has_news(state))
+	show_marks(state)
 	var groups: Array = []
 	match _tab:
 		Tab.BAG:
 			groups = _bag_groups()
-			_empty.text = {"armor": "还没有防具。\n在“成长”的人物页里做。", "kit": "没有等着摆的东西。\n在“成长”和“改造”里做。", "weapon": "还没有武器和工具。"}.get(_kind, "这一类还没有。")
+			_empty.text = {"tool": "还没有工具。\n在“成长”的工坊页里做。", "kit": "没有等着摆的东西。\n在“成长”和“改造”里做。"}.get(_kind, "这一类还没有。")
 			show_stock([])
 		Tab.STORAGE:
 			groups = [["car", _storage_tiles(), 0]]
@@ -213,6 +225,10 @@ func refresh() -> void:
 		Tab.HERO:
 			groups = [["hero", _hero_tiles(), 0]]
 			show_stock([])
+		Tab.GEAR:
+			groups = [["gear", _gear_tiles(), 0]]
+			var progress := state.hero_progress()
+			show_rank("已经满级" if progress.y == 0 else "%d / %d 经验" % [progress.x, progress.y], 1.0 if progress.y == 0 else float(progress.x) / progress.y, UiTheme.XP)
 	var tiles: Array = []
 	var room := 0
 	for group: Array in groups:
@@ -223,8 +239,10 @@ func refresh() -> void:
 	# 选中的用光了，就选这一类的第一件。
 	if not groups.any(func(group: Array) -> bool: return group[1].any(func(tile: TileGrid.Tile) -> bool: return tile.key == _chosen)):
 		_chosen = tiles[0].key if not tiles.is_empty() else ""
-	_chip_row.visible = _tab != Tab.HERO
-	_transfer.visible = _near_car and _kind in ["bulk", "car"] and _tab != Tab.HERO
+	_chip_row.visible = _tab in [Tab.BAG, Tab.STORAGE]
+	_news.visible = _tab == Tab.GEAR
+	_news.queue_redraw()
+	_transfer.visible = _near_car and _kind in ["bulk", "car"]
 	_quick.visible = _tab != Tab.HERO
 	_grid.titled = _tab != Tab.BAG
 	_grid.more_before = _tab == Tab.STORAGE
@@ -290,20 +308,6 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 			tile.icon = Tech.tool_icon(state, id)
 			tile.held = state.tool == id
 			tiles.append(tile)
-	for i in state.weapons.size():
-		var weapon := state.weapons[i]
-		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
-		tile.badge = str(roundi(weapon.gun_dps() if weapon.is_gun() else weapon.melee_damage()))
-		tile.held = i == state.equipped and state.tool == ""
-		tile.tag = "炮台" if i == state.turret_weapon else ""
-		tile.picture = Portraits.of(weapon)
-		tile.color = weapon.color()
-		tiles.append(tile)
-	for id in Gear.ARMOR:
-		if state.armor.has(id):
-			var tile := _tile("armor:" + id, Gear.name_of(id), "+%d" % state.armor[id] if state.armor[id] > 0 else "")
-			tile.held = id in state.worn.values()
-			tiles.append(tile)
 	for id in _SUPPLY_NOTES:
 		if state.supplies[id] > 0:
 			tiles.append(_tile("supply:" + id, Props.SUPPLIES[id], str(state.supplies[id])))
@@ -321,6 +325,86 @@ func _bag_tiles() -> Array[TileGrid.Tile]:
 		if state.parts.get(id, 0) > 0:
 			tiles.append(_tile("part:" + id, Components.ALL[id]["name"], "%d" % state.parts[id]))
 	return tiles
+
+
+## 武器和防具排在一起：手上有的，会做的，等级还不到的。后两种按学会的先后，武器防具混着排；最后是首领的图纸。
+func _gear_tiles() -> Array[TileGrid.Tile]:
+	var tiles: Array[TileGrid.Tile] = []
+	for i in state.weapons.size():
+		var weapon := state.weapons[i]
+		var tile := _tile("weapon:%d" % i, weapon.info()["name"], "")
+		tile.badge = str(roundi(weapon.gun_dps() if weapon.is_gun() else weapon.melee_damage()))
+		tile.held = i == state.equipped and state.tool == ""
+		tile.tag = "炮台" if i == state.turret_weapon else ""
+		tile.picture = Portraits.of(weapon)
+		tile.color = weapon.color()
+		tiles.append(tile)
+	for id in Gear.ARMOR:
+		if state.armor.has(id):
+			var tile := _tile("armor:" + id, Gear.name_of(id), "+%d" % state.armor[id] if state.armor[id] > 0 else "")
+			tile.held = id in state.worn.values()
+			tiles.append(tile)
+	var ready: Array[TileGrid.Tile] = []
+	var short: Array[TileGrid.Tile] = []
+	var later: Array[TileGrid.Tile] = []
+	for level in range(1, Hero.LEVELS.size() + 1):
+		for id in Gear.learns(level):
+			_sort_recipe(id, ready, short, later)
+	for id in Gear.PLANS:
+		_sort_recipe(id, ready, short, later)
+	return tiles + ready + short + later
+
+
+## 一张配方放进哪一堆，已经有了的不放。
+func _sort_recipe(id: String, ready: Array[TileGrid.Tile], short: Array[TileGrid.Tile], later: Array[TileGrid.Tile]) -> void:
+	var info := Gear.card(state, id)
+	if info["owned"]:
+		return
+	var tile := _tile(("armor:" if Gear.ARMOR.has(id) else "gear:") + id, info["name"], "")
+	tile.picture = Portraits.thing("armor:" + id) if Gear.ARMOR.has(id) else Portraits.of(Gear.sample(id))
+	tile.bright = info["known"]
+	if not info["known"] and Gear.PLANS.has(id):
+		# 没找到的图纸不说是什么。
+		tile.title = "特殊图纸"
+		tile.picture = null
+		tile.glyph = "lock"
+	elif not info["known"]:
+		tile.tag = "%d 级" % info["level"]
+	elif info["problem"] == "":
+		tile.tag = "可做"
+		tile.hot = true
+	(later if not info["known"] else (ready if info["problem"] == "" else short)).append(tile)
+
+
+## 有没有新的能做，菜单上亮小菱形。以前学会却一直没做的武器不算，不然会一直亮着。
+static func gear_news(of: GameState) -> bool:
+	var level := of.hero_level()
+	return _recipes().any(func(id: String) -> bool:
+		return (not Gear.WEAPONS.has(id) or Gear.level_of(id) == level) and _is_makeable(id, of))
+
+
+static func _recipes() -> Array:
+	return Gear.WEAPONS.keys() + Gear.ARMOR.keys() + Gear.PLANS.keys()
+
+
+static func _is_makeable(id: String, of: GameState) -> bool:
+	var owned := of.armor.has(id) or of.weapons.any(func(weapon: Weapon) -> bool: return weapon.plan == id if Gear.PLANS.has(id) else weapon.kind() == id)
+	return not owned and Gear.problem(of, id) == ""
+
+
+func _draw_news() -> void:
+	if state == null:
+		return
+	var count := _recipes().filter(_is_makeable.bind(state)).size()
+	UiTheme.draw_text(_news, Vector2(0, 44), "现在能做 %d 件" % count if count > 0 else "武器和防具", 38, UiTheme.ACCENT if count > 0 else UiTheme.TEXT)
+	var level := state.hero_level()
+	var next := ""
+	for step in range(level + 1, Hero.LEVELS.size() + 1):
+		if not Gear.learns(step).is_empty():
+			next = "人物 %d 级学会：%s" % [step, "、".join(Gear.learns(step).map(Gear.name_of))]
+			break
+	UiTheme.draw_text(_news, Vector2(0, 88), next if next != "" else "全都学会了", 28, UiTheme.DIM)
+	_news.draw_rect(Rect2(0, _news.size.y - 2.0, _news.size.x, 2.0), Color(UiTheme.LINE, 0.28))
 
 
 func _storage_tiles() -> Array[TileGrid.Tile]:
@@ -389,8 +473,16 @@ func _show_detail() -> void:
 			_offer_quick()
 		"gem":
 			_show_gem(id)
-		"armor":
-			_calls = GearCard.fill(card, state, id, _done)
+		"armor", "gear":
+			var before := state.weapons.size()
+			_calls = GearCard.fill(card, state, id, func() -> void:
+				var made := state.weapons.size() > before
+				if made:
+					_chosen = "weapon:%d" % before
+				_done()
+				if made or _chosen.begins_with("armor:"):
+					_grid.reveal(_chosen))
+			_stage_card.refit(true)
 			return
 		"blood":
 			card.show_head("血样", Bosses.title(_chosen), "%s身上的，%s。" % [Bosses.ALL[id]["name"], Bosses.ALL[id]["blood"]["note"]], _BLUE, picture)
@@ -410,7 +502,7 @@ func _show_detail() -> void:
 			_show_junk(id)
 		"part":
 			card.show_head("部件", Components.ALL[id]["name"], Components.describe(id), _GRAY, picture)
-			card.show_text("丢进合成炉能做武器，也能焊到车上。\n焊到车上：" + Components.describe_on_car(id))
+			card.show_text("做武器和防具、升级车辆时会用到。\n焊到车上：" + Components.describe_on_car(id))
 			if _near_car:
 				_add_action("敲成材料", TouchButton.Look.NORMAL, func() -> void:
 					Sounds.play("break", -8.0)
@@ -444,6 +536,8 @@ func _show_detail() -> void:
 func _show_weapon(index: int) -> void:
 	var weapon := state.weapons[index]
 	GearCard.show_weapon(card, weapon, state.own_weapon())
+	var price := weapon.upgrade_cost()
+	GearCard.show_price(card, state, price, weapon.level, weapon.upgrade_materials())
 	if index != state.equipped or state.tool != "":
 		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
 			if not state.take_up(index):
@@ -451,18 +545,30 @@ func _show_weapon(index: int) -> void:
 				_picking = _chosen
 			_done())
 	else:
-		# 占住第一个键的位置，免得连点两下“拿在手上”就把它拆了。
+		# 占住第一个键的位置，免得连点两下“拿在手上”就按到后面的键。
 		_add_action("正拿在手上", TouchButton.Look.NORMAL, Callable(), false)
-	_add_action("拆成部件", TouchButton.Look.DANGER, func() -> void:
-		Sounds.play("break", -6.0)
-		state.scrap_weapon(index)
-		_done())
+	if not price.is_empty():
+		_add_action("强化", TouchButton.Look.NORMAL, func() -> void:
+			var better := state.strengthen(index)
+			Sounds.play("win" if better else "weld", -6.0)
+			_done()
+			if better:
+				card.show_text("运气爆了，品质升到%s！" % Weapon.QUALITIES[weapon.quality]["name"], UiTheme.GOOD), state.strengthen_problem(index) == "")
+	if weapon.is_gun() and _near_car and not state.build.slots_with("turret").is_empty():
+		_add_action("从炮台取下" if index == state.turret_weapon else "装到炮台", TouchButton.Look.NORMAL, func() -> void:
+			state.turret_weapon = -1 if index == state.turret_weapon else index
+			Sounds.play("clank", -6.0)
+			_done())
 	if not _gems_for(weapon).is_empty():
 		_add_action("镶晶体" if weapon.gem == "" else "换晶体", TouchButton.Look.NORMAL, func() -> void:
 			_fitting = true
 			_gem = ""
 			refresh())
 	_offer_quick()
+	_add_action("拆成部件", TouchButton.Look.DANGER, func() -> void:
+		Sounds.play("break", -6.0)
+		state.scrap_weapon(index)
+		_done())
 
 
 # ---- 特殊晶体 ----
@@ -509,8 +615,18 @@ func _show_gem(gem: String) -> void:
 	var problem := Bosses.fit_problem(state, state.equipped, gem)
 	card.show_text(problem if problem != "" else "手上是%s%s。" % [held.title(), "，已经镶着" + Bosses.gem_name(held.gem) if held.gem != "" else ""])
 	_add_action("镶到手上这把", TouchButton.Look.PRIMARY, func() -> void:
-		_chosen = "weapon:%d" % state.equipped
+		_go_gear("weapon:%d" % state.equipped)
 		_set_gem(state.equipped, gem), problem == "")
+
+
+## 翻到装备页，选中其中一件。
+func _go_gear(key: String) -> void:
+	if _tab != Tab.GEAR:
+		show_tab(Tab.GEAR)
+	_chosen = key
+	_fitting = false
+	refresh()
+	_grid.reveal(key)
 
 
 ## 镶上去，回到那把武器的说明。换下来的那颗自己回背包。
@@ -712,6 +828,8 @@ func _press_bar(index: int) -> void:
 		state.quick.put(state, index, _picking if _picking != "" else _chosen)
 		_picking = ""
 		_done()
+	elif key.begins_with("weapon:"):
+		_go_gear(key)
 	elif key != "":
 		_tab = Tab.BAG
 		_kind = _KIND_OF[key.get_slice(":", 0)]
@@ -759,13 +877,13 @@ func _let_go() -> void:
 
 # ---- 右边 ----
 
-## 人左边的三格从上到下是头、身体、手上，点一下就去看那一类。
+## 人左上方的三格从左到右是头、身体、手上，点一下就去装备页看那一件。
 const _SLOT := Vector2(112, 112)
 const _SLOT_GAP := 14.0
 
 
 func _slot_area(index: int) -> Rect2:
-	return Rect2(Vector2(0, index * (_SLOT.y + _SLOT_GAP)), _SLOT)
+	return Rect2(Vector2(index * (_SLOT.x + _SLOT_GAP), 0), _SLOT)
 
 
 func _press_slot(at: Vector2) -> void:
@@ -773,11 +891,12 @@ func _press_slot(at: Vector2) -> void:
 	for i in 3:
 		if _slot_area(i).has_point(where):
 			var worn: String = state.worn.get(Gear.SLOTS.keys()[i], "") if i < Gear.SLOTS.size() else ""
-			_on_kind("weapon" if i == Gear.SLOTS.size() else "armor")
-			var wanted := "weapon:%d" % state.equipped if i == Gear.SLOTS.size() else "armor:" + worn
-			if worn != "" or i == Gear.SLOTS.size() and not state.own_weapon().is_empty():
-				_chosen = wanted
-				refresh()
+			var hand := i == Gear.SLOTS.size() and not state.own_weapon().is_empty()
+			Sounds.play("tap", -12.0)
+			if hand or worn != "":
+				_go_gear("weapon:%d" % state.equipped if hand else "armor:" + worn)
+			elif _tab != Tab.GEAR:
+				show_tab(Tab.GEAR)
 
 
 func _draw_slots() -> void:

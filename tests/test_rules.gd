@@ -163,7 +163,7 @@ func _test_bosses() -> void:
 	for id: String in ["captain", "croaker", "oiler"]:
 		Bosses.fell(loser, id)
 		tough.append(Bosses.health_scale(loser, "foreman"))
-	_check(tough == [1.0, 1.3, 1.6, 1.6] and Bosses.health_scale(loser, "zero") == 1.0, "打倒过两个首领，剩下的更经打，零号不变：%s" % [tough])
+	_check(tough == [1.0, 1.2, 1.4, 1.4] and Bosses.health_scale(loser, "zero") == 1.0, "打倒过两个首领，剩下的更经打，零号不变：%s" % [tough])
 
 	# 抗体：少两波，最后一波一只不少。
 	state.siege = true
@@ -336,7 +336,7 @@ func _test_foes() -> void:
 func _test_tool_in_hand() -> void:
 	var state := GameState.new()
 	_check(not state.has_tool("axe") and not state.hold_tool("axe") and state.tool_for("tree") == "" and state.bag_problem("tree").contains("石斧"), "没有斧头就说要石斧")
-	state.build.materials.merge({"wood": 30, "stone": 30, "scrap": 30}, true)
+	state.build.materials.merge({"wood": 90, "stone": 90, "scrap": 90}, true)
 	for id: String in ["bench", "stone"]:
 		Tech.invest(state, id)
 	_check(state.tool == "axe" and state.hand_problem("tree") == "" and state.bag_problem("ore").contains("石镐"), "石斧做好就在手上，敲矿还要石镐")
@@ -386,7 +386,8 @@ func _test_tools() -> void:
 	state.salvage("pine", 1)
 	state.unload()
 	_check(state.bag_problem("sedan") == "" and slow > fast * 1.8 and fast > state.salvage_seconds("pine") * 2.0, "越往后砍得越快：%.1f、%.1f、%.1f 秒" % [slow, fast, state.salvage_seconds("pine")])
-	_check(few < more and more < state.build.materials["wood"], "越往后木头越多：%d、%d、%d" % [few, more, state.build.materials["wood"]])
+	_check(few == 8 and more == few and state.build.materials["wood"] == few, "同一棵树用什么工具都一样多：%d、%d、%d" % [few, more, state.build.materials["wood"]])
+	_check(Tech.per_hit({"stone": true}, "tree") == 1 and Tech.per_hit({"crowbar": true}, "tree") == 2 and Tech.per_hit({"power": true}, "tree") == 4, "工具越好一下掉得越多")
 	state = GameState.new()
 	for i in GameState.POCKETS:
 		state.salvage("branches", i)
@@ -409,6 +410,7 @@ func _test_chips() -> void:
 		bits.chip(prop, 7, 0.3, 0.71)
 		var last := bits.salvage(prop, 7, "", false, 0.71)
 		_check(bits.chips == whole.chips and bits.parts == whole.parts and bits.supplies == whole.supplies and bits.bag == whole.bag and bits.bag_used() == whole.bag_used(), "分几下砍都一样多：" + prop)
+		_check(_empty_hits(prop) == 0, "每砍一下都有东西：%s 空了 %d 下" % [prop, _empty_hits(prop)])
 		_check(once["comps"].size() >= last["comps"].size() and first.has("materials"), "说得出每一下拿到什么：" + prop)
 		if not prop in Props.RAW:
 			whole.lit.erase("grinder")
@@ -423,6 +425,21 @@ func _test_chips() -> void:
 	_check(back.chips == state.chips and is_equal_approx(back.chip_load, 0.5) and back.cut == state.cut, "散料和砍到一半的树都存得住")
 	_check(back.bag_used() == 0 and back.is_loaded() and back.unload().is_empty() and back.build.materials["wood"] == state.chips["wood"] and not back.is_loaded(), "散料倒进料堆")
 
+
+
+## 从头砍到剩最后一下，有几下什么都没掉。最后一下连壳一起拿走，不算。
+func _empty_hits(prop: String) -> int:
+	var empty := 0
+	for lit: Dictionary in [{"stone": true}, {"crowbar": true}, {"power": true}]:
+		var state := GameState.new()
+		state.lit.assign(lit)
+		var cut := 0.0
+		while state.next_cut(prop, 7, cut) < 1.0:
+			var next := state.next_cut(prop, 7, cut)
+			var got := state.chip(prop, 7, cut, next)
+			empty += int(got.values().all(func(part: Dictionary) -> bool: return part.is_empty()))
+			cut = next
+	return empty
 
 
 ## 七样部件一样样装上去，装齐了能开，盖上铁皮就是家。
@@ -446,7 +463,7 @@ func _test_first_car() -> void:
 	_check(again.build.stage == CarBuild.Stage.FRAME and again.car_parts_left().is_empty(), "骨架车记得住")
 	state.lit["cart"] = true
 	_fill(state.build)
-	_check(Garage.invest(state)["scrap"] == 44 and state.build.is_home() and not state.has_cart(), "盖上铁皮就是小屋，手推车收起来了")
+	_check(Garage.invest(state)["scrap"] == Catalog.CAR_LEVELS[1]["cost"]["scrap"] and state.build.is_home() and not state.has_cart(), "盖上铁皮就是小屋，手推车收起来了")
 
 
 ## 解锁树没有死路：每个节点都有名字、图标，造价投得满，前后两步隔得不远。
@@ -474,19 +491,19 @@ func _test_tech() -> void:
 	state.build.materials["wood"] = 5
 	_check(Tech.invest(state, "bench") == {"wood": 5} and not state.lit.has("bench") and Tech.invest(state, "stone").is_empty(), "材料能分几次投，前面的没亮不能投后面的")
 	state = GameState.from_dict(_through_json(state.to_dict()))
-	state.build.materials["wood"] = 3
-	state.build.materials["stone"] = 9
+	state.build.materials["wood"] = Tech.NODES["bench"]["cost"]["wood"] - 5
+	state.build.materials["stone"] = Tech.NODES["bench"]["cost"]["stone"] + 7
 	Tech.invest(state, "bench")
 	_check(state.lit.has("bench") and state.build.materials["stone"] == 7, "投满就点亮，只收要用的")
 
 
-## 头两夜没有尸潮，骨架车引来一小波，住进小屋以后一夜比一夜难。
+## 头几夜没有尸潮，骨架车引来一小波，住进小屋以后一夜比一夜难。
 func _test_quiet_nights() -> void:
 	var state := GameState.new()
 	_check(state.night_waves().is_empty(), "没有车的夜里没有尸潮")
 	state.build.stage = CarBuild.Stage.FRAME
-	_check(state.night_waves().is_empty(), "头两夜都安静")
-	state.nights = 3
+	_check(state.night_waves().is_empty(), "头几夜都安静")
+	state.nights = GameState.QUIET_NIGHTS
 	var small := state.night_waves()
 	state.build.stage = CarBuild.Stage.HOME
 	_arm(state.build, "gun1", "turret")
@@ -607,7 +624,10 @@ func _test_guns() -> void:
 		build.materials[material] = 0
 	_check(build.unmount("gun1") and build.materials["scrap"] == 0 and build.kits.get("turret/5", 0) == 1, "拆下来收进背包，升过的级还在")
 	_check(build.fit("turret/5", "gun2") and build.gun_levels["gun2"] == 5 and not build.kits.has("turret/5"), "换个炮位装回去还是五级")
-	_check(not build.fit("turret/5", "gun1") and build.unmount("gun2") and build.recycle("mount:turret/5") and build.materials["scrap"] == 24 + 20 + 34 + 48 + 68, "拆成材料，升级用的也还")
+	var paid: int = Catalog.MOUNTS["turret"]["cost"]["scrap"]
+	for times in Catalog.GUN_COSTS:
+		paid += ceili(Catalog.MOUNTS["turret"]["cost"]["scrap"] * times)
+	_check(not build.fit("turret/5", "gun1") and build.unmount("gun2") and build.recycle("mount:turret/5") and absi(build.materials["scrap"] - paid) <= 4, "拆成材料，升级用的也还")
 	build.materials = before
 	_check(build.armed_slots().is_empty() and build.custom_slot() == "", "拆下以后炮位空出来")
 	build = _hut()
@@ -749,6 +769,33 @@ func _test_level_from_old_save() -> void:
 
 
 ## 人物等级教会武器和防具；穿上真的少受伤，脱掉就没了。
+## 越往后学的武器一秒打得越多；前期的一次只打得到一个，得打好几下。
+func _test_weapon_ladder(state: GameState) -> void:
+	var walker: float = Foes.ALL["walker"]["health"]
+	for id: String in ["club", "spear"]:
+		var made := Gear.sample(id)
+		_check(ceili(walker / made.melee_damage()) >= 6 and made.targets() == 1, "%s打死一只游荡者要 %d 下" % [made.title(), ceili(walker / made.melee_damage())])
+	var best := {}
+	for id: String in Gear.WEAPONS:
+		var made := Gear.sample(id)
+		var level := Gear.level_of(id)
+		var worth := made.gun_dps() if made.is_gun() else made.melee_damage() / made.swing_seconds()
+		best[level] = maxf(best.get(level, 0.0), worth)
+	var before := 0.0
+	for level in range(1, Hero.LEVELS.size() + 1):
+		if best.has(level) and level != 6 and level != 8:
+			_check(best[level] > before, "%d 级学会的比以前的强：每秒 %.0f" % [level, best[level]])
+			before = best[level]
+	var held := Gear.sample("axe")
+	var plain := held.melee_damage()
+	held.level = Weapon.MAX_LEVEL
+	_check(is_equal_approx(held.melee_damage(), plain * 1.5) and held.upgrade_cost().is_empty(), "强化五级到顶，多一半伤害")
+	var old := Weapon.new()
+	old.load_data({"ids": ["pipe", "engine"], "style": "hammer", "quality": 3, "perks": ["leech"], "level": 9})
+	_check(old.level == 9 and old.quality == 3 and old.has_perk("leech") and old.melee_damage() > 100.0, "以前合成的好武器还是好武器：%.0f" % old.melee_damage())
+	_check(state.build.durability() == 180 and Foes.ALL["walker"]["car"] < 0.5 and not Foes.ALL["brute"].has("car"), "小个子啃不动车，大个子才拆得动")
+
+
 func _test_gear() -> void:
 	var state := _settled()
 	_check(state.hero_level() == 1 and Gear.learns(1).has("spear") and not Gear.is_known(state, "machete"), "一级会做短棍和长矛")
@@ -758,8 +805,9 @@ func _test_gear() -> void:
 			var card := Gear.card(state, id)
 			_check(card["name"] != "" and card["stats"].size() >= 2 and not card["cost"].is_empty() and card["cost"].keys().all(func(item: String) -> bool: return Catalog.MATERIALS.has(item) or Components.ALL.has(item)), "说明齐全 " + id)
 	_check(Gear.WEAPONS.size() == Weapon.KINDS.size() - 1, "每种武器都有固定做法")
-	state.kills = 50
-	_check(state.hero_level() == 3 and state.hero_progress().x == 200 - Hero.LEVELS[2], "打丧尸能升级")
+	_test_weapon_ladder(state)
+	state.kills = 90
+	_check(state.hero_level() == 3 and state.hero_progress().x == 360 - Hero.LEVELS[2], "打丧尸能升级")
 	_check(Gear.problem(state, "axe") == "人物 5 级学会" and Gear.problem(state, "machete").begins_with("还缺"), "没学会、缺材料都说得清楚")
 	state.extra_xp = 9999
 	_check(state.hero_level() == 12 and state.hero_progress() == Vector2i.ZERO, "能到满级")
@@ -797,6 +845,7 @@ func _test_gear() -> void:
 	Gear.take_off(state, "head")
 	Gear.take_off(state, "body")
 	_check(Gear.totals(state)["damage"] == 0.0 and state.armor.size() == 7, "脱下来还在包里")
+	Weapon.forging = true
 	# 没学会的种类炉子里出不来，只会变成短棍，也不是枪。
 	state = _settled()
 	state.parts = {"burner": 1, "pipe": 1}
@@ -804,6 +853,7 @@ func _test_gear() -> void:
 	_check(Gear.forge_warning(state, Weapon.of(chosen)).begins_with("喷火器 10 级学会"), "丢进去之前先提醒")
 	var made := state.synthesize(chosen)
 	_check(made.kind() == "club" and not made.is_gun() and made.muzzles().is_empty(), "没学会就只出短棍")
+	Weapon.forging = false
 
 
 func _test_assembly() -> void:
@@ -891,8 +941,8 @@ func _test_weapons() -> void:
 	var heavy := _weapon(["pipe", "engine"])
 	_check(heavy.melee_damage() > plain.melee_damage() * 2.0 and heavy.swing_seconds() > plain.swing_seconds(), "装上发动机更狠也更慢")
 	_check(not plain.is_gun() and not _weapon(["receiver"]).is_gun(), "光有管子或者光有机匣不是枪")
-	_check(_weapon(["receiver", "pipe", "exhaust"]).gun_dps() > _weapon(["receiver", "pipe"]).gun_dps() * 1.5 \
-		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "多接一根管子多打一倍")
+	_check(is_equal_approx(_weapon(["receiver", "pipe", "exhaust"]).gun_dps(), 40.0) and is_equal_approx(_weapon(["receiver", "pipe"]).gun_dps(), 40.0) \
+		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "枪的伤害写死，多接管子不加")
 	var both := _weapon(["pipe", "saw_blade", "engine"])
 	_check(both.kind() == "chainsaw" and both.options().size() >= 3, "同一堆部件能换样子：%s" % [both.options()])
 	both.style = "axe" if both.kind() != "axe" else "hammer"
@@ -925,6 +975,9 @@ func _test_synthesis() -> void:
 		"挥一下有起手和收招，不会快得看不清：拳头 %.2f 秒" % fists.swing_seconds())
 
 	var state := _settled()
+	_check(state.synthesize_problem().contains("收起来") and not Tech.is_open_now("forge") and not Tech.reachable(GameState.new()).has("forge"), "合成先收起来了")
+	# 玩法还留着，打开了照样能用。
+	Weapon.forging = true
 	_check(state.synthesize() == null and state.synthesize_problem() != "", "没有部件合不出来")
 	state.parts = {"pipe": 2, "saw_blade": 1, "duck": 5}
 	var chosen: Array[String] = ["pipe", "saw_blade"]
@@ -937,6 +990,7 @@ func _test_synthesis() -> void:
 		state.synthesize()
 	state.gain_part("duck", 3)
 	_check(state.synthesize_problem().begins_with("武器架满了"), "武器架有上限")
+	Weapon.forging = false
 	var owned := state.part_count()
 	var parts := state.weapons[1].ids.size()
 	_check(state.scrap_weapon(1).size() == ceili(parts * 0.5) and state.part_count() == owned + ceili(parts * 0.5), "拆掉收回一半部件")
@@ -946,8 +1000,9 @@ func _test_synthesis() -> void:
 	while state.weapons[0].level < Weapon.MAX_LEVEL:
 		for tier in Hero.TIERS:
 			state.hero.crystals[tier] = 9
+		_fill(state.build)
 		state.strengthen(0)
-	_check(state.weapons[0].melee_damage() >= damage * 2.0 and state.strengthen_problem(0) == "已经强化到顶", "强化到顶伤害翻倍")
+	_check(state.weapons[0].melee_damage() >= damage * 1.49 and state.strengthen_problem(0) == "已经强化到顶", "强化到顶伤害多一半")
 
 
 func _weapon(ids: Array) -> Weapon:
@@ -989,7 +1044,7 @@ func _test_infection() -> void:
 	_check(state.must_choose(), "住进小屋以后，被咬多了必须做选择")
 	state.turn_into_zombie()
 	_check(state.is_zombie and not state.must_choose() and state.max_health() > 100.0, "变成丧尸能继续玩")
-	_check(state.weapon().is_empty() and state.salvage_seconds("chair") < Tech.salvage_seconds(state.lit, "chair", 1.0), "丧尸不能用武器，但拆东西更快")
+	_check(state.weapon().is_empty() and state.salvage_seconds("chair") < Tech.salvage_seconds(state.lit, "chair", state.piece_count("chair", 1), 1.0), "丧尸不能用武器，但拆东西更快")
 	_check(not state.use_serum(), "没有血清变不回来")
 	state.supplies["serum"] = 1
 	_check(state.use_serum() and not state.is_zombie and state.infection == 0.0 and state.health <= state.max_health(), "血清能变回人")
@@ -1043,6 +1098,9 @@ func _test_story_order() -> void:
 	var wrong: Array[String] = []
 	for step in Quests.STEPS.slice(0, -1):
 		var id: String = step["id"]
+		if id == "forge":
+			# 合成收起来以后，这一步自己就过了。
+			continue
 		if Quests.step(state)["id"] != id or Quests.advance(state) != 0:
 			wrong.append(id + " 提前完成")
 		if Bosses.HINTS.has(id):
@@ -1056,7 +1114,7 @@ func _test_story_order() -> void:
 			if id == "bench":
 				_check(Quests.advance(state) == 0 and state.build.packed().has("home:bench"), "工作台做好先进背包，摆下才算完成")
 				state.build.homestead.put_back("bench")
-		if Quests.advance(state) != 1:
+		if Quests.advance(state) != (2 if id == "sample" else 1):
 			wrong.append(id + " 没有推进")
 	_check(wrong.is_empty() and Quests.step(state)["id"] == "free", "主线能从头走到尾：%s" % [wrong])
 	_check(hints.size() == Bosses.HINTS.size() and hints.values().all(func(told: bool) -> bool: return told), "路过首领附近的几步都提一句，地图上也标：%s" % hints)
@@ -1245,6 +1303,7 @@ func _test_factory() -> void:
 	_fill(state.build)
 	state.build.materials["scrap"] = 150
 	state.build.materials["plastic"] = 150
+	state.build.materials["parts"] = 0
 	_check(state.build.craft_problem("lathe").begins_with("已经有"), "每种机器只要一台")
 	factory.trunk.clear()
 	factory.jobs.clear()
@@ -1333,8 +1392,8 @@ func _test_upgrades() -> void:
 	_fill(build)
 	_mount(build, "roof_box")
 	_mount(build, "roof_box")
-	_check(build.storage() == Catalog.BASE_STORAGE + 30, "三个储物箱上限加 30")
-	_check(build.unmount("roof2") and build.storage() == Catalog.BASE_STORAGE + 20, "拆下后上限恢复")
+	_check(build.storage() == Catalog.BASE_STORAGE + 120, "三个储物箱上限加 120")
+	_check(build.unmount("roof2") and build.storage() == Catalog.BASE_STORAGE + 80, "拆下后上限恢复")
 
 	# 七种机器都装上以后还放得下一张床。
 	build = _van()
@@ -1662,7 +1721,7 @@ func _test_everything_can_be_built() -> void:
 	print("还没点亮的：%s；还没升满的：%s" % [Tech.NODES.keys().filter(func(id: String) -> bool: return not state.lit.has(id)),
 		Catalog.TRACKS.keys().filter(func(track: String) -> bool: return not state.build.next_level(track).is_empty())])
 	var build := state.build
-	_check(state.lit.size() == Tech.NODES.size(), "解锁树能点满")
+	_check(state.lit.size() == Tech.NODES.keys().filter(Tech.is_open_now).size(), "解锁树能点满")
 	_check(build.car_level == 7 and build.home_level() == Catalog.HOME_LEVELS.size() - 1, "车能升到 7 级，家能到顶级")
 	# 东西会重新长出来，材料总能再攒；只要仓库存得下，就没有死路。
 	for i in 12:

@@ -1,20 +1,14 @@
 class_name TechPanel
 extends Page
-## 成长页，左上一排图标切三页：
-## 人物，一根轴从 1 级到 12 级，每级的卡片是学会做的武器和防具；车辆，7 级车和后面的车厢；工坊，工具和机器，从徒手到电力。
-## 右边是选中那样的说明。工坊和车辆按“投料”放材料进去，由外面处理；人物那页直接改 GameState，改完发出 changed。
+## 成长页，左上一排图标切两页：车辆，7 级车和后面的车厢；工坊，工具和机器，从徒手到电力。
+## 右边是选中那样的说明。两页都是按“投料”放材料进去，由外面处理。随人物等级解锁的武器和防具在装备页，见 BagPanel。
 
 signal invest_pressed(id: String)
-signal changed
 
-enum View { HERO, CAR, SHOP }
+enum View { CAR, SHOP }
 
 const _ALL := "all"
-const _VIEWS: Array[Array] = [["人物", "hero"], ["车辆", "car"], ["工坊", "factory"]]
-## 每页“只看”下面的分类：[编号, 名字]。
-const _HERO_KINDS: Array[Array] = [[_ALL, "全部"], ["melee", "近战"], ["gun", "枪"], ["armor", "防具"], ["plan", "图纸"]]
-## 人物那页的编号前面加这个，工坊里也有一根叫 spear 的矛。
-const GEAR := "gear:"
+const _VIEWS: Array[Array] = [["车辆", "car"], ["工坊", "factory"]]
 const _AMBER := Color("ffe3a0")
 
 var card := InfoCard.new()
@@ -28,9 +22,8 @@ var _filters: Array[TouchButton] = []
 var _wagons: Array[TouchButton] = []
 var _ladder := LadderView.new()
 var _garage := GarageView.new()
-var _filter: Dictionary[View, String] = {View.HERO: _ALL, View.SHOP: _ALL}
-var _chosen: Dictionary[View, String] = {View.HERO: "", View.CAR: "", View.SHOP: ""}
-var _calls: Array[Callable] = []
+var _filter: Dictionary[View, String] = {View.SHOP: _ALL}
+var _chosen: Dictionary[View, String] = {View.CAR: "", View.SHOP: ""}
 var _state: GameState
 var _probe := Control.new()
 
@@ -137,21 +130,19 @@ func action_button() -> TouchButton:
 	return card.action(0)
 
 
-## 切人物、车辆、工坊的按钮。
+## 切车辆、工坊的按钮。
 func view_button(view: View) -> TouchButton:
 	return _sides[view]
 
 
-## 有没有手上的东西一投就能成的，菜单上亮小菱形。武器随时能多做一把，不算。
+## 有没有手上的东西一投就能成的，菜单上亮小菱形。
 static func has_news(state: GameState) -> bool:
-	return _shop_news(state) or _car_news(state) or _hero_news(state)
+	return _shop_news(state) or _car_news(state)
 
 
 # ---- 切换和选中 ----
 
 static func _view_of(id: String) -> View:
-	if id.begins_with(GEAR):
-		return View.HERO
 	return View.CAR if id == Garage.CAR or id.begins_with(Garage.CAR + ":") or id.begins_with(Garage.WAGON) else View.SHOP
 
 
@@ -177,9 +168,6 @@ func _pick(view: View) -> void:
 				_chosen[view] = next[0] if not next.is_empty() else "bench"
 		View.CAR:
 			_chosen[view] = _full(Garage.CAR)
-		View.HERO:
-			if last == "":
-				_chosen[view] = GEAR + Gear.learns(_state.hero_level())[0]
 
 
 func _press(id: String) -> void:
@@ -189,8 +177,6 @@ func _press(id: String) -> void:
 
 ## 右半排的小分类，车辆那页没有。
 func _kinds() -> Array[Array]:
-	if _view == View.HERO:
-		return _HERO_KINDS
 	var result: Array[Array] = []
 	if _view == View.SHOP:
 		result.append([_ALL, "全部"])
@@ -203,27 +189,12 @@ func _set_filter(kind: String) -> void:
 	_filter[_view] = kind
 	_ladder.scroll_home()
 	if not _fits(_chosen[_view], kind):
-		_chosen[_view] = _all_ids().filter(_fits.bind(kind))[0]
+		_chosen[_view] = Tech.NODES.keys().filter(_fits.bind(kind))[0]
 	refresh()
 
 
-func _all_ids() -> Array:
-	if _view == View.SHOP:
-		return Tech.NODES.keys()
-	return (Gear.WEAPONS.keys() + Gear.ARMOR.keys() + Gear.PLANS.keys()).map(func(id: String) -> String: return GEAR + id)
-
-
 static func _fits(id: String, kind: String) -> bool:
-	if kind == _ALL:
-		return true
-	if not id.begins_with(GEAR):
-		return Tech.NODES[id]["line"] == kind
-	id = id.trim_prefix(GEAR)
-	if Gear.ARMOR.has(id):
-		return kind == "armor"
-	if Gear.PLANS.has(id):
-		return kind == "plan"
-	return kind == ("gun" if Gear.sample(id).is_gun() else "melee")
+	return Tech.is_open_now(id) and (kind == _ALL or Tech.NODES[id]["line"] == kind)
 
 
 # ---- 显示 ----
@@ -231,8 +202,8 @@ static func _fits(id: String, kind: String) -> bool:
 func refresh() -> void:
 	show_nav("tree")
 	show_life(_state)
-	set_nav_mark("hero", _state.lit.has("train") and _state.hero.can_upgrade_any())
-	var news: Array[bool] = [_hero_news(_state), _car_news(_state), _shop_news(_state)]
+	show_marks(_state)
+	var news: Array[bool] = [_car_news(_state), _shop_news(_state)]
 	for i in _sides.size():
 		_sides[i].active = i == _view
 		_sides[i].badge = "!" if news[i] else ""
@@ -248,21 +219,15 @@ func refresh() -> void:
 	for wagon in _wagons:
 		wagon.visible = false
 	card.clear()
-	_calls.clear()
 	match _view:
-		View.HERO:
-			_show_hero()
 		View.CAR:
 			_show_garage()
 		View.SHOP:
 			_show_shop()
 
 
-func _on_action(index: int) -> void:
+func _on_action(_index: int) -> void:
 	match _view:
-		View.HERO:
-			if index < _calls.size():
-				_calls[index].call()
 		View.CAR:
 			invest_pressed.emit(Garage.WAGON if _chosen[_view] == Garage.WAGON else Garage.CAR)
 		View.SHOP:
@@ -280,78 +245,6 @@ func _show_invest(cost: Dictionary, left: Dictionary, title: String, finish: Str
 	var useful := left.keys().any(func(item: String) -> bool: return stock_count(_state, item) > 0)
 	var enough := _has_all(_state, left)
 	card.set_actions([[finish if enough else ("先投手上的" if useful else "材料还不够"), TouchButton.Look.PRIMARY, enough or useful]])
-
-
-# ---- 人物 ----
-
-static func _hero_news(state: GameState) -> bool:
-	return Gear.ARMOR.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "") \
-			or Gear.PLANS.keys().any(func(id: String) -> bool: return Gear.problem(state, id) == "" and not Gear.card(state, id)["owned"])
-
-
-func _show_hero() -> void:
-	var level := _state.hero_level()
-	var progress := _state.hero_progress()
-	show_rank("已经满级" if progress.y == 0 else "%d / %d 经验" % [progress.x, progress.y], 1.0 if progress.y == 0 else float(progress.x) / progress.y, UiTheme.XP)
-	var rungs: Array[LadderView.Rung] = []
-	for step in range(1, Hero.LEVELS.size() + 1):
-		var rung := LadderView.Rung.new()
-		rung.label = str(step)
-		rung.lit = step <= level
-		rung.now = step == level
-		rung.note = "现在" if rung.now else ("已学会" if rung.lit else "还差\n%d 经验" % (Hero.LEVELS[step - 1] - _state.hero_xp()))
-		for id in Gear.learns(step):
-			if _fits(GEAR + id, _filter[View.HERO]):
-				rung.cards.append(_gear_card(id))
-		if not rung.cards.is_empty():
-			rungs.append(rung)
-	if _filter[View.HERO] in [_ALL, "plan"]:
-		rungs.append(_plan_rung())
-	_ladder.show_rungs(rungs, _chosen[View.HERO])
-	_calls = GearCard.fill(card, _state, _chosen[View.HERO].trim_prefix(GEAR), func() -> void:
-		refresh()
-		changed.emit())
-
-
-## 轴的最底下一格是特殊图纸，不看等级。
-func _plan_rung() -> LadderView.Rung:
-	var rung := LadderView.Rung.new()
-	rung.label = str(_state.plans.size())
-	rung.lit = not _state.plans.is_empty()
-	rung.note = "特殊\n图纸"
-	for id in Gear.PLANS:
-		rung.cards.append(_gear_card(id))
-	return rung
-
-
-func _gear_card(id: String) -> LadderView.Card:
-	var info := Gear.card(_state, id)
-	var made := LadderView.Card.new()
-	made.id = GEAR + id
-	made.kind = "武器" if info["group"] == "weapon" else "防具"
-	made.title = info["name"]
-	made.icon = Portraits.of(Gear.sample(id)) if info["group"] == "weapon" else Portraits.thing("armor:" + id)
-	if Gear.PLANS.has(id):
-		made.kind = "特殊图纸"
-		if info["known"]:
-			made.icon = Icons.icon("plan:" + id)
-	if Gear.PLANS.has(id) and not info["known"]:
-		made.mark = LadderView.Mark.LOCKED
-		made.title = "还没找到"
-		made.foot = "没有图纸"
-		made.shaded = true
-	elif not info["known"]:
-		made.mark = LadderView.Mark.LOCKED
-		made.foot = "%d 级学会" % info["level"]
-	elif info["owned"]:
-		made.mark = LadderView.Mark.DONE
-		made.foot = "穿在身上" if id in _state.worn.values() else "已经做了"
-	elif info["problem"] == "":
-		made.mark = LadderView.Mark.READY
-		made.foot = "可以做了"
-	else:
-		made.foot = "还差材料" if info["problem"].begins_with("还缺") else "现在做不了"
-	return made
 
 
 # ---- 车辆 ----

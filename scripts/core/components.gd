@@ -21,7 +21,7 @@ const CORES: Dictionary[String, Dictionary] = {
 }
 
 ## 焊到车上时，每点板材加多少耐久，每点锋利反伤多少。
-const PLATE_VALUE := 3
+const PLATE_VALUE := 5
 const THORN_VALUE := 0.6
 
 const ALL: Dictionary[String, Dictionary] = {

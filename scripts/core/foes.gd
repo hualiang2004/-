@@ -3,32 +3,37 @@ extends RefCounted
 ## 丧尸种类。改难度只改这个文件。
 ##
 ## bite 每次咬到增加的感染    push 被打退的程度    scale 体型    armor 每一下少受多少伤害，最多挡掉六成
+## car 啃车的时候只使得出几成劲，没写就是全力：小个子啃不动铁皮，真能拆车的是巨尸和爆尸，胖子和防暴尸差一点。
 ## skill 本事：leap 扑过来    spit 隔着老远吐酸    scream 尖叫，把附近的都喊来    burst 死的时候炸开
 ##     slam 砸地，一圈都受伤    pack 看见人就叫上同伴
 ## crystal 掉晶体的机会，种类见 Hero
 
 const ALL: Dictionary[String, Dictionary] = {
-	"walker": {"name": "游荡者", "health": 105.0, "speed": 1.9, "damage": 9.0, "bite": 12.0, "push": 1.0, "scale": 1.0,
+	"walker": {"name": "游荡者", "health": 105.0, "speed": 1.9, "damage": 9.0, "bite": 12.0, "push": 1.0, "scale": 1.0, "car": 0.3,
 		"crystal": {"white": 0.40}},
-	"worker": {"name": "安全帽", "health": 140.0, "speed": 1.9, "damage": 12.0, "bite": 10.0, "push": 0.7, "scale": 1.03, "armor": 6.0,
+	"worker": {"name": "安全帽", "health": 140.0, "speed": 1.9, "damage": 12.0, "bite": 10.0, "push": 0.7, "scale": 1.03, "car": 0.4, "armor": 3.0,
 		"crystal": {"white": 0.55, "blue": 0.04}},
-	"runner": {"name": "跑者", "health": 85.0, "speed": 3.6, "damage": 9.0, "bite": 12.0, "push": 1.2, "scale": 0.92, "skill": "leap",
+	"runner": {"name": "跑者", "health": 85.0, "speed": 3.6, "damage": 9.0, "bite": 12.0, "push": 1.2, "scale": 0.92, "car": 0.3, "skill": "leap",
 		"crystal": {"white": 0.55, "blue": 0.05}},
-	"wolf": {"name": "变异狼", "health": 90.0, "speed": 4.3, "damage": 10.0, "bite": 8.0, "push": 1.1, "scale": 1.0, "skill": "leap", "pack": true,
+	"wolf": {"name": "变异狼", "health": 90.0, "speed": 4.3, "damage": 10.0, "bite": 8.0, "push": 1.1, "scale": 1.0, "car": 0.25, "skill": "leap", "pack": true,
 		"crystal": {"white": 0.60, "blue": 0.08}},
-	"spitter": {"name": "吐酸者", "health": 130.0, "speed": 1.7, "damage": 14.0, "bite": 8.0, "push": 0.9, "scale": 1.05, "skill": "spit",
+	"spitter": {"name": "吐酸者", "health": 130.0, "speed": 1.7, "damage": 14.0, "bite": 8.0, "push": 0.9, "scale": 1.05, "car": 0.4, "skill": "spit",
 		"crystal": {"white": 0.70, "blue": 0.12}},
-	"screamer": {"name": "尖啸者", "health": 100.0, "speed": 2.4, "damage": 8.0, "bite": 10.0, "push": 1.1, "scale": 0.98, "skill": "scream",
+	"screamer": {"name": "尖啸者", "health": 100.0, "speed": 2.4, "damage": 8.0, "bite": 10.0, "push": 1.1, "scale": 0.98, "car": 0.3, "skill": "scream",
 		"crystal": {"white": 0.80, "blue": 0.15}},
 	"bomber": {"name": "爆尸", "health": 150.0, "speed": 2.3, "damage": 12.0, "bite": 10.0, "push": 0.6, "scale": 1.12, "skill": "burst",
 		"crystal": {"white": 0.80, "blue": 0.15}},
-	"riot": {"name": "防暴尸", "health": 300.0, "speed": 1.7, "damage": 18.0, "bite": 10.0, "push": 0.3, "scale": 1.12, "armor": 18.0,
+	"riot": {"name": "防暴尸", "health": 300.0, "speed": 1.7, "damage": 18.0, "bite": 10.0, "push": 0.3, "scale": 1.12, "car": 0.7, "armor": 10.0,
 		"crystal": {"white": 1.0, "blue": 0.30, "purple": 0.03}},
-	"fat": {"name": "胖子", "health": 460.0, "speed": 1.3, "damage": 24.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "skill": "slam",
+	"fat": {"name": "胖子", "health": 460.0, "speed": 1.3, "damage": 24.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "car": 0.6, "skill": "slam",
 		"crystal": {"white": 1.0, "blue": 0.35, "purple": 0.04}},
-	"brute": {"name": "巨尸", "health": 2200.0, "speed": 1.6, "damage": 38.0, "bite": 20.0, "push": 0.05, "scale": 1.9, "armor": 10.0, "skill": "slam",
+	"brute": {"name": "巨尸", "health": 2200.0, "speed": 1.6, "damage": 38.0, "bite": 20.0, "push": 0.05, "scale": 1.9, "armor": 6.0, "skill": "slam",
 		"crystal": {"blue": 1.0, "purple": 1.0, "gold": 0.35}},
 }
+
+## 啃车的劲不到这么多就算小个子，车体只剩这几成时它们再啃也没用，要等大个子来拆。
+const WEAK := 0.5
+const SHELL := 0.3
 
 ## 精英：发红光，又大又硬，一定掉好晶体。
 const ELITE := {"health": 2.3, "damage": 1.35, "scale": 1.2}

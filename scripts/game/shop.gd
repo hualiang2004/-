@@ -7,7 +7,7 @@ signal door_broken
 
 ## 站在旁边时按钮上的字。fire 不用按，站着就暖和。
 const ACTIONS: Dictionary[String, String] = {
-	"bench": "看成长", "straw": "躺下睡觉", "furnace": "看工坊", "grinder": "看工坊", "forge": "合成武器",
+	"bench": "看成长", "straw": "躺下睡觉", "furnace": "看工坊", "grinder": "看工坊", "forge": "看装备",
 }
 ## 模型放大几倍，车里用的搬到屋外显得太小。
 const _SCALES: Dictionary[String, float] = {"bench": 1.35, "grinder": 1.6, "furnace": 1.7}

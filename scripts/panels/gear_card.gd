@@ -1,6 +1,6 @@
 class_name GearCard
 extends RefCounted
-## 一件武器或防具的说明卡，成长页和背包共用：没做过的能做，做过的防具能穿、能强化。直接改 GameState。
+## 装备页里一件武器或防具的说明卡：没做过的能做，做过的防具能穿、能强化。直接改 GameState。
 
 const _GRAY := Color("71797d")
 
@@ -41,15 +41,14 @@ static func fill(card: InfoCard, state: GameState, id: String, done: Callable) -
 		card.show_text(info["problem"], Color("ffe3a0"))
 	elif special:
 		card.show_text(Gear.sample(id).perk_text(), Color("ffe3a0"))
-	card.set_actions([["再做一件" if info["owned"] else "做一件", TouchButton.Look.PRIMARY, info["problem"] == ""]])
-	card.show_foot("" if armor or special else "想要更好的品质，去合成炉碰运气")
+	card.set_actions([["做一件", TouchButton.Look.PRIMARY, info["problem"] == ""]])
 	return [func() -> void:
 		if Gear.make(state, id):
 			Sounds.play("weld", -4.0)
 			done.call()]
 
 
-## 一把武器的名字和数值，和手上那把比着看。more 是接着排的几行。背包和合成页共用。
+## 一把武器的名字和数值，和手上那把比着看。more 是接着排的几行。装备页和合成页共用。
 static func show_weapon(card: InfoCard, weapon: Weapon, held: Weapon, more: Array = []) -> void:
 	card.show_head(Weapon.QUALITIES[weapon.quality]["name"] + ("" if weapon.level == 0 else "  强化 +%d" % weapon.level), weapon.title(), str(weapon.info()["note"]), weapon.color(), Portraits.of(weapon, true))
 	var rows: Array = [
@@ -74,15 +73,13 @@ static func _show_owned(card: InfoCard, state: GameState, id: String, done: Call
 	var slot: String = Gear.ARMOR[id]["slot"]
 	var worn: bool = state.worn.get(slot, "") == id
 	var price := Gear.strengthen_cost(state, id)
-	if price.is_empty():
-		card.show_text("已经强化到顶")
-	else:
-		card.show_needs("强化到 +%d 要用" % (state.armor[id] + 1), [[Icons.icon("crystal:" + price[0]), Hero.CRYSTALS[price[0]]["name"], state.hero.crystals[price[0]], price[1]]])
+	show_price(card, state, price, state.armor[id])
 	var actions: Array = [["脱下来" if worn else "穿上", TouchButton.Look.NORMAL if worn else TouchButton.Look.PRIMARY, true]]
 	if not price.is_empty():
 		actions.append(["强化", TouchButton.Look.NORMAL, Gear.strengthen_problem(state, id) == ""])
 	card.set_actions(actions)
-	card.show_foot("强化一次，多挡 %d%% 的伤害和感染" % roundi(Gear.STRENGTH * 100.0) if not price.is_empty() else "")
+	if not price.is_empty():
+		card.show_foot("强化一次，多挡 %d%% 的伤害和感染" % roundi(Gear.STRENGTH * 100.0))
 	return [
 		func() -> void:
 			if worn:
@@ -95,6 +92,14 @@ static func _show_owned(card: InfoCard, state: GameState, id: String, done: Call
 			if Gear.strengthen(state, id):
 				Sounds.play("win", -8.0)
 				done.call()]
+
+
+## 强化一次要什么晶体，武器和防具一个样子。price 是空的就是到顶了，level 是现在强化了几次。
+static func show_price(card: InfoCard, state: GameState, price: Array, level: int, materials := {}) -> void:
+	if price.is_empty():
+		card.show_foot("已经强化到顶")
+	else:
+		card.show_needs("强化到 +%d 要用" % (level + 1), [[Icons.icon("crystal:" + price[0]), Hero.CRYSTALS[price[0]]["name"], state.hero.crystals[price[0]], price[1]]] + _needs(state, materials))
 
 
 static func _needs(state: GameState, cost: Dictionary) -> Array:

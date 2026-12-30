@@ -1,12 +1,12 @@
 class_name Page
 extends PageFrame
-## 整屏页面的共同部分：顶上的分页固定是背包、合成、成长、属性、地图，右上角摆材料数量。
+## 整屏页面的共同部分：顶上的分页固定是背包、装备、成长、属性、地图，右上角摆材料数量。
 ## 点别的分页会发 nav_pressed，由 Hud 关掉这页、打开那页。
 
 const NAV: Array[Array] = [
-	["bag", "背包"], ["weapon", "合成"], ["tree", "成长"], ["hero", "属性"], ["map", "地图"]]
+	["bag", "背包"], ["gear", "装备"], ["weapon", "合成"], ["tree", "成长"], ["hero", "属性"], ["map", "地图"]]
 
-## 人在车里才能去合成炉，别的时候不显示那一页。
+## 随机合成先收起来了，只有合成页自己打开时才有那个分页。
 var can_forge := false
 
 var _stock := Control.new()
@@ -44,6 +44,13 @@ func keys_button() -> TouchButton:
 
 func show_nav(current: String) -> void:
 	set_nav(NAV.filter(func(row: Array) -> bool: return row[0] != "weapon" or can_forge), current)
+
+
+## 顶上哪几页有能办的事，名字旁边亮小菱形。
+func show_marks(state: GameState) -> void:
+	set_nav_mark("gear", BagPanel.gear_news(state))
+	set_nav_mark("hero", state.lit.has("train") and state.hero.can_upgrade_any())
+	set_nav_mark("tree", TechPanel.has_news(state))
 
 
 ## 右上角的材料，每样是 [图片, 数量]。

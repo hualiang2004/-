@@ -16,17 +16,19 @@ const MERGE := 4
 ## 每种属性，step 是每级加多少。
 const STATS: Dictionary[String, Dictionary] = {
 	"body": {"name": "体质", "note": "生命上限 +%d", "step": 12.0},
-	"power": {"name": "力量", "note": "近战伤害 +%d%%，拆东西也更快", "step": 0.08},
+	"power": {"name": "力量", "note": "近战伤害 +%d%%，拆东西也更快", "step": 0.05},
 	"aim": {"name": "枪法", "note": "枪的伤害 +%d%%", "step": 0.08},
 	"speed": {"name": "敏捷", "note": "跑得快、出手快 +%d%%", "step": 0.03},
 	"will": {"name": "抵抗", "note": "被咬后的感染 -%d%%", "step": 0.07},
-	"luck": {"name": "运气", "note": "晶体更多、合成的品质更好 +%d%%", "step": 0.06},
+	"luck": {"name": "运气", "note": "打丧尸掉的晶体更多 +%d%%", "step": 0.06},
 }
 const MAX_LEVEL := 10
 
 ## 人物等级：做什么得多少经验，和每一级一共要攒多少。等级只教会武器和防具，不加属性，见 Gear。
 const XP: Dictionary[String, int] = {"salvage": 2, "kill": 4, "place": 5, "step": 10}
-const LEVELS: Array[int] = [0, 100, 180, 290, 430, 560, 740, 940, 1200, 1550, 1950, 2400]
+const LEVELS: Array[int] = [0, 150, 320, 560, 860, 1120, 1480, 1880, 2400, 3100, 3900, 4800]
+## 1.9.0 及以前每级要多少，只用来认旧存档：升过的级不掉。
+const OLD_LEVELS: Array[int] = [0, 100, 180, 290, 430, 560, 740, 940, 1200, 1550, 1950, 2400]
 ## 每升一级要哪种晶体、要几颗。
 const _COSTS: Array[Array] = [
 	["white", 3], ["white", 6], ["white", 10], ["blue", 3], ["blue", 6],
