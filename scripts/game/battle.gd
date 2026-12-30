@@ -445,7 +445,7 @@ func player_attack() -> bool:
 		# 在台子上抡不到地上的丧尸。
 		return false
 	_attack_left = state.swing_seconds()
-	player.swing(_attack_left)
+	player.swing(_attack_left, "", is_boss_near())
 	get_tree().create_timer(_attack_left * HIT_AT * 0.6, false).timeout.connect(Sounds.play.bind("swing", -6.0))
 	var target := close if close != null else nearest(player.position, weapon.reach() + 1.4, false)
 	if target != null:

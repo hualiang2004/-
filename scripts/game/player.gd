@@ -21,8 +21,9 @@ const _LEAP_LATE := -2.5
 ## 量落点时离地这么高，坡面本身才不算挡路。
 const _LEAP_SKIM := 0.15
 const _TURN_SPEED := 12.0
-## 抡家伙的时候脚下慢下来。
-const _SWING_WALK := 0.6
+## 抡家伙的时候整下都站不稳，一边退一边打甩不开几只围上来的。打首领时只慢到打中为止，留出躲招的余地。
+const _SWING_WALK := 0.3
+const _BOSS_WALK := 0.6
 ## 背后有东西挡着，镜头被顶到这么近就抬高，从头顶上看过去；再近就先不画人，免得头发挡住屏幕。
 const _TIGHT := Vector2(1.6, 3.4)
 const _LIFT := 0.85
@@ -59,6 +60,7 @@ var _shake := 0.0
 var _facing_left := 0.0
 var _step_left := 0.0
 var _swing_left := 0.0
+var _swing_walk := 1.0
 ## 跳起来离地多高、往上多快。只有身子和镜头升起来，碰撞的胶囊还贴着地；翻矮东西时另外按 _leap_* 走。
 var _air := 0.0
 var _rise := 0.0
@@ -225,9 +227,10 @@ func set_flashlight(on: bool) -> void:
 	_torch.visible = on
 
 
-## skill 是干活的招式，空的就是打架。
-func swing(seconds: float, skill := "") -> void:
-	_swing_left = seconds * Battle.HIT_AT
+## skill 是干活的招式，空的就是打架；nimble 是跟前有首领。
+func swing(seconds: float, skill := "", nimble := false) -> void:
+	_swing_left = seconds if skill == "" and not nimble else seconds * Battle.HIT_AT
+	_swing_walk = _BOSS_WALK if nimble or skill != "" else _SWING_WALK
 	model.swing(seconds, skill)
 
 
@@ -453,7 +456,7 @@ func _physics_process(delta: float) -> void:
 		# 身子前倾和腿的动作按这个快慢来。
 		velocity = (_leap_to - _leap_from) / _leap_span
 		return
-	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * (_SWING_WALK if _swing_left > 0.0 else 1.0))
+	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * (_swing_walk if _swing_left > 0.0 else 1.0))
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
 
