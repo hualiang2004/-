@@ -26,6 +26,7 @@ func run() -> void:
 	_test_undead()
 	_test_bosses()
 	_test_trophies()
+	_test_raiders()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -533,6 +534,25 @@ func _test_undead() -> void:
 	_check(stiff.is_empty(), "丧尸追人时身子和胳膊都在动：%s" % [stiff])
 	_check(wrong.is_empty(), "丧尸挨打往被推的方向歪：%s" % [wrong])
 	_check(popped.is_empty(), "丧尸动作没有一帧跳过去：%s" % [popped.slice(0, 8)])
+
+
+## 掠夺者一出来手里就有家伙，投降时掉在地上，手里空了。
+func _test_raiders() -> void:
+	for look: String in ["raider_blade", "raider_bow", "raider_boss"]:
+		var model := ActorModel.new(look)
+		tree.root.add_child(model)
+		_check(model._armed and model.hand.get_child_count() == 1, "%s 手里没有家伙" % look)
+		for pose: int in [ActorModel.Pose.STOP, ActorModel.Pose.BLOCK, ActorModel.Pose.COVER, ActorModel.Pose.WHISTLE, ActorModel.Pose.FLEE]:
+			model.pose = pose
+			for i in 10:
+				model.animate(0.05, 0.0)
+			_check(model.hand.global_position.is_finite(), "%s 换到动作 %d 时手飞了" % [look, pose])
+		model.drop_arms()
+		model.pose = ActorModel.Pose.SURRENDER
+		for i in 10:
+			model.animate(0.05, 0.0)
+		_check(not model._armed and model.hand.get_child_count() == 0, "%s 投降了手里还拿着家伙" % look)
+		model.free()
 
 
 ## 每种地貌、每个钟点都配得出一套光影，亮度不超手机渲染器的上限；头两天不下酸雨。
