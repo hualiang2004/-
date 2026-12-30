@@ -793,6 +793,7 @@ func animate_machines(factory: Factory, delta: float) -> void:
 	if _moving.has("drone") and not factory.is_working("drone"):
 		_moving["drone"].visible = true
 	_show_junk(factory)
+	camp.animate_rigs(factory, delta)
 
 
 func _show_junk(factory: Factory) -> void:

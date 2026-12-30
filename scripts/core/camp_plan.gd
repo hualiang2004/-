@@ -1,6 +1,6 @@
 class_name CampPlan
 extends RefCounted
-## 车外营地怎么摆：篝火、升降架和炮架各立在哪儿，护栏围多大、门开在哪边。
+## 车外营地怎么摆：篝火、升降架、炮架、锯木架和钻机各立在哪儿，护栏围多大、门开在哪边。
 ## 全部用车自己的坐标：车头朝 -Z，车门在 +X。车变大了，它们离车多远不变。不碰画面。
 
 ## 顺着护栏那一圈摆的，共用一个圈。
@@ -8,9 +8,11 @@ const RING: Array[String] = ["fence", "spikes", "beacon"]
 ## 单独立着的，底座从中心往两边各伸出多远。
 const FEET: Dictionary[String, Vector2] = {
 	"campfire": Vector2(0.70, 0.70), "lift": Vector2(1.05, 0.95), "post1": Vector2(0.52, 0.52), "post2": Vector2(0.52, 0.52),
+	"sawmill": Vector2(0.80, 0.45), "drill": Vector2(0.50, 0.50),
 }
 const NAMES: Dictionary[String, String] = {
 	"fence": "护栏", "spikes": "地刺", "beacon": "营地灯", "campfire": "篝火", "lift": "升降架", "post1": "一号炮架", "post2": "二号炮架",
+	"sawmill": "锯木架", "drill": "钻机",
 }
 ## 护栏离车身多远：左、右、前、后。右边是车门，留出生火的地方。
 const MARGINS: Array[float] = [1.9, 3.4, 1.9, 1.9]
@@ -81,6 +83,10 @@ static func usual(id: String) -> Spot:
 			return Spot.new(Vector2i(0, 1), Vector2(0, 1.30))
 		"post1":
 			return Spot.new(Vector2i(1, -1), Vector2(2.65, -1.15))
+		"sawmill":
+			return Spot.new(Vector2i(-1, 0), Vector2(-0.95, -0.8), 90.0)
+		"drill":
+			return Spot.new(Vector2i(-1, 0), Vector2(-0.95, 1.0))
 	return Spot.new(Vector2i(-1, 1), Vector2(-1.15, 1.15))
 
 
@@ -172,7 +178,7 @@ func load_dict(data: Variant, levels: Dictionary) -> void:
 	var saved: Dictionary = data if data is Dictionary else {}
 	var rings: Variant = saved.get("ring")
 	var stood: Variant = saved.get("spots")
-	for track: String in ["fence", "spikes", "beacon", "campfire", "lift", "posts"]:
+	for track: String in ["fence", "spikes", "beacon", "campfire", "lift", "posts", "sawmill", "drill"]:
 		for id in pieces(track, levels.get(track, 0)):
 			if not data is Dictionary:
 				put_usual(id)

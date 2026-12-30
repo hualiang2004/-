@@ -6,6 +6,7 @@ extends RefCounted
 
 ## 哪台机器什么时候能用看解锁树，见 Tech。
 ## seconds 一级时做一份要多久    takes 用掉什么    gives 做出什么
+## digs 立在营地里，自己去采车边的哪几样东西    burns 每采一件烧多少燃油
 const MACHINES: Dictionary[String, Dictionary] = {
 	"grinder": {"seconds": 1.6},
 	"furnace": {"seconds": 9.0, "takes": {"scrap": 3, "wood": 2}, "gives": {"steel": 1}},
@@ -15,7 +16,17 @@ const MACHINES: Dictionary[String, Dictionary] = {
 	"refinery": {"seconds": 16.0, "takes": {"plastic": 4, "wood": 2}, "gives": {"fuel": 4}},
 	"lab": {"seconds": 30.0, "takes": {"cloth": 4, "glass": 2}, "gives": {"medkit": 1}},
 	"drone": {"seconds": 26.0},
+	"sawmill": {"seconds": 40.0, "digs": ["tree", "pine"]},
+	"drill": {"seconds": 60.0, "digs": ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"], "burns": 1},
 }
+## 锯木架和钻机够得着离车多远的，米。
+const DIG_REACH := 22.0
+## 那样材料装到几成就不挖了，留点地方给手采的。
+const DIG_STOP := 0.8
+## 钻机给车留多少燃油。
+const FUEL_RESERVE := 8
+## 附近没有可干的，隔几秒再看一次，免得每帧把周围翻一遍。
+const _LOOK_AGAIN := 1.0
 ## 成品最多存多少，免得机器把材料全吃光。燃油看油箱。
 const SUPPLY_LIMITS: Dictionary[String, int] = {"ammo": 120, "medkit": 5}
 
@@ -75,6 +86,10 @@ var ground := 0
 var totals: Dictionary[String, int] = {}
 
 var _clock := 0.0
+## 没活干的机器，到什么时刻再找一次。
+var _resting: Dictionary[String, float] = {}
+## 正在补离开游戏的那段时间。
+var _away := false
 ## 分解时不足一份的零头，攒着下次给。
 var _crumbs: Dictionary[String, float] = {}
 ## 最近一分钟做出的东西：[时刻, 编号, 数量]。
@@ -126,8 +141,35 @@ static func unlocks(_workshop: int) -> String:
 
 # ---- 机器 ----
 
-## 有没有这台机器。
+## 立在营地里的，不是车里的。
+static func is_rig(id: String) -> bool:
+	return MACHINES[id].has("digs")
+
+
+## 名字、说明和造价。
+static func info(id: String) -> Dictionary:
+	return Catalog.TRACKS[id]["levels"][0].merged({"name": Catalog.TRACKS[id]["name"]}) if is_rig(id) else Catalog.FACILITIES[id]
+
+
+## 造好了还没摆的那一件，编号同 CarBuild.packed()，没有是空的。
+func kit(id: String) -> String:
+	var key := ("camp:" if is_rig(id) else "facility:") + id
+	return key if build.packed().has(key) else ""
+
+
+func craft_problem(id: String) -> String:
+	return build.upgrade_problem(id) if is_rig(id) else build.craft_problem(id)
+
+
+## 造一台，放进背包。
+func craft(id: String) -> bool:
+	return build.upgrade(id) if is_rig(id) else build.craft(id)
+
+
+## 有没有摆好的这台机器。
 func owns(id: String) -> bool:
+	if is_rig(id):
+		return build.camp.has(id)
 	return build.has(id) or id in AT_SHOP and build.homestead.placed.has(id)
 
 
@@ -181,6 +223,8 @@ func stall(id: String, state: GameState) -> String:
 			if trunk_count() >= build.trunk():
 				return "后备箱满了"
 			return "" if _next_spot(state) != null else "附近捡光了"
+	if is_rig(id):
+		return _dig_stall(id, state)
 	var info := MACHINES[id]
 	for made: String in info["gives"]:
 		if _is_full(made, state):
@@ -193,6 +237,34 @@ func stall(id: String, state: GameState) -> String:
 		if float(left) / build.storage() < _fullness(info["gives"].keys()[0], state):
 			return "%s更缺，先攒着" % title(material)
 	return ""
+
+
+## 锯木架和钻机为什么没在采。
+func _dig_stall(id: String, state: GameState) -> String:
+	if state.scout.is_null() or not state.camp_out:
+		return "停好车、展开营地才干活"
+	if state.clock.is_night() and not _away:
+		return "天黑了，先停着"
+	if MACHINES[id].has("burns") and state.fuel < FUEL_RESERVE + MACHINES[id]["burns"]:
+		return "燃油留底 %d，暂停" % FUEL_RESERVE
+	if _next_spot(state, id) != null:
+		return ""
+	var what := "树" if id == "sawmill" else "矿"
+	if _next_spot(state, id, false) != null:
+		return "料堆够满了，%s先留着" % what
+	return "附近的%s砍完了，换个地方停" % what if id == "sawmill" else "附近的%s挖完了，换个地方停" % what
+
+
+## 这件东西主要给什么：给得最多的那样材料；石头不多又藏着弹药的看弹药。
+static func _main_yield(prop: String) -> String:
+	if Props.ALL[prop].has("holds"):
+		return Props.ALL[prop]["holds"][0]
+	var best := ""
+	var cost: Dictionary = Props.ALL[prop]["cost"]
+	for material: String in cost:
+		if best == "" or cost[material] > cost[best]:
+			best = material
+	return best
 
 
 ## 某样东西装了几成满。
@@ -230,10 +302,12 @@ func tick(delta: float, state: GameState) -> Array[Dictionary]:
 func catch_up(seconds: float, state: GameState) -> Dictionary:
 	var made := {}
 	const STEP := 10.0
+	_away = true
 	for i in ceili(seconds / STEP):
 		for event in tick(STEP, state):
 			for id: String in event["made"]:
 				made[id] = made.get(id, 0) + event["made"][id]
+	_away = false
 	return made
 
 
@@ -252,8 +326,13 @@ func _run(id: String, work: float, state: GameState, events: Array[Dictionary]) 
 
 
 func _start(id: String, state: GameState) -> bool:
-	if stall(id, state) != "":
+	if _resting.get(id, -INF) > _clock:
 		return false
+	if stall(id, state) != "":
+		if id == "drone" or is_rig(id):
+			_resting[id] = _clock + _LOOK_AGAIN
+		return false
+	_resting.erase(id)
 	var job := {"done": 0.0, "need": MACHINES[id]["seconds"]}
 	if id == "grinder":
 		job["item"] = _next_junk()
@@ -263,7 +342,7 @@ func _start(id: String, state: GameState) -> bool:
 		for material: String in Props.ALL[job["item"]]["cost"]:
 			units += Props.ALL[job["item"]]["cost"][material]
 		job["need"] += units * 0.7
-	elif id != "drone":
+	elif id != "drone" and not is_rig(id):
 		build.pay(MACHINES[id]["takes"])
 	jobs[id] = job
 	return true
@@ -296,6 +375,15 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 			store(spot.prop)
 			for part in Props.components(spot.prop, spot.loot_seed, 0):
 				state.gain_part(part)
+		"sawmill", "drill":
+			var spot := _next_spot(state, id)
+			if spot == null or state.camp_out == false:
+				return
+			_dig(spot, made, state)
+			state.fuel = maxf(0.0, state.fuel - MACHINES[id].get("burns", 0))
+			event["spot"] = spot.id
+			event["item"] = spot.prop
+			gain_experience(1)
 		_:
 			made.assign(MACHINES[id]["gives"])
 			for key: String in made:
@@ -308,6 +396,23 @@ func _finish(id: String, job: Dictionary, state: GameState, events: Array[Dictio
 		totals[key] = totals.get(key, 0) + made[key]
 		_recent.append([_clock, key, made[key]])
 	events.append(event)
+
+
+## 采下一件，全进料堆。已经被人砍掉一半的只给剩下的。
+func _dig(spot: ZonePlan.Spot, made: Dictionary, state: GameState) -> void:
+	var left: float = 1.0 - state.cut.get(spot.id, 0.0)
+	var cost: Dictionary = Props.ALL[spot.prop]["cost"]
+	for material: String in cost:
+		var amount := roundi(cost[material] * left)
+		if amount > 0:
+			made[material] = amount
+	build.gain(made)
+	var found := Props.supplies(spot.prop, spot.loot_seed)
+	state.gain_supplies(found)
+	made.merge(found)
+	for part in Props.components(spot.prop, spot.loot_seed, 0):
+		state.gain_part(part)
+	state.take_spot(spot)
 
 
 ## 最近一分钟做出了多少。
@@ -372,13 +477,17 @@ func _take_junk(prop: String) -> void:
 		trunk.erase(prop)
 
 
-## 无人机从离车最近的捡起，藏着装饰的和造第一辆车要的留给玩家自己找。
-func _next_spot(state: GameState) -> ZonePlan.Spot:
+## 从离车最近的采起，藏着装饰的和造第一辆车要的留给玩家自己找。锯木架和钻机只认自己那几样，
+## 而且只管 DIG_REACH 以内；wanted 是跳过已经够满的。
+func _next_spot(state: GameState, id := "drone", wanted := true) -> ZonePlan.Spot:
 	if state.scout.is_null():
 		return null
 	var best: ZonePlan.Spot = null
-	var best_distance := INF
+	var digs: Array = MACHINES[id].get("digs", [])
+	var best_distance := DIG_REACH * DIG_REACH if is_rig(id) else INF
 	for spot: ZonePlan.Spot in state.scout.call():
+		if not digs.is_empty() and not (spot.prop in digs and (not wanted or _fullness(_main_yield(spot.prop), state) < DIG_STOP)):
+			continue
 		if spot.hidden != "" or spot.fixed or state.taken.has(spot.id) or Props.ALL[spot.prop]["cost"].is_empty() \
 				or spot.prop == "blockade" or Tech.tool_problem(state.lit, spot.prop) != "":
 			continue

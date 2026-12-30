@@ -739,8 +739,8 @@ func _use_factory() -> void:
 	var panel := main.hud.factory_panel
 	for id: String in Factory.MACHINES:
 		if not factory.owns(id):
-			if main.state.build.found.has(id) or main.state.build.craft_problem(id) == "":
-				if not main.state.build.found.has(id):
+			if factory.kit(id) != "" or factory.craft_problem(id) == "":
+				if factory.kit(id) == "":
 					await _tap(panel.machine_tile(id))
 					await _tap(panel.action_button(0))
 				# 做好了在背包里，再点一下就是拿去车里摆。
@@ -748,7 +748,7 @@ func _use_factory() -> void:
 				await _tap(panel.action_button(0))
 				await _until_ready()
 				if main.build_mode.is_open():
-					var good := main.build_mode._held_problem() == ""
+					var good := (main.build_mode._site_problem() if main.build_mode._siting != "" else main.build_mode._held_problem()) == ""
 					await _tap(main.hud.build_panel.button("confirm" if good else "cancel"))
 					await _tap(main.hud.build_panel.button("done"))
 					await _until_ready()

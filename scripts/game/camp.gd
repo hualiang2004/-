@@ -50,6 +50,8 @@ var _previewing := false
 var _fold := 0.0
 var _fire_time := 0.0
 var _flames: Node3D
+var _rigs: Dictionary[String, Node3D] = {}
+var _rig_time := 0.0
 
 
 func build() -> CarBuild:
@@ -137,6 +139,7 @@ func _rebuild(animated: bool) -> void:
 	_solid_boxes.clear()
 	_platform = null
 	_flames = null
+	_rigs.clear()
 	var open := is_out() or _previewing
 	_folded = _make_folded()
 	_folded.visible = not open
@@ -440,8 +443,34 @@ func _make_things() -> void:
 			var stand := Shapes.model(_post_parts())
 			stand.transform = spot_pose(id)
 			_body.add_child(stand)
+	for id in Rigs.SIZES:
+		if plan().has(id):
+			_make_rig(id)
 	if plan().has("lift"):
 		_make_lift(levels["lift"])
+
+
+func _make_rig(id: String) -> void:
+	var model := Rigs.make(id)
+	model.transform = spot_pose(id)
+	_body.add_child(model)
+	_rigs[id] = model
+	var size := Rigs.SIZES[id]
+	Shapes.add_blocker(_body, model.transform * (Vector3.UP * size.y * 0.5), size).basis = model.basis
+	_solid_boxes.append(model.transform * AABB(Vector3(-size.x * 0.5, 0, -size.z * 0.5), size))
+
+
+## 锯木架和钻机在干活时动起来，停了就不动。
+func animate_rigs(factory: Factory, delta: float) -> void:
+	_rig_time += delta
+	for id in _rigs:
+		if is_out() and factory.is_working(id):
+			Rigs.turn(_rigs[id], id, minf(3.0, factory.speed(id)), _rig_time, delta)
+
+
+## 立着的那台机器，没展开时是 null。
+func rig(id: String) -> Node3D:
+	return _rigs.get(id)
 
 
 func _add_light(at: Vector3, color: Color, energy: float, reach: float) -> void:
@@ -515,6 +544,8 @@ static func spot_parts(id: String, level: int, box: AABB) -> Array:
 	match id:
 		"campfire":
 			return campfire_parts(level)
+		"sawmill", "drill":
+			return Rigs.parts(id)
 		"lift":
 			var high := lift_height(level, box)
 			return _tower_parts(high) + _platform_parts(level).map(func(part: Array) -> Array:

@@ -1241,7 +1241,9 @@ func _run_factory(delta: float) -> void:
 		var made: Dictionary = event["made"]
 		for id: String in made:
 			hud.feed(id, made[id])
-		if event.has("spot"):
+		if Factory.is_rig(event["machine"]):
+			_show_rig_catch(event)
+		elif event.has("spot"):
 			_show_drone_catch(event["spot"])
 		elif flow.state == GameFlow.State.IN_CAR and not made.is_empty():
 			effects.number(car.machine_position(event["machine"]), "+" + Factory.describe(made), Color(0.75, 1.0, 0.62))
@@ -1263,6 +1265,28 @@ func _show_drone_catch(id: int) -> void:
 	effects.collect(Shapes.model_mesh(Props.ALL[spot.prop]["parts"]), spot.position + Vector3.UP * 2.0, car, 0.3)
 
 
+## 树倒下、矿裂开，再一趟趟飞到机器上，机器吐进车里。
+func _show_rig_catch(event: Dictionary) -> void:
+	var spot := world.spot(event["spot"])
+	var rig := car.camp.rig(event["machine"])
+	if spot == null or not world.has_spot(spot.id):
+		return
+	if spot.id == _salvaging:
+		_stop_salvage()
+	world.remove_spot(spot.id)
+	var is_tree := Props.TRUNKS.has(spot.prop)
+	if spot.position.distance_to(player.position if not flow.state == GameFlow.State.IN_CAR else car.position) < 40.0:
+		Sounds.play("break", -12.0, 0.15)
+	effects.burst(spot.position + Vector3.UP * 0.6, Shapes.WOOD if is_tree else Shapes.ROCK, 6, 0.10)
+	if rig == null:
+		return
+	var load := Shapes.model_mesh([[Vector3.ZERO, Vector3(0.34, 1.5, 0.34), Shapes.WOOD, Shapes.ROD, Vector3(90, 0, 0)]] if is_tree \
+		else Props.ALL["stones"]["parts"])
+	for i in 3:
+		effects.collect(load, spot.position + Vector3.UP * 0.8, rig, 0.8 + i * 0.35)
+	effects.number(rig.global_position + Vector3.UP * 1.6, "+" + Factory.describe(event["made"]), Color(0.75, 1.0, 0.62))
+
+
 func _announce_level(before: int) -> void:
 	if state.factory.level() <= before:
 		return
@@ -1272,13 +1296,14 @@ func _announce_level(before: int) -> void:
 
 
 func _on_machine_built(id: String) -> void:
-	if state.build.found.has(id):
+	var kit := state.factory.kit(id)
+	if kit != "":
 		hud.factory_panel.close()
-		place_kit("facility:" + id)
+		place_kit(kit)
 		return
-	var done := state.build.craft(id)
+	var done := state.factory.craft(id)
 	if done:
-		hud.show_toast("%s做好了，在背包里。点“摆放”，在车里挑个地方" % Catalog.FACILITIES[id]["name"])
+		hud.show_toast("%s做好了，在背包里。点“摆放”，在车%s挑个地方" % [Factory.info(id)["name"], "边" if Factory.is_rig(id) else "里"])
 		hud.factory_panel.refresh(state)
 	_factory_done(done)
 

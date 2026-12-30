@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## 每个项目共用的字段：
 ##   name 名称    note 说明    cost 造价    tech 要先在解锁树上点亮哪个节点，见 Tech    comfort 温馨度
+##   also 还要另外点亮的节点    times 造价乘几倍，写了就不看下面两张表
 ##   car 车辆要几级，见 CAR_LEVELS    flag 要先拿到哪样大件或者图纸，见 FINDS
 ##   power 供电（正数）或用电（负数）    storage 每种材料的上限    durability 车体耐久
 ##   machine 是工坊里的机器，配方见 Factory
@@ -24,7 +25,7 @@ const MATERIALS: Dictionary[String, String] = {
 
 ## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
 ## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
-const CAR_PRICES: Array[float] = [1, 5, 3.5, 3, 3, 3, 3]
+const CAR_PRICES: Array[float] = [1, 5, 3, 3, 3, 3, 3]
 ## 车上的炮台、营地、改造、家具，看要几级车；要先点亮解锁树的机器另算。防御涨得少，免得守不住夜。
 const FIT_PRICES: Array[float] = [2, 2, 2, 2, 2.5, 3, 3]
 const MACHINE_PRICE := 2.0
@@ -155,6 +156,14 @@ static var TRACKS: Dictionary[String, Dictionary] = _priced_tracks({
 	"campfire": {"name": "篝火", "camp": true, "levels": [
 		{"note": "车门边生一堆火，站在旁边慢慢回血", "heal": 2.0, "comfort": 5, "cost": {"wood": 24, "scrap": 8}, "tech": "fire_pit"},
 		{"note": "支上锅，搬两把椅子，回血更快", "heal": 4.0, "comfort": 5, "cost": {"wood": 40, "scrap": 24, "cloth": 16}, "tech": "kitchen"},
+	]},
+	"sawmill": {"name": "锯木架", "camp": true, "levels": [
+		{"note": "停车展开营地，自己放倒车边 22 米里的树，木头直接进料堆", "power": -1, "times": 1.0,
+			"cost": {"steel": 10, "parts": 12, "scrap": 60}, "car": 4, "tech": "power", "also": "lathe"},
+	]},
+	"drill": {"name": "钻机", "camp": true, "levels": [
+		{"note": "停车展开营地，自己敲车边 22 米里的矿，每块烧 1 份燃油", "power": -1, "times": 1.0,
+			"cost": {"steel": 16, "parts": 18, "electronics": 6}, "car": 4, "tech": "power", "also": "lathe"},
 	]},
 })
 
@@ -401,6 +410,8 @@ static func priced(info: Dictionary, times: float) -> Dictionary:
 
 
 static func _fit_price(info: Dictionary) -> float:
+	if info.has("times"):
+		return info["times"]
 	return MACHINE_PRICE if info.has("tech") else FIT_PRICES[int(info.get("car", 1)) - 1]
 
 

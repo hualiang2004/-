@@ -15,6 +15,7 @@ func run() -> void:
 	_test_catalog_is_complete()
 	_test_materials()
 	_test_factory()
+	_test_rigs()
 	_test_orders()
 	_test_upgrades()
 	_test_placement_rules()
@@ -1349,6 +1350,75 @@ func _test_factory() -> void:
 	_check(state.taken.size() < taken, "过几夜东西会重新出现")
 
 
+## 锯木架和钻机：立在展开的营地里，只采车边真的树和矿，料直接进料堆。
+func _test_rigs() -> void:
+	var state := GameState.new()
+	state.build = _van()
+	state.factory = Factory.new(state.build)
+	var build := state.build
+	var factory := state.factory
+	for id: String in ["sawmill", "drill"]:
+		build.lit.erase("lathe")
+		_check(factory.craft_problem(id) == "先在“成长”里点亮“车床和弹药机”", "%s 要电动工具，也要车床：%s" % [id, factory.craft_problem(id)])
+		build.lit["lathe"] = true
+		_fill(build)
+		_check(Factory.info(id)["cost"]["steel"] == {"sawmill": 10, "drill": 16}[id], "造价照写的来，不再乘")
+		_check(factory.craft(id) and not factory.owns(id) and factory.kit(id) == "camp:" + id, "造好先在背包里")
+		build.camp.put_usual(id)
+		_check(factory.owns(id) and factory.kit(id) == "" and factory.craft_problem(id) == "已满级", "摆出来就能用，只造一台")
+	_check(build.power_used() == 2, "各用 1 份电")
+	var plan := ZonePlan.new(WorldMap.zone_index(0))
+	plan.spots.clear()
+	var add := func(prop: String, away: float) -> ZonePlan.Spot:
+		var spot := ZonePlan.Spot.new()
+		spot.id = 900 + plan.spots.size()
+		spot.prop = prop
+		spot.position = state.car_pose.origin + Vector3(away, 0, 0)
+		plan.spots.append(spot)
+		return spot
+	var trees: Array = [add.call("tree", 8.0), add.call("pine", 12.0), add.call("tree", 21.0)]
+	var far: ZonePlan.Spot = add.call("tree", 23.0)
+	var kept: ZonePlan.Spot = add.call("pine", 5.0)
+	kept.fixed = true
+	var iron: ZonePlan.Spot = add.call("vein_iron", 9.0)
+	var car: ZonePlan.Spot = add.call("sedan", 6.0)
+	for material in build.materials:
+		build.materials[material] = 20
+	state.fuel = 20
+	state.clock.hour = 10.0
+	_check(factory.stall("sawmill", state) == "停好车、展开营地才干活", "开在路上不干活")
+	state.scout = func() -> Array: return plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return not state.taken.has(spot.id))
+	_check(factory.stall("sawmill", state) != "", "营地没展开也不干活")
+	state.camp_out = true
+	_check(factory.stall("sawmill", state) == "" and factory.stall("drill", state) == "", "展开就开工")
+	state.clock.hour = 23.0
+	_check(factory.stall("sawmill", state) == "天黑了，先停着", "夜里停")
+	state.clock.hour = 10.0
+	state.cut[trees[1].id] = 0.5
+	factory.tick(2.0, state)
+	var first := factory.tick(39.0, state)
+	_check(first.size() == 1 and first[0]["spot"] == trees[0].id and build.materials["wood"] == 26, "四十秒放倒最近的一棵：%s" % [first])
+	factory.tick(20.0, state)
+	_check(state.taken.has(iron.id) and state.fuel == 19 and build.materials["scrap"] == 30, "一分钟敲一块矿，烧 1 份油")
+	factory.tick(20.0, state)
+	_check(state.taken.has(trees[1].id) and build.materials["wood"] == 30, "被人砍掉一半的只给剩下一半：%d" % build.materials["wood"])
+	build.materials["wood"] = roundi(build.storage() * Factory.DIG_STOP)
+	factory.jobs.clear()
+	_check(factory.stall("sawmill", state) == "料堆够满了，树先留着", "木头到八成就停：" + factory.stall("sawmill", state))
+	build.materials["wood"] = 20
+	_check(factory.stall("drill", state) == "附近的矿挖完了，换个地方停", "矿挖完了说一声")
+	add.call("vein_stone", 7.0)
+	state.fuel = Factory.FUEL_RESERVE
+	_check(factory.stall("drill", state).begins_with("燃油留底"), "给车留够油")
+	state.clock.hour = 23.0
+	var made := factory.catch_up(4.0 * 3600.0, state)
+	_check(made.get("wood", 0) == 6 and state.taken.has(trees[2].id) and factory.stall("sawmill", state) == "天黑了，先停着", "离开四小时，把够得着的采完：%s" % [made])
+	_check(not state.taken.has(far.id) and not state.taken.has(kept.id) and not state.taken.has(car.id), "太远的、开局要用的、不是树的都不碰")
+	_check(factory.upgrade_problem("sawmill") == "" or factory.upgrade_problem("sawmill").begins_with("还缺"), "能在工坊里升级")
+	var again := CarBuild.from_dict(build.to_dict())
+	_check(again.camp.has("sawmill") and again.camp.has("drill") and again.levels["drill"] == 1, "读档后还立着")
+
+
 func _test_orders() -> void:
 	var state := _settled()
 	var factory := state.factory
@@ -1400,7 +1470,7 @@ func _test_upgrades() -> void:
 	build.workshop = Factory.MAX_LEVEL
 	_place(build, "grinder")
 	for id: String in Factory.MACHINES:
-		if not build.has(id):
+		if not build.has(id) and not Factory.is_rig(id):
 			_fill(build)
 			build.placed.append(build.suggest(id))
 	_fill(build)
@@ -1786,7 +1856,10 @@ func _run_workshop(state: GameState) -> void:
 			continue
 		if state.build.body != "fire" and id in ["press", "refinery", "lab", "drone"]:
 			continue
-		if not state.build.has(id):
+		if Factory.is_rig(id) and not state.factory.owns(id):
+			if state.factory.craft(id):
+				state.build.camp.put_usual(id)
+		elif not state.factory.owns(id):
 			_place(state.build, id)
 		elif state.factory.levels[id] < (5 if state.build.body == "fire" else 3 if id == "grinder" else 2):
 			state.factory.upgrade(id)
