@@ -79,6 +79,73 @@ def lin(): # 林婶：草帽、花白头发、围裙
         h=M['HAT']|M['BRIM']; th=np.arctan2(X,-Z); wv=.5+.5*np.sin(np.where(M['BRIM'],np.hypot(X,Z)*820,Y*820))*np.sin(th*60); c=np.where(h[...,None],rgb('d8b05a')*(.62+.30*wv+.25*k)[...,None],c); return np.dstack([c,a])
     s.bake('lin',{'CLOTH':560,'FACE':400,'HAND':180,'IRIS':150,'LASH':150,'LINE':160,'BROW':160,'HAIRB':120,'BODY':96,'MOUTH':64,'SHINE':64,'WHITE':64,'EXTRA':32,'HAT':150,'BRIM':170,'APRON':170,'HAIRV':110,**{f'HAIRV{i:02d}':110 for i in range(9)}},paint,fingers=True)
 
+def xiaoman(): # 小满：快餐店厨子。船形帽、红白条衬衫、油渍围裙、瓶盖项链，背一口大铁锅当盾
+    s=Man('Female'); metal(s); s.curl=.5; cloth(s,('c8442e','3b3f4c','4a3328')); fit(s,{'Arms':.14,'Body':.40,'Feet':.24,'Legs':.52}); top=.155*1.17
+    s.vface('girl',alive(('3a1a10','c06a34'),('3a1a10','7a4020'),('2c1808','c8863a'),(.95,.83,.74)),size=1.17,face={'BRW_Joy':.4,'MTH_Fun':.75,'MTH_Up':.25},trim=lambda c:c.z<-.075,thin=.11); x,y,z=s.at
+    cz=z+top+.040; tilt=lambda X:.30*(X-x)
+    def cap(u,v): c_,s_=math.cos(u*T),math.sin(u*T); w=1-.72*max(v,0)**1.6; X=x+.014+.088*w*math.copysign(abs(s_)**.75,s_); return (X,y+.012-(.140-.026*v)*math.copysign(abs(c_)**.85,c_),cz-.052*(1-v)*(.4+.6*abs(s_))-.022+.088*v+.022*abs(c_)**3*max(v,0)-tilt(X))
+    s.add('cap',s.grid(cap,24,5),'CAP','Head'); s.add('fold',s.grid(lambda u,v:(lambda q:(x+.014+(q[0]-x-.014)*1.07,y+.012+(q[1]-y-.012)*1.05,q[2]))(cap(u,-.04+.56*v)),24,2),'FOLD','Head'); s.tube('badge',[(x-.030,y-.112,cz+.012),(x-.032,y-.128,cz+.012)],.018,'CAPS','Head',10)
+    thick(s,{'upperarm':1.05,'lowerarm':1.0}); skirt(s,'apron',1.02,.66,(.150,.132),(.205,.200),'APRON',22,4,ruff=.007); o=s.obs[-1]; g=bmesh.new(); g.from_mesh(o.data); bmesh.ops.delete(g,geom=[f for f in g.faces if f.calc_center_median().y>.06],context='FACES'); g.to_mesh(o.data); g.free()
+    # 背上的铁锅，锅底朝外；锅铲和汤勺插在旁边。
+    C=(0,.150,1.235); s.add('wok',s.grid(lambda u,v:(C[0]+.185*math.sin(v*1.45)/.993*math.cos(u*T),C[1]+.078*math.cos(v*1.45),C[2]+.185*math.sin(v*1.45)/.993*math.sin(u*T)),22,6),'WOK','spine_03'); s.tube('rim',[(C[0]+.186*math.cos(t),C[1]+.008,C[2]+.186*math.sin(t)) for t in np.linspace(0,T,23)],.0075,'RIM','spine_03',5)
+    s.tube('wokh',[(.120,.158,1.372),(.150,.160,1.405),(.215,.160,1.480)],[.012,.015,.018],'WOOD','spine_03',7)
+    s.tube('sp0',[(-.085,.140,1.18),(-.150,.150,1.46)],.0065,'RIM','spine_03',6); s.box('sp1',(-.166,.151,1.520),(.036,.004,.050),'RIM','spine_03',(0,-13,0),.10)
+    s.tube('la0',[(-.185,-.01,1.02),(-.196,-.015,.86)],.006,'RIM','pelvis',5); ball(s,'la1',(-.198,-.018,.845),(.034,.034,.024),'RIM','pelvis',10,6)
+    for i,t in enumerate(np.linspace(-1.05,1.05,7)): c=(.088*math.sin(t),-.050-.058*math.cos(t)-.022*(1-abs(t)),1.300-.055*math.cos(t)); s.tube(f'bc{i}',[c,(c[0]*1.05,c[1]-.008,c[2])],.0145,'CAPS' if i%2 else 'CAPS2','spine_03',8)
+    tw=[Vector(q) for q in((.088,-.158,1.12),(.090,-.172,1.20),(.096,-.146,1.30),(.106,-.065,1.392),(.110,.010,1.408),(.110,.075,1.375),(.106,.112,1.30))]; s.add('towel',s.grid(lambda u,v:(lambda t,i:tuple(tw[i].lerp(tw[min(i+1,6)],t-i)+Vector((s.side*0+(v-.5)*.078,0,-.010*abs(v-.5)*2*(u>.35)*(u<.9)))))(u*6,min(int(u*6),6)),12,3),'TOWEL','spine_03')
+    # 右肩扣一只锅盖当护肩。
+    e='r'; sh=s.J('upperarm_r'); q=1 if sh.x>0 else -1; a0=Vector((q*.75,-.10,.65)).normalized(); b0=a0.cross(Vector((0,1,0))).normalized(); c0=a0.cross(b0); at=sh+a0*.052
+    s.add('lid',s.grid(lambda u,v:tuple(at+a0*(.030*math.cos(v*1.5))+(b0*math.cos(u*T)+c0*math.sin(u*T))*.098*math.sin(v*1.5)),18,4),'LID','upperarm_r'); s.tube('lidrim',[tuple(at+a0*.004+(b0*math.cos(t)+c0*math.sin(t))*.098) for t in np.linspace(0,T,19)],.006,'RIM','upperarm_r',5); s.tube('knob',[tuple(at+a0*.026),tuple(at+a0*.040),tuple(at+a0*.056)],[.007,.016,.013],'RED','upperarm_r',8)
+    for m in('CAP','FOLD','APRON','WOK','TOWEL','LID'): s.tex[m]=np.ones((256,256,4))
+    s.solid('CAPS','d8a53a'); s.solid('CAPS2','b8bcc0'); s.solid('RED','c23a2a'); s.solid('RIM','8b9095'); s.solid('WOOD','7a4e2c')
+    def paint(img,P,n,M,J):
+        c=img[...,:3].copy(); a=img[...,3].copy(); cl=M['CLOTH']; k=noise3(P,16,3); k2=noise3(P,55,4); X,Y,Z=P[...,0],P[...,1],P[...,2]; B=M['Body']; f=M['FACE']; l=np.clip(lum(c)/.42,.30,1.35)[...,None]**.38
+        th=np.arctan2(X,-Z)*.125; st=sm(-.10,.10,np.sin(th*T/.026)); shirt=B&(Y>.86); c=np.where(shirt[...,None],(rgb('c23a2c')*st[...,None]+rgb('ece0c6')*(1-st)[...,None])*l*(.88+.25*k)[...,None],c); v=B&(Z<-.02)&(abs(X)<.006)&(Y>.94); c=np.where(v[...,None],rgb('8c2419'),c); bt=B&(Z<-.02)&(np.hypot(X,(Y+.02)%.050-.025)<.0065); c=np.where(bt[...,None],rgb('f0dca0'),c); col=B&(Y>1.235); c=np.where(col[...,None],rgb('ece0c6')*l,c)
+        sl=M['Arms']&cl; up=sl&(Y>J['fore_L'][1]+.035); c=np.where(up[...,None],rgb('c23a2c')*np.clip(lum(c)/.30,.5,1.35)[...,None],c); cuff=sl&(abs(Y-J['fore_L'][1]-.045)<.016); c=np.where(cuff[...,None],rgb('ece0c6')*(.75+.35*k)[...,None],c)
+        gl=sl&(Y<J['fore_L'][1]+.029); c=np.where(gl[...,None],rgb('a06a38')*np.clip(lum(c)/.20,.55,1.3)[...,None],c)
+        ld=M['LID']; c=np.where(ld[...,None],rgb('a9b0b4')*(.62+.6*k)[...,None],c); c=mix(c,'8a4a22',.6*sm(.58,.68,k2)*ld)
+        ap=M['APRON']; bel=B&(abs(Y-.893)<.017); w=ap|bel; c=np.where(w[...,None],rgb('e6dcc4')*(.80+.30*k)[...,None],c); hem=ap&(Y<.592); c=np.where(hem[...,None],rgb('c23a2c')*(.8+.3*k)[...,None],c); po=ap&(abs(X)<.075)&(Y>.69)&(Y<.79); ln=po&((abs(X)>.0715)|(Y<.6935)|(Y>.783)); c=np.where(ln[...,None],rgb('a8937a'),c); c=mix(c,'8a5a2a',.55*sm(.56,.68,k)*w); c=mix(c,'b8301c',.8*sm(.030,.022,np.hypot(X-.085,(Y-.735)*.8)+.02*(k2-.5))*ap); c=mix(c,'d8952a',.8*sm(.022,.015,np.hypot(X+.10,(Y-.66)*.8)+.02*(k2-.5))*ap)
+        c=worn(c,P,M,k,k2)*1.03
+        q=M['CAP']|M['FOLD']; c=np.where(q[...,None],rgb('f0e8d6')*(.84+.22*k)[...,None],c); fo=M['FOLD']; e=(cz+.026)*K; bd=fo&(abs(np.sin((Y*1.0)*T/.034))>.80); c=np.where(bd[...,None],rgb('c23a2c')*(.85+.2*k)[...,None],c); c=mix(c,'9a7a52',.35*sm(.60,.70,k2)*q)
+        wk=M['WOK']; R=np.hypot(X,Y-1.235*K); c=np.where(wk[...,None],rgb('34363a')*(.70+.7*k)[...,None],c); c=mix(c,'8a3f1c',.55*sm(.56,.66,k2)*wk*sm(.05,.13,R)); c=mix(c,'17181a',.8*sm(.09,.03,R+.05*(k-.5))*wk); sc=wk&(abs(np.sin(R*T/.021))<.10); c=mix(c,'74787c',.35*sc)
+        t=M['TOWEL']; c=np.where(t[...,None],rgb('dfe4e0')*(.80+.3*k)[...,None],c); tl=t&(abs((Z+Y+.01)%.045-.022)<.004); c=np.where(tl[...,None],rgb('3f7f8c'),c)
+        ax=abs(X); ey=(s.at.z+.062)*K; g=noise3(P,230,9,1); c=mix(c,'b8623a',.32*sm(.70,.76,g)*sm(.020,.008,abs(Y-ey+.026))*sm(.070,.045,ax)*f); c=mix(c,'e0705a',.30*sm(.028,.006,np.hypot(ax-.046,Y-ey+.034))*f); c=mix(c,'f0e6d8',.85*sm(.009,.006,np.hypot((X-.050)*.55,Y-ey+.040)+.006*(k2-.5))*f) # 脸上沾一点面粉
+        return np.dstack([c,a])
+    s.bake('xiaoman',{'CLOTH':560,'FACE':400,'HAND':180,'IRIS':150,'LASH':150,'LINE':160,'BROW':160,'HAIRB':150,'BODY':96,'MOUTH':64,'SHINE':64,'WHITE':64,'EXTRA':32,'CAP':110,'FOLD':150,'APRON':190,'WOK':170,'TOWEL':80,'LID':80,'HAIRV':130,**{f'HAIRV{i:02d}':130 for i in range(9)}},paint,fingers=True)
+def dashan(): # 大山：伐木工。毛线帽、大胡子、红黑格子衫、背带裤，膀大腰圆，背着老斧头
+    s=Man('Male'); metal(s); s.curl=.6; cloth(s,('a8302a','4a4a38','4e3422')); fit(s,{'Arms':.23,'Body':.40,'Feet':.26,'Legs':.85})
+    top=.155*1.15; s.vface('boy',alive(('2a120a','8a4420'),('24100a','5a2c14'),('1c1208','8a5a2c'),(.86,.70,.58)),size=1.15,face={'BRW_Angry':.30,'MTH_Down':.15,'EYE_Joy':.18},trim=lambda c:c.z>top-.070 or c.y<-.07); x,y,z=s.at
+    thick(s,{'spine_01':1.30,'spine_02':1.24,'spine_03':1.16,'pelvis':1.20,'upperarm':1.36,'lowerarm':1.32,'hand':1.14,'thigh':1.20,'calf':1.18,'neck_01':1.22,'foot':1.06},lambda X,Yy,q:(0,-.030*math.exp(-((q-1.08)/.11)**2-(X/.17)**2)*(Yy<.0),0))
+    cz=z+top-.060; r=(.139,.158); dome(s,'beanie',(x,y+.006,cz),r,.142,'KNIT',nu=20,nv=6); s.add('cuff',s.grid(lambda u,v:(lambda R:(x+r[0]*R*math.sin(u*T),y+.006-r[1]*R*math.cos(u*T),cz-.018+.064*v+.012*math.cos(u*T)))(1.02+.055*math.sin(math.pi*min(1,.15+.80*v))),24,4),'CUFF','Head')
+    ball(s,'pom',(x,y+.020,cz+.152),(.034,.034,.030),'POM','Head',9,6)
+    # 大胡子：贴着下巴兜过来一整片，底下几绺尖。
+    def beard(u,v):
+        a=(u-.5)*2*1.62; f=math.cos(a/1.62*math.pi/2); zt=z+.050-.056*f**.7; zb=z-.040-.125*f**1.1+.014*math.sin(u*T*4.5); w=v; R=1+.16*math.sin(math.pi*min(1,w*1.15))**.8-.10*w**3
+        return (x+.096*R*math.sin(a)*(1-.06*w*f),y+.018-(.098+.034*f*w)*R*math.cos(a)-.020*f,zt+(zb-zt)*w)
+    s.add('beard',s.grid(beard,22,7),'BEARD','Head')
+    for q in(-1,1): s.tube(f'mous{q}',[(x+q*.002,y-.128,z+.014),(x+q*.026,y-.130,z+.008),(x+q*.052,y-.112,z-.012),(x+q*.064,y-.092,z-.036)],[.012,.016,.013,.003],'MOUS','Head',6)
+    # 背带、腰带扣和背上的斧头。
+    A=lambda t:(s.side*(.16-.34*t),.205,.95+.58*t)
+    s.tube('axh',[A(0),A(.3),A(.7),A(1.06)],[.016,.014,.014,.017],'WOOD','spine_03',7); h=Vector(A(.95)); s.box('axe0',tuple(h),(.036,.022,.040),'STEEL','spine_03',(0,30*s.side,0),.1)
+    d=Vector((s.side*.86,0,.51)); up=Vector((-s.side*.51,0,.86)); vs=[h+d*.03+up*.034,h+d*.03-up*.034,h+d*.135+up*.082,h+d*.135-up*.090]; F=[]; 
+    for o in(-.013,.013): F+=[tuple(v+Vector((0,o if i<2 else o*.12,0))) for i,v in enumerate(vs)]
+    me=bpy.data.meshes.new('blade'); me.from_pydata(F,[],[(0,1,3,2),(4,6,7,5),(0,2,6,4),(1,5,7,3),(2,3,7,6),(0,4,5,1)]); me.uv_layers.new(name='UVMap'); me.update(); s.add('axe1',me,'EDGE','spine_03',False)
+    s.tex['CHAIN'][...,:3]*=1.1; 
+    for i,t in enumerate(np.linspace(0,T,27)[:-1]): c=Vector((.226*math.sin(t),.006-.196*math.cos(t),1.17+.17*math.sin(t))); s.box(f'link{i}',tuple(c),(.018,.006,.013 if i%2 else .009),'CHAIN','spine_02',(0,-36*math.cos(t),math.degrees(math.atan2(.232*math.sin(t),.236*math.cos(t)))),.12); (i%3==0) and spike(s,f'tooth{i}',tuple(c+Vector((0,0,.008))),tuple(c*1.0+Vector((.012*math.sin(t),-.012*math.cos(t),.034))),.008,'EDGE','spine_02',4)
+    s.box('pouch',(s.side*-.205,-.02,.93),(.040,.062,.058),'POUCH','pelvis',(0,0,8)); s.solid('POUCH','6b472c'); s.solid('WOOD','a87442'); s.solid('EDGE','9ba1a5'); s.solid('STEEL','a8342a')
+    for m in('KNIT','CUFF','BEARD','POM','MOUS'): s.tex[m]=np.ones((256,256,4))
+    def paint(img,P,n,M,J):
+        c=img[...,:3].copy(); a=img[...,3].copy(); cl=M['CLOTH']; k=noise3(P,16,3); k2=noise3(P,55,4); X,Y,Z=P[...,0],P[...,1],P[...,2]; B=M['Body']; ax=abs(X); f=M['FACE']; l=np.clip(lum(c)/.42,.5,1.35)[...,None]
+        fa=J['fore_L'][1]; sl=M['Arms']&cl; el=sl&(Y>fa-.055); sh=(B&(Y>.86))|el; g=np.repeat(np.clip(lum(c),.24,.62)[...,None],3,-1); c=np.where(sh[...,None],plaid(g*1.15,P,sh,'c4372b','241c1e',.082),c)
+        gl=sl&~el; hd=M['HAND']; c=np.where(gl[...,None],rgb('a8783e')*np.clip(lum(c)/.28,.55,1.3)[...,None],c); c=np.where(hd[...,None],c*np.array([1.12,1.16,1.18]),c); c=mix(c,'6a4028',.35*sm(.60,.70,noise3(P,90,14,1))*hd); gv=hd&(Y<J['hand_L'][1]+.050); c=np.where(gv[...,None],rgb('8a5a2e')*(.65+.6*k)[...,None],c); c=mix(c,'c89a5a',.9*(gv&(Y>J['hand_L'][1]+.036)))
+        pl=B&(Z<-.02)&(ax<.0035)&(Y>.93); c=np.where(pl[...,None],rgb('2a1a18'),c); bt=B&(Z<-.02)&(np.hypot(X,(Y+.01)%.056-.028)<.0070); c=np.where(bt[...,None],rgb('e0cfa0'),c); st=B&(abs(ax-.088)<.015)&(Y>.89); c=np.where(st[...,None],rgb('5a3a22')*(.8+.4*k)[...,None],c); ed=B&(abs(abs(ax-.088)-.012)<.0016)&(Y>.89); c=np.where(ed[...,None],rgb('c89a5a'),c)
+        by=B&(Y>.845)&(Y<.895); c=np.where(by[...,None],rgb('3a261a')*(.8+.4*k)[...,None],c); q=np.maximum(ax/1.3,abs(Y-.870)); bk=B&(Z<0)&(q<.023); c=np.where(bk[...,None],rgb('c8a252')*(.7+.5*k)[...,None],c); c=np.where((bk&(q<.013))[...,None],rgb('3a261a'),c); cp=B&(np.hypot(ax-.088,Y-.935)<.012)&(Z<0); c=np.where(cp[...,None],rgb('c8a252'),c)
+        c=worn(c,P,M,k,k2)*1.05; c=mix(c,'c8a878',.45*sm(.64,.72,noise3(P,34,12))*(sh|M['Legs']&cl)*sm(.2,.6,k)) # 沾着木屑
+        th=np.arctan2(X,-Z); kn=M['KNIT']; rb=.5+.5*np.sin(th*46); cb=.5+.5*np.sin(Y*T/.012+np.sign(np.sin(th*46))); c=np.where(kn[...,None],rgb('d8982a')*(.55+.30*rb+.18*cb+.15*k)[...,None],c); bd=kn&(abs(Y-(cz+.062)*K)<.010); c=np.where(bd[...,None],rgb('e8dcc0')*(.6+.3*rb+.15*cb)[...,None],c); cu=M['CUFF']; c=np.where(cu[...,None],rgb('8a4a1e')*(.62+.45*rb+.15*k)[...,None],c); c=np.where(M['POM'][...,None],rgb('e8dcc0')*(.62+.5*k2)[...,None],c)
+        bd=M['BEARD']|M['MOUS']; w=.5+.5*np.sin(np.arctan2(X,-Z-.02)*52+5*k); w2=noise3(np.dstack([X*4,Y*.35,Z*4]),26,8,2); c=np.where(bd[...,None],(rgb('4a2010')*(1-w2[...,None])+rgb('b05e2c')*w2[...,None])*(.75+.45*w)[...,None],c); c=mix(c,'c8c0b0',.35*sm(.62,.72,noise3(P,30,31))*bd*(ax<.04))
+        ey=(s.at.z+.062)*K; c=mix(c,'c86a48',.30*sm(.026,.008,np.hypot(ax-.045,Y-ey+.032))*f); sc=sm(.0026,.0008,abs((X-.050)+.35*(Y-ey-.012)))*sm(.034,.026,abs(Y-ey-.004)); c=mix(c,'e8b49a',.8*sc*f); return np.dstack([c,a])
+    s.bake('dashan',{'CLOTH':600,'FACE':380,'HAND':190,'IRIS':140,'LASH':140,'LINE':150,'BROW':160,'HAIRV':150,'HAIRV01':150,'HAIRV02':150,'HAIRB':130,'BODY':96,'MOUTH':64,'SHINE':64,'WHITE':64,'EXTRA':32,'KNIT':190,'CUFF':130,'POM':48,'MOUS':70,'BEARD':200,'TIRE':96,'CHAIN':32,'STEEL':8},paint,fingers=True)
+
 # ---- 废铁件：贴图按展开画，螺丝、锈、斜条都是死的，哪只丧尸都能用 ----
 def metal(s):
     n=128; v,u=np.mgrid[0:n,0:n]/(n-1.); v=1-v; Q=np.dstack([u,v,u*0]); k=noise3(Q,5,201); k2=noise3(Q,17,202); O=np.ones((n,n)); R=lambda c:np.dstack([np.clip(c,0,1),O]); g=lambda h,a,b:rgb(h)*(a+b*k)[...,None]
