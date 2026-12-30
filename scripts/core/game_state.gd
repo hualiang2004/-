@@ -121,6 +121,10 @@ var pin := Vector3.INF
 var door := DOOR_HEALTH
 ## 昨晚在家睡得多好，0 是没睡好。
 var vigor := 0
+## 上车的伙伴，见 Crew。
+var crew: Dictionary[String, Dictionary] = {}
+## 今天早上吃过小满的热饭。
+var hot_meal := false
 ## 有了能住的车以后守过几夜，尸潮按这个变强。
 var threat := 0
 var step := 0
@@ -427,7 +431,7 @@ func _fill_up() -> void:
 
 
 func max_health() -> float:
-	var base := (160.0 if is_zombie else 100.0) + hero.bonus("body") + vigor * VIGOR_HEALTH
+	var base := (160.0 if is_zombie else 100.0) + hero.bonus("body") + vigor * VIGOR_HEALTH + (Crew.HOT_HEALTH if hot_meal else 0.0)
 	return base * (0.5 if food <= 0.0 else 1.0)
 
 
@@ -899,7 +903,8 @@ func finish_night(in_car := true) -> Array[String]:
 	if grown > 0:
 		supplies["food"] += grown
 		lines.append("种植箱和冰箱给了 %d 份食物" % grown)
-	if kitchen:
+	Crew.morning(self, lines)
+	if kitchen and not (crew.has("xiaoman") and _has("kitchen")):
 		food = minf(100.0, food + 12.0)
 		lines.append("热水热饭，饱食 +12")
 	if in_car and build.is_home():
@@ -1070,7 +1075,7 @@ func to_dict() -> Dictionary:
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
-		"camp": camp_out, "fence": fence,
+		"camp": camp_out, "fence": fence, "crew": crew, "hot_meal": hot_meal,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
@@ -1147,6 +1152,8 @@ static func from_dict(data: Dictionary) -> GameState:
 	if worn is Dictionary:
 		for index: Variant in worn:
 			state.fence[int(str(index))] = maxf(0.0, float(worn[index]))
+	Crew.load_dict(state, data.get("crew"))
+	state.hot_meal = data.get("hot_meal", false) == true
 	state.is_zombie = data.get("zombie", false) == true
 	state.food = clampf(float(data.get("food", 80)), 0, 100)
 	state.health = clampf(float(data.get("health", 100)), 1, state.max_health())
