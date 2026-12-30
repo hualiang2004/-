@@ -255,7 +255,14 @@ func _raid() -> Array:
 		if hold.is_cleared():
 			return ["赢", clock - start, 0, 0, state.supplies["medkit"]]
 		if state.health <= 0.0 or not main.player.is_outside():
-			return ["输", clock - start, 1, hold.men.size(), state.supplies["medkit"]]
+			var left := hold.men.size()
+			var spent := clock - start
+			_hold_attack(false)
+			_push_stick(Vector3.ZERO)
+			await _seconds(1.0)
+			await _until_ready()
+			await _close_dialogs()
+			return ["输", spent, 1, left, state.supplies["medkit"]]
 		if state.health < state.max_health() * 0.4 and state.supplies["medkit"] > 0:
 			main._on_action("medkit")
 		began = began or hold.alarmed
@@ -297,11 +304,12 @@ func _play(hold: Stronghold, _smart: bool) -> void:
 	var gap := way.length()
 	way = way.normalized()
 	for man in hold.men:
-		if man._windup == "hack" and man.position.distance_to(me) < 2.4:
+		# 反应慢三分之一秒，和手快的真人差不多。
+		if man._windup == "hack" and man._info["windup"] - man._windup_left > 0.33 and man.position.distance_to(me) < 2.4:
 			_hold_attack(false)
 			_push_stick(_way_back(((me - man.position) * Vector3(1, 0, 1)).normalized()))
 			return
-		if man._windup == "bolt" and man._windup_left < 0.25 and gap > 3.0:
+		if man._windup == "bolt" and man._windup_left < 0.1 and gap > 3.0:
 			_hold_attack(false)
 			_push_stick(way.cross(Vector3.UP))
 			return

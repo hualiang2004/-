@@ -5,11 +5,11 @@ extends RefCounted
 
 ## windup 出手前摆    pause 打完隔多久再打    reach 够多远    foe 打丧尸时重几倍    crystal 掉晶体的机会，种类见 Hero
 const KINDS: Dictionary[String, Dictionary] = {
-	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 160.0, "speed": 3.0, "damage": 14.0, "windup": 0.5, "pause": 1.6, "reach": 1.35,
+	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 420.0, "speed": 3.0, "damage": 22.0, "windup": 0.5, "pause": 1.6, "reach": 1.35,
 		"bite": 0.0, "push": 0.6, "scale": 1.0, "car": 0.5, "foe": 2.2, "crystal": {"white": 0.8, "blue": 0.2}},
-	"raider_bow": {"name": "弩手", "look": "raider_bow", "health": 100.0, "speed": 2.6, "damage": 12.0, "windup": 0.9, "pause": 3.0, "reach": 26.0,
+	"raider_bow": {"name": "弩手", "look": "raider_bow", "health": 240.0, "speed": 2.6, "damage": 18.0, "windup": 0.9, "pause": 3.0, "reach": 26.0,
 		"bite": 0.0, "push": 0.9, "scale": 1.0, "car": 0.3, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
-	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 420.0, "speed": 2.8, "damage": 20.0, "windup": 0.7, "pause": 2.0, "reach": 1.6,
+	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 2200.0, "speed": 2.8, "damage": 34.0, "windup": 0.7, "pause": 2.0, "reach": 1.6,
 		"bite": 0.0, "push": 0.25, "scale": 1.12, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}},
 }
 
@@ -33,6 +33,8 @@ const EARS_CLOSE := 5.0
 const NOTICE := 0.8
 ## 喊一嗓子叫得醒多远的人，头目吹哨叫得醒所有人。
 const SHOUT := 14.0
+## 打起来以后隔多久再喊一嗓子，附近还站着的听见就来。
+const SHOUT_AGAIN := 4.0
 const WHISTLE_SECONDS := 2.0
 const WHISTLE_REST := 14.0
 ## 背后偷袭一下放倒，正面要砍这么多下才破得了防，破了以后露空几秒。
@@ -41,8 +43,15 @@ const OPEN_SECONDS := 1.2
 const BLOCKED := 0.15
 ## 同时冲上来最多几个。
 const RUSHERS := 2
+## 拿刀的血少于几成，退到掩体后面缠绷带，几秒缠好，回几成血。每人一次，追上去打断就白缠。
+const PATCH_AT := 0.4
+const PATCH_SECONDS := 5.0
+const PATCH_HEAL := 0.4
+const PATCH_SPEED := 1.6
 ## 弩手离人多近就换地方。
 const TOO_CLOSE := 6.0
+## 换过一次以后至少待这么久。
+const STAY_SECONDS := 5.0
 ## 头目倒下后，血少于几成的扔下武器；多久没人理就自己跑。
 const YIELD_AT := 0.3
 const YIELD_SECONDS := 10.0

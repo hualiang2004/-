@@ -132,6 +132,9 @@ func tick(delta: float) -> void:
 	if far > _LEAVE:
 		_send_off()
 		return
+	if men.is_empty():
+		# 人昏过去、换了地方醒来，他们也散了。
+		alarmed = false
 	if far < _COME and world.is_loaded(WorldMap.index_at(center())):
 		_fill()
 	if men.is_empty():
@@ -196,14 +199,19 @@ func _watch_player(delta: float) -> void:
 func shout(man: Raider) -> void:
 	if not is_instance_valid(man) or not man.alive or man.is_out():
 		return
-	if not man.awake:
-		Sounds.play_at("bang3", man.chest(), 4.0, 0.05)
+	Sounds.play_at("bang3", man.chest(), 4.0, 0.05)
 	_raise(man.position, Raiders.SHOUT)
 	man.wake_up()
 
 
 func wake(man: Raider) -> void:
 	shout(man)
+
+
+## 打起来以后再喊一嗓子，附近还站着的听见就来。
+func call_near(man: Raider) -> void:
+	if men.any(func(other: Raider) -> bool: return not other.awake and not other.is_out() and other.position.distance_to(man.position) < Raiders.SHOUT):
+		shout(man)
 
 
 ## 头目的哨子，全营地都来。
@@ -254,7 +262,7 @@ func _spots(prop: String) -> Array[int]:
 
 ## 拿刀的里头离得最近的两个冲，别的绕侧面或者躲着等。
 func _give_orders() -> void:
-	var blades: Array[Raider] = men.filter(func(man: Raider) -> bool: return man.is_blade() and man.awake and not man.is_out())
+	var blades: Array[Raider] = men.filter(func(man: Raider) -> bool: return man.is_blade() and man.awake and not man.is_out() and man.role != Raider.Role.PATCH)
 	var target := aim_at()
 	blades.sort_custom(func(a: Raider, b: Raider) -> bool: return _eager(a, target) < _eager(b, target))
 	for i in blades.size():

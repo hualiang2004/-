@@ -3,7 +3,7 @@ extends Zombie
 ## 一个掠夺者。会站岗、会挡、会躲在掩体后面、会绕到侧面；谁冲谁躲由 Stronghold 派。
 ## 算在 Battle.foes 里，挨打、炮台瞄准、掉东西都和丧尸走同一套。数值见 Raiders。
 
-enum Role { GUARD, RUSH, FLANK, COVER, SHOOT, WHISTLE, BACK, YIELD, FLEE }
+enum Role { GUARD, RUSH, FLANK, COVER, SHOOT, PATCH, BACK, YIELD, FLEE }
 
 const _BOLT_LOCK := 0.18
 const _HIGH := 4.0
@@ -36,6 +36,10 @@ var _prey: Zombie
 var _prey_look := 0.0
 var _yielded := 0.0
 var _block_back := 0.0
+var _patch_left := 0.0
+var _patched := false
+var _shout_left := 0.0
+var _move_rest := 0.0
 var _down_left := -1.0
 ## 验收时看：换过几次掩体，从侧后方来过没有。
 var moved := 0
@@ -57,7 +61,7 @@ func is_out() -> bool:
 
 
 func speed() -> float:
-	return _info["speed"] * (1.5 if role == Role.FLEE else 1.0) * (0.5 if spiked else 1.0)
+	return _info["speed"] * (1.5 if role == Role.FLEE else Raiders.PATCH_SPEED if role == Role.PATCH else 1.0) * (0.5 if spiked else 1.0)
 
 
 func damage() -> float:
@@ -91,6 +95,7 @@ func calm_down() -> void:
 	awake = false
 	hunting = false
 	aware = 0.0
+	_patched = false
 	spot = Vector3.INF
 	role = Role.BACK
 
@@ -191,8 +196,20 @@ func _fight(delta: float) -> void:
 		_begin("whistle", Raiders.WHISTLE_SECONDS, position - basis.z)
 		_model.pose = ActorModel.Pose.WHISTLE
 		return
+	_shout_left -= delta
+	if _shout_left <= 0.0:
+		_shout_left = Raiders.SHOUT_AGAIN * randf_range(0.8, 1.2)
+		hold.call_near(self)
 	if kind == "raider_bow":
 		_shoot_it_out(delta)
+		return
+	if not _patched and health < max_health * Raiders.PATCH_AT:
+		_patched = true
+		if hold.find_cover(self):
+			role = Role.PATCH
+			_patch_left = Raiders.PATCH_SECONDS
+	if role == Role.PATCH:
+		_patch_up(delta)
 		return
 	var target := hold.aim_at()
 	var far := _flat(target)
@@ -217,6 +234,24 @@ func _melee(target: Vector3, delta: float) -> void:
 		_model.pose = ActorModel.Pose.BLOCK
 	else:
 		_model.pose = ActorModel.Pose.NORMAL
+
+
+## 退到掩体后面缠绷带，缠完回来接着打。
+func _patch_up(delta: float) -> void:
+	var far := _flat(spot)
+	if far > 0.6:
+		_model.pose = ActorModel.Pose.NORMAL
+		_walk_to(spot, far, delta)
+		_patch_left -= delta * 0.25
+	else:
+		_model.pose = ActorModel.Pose.COVER
+		_model.lean = 0.0
+		_face(position + spot_face, delta)
+		_patch_left -= delta
+	if _patch_left <= 0.0:
+		role = Role.COVER
+		if far < 0.7:
+			health = minf(max_health, health + max_health * Raiders.PATCH_HEAL)
 
 
 ## 走到派给自己的地方，到了就蹲着等。
@@ -250,8 +285,10 @@ func _shoot_it_out(delta: float) -> void:
 			else:
 				_rest = 0.4
 		return
-	if far < Raiders.TOO_CLOSE and _rest < 1.8 or _blind > 2.5:
+	_move_rest -= delta
+	if _move_rest <= 0.0 and (far < Raiders.TOO_CLOSE and _rest < 1.8 or _blind > 1.5):
 		if hold.find_cover(self):
+			_move_rest = Raiders.STAY_SECONDS
 			_blind = 0.0
 			moved += 1
 			_rest = maxf(_rest, 0.5)
@@ -394,6 +431,9 @@ func take(amount: float, from: Vector3, pierce: bool, mine: bool) -> float:
 		_model.pose = ActorModel.Pose.NORMAL
 	if not awake and not is_out():
 		hold.shout.call_deferred(self)
+	if role == Role.PATCH and mine and _flat(spot) < 0.7:
+		# 正缠着挨了一下，白缠了。
+		role = Role.RUSH
 	if front and mine and not pierce and not _battle.shooting and is_blade() and awake and stunned <= 0.0 and _windup == "" and blocks > 0:
 		blocks -= 1
 		_block_back = 5.0
