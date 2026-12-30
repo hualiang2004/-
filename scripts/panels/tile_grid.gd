@@ -12,6 +12,7 @@ class Tile:
 	var picture: Texture2D ## 有现成的图就不查图标
 	var glyph := "" ## 单色图标，见 UiGlyph
 	var tag := "" ## 左上角的小牌，例如“可摆”
+	var hot := false ## 小牌用提醒的黄色
 	var held := false ## 正拿着、穿着
 	var color := Color.WHITE ## 名字的颜色，用来分品质
 	var on_press := Callable()
@@ -23,6 +24,7 @@ class Tile:
 		item.glyph = glyph
 		item.enabled = bright
 		item.tag = tag
+		item.hot = hot
 		item.held = held
 		if color != Color.WHITE:
 			item.color = color

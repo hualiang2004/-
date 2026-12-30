@@ -173,9 +173,6 @@ func _ready() -> void:
 	hud.bag_panel.closed.connect(func() -> void:
 		hud.bag_panel.close()
 		_save())
-	hud.tech_panel.changed.connect(func() -> void:
-		player.set_look(state)
-		_save())
 	hud.bag_panel.changed.connect(func() -> void:
 		player.set_look(state)
 		if state.turret_gun() != _turret_shown:
@@ -452,6 +449,8 @@ func _on_action(id: String) -> void:
 			hud.factory_panel.open(state)
 		"bag":
 			_open_bag(BagPanel.Tab.BAG)
+		"gear":
+			_open_bag(BagPanel.Tab.GEAR)
 		"hero":
 			_open_bag(BagPanel.Tab.HERO)
 		"jump":

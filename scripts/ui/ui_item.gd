@@ -19,6 +19,8 @@ var color := UiTheme.TEXT
 var rarity := UiTheme.LINE.darkened(0.35)
 ## 左上角的小牌，例如“可摆”“炮台”。
 var tag := ""
+## 小牌用提醒的黄色，例如“可做”。
+var hot := false
 ## 正拿着、穿着，格子是蓝底。
 var held := false
 ## 正在做的做到几成，格子底边画一条绿的。小于 0 就不画。

@@ -1,7 +1,7 @@
 @tool
 class_name InfoCard
 extends PanelContainer
-## 整页右边的说明卡：名字、大图、几行数值、要用的材料，底下一到四个按钮。背包、成长、属性页共用。
+## 整页右边的说明卡：名字、大图、几行数值、要用的材料，底下一到六个按钮。背包、成长、属性页共用。
 ## 只负责显示，按了第几个按钮由 action_pressed 告诉外面。
 
 signal action_pressed(index: int)
@@ -31,7 +31,7 @@ var _needs := NeedGrid.new()
 var _text := Label.new()
 var _buttons: Array[TouchButton] = []
 var _foot := Label.new()
-var _pair := HBoxContainer.new()
+var _pair := GridContainer.new()
 ## 躺平：矮矮一条，不画大图，数值横着排，按钮排一行。
 var _low := false
 
@@ -69,8 +69,9 @@ func _init() -> void:
 	var buttons := VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	column.add_child(buttons)
-	_pair.add_theme_constant_override("separation", 14)
-	for i in 4:
+	_pair.add_theme_constant_override("h_separation", 14)
+	_pair.add_theme_constant_override("v_separation", 14)
+	for i in 6:
 		var button := TouchButton.new()
 		button.shape = TouchButton.Shape.BAR
 		button.custom_minimum_size = Vector2(0, 104 if i == 0 else 92)
@@ -214,8 +215,11 @@ func show_foot(text: String) -> void:
 	_foot.visible = text != ""
 
 
-## 每个是 [文字, 样子, 能不能按]。第一个是主按钮，占一整行。
+## 每个是 [文字, 样子, 能不能按]，最多六个。第一个是主按钮，占一整行，躺平时和别的排在一起。
 func set_actions(actions: Array) -> void:
+	# 五六个一行挤不下，排成两行。
+	var inline := actions.size() - (0 if _low else 1)
+	_pair.columns = maxi(1, inline if inline <= 4 else 3)
 	for i in _buttons.size():
 		var button := _buttons[i]
 		button.visible = i < actions.size()
@@ -226,7 +230,7 @@ func set_actions(actions: Array) -> void:
 			button.disabled = not actions[i][2]
 			# 下面一行挤三个时字小一号。
 			if i > 0 or _low:
-				button.font_size = 34 if actions.size() < 4 else 28
+				button.font_size = 34 if actions.size() != 4 else 28
 
 
 func action(index: int) -> TouchButton:
