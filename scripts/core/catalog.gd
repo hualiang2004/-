@@ -24,7 +24,7 @@ const MATERIALS: Dictionary[String, String] = {
 
 ## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
 ## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
-const CAR_PRICES: Array[float] = [1, 5, 3.5, 3, 3, 3, 3]
+const CAR_PRICES: Array[float] = [1, 5, 3, 3, 3, 3, 3]
 ## 车上的炮台、营地、改造、家具，看要几级车；要先点亮解锁树的机器另算。防御涨得少，免得守不住夜。
 const FIT_PRICES: Array[float] = [2, 2, 2, 2, 2.5, 3, 3]
 const MACHINE_PRICE := 2.0
