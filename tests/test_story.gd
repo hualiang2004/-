@@ -4,8 +4,6 @@ extends "res://tests/game_test.gd"
 ## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
 
 const _LIMIT := 9000.0 ## 游戏里两个半小时还没做完就算失败
-## 换车和加盖要用的部件，不丢进炉子。
-const _KEEP: Array[String] = ["tire", "engine", "plank", "sheet"]
 
 var _losses := 0
 ## 在车上守了几夜，输的也算。
@@ -151,18 +149,8 @@ func _do_step(id: String) -> void:
 		"hut":
 			await _travel(WorldMap.LANDMARKS["camp_field"])
 			await _raise_car(2)
-			_check(state.build.found.has("workbench"), "合成炉收进背包，等着在车里摆")
-			await _go_inside()
-			await _menu("build")
-			_check(await _build_item("facility:workbench") and state.build.has("workbench"), "合成炉在车里摆得下")
-			await _tap(main.hud.build_panel.button("done"))
 		"sturdy", "double", "fire_truck", "fort":
 			await _raise_car(state.build.car_level + 1)
-		"forge":
-			await _go_outside()
-			await _light("forge")
-			await _salvage_until(func() -> bool: return _spare_parts().size() >= 3)
-			await _craft_weapon()
 		"camp":
 			var build := state.build
 			while build.levels["fence"] == 0 and clock < _LIMIT and failures < 12:
@@ -697,70 +685,31 @@ func _invest(id: String) -> void:
 	await _until_ready()
 
 
-func _spare_parts() -> Array[String]:
-	var result: Array[String] = []
-	# 点亮机枪塔以前炉子不收造枪的部件。
-	for id: String in main.state.parts.keys().filter(main.state.can_forge):
-		for i in main.state.parts[id] - (6 if id in _KEEP else 0):
-			result.append(id)
-	return result
-
-
-## 把用不上的部件丢进炉子，出来的挑最好的拿着，最好的枪装到炮台上。
+## 照配方做出现在做得出的最好的一把拿着，晶体够就强化；最好的枪装到炮台上。
 func _craft_weapon() -> void:
 	var state := main.state
-	if _spare_parts().size() < 3 or not state.lit.has("forge"):
-		return
-	if state.build.is_home():
-		await _go_inside()
-		await _menu("weapon")
-	else:
-		await _go_outside()
-		if not state.build.homestead.placed.has("forge"):
-			# 在外面点亮的还背着，回家摆下再用。
-			await _go_to(Shop.at("piles"), func() -> bool: return Shop.is_home(main.player.position))
-			await _set_out()
-			if not state.build.homestead.placed.has("forge"):
-				return
-		await _go_to(_station_at("forge"), func() -> bool: return main.shop.nearest(main.player.position) == "forge")
-		await _frame()
-		await _tap(main.hud.button("context"))
-	var panel := main.hud.forge_panel
-	for round in 3:
-		var spare := _spare_parts()
-		if spare.size() < 3:
+	var book := Gear.WEAPONS.keys() + Gear.PLANS.keys()
+	book.sort_custom(func(a: String, b: String) -> bool: return _worth(Gear.sample(a)) > _worth(Gear.sample(b)))
+	for id: String in book:
+		if _worth(Gear.sample(id)) <= _worth(state.weapons[_best_weapon(_worth)]) if not state.weapons.is_empty() else false:
 			break
-		if state.weapons.size() >= GameState.MAX_WEAPONS:
-			await _tap(panel.weapon_button(_best_weapon(func(weapon: Weapon) -> float: return -_worth(weapon))))
-			await _tap(panel.button("scrap"))
-		spare.sort_custom(func(a: String, b: String) -> bool: return _part_worth(a) > _part_worth(b))
-		for id in spare.slice(0, 6):
-			await _put(id)
-		var had := state.weapons.size()
-		var made := await _forge()
-		_check(state.weapons.size() == had + 1, "点了合成就多出一把武器")
-		print("  合成了：%s｜%s" % [made.full_title(), made.summary()])
-	# 炉子还在转的时候按钮不理人。
-	while main.forge.is_rolling():
-		await _frame()
-	await _tap(panel.weapon_button(_best_weapon(_worth)))
-	await _tap(panel.button("equip"))
+		if state.weapons.size() >= GameState.MAX_WEAPONS and Gear.is_known(state, id):
+			state.scrap_weapon(_best_weapon(func(weapon: Weapon) -> float: return -_worth(weapon)))
+		if Gear.make(state, id):
+			print("  做了：%s｜%s" % [state.weapons[-1].full_title(), state.weapons[-1].summary()])
+			break
+	if state.weapons.is_empty():
+		return
+	state.take_up(_best_weapon(_worth))
 	for i in 30:
 		if state.strengthen_problem(state.equipped) != "" or state.hero.levels["power"] < 2:
 			break
-		await _tap(panel.button("strengthen"))
-		_check(i < 29, "强化得动手上的武器：选中第 %d 把，手上第 %d 把，共 %d 把，弹窗 %s，%s" % [main.forge._index, state.equipped, state.weapons.size(), main.hud.is_dialog_open(), GameFlow.State.keys()[main.flow.state]])
+		state.strengthen(state.equipped)
 	var gun := _best_weapon(func(weapon: Weapon) -> float: return weapon.gun_dps())
 	if state.weapons[gun].is_gun() and state.build.custom_slot() != "" and state.turret_weapon != gun and state.weapons[gun].gun_dps() > 34.0:
-		await _tap(panel.weapon_button(gun))
-		await _tap(panel.button("turret"))
-		_check(state.turret_gun() == state.weapons[gun], "能把合成的枪装到炮台上")
-	await _tap(panel._close)
-
-
-static func _part_worth(id: String) -> float:
-	var info := Components.ALL[id]
-	return info["damage"] + info.get("sharp", 0) + (25.0 if info.has("core") or info.get("tube", false) else 0.0)
+		state.turret_weapon = gun
+		main.car.rebuild(state.build, state.turret_gun())
+	await _frame()
 
 
 static func _worth(weapon: Weapon) -> float:

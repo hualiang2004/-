@@ -31,7 +31,7 @@ const SPEED_STEP := 1.35
 const YIELD_STEP := 0.1
 ## 机器拆得比手拆干净，多得三成。
 const YIELD_BASE := 1.3
-const STORAGE_PER_LEVEL := 20
+const STORAGE_PER_LEVEL := 60
 ## 升到每一级一共要多少经验。
 const LEVELS: Array[int] = [0, 25, 70, 140, 240, 380, 560, 800]
 

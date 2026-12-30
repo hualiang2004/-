@@ -4,6 +4,10 @@ extends RefCounted
 ## 能变成哪些种类由 options() 按部件判断，外形在 WeaponModels 里。
 ## 伤害这些数值由部件、种类、品质、词条和强化等级推算，不单独保存。
 
+## 把部件随机合成武器的玩法开没开。花凉 2026-12-30 说先去掉，代码都留着，改成 true 就回来。
+## 关着的时候武器只照固定配方做，见 Gear；以前合成的照样能用。
+static var forging := false
+
 const LIMIT := 8
 
 ## 品质。weight 出现的份量    power 伤害倍数    perks 带几条词条

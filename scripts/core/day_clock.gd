@@ -5,8 +5,8 @@ extends RefCounted
 const DAWN := 6.0
 const DUSK := 19.0
 ## 现实里多少秒过完一个白天、一个夜晚。
-const DAY_SECONDS := 420.0
-const NIGHT_SECONDS := 200.0
+const DAY_SECONDS := 720.0
+const NIGHT_SECONDS := 300.0
 
 ## 0 到 24 点。
 var hour := 8.0

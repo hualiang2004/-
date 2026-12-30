@@ -19,11 +19,11 @@ const EARLY_DAMAGE := 0.6
 const EARLY_BITE := 0.35
 const FOOD_VALUE := 30.0
 ## 空手能背几件，走到车边或者修车铺会自动倒进料堆。
-const POCKETS := 6
+const POCKETS := 12
 ## 抡工具打丧尸，算成拿着哪一件部件在打。
 const _TOOL_HITS: Dictionary[String, String] = {"axe": "rebar", "pick": "rebar", "crowbar": "pipe", "wrench": "pipe"}
-const CART_ROOM := 14
-const PACK_ROOM := 8
+const CART_ROOM := 24
+const PACK_ROOM := 12
 ## 修一次车，每片护栏顺带补多少。
 const FENCE_MEND := 80.0
 ## 关掉游戏后，工坊最多替你干多久。
@@ -34,7 +34,7 @@ const FORGE_PARTS := Vector2i(3, 6)
 const REGROW_NIGHTS := 3
 const RESTOCK_NIGHTS := 6
 ## 头几夜没有尸潮，只有零星几只来敲门。
-const QUIET_NIGHTS := 2
+const QUIET_NIGHTS := 4
 ## 睡得好第二天有精神，每一级多几成手速、多几点生命。
 const VIGOR_SPEED := 0.06
 const VIGOR_HEALTH := 6.0
@@ -286,6 +286,8 @@ func can_forge(id: String) -> bool:
 
 
 func synthesize_problem(chosen: Array[String] = []) -> String:
+	if not Weapon.forging:
+		return "合成先收起来了，照配方做"
 	if not lit.has("forge"):
 		return "先在“成长”里点亮“合成炉”"
 	if not chosen.all(can_forge):
@@ -396,7 +398,7 @@ func gift() -> void:
 	for id in Tech.CAR_PARTS:
 		build.fitted[id] = true
 	for id in Tech.NODES:
-		if not lit.has(id):
+		if not lit.has(id) and Tech.is_open_now(id):
 			Tech.light(self, id)
 	_fill_up()
 	factory.gain_experience(60)
@@ -439,10 +441,29 @@ func swing_seconds() -> float:
 	return (0.78 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
 
 
-## 用做得出的最好的工具拆这件东西要几秒。大力气、睡得饱都更快，丧尸力气大。
-func salvage_seconds(prop: String) -> float:
-	var helped := 1.5 if is_zombie else 1.0
-	return Tech.salvage_seconds(lit, prop, helped * (1.0 + hero.bonus("power") + vigor * VIGOR_SPEED))
+## 用做得出的最好的工具拆完这件东西要几秒。
+func salvage_seconds(prop: String, loot_seed := 1) -> float:
+	return Tech.salvage_seconds(lit, prop, piece_count(prop, loot_seed), _vigour())
+
+
+## 抡一下几秒。大力气、睡得饱都更快，丧尸力气大。
+func chop_seconds(prop: String) -> float:
+	return Tech.beat(lit, prop, _vigour())
+
+
+func _vigour() -> float:
+	return (1.5 if is_zombie else 1.0) * (1.0 + hero.bonus("power") + vigor * VIGOR_SPEED)
+
+
+## 这件东西一共能掉几份，至少算一份。一下掉几份见 Tech.PER_HIT。
+func piece_count(prop: String, loot_seed: int) -> int:
+	return maxi(1, _pieces(prop, loot_seed).size())
+
+
+## 已经砍到 done 成，再砍一下到几成。
+func next_cut(prop: String, loot_seed: int, done: float) -> float:
+	var all := piece_count(prop, loot_seed)
+	return minf(1.0, float(roundi(done * all) + Tech.per_hit(lit, prop)) / all)
 
 
 func gain_crystal(tier: String) -> void:
@@ -507,31 +528,24 @@ func take_spot(spot: ZonePlan.Spot) -> void:
 	taken[spot.id] = -1 if gone else nights + (REGROW_NIGHTS if spot.prop in Props.RAW else RESTOCK_NIGHTS)
 
 
-## 一件东西总共能掰下来什么，按掰的先后排：[哪一类, 编号]。木头石头全是散料，工具越好越多；
-## 别的是部件、补给和一半的材料，剩下一半在壳里。
+## 一件东西总共能掰下来什么，按掰的先后排：[哪一类, 编号, 几个]。木头石头全是散料；
+## 别的是部件、补给和一半的材料，剩下一半在壳里。补给一次给整份，材料和部件一件一件掉。
 func _pieces(prop: String, loot_seed: int) -> Array[Array]:
-	var amounts := _raw_yield(prop) if prop in Props.RAW else Props.chipped(prop)
+	var amounts: Dictionary = Props.ALL[prop]["cost"] if prop in Props.RAW else Props.chipped(prop)
 	var groups: Array[Array] = []
 	for material: String in amounts:
 		groups.append(["materials", material, amounts[material]])
 	for id in Props.components(prop, loot_seed, build.extra_salvage()):
 		groups.append(["comps", id, 1])
-	var supplies := Props.supplies(prop, loot_seed)
-	for id: String in supplies:
-		groups.append(["supplies", id, supplies[id]])
 	var rows: Array[Array] = []
 	for group in groups:
 		for i: int in group[2]:
-			rows.append([(i + 0.5) / group[2], rows.size(), group[0], group[1]])
+			rows.append([(i + 0.5) / group[2], rows.size(), group[0], group[1], 1])
+	var supplies := Props.supplies(prop, loot_seed)
+	for id: String in supplies:
+		rows.append([0.5, rows.size(), "supplies", id, supplies[id]])
 	rows.sort()
 	return rows
-
-
-func _raw_yield(prop: String) -> Dictionary:
-	var made := {}
-	for material: String in Props.ALL[prop]["cost"]:
-		made[material] = maxi(1, roundi(Props.ALL[prop]["cost"][material] * Tech.YIELDS[Tech.level_for(lit, prop)]))
-	return made
 
 
 ## 砍中一下：从 from 成砍到 to 成，掰下来的马上装进背包，in_car 时直接进料堆。
@@ -541,7 +555,7 @@ func chip(prop: String, loot_seed: int, from: float, to: float, in_car := false)
 	var pieces := _pieces(prop, loot_seed)
 	for piece in pieces.slice(floori(pieces.size() * from + 0.001), floori(pieces.size() * to + 0.001)):
 		var got: Dictionary = result[piece[2]]
-		got[piece[3]] = got.get(piece[3], 0) + 1
+		got[piece[3]] = got.get(piece[3], 0) + piece[4]
 	for id: String in result["comps"]:
 		gain_part(id, result["comps"][id])
 	gain_supplies(result["supplies"])
@@ -574,14 +588,13 @@ func salvage(prop: String, loot_seed: int, hidden := "", in_car := false, done :
 	return result
 
 
-## 一件垃圾倒进料堆：木头石头直接变成材料，工具越好得的越多；
+## 一件垃圾倒进料堆：木头石头直接变成材料；
 ## 别的有分解机就排队等它拆，没有就自己动手拆开。放不下返回 false。
 ## whole 是没有一下一下砸过的整件，比如开车撞下来的。
 func stow(prop: String, whole := false) -> bool:
 	if prop in Props.RAW or not factory.owns("grinder"):
-		var made := _raw_yield(prop)
+		var made: Dictionary = Props.ALL[prop]["cost"].duplicate()
 		if not prop in Props.RAW:
-			made = Props.ALL[prop]["cost"].duplicate()
 			for material: String in {} if whole else Props.chipped(prop):
 				made[material] -= Props.chipped(prop)[material]
 		if made.keys().all(func(material: String) -> bool: return build.materials[material] >= build.storage()):
@@ -1054,7 +1067,7 @@ func to_dict() -> Dictionary:
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence,
-		"worn": worn, "armor": armor, "extra_xp": extra_xp, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
+		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
@@ -1182,6 +1195,10 @@ static func from_dict(data: Dictionary) -> GameState:
 	if int(data.get("map", 1)) != WorldMap.EDITION:
 		state._move_to_new_map()
 	state.quick.load_dict(state, data.get("quick"))
+	if not data.has("pace"):
+		# 升级改慢以前的存档：按原来的算几级就还是几级。
+		var had := Hero.OLD_LEVELS.filter(func(needed: int) -> bool: return state.hero_xp() >= needed).size()
+		state.extra_xp += maxi(0, Hero.LEVELS[had - 1] - state.hero_xp())
 	return state
 
 

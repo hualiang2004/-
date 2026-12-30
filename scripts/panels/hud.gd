@@ -513,6 +513,14 @@ func feed(id: String, amount: int) -> void:
 	_feed.add(id, icon, Hero.CRYSTALS[id]["name"] if crystal else Factory.title(id), amount, Hero.CRYSTALS[id]["color"] if crystal else UiTheme.TEXT)
 
 
+## 砍中一下得到了什么，在被砍的东西旁边弹出来。at 是世界里的位置，have 是现在一共有几个。
+func gain(at: Vector3, id: String, amount: int, have: int) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.is_position_behind(at):
+		return
+	feed(id, amount)
+
+
 ## 挨过打的、精英和大块头头上显示血条。
 func show_foes(camera: Camera3D, foes: Array[Zombie]) -> void:
 	_foe_bars.clear()

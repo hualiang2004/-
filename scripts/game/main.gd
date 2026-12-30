@@ -8,8 +8,6 @@ const _FAINT_HEALTH := 40.0
 const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
 const _SLEEP_SPEED := 10.0
-## 拆东西大约多久抡一下。
-const _CHOP_SECONDS := 0.85
 ## 砍下来的材料飞出来时缩到图标模型的几成。
 const _CHUNK := 0.4
 ## 收招的时候点了一下攻击，记住这么久，收完就接着打。
@@ -43,11 +41,9 @@ var _noise := FastNoiseLite.new()
 var _hud_feed := HudFeed.new(self)
 ## 正在拆的物件编号。
 var _salvaging := -1
-## 每件东西已经砸了几成，走开再回来接着砸。
-var _cracks: Dictionary[int, float] = {}
 ## 拆东西抡到哪儿了，每一下多长。
 var _chop_time := 0.0
-var _chop_beat := _CHOP_SECONDS
+var _chop_beat := 1.0
 ## 收招时点的那一下还记着几秒。
 var _tap_left := 0.0
 ## 感染快到顶的提醒说过了。
@@ -221,7 +217,6 @@ func _use_state(new_state: GameState) -> void:
 	_turret_shown = state.turret_gun()
 	_salvaging = -1
 	_hero_level = 0
-	_cracks.clear()
 	_place = -1
 	car.transform = state.car_pose
 	car.rebuild(state.build, state.turret_gun())
@@ -825,7 +820,7 @@ func _use_station(id: String) -> void:
 		"furnace", "grinder":
 			_on_action("factory")
 		"forge":
-			_open_garage(true)
+			_on_action("gear")
 
 
 ## 站在车棚里，车还没拼好。
@@ -1043,45 +1038,46 @@ func _salvage(delta: float) -> void:
 		_stop_salvage()
 		hud.show_toast(problem)
 		return
-	var whole := state.salvage_seconds(spot.prop)
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
-		_chop_beat = _chop_seconds(whole * (1.0 - _cracks.get(near, state.cut.get(near, 0.0))))
+		_chop_beat = state.chop_seconds(spot.prop)
 		_chop_time = 0.0
-	_cracks[near] = _cracks.get(near, state.cut.get(near, 0.0)) + delta / whole
 	player.face(spot.position)
 	_chop(spot, delta)
-	if _cracks[near] >= 1.0:
-		_finish_salvage(spot)
 
 
-## 砍中一下，掰下来的那份马上飞进背包，最后一下在 _finish_salvage 里给剩下的。
+## 砍中一下，掉下来的那几份马上飞进背包，旁边弹出得到了什么。最后一下连壳一起拆走。
 func _earn(spot: ZonePlan.Spot) -> void:
 	var before: float = state.cut.get(spot.id, 0.0)
-	var now := minf(_cracks[spot.id], 1.0)
+	var now := state.next_cut(spot.prop, spot.loot_seed, before)
 	if now >= 1.0:
+		_finish_salvage(spot)
 		return
 	state.cut[spot.id] = now
 	world.crack_spot(spot.id)
 	_show_pieces(state.chip(spot.prop, spot.loot_seed, before, now), spot.position + Vector3.UP * 0.8, player)
 
 
-## 掰下来的东西飞过来，左边列出拿到了什么。
+## 掰下来的东西飞过来，被砍的那儿弹出这一下得到了什么。
 func _show_pieces(got: Dictionary, from: Vector3, receiver: Node3D) -> void:
 	var delay := 0.0
 	for kind: String in ["materials", "comps", "supplies"]:
 		for id: String in got[kind]:
-			hud.feed(id, got[kind][id])
+			hud.gain(from, id, got[kind][id], _have(kind, id))
 			if kind != "supplies":
 				effects.collect(Shapes.model_mesh(Components.ALL[id]["parts"] if kind == "comps" else Icons.parts_of("material:" + id)), from, receiver, delay, 1.0 if kind == "comps" else _CHUNK)
 				delay += 0.08
 
 
-## 每一下多长：凑成整数下，最后一下打中的时候东西正好拆掉，总时间不变。
-static func _chop_seconds(left: float) -> float:
-	var times := maxi(1, roundi(left / _CHOP_SECONDS + 1.0 - Battle.HIT_AT))
-	return maxf(0.1, left / (times - 1.0 + Battle.HIT_AT))
+## 这样东西身上和家里一共有几个。
+func _have(kind: String, id: String) -> int:
+	match kind:
+		"materials":
+			return state.build.materials[id] + state.chips.get(id, 0)
+		"comps":
+			return state.parts.get(id, 0)
+	return state.supplies[id]
 
 
 ## 抡一下，打中的那一刻才有声音和火花，东西跟着晃一下。
@@ -1133,7 +1129,6 @@ func _finish_salvage(spot: ZonePlan.Spot) -> void:
 	var info := Props.ALL[spot.prop]
 	var done: float = state.cut.get(spot.id, 0.0)
 	_stop_salvage()
-	_cracks.erase(spot.id)
 	world.remove_spot(spot.id)
 	battle.noise(spot.position, info["noise"])
 	if spot.prop in ["tree", "pine"]:
@@ -1850,7 +1845,7 @@ func _use_item() -> void:
 		"storage":
 			_open_bag(BagPanel.Tab.STORAGE)
 		"forge":
-			_on_action("weapon")
+			_on_action("gear")
 
 
 ## 停着车，人站在驾驶座旁边，脸朝前面。
@@ -1896,7 +1891,7 @@ func _use_text() -> String:
 			return "看工坊" if flow.state == GameFlow.State.IN_CAR else ""
 		"storage":
 			return "打开" + name
-	return "合成武器" if flow.state == GameFlow.State.IN_CAR else ""
+	return "看装备" if flow.state == GameFlow.State.IN_CAR else ""
 
 
 ## 站在梯子边才有上下楼的按钮。

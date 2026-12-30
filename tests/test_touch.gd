@@ -104,7 +104,7 @@ func _test_tree() -> void:
 	var early: int = state.chips.get("wood", 0)
 	_check(main.world.has_spot(tree) and early > 0 and state.cut[tree] < 1.0, "树没倒就先拿到木头：%d" % early)
 	await _take(tree)
-	_check(state.chips["wood"] == state._raw_yield("tree")["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
+	_check(state.chips["wood"] == Props.ALL["tree"]["cost"]["wood"] and early < state.chips["wood"] and not state.cut.has(tree), "放倒时给剩下的，一共 %d" % state.chips["wood"])
 	state.unload()
 
 
@@ -380,13 +380,13 @@ func _test_two_fingers() -> void:
 	_check(main._salvaging == spot and main.hud.salvage_ratio > 0.0, "按住攻击键就开始拆")
 	_hold_attack(false)
 	await _seconds(0.2)
-	var cracked: float = main._cracks[spot]
+	var cracked: float = main.state.cut.get(spot, 0.0)
 	_check(main._salvaging < 0 and cracked > 0.02 and not main.state.taken.has(spot), "松手就停")
 	_push_stick(Vector3.FORWARD)
 	await _seconds(0.5)
 	_push_stick(Vector3.ZERO)
 	await _stand_by(spot)
-	_check(is_equal_approx(main._cracks[spot], cracked), "走开再回来，进度还在")
+	_check(is_equal_approx(main.state.cut.get(spot, 0.0), cracked), "走开再回来，进度还在")
 	# 有丧尸扑过来时，攻击键先打丧尸。
 	var foe := main.battle._spawn("walker", main.player.position + Vector3(0, 0, 1.0))
 	foe.provoke()

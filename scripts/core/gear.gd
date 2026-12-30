@@ -3,7 +3,7 @@ extends RefCounted
 ## 人的装备：每一级学会哪些武器和防具、怎么做、穿上挡多少。不碰画面，想调数值只改这个文件。
 ## 等级怎么涨见 Hero.XP 和 Hero.LEVELS。
 
-## 固定配方，做出来的都是普通品质，品质和词条靠合成炉去碰。
+## 固定配方，做出来的都是普通品质，品质靠强化时碰运气。
 ## level 人物几级学会    parts 放进去的部件    cost 另外要的材料
 const WEAPONS: Dictionary[String, Dictionary] = {
 	"club": {"level": 1, "parts": {"pipe": 1}},
@@ -43,19 +43,19 @@ const PLANS: Dictionary[String, Dictionary] = {
 ## 防具，头和身体各穿一件，不会坏。damage 少受几成伤    infection 少染几成    acid 酸液再打几折
 const ARMOR: Dictionary[String, Dictionary] = {
 	"cloth_coat": {"name": "厚布衣", "slot": "body", "level": 2, "damage": 0.08, "infection": 0.10,
-		"cost": {"cloth": 6}, "note": "几层布缝在一起，咬起来费点劲"},
+		"cost": {"cloth": 18}, "note": "几层布缝在一起，咬起来费点劲"},
 	"pot_helmet": {"name": "铁锅盔", "slot": "head", "level": 4, "damage": 0.04, "infection": 0.0,
-		"parts": {"pan": 1}, "cost": {"cloth": 4}, "note": "平底锅扣在头上，垫一圈布"},
+		"parts": {"pan": 1}, "cost": {"cloth": 12}, "note": "平底锅扣在头上，垫一圈布"},
 	"tire_vest": {"name": "轮胎护甲", "slot": "body", "level": 6, "damage": 0.16, "infection": 0.20,
-		"parts": {"tire": 2}, "cost": {"cloth": 10}, "note": "轮胎皮剪成的背心，牙咬不穿"},
+		"parts": {"tire": 2}, "cost": {"cloth": 30}, "note": "轮胎皮剪成的背心，牙咬不穿"},
 	"weld_mask": {"name": "焊工面罩", "slot": "head", "level": 8, "damage": 0.08, "infection": 0.05, "acid": 0.5,
-		"cost": {"glass": 6, "plastic": 10, "cloth": 4}, "note": "挡住整张脸，酸液只剩一半"},
+		"cost": {"glass": 18, "plastic": 30, "cloth": 12}, "note": "挡住整张脸，酸液只剩一半"},
 	"tin_plate": {"name": "铁皮甲", "slot": "body", "level": 9, "damage": 0.24, "infection": 0.25,
-		"parts": {"sheet": 2}, "cost": {"cloth": 12}, "note": "前后两块铁皮，走起来叮当响"},
+		"parts": {"sheet": 2}, "cost": {"cloth": 36}, "note": "前后两块铁皮，走起来叮当响"},
 	"riot_helmet": {"name": "防暴头盔", "slot": "head", "level": 11, "damage": 0.12, "infection": 0.10,
-		"cost": {"plastic": 20, "glass": 10, "steel": 2}, "note": "带透明面罩的硬壳头盔"},
+		"cost": {"plastic": 60, "glass": 30, "steel": 6}, "note": "带透明面罩的硬壳头盔"},
 	"riot_suit": {"name": "防暴甲", "slot": "body", "level": 12, "damage": 0.32, "infection": 0.35,
-		"parts": {"sheet": 2}, "cost": {"steel": 6, "plastic": 30, "cloth": 16}, "note": "钢板夹层的全身护甲"},
+		"parts": {"sheet": 2}, "cost": {"steel": 18, "plastic": 90, "cloth": 48}, "note": "钢板夹层的全身护甲"},
 }
 const SLOTS: Dictionary[String, String] = {"head": "头", "body": "身体"}
 ## 每强化一级，伤害和感染再多挡多少，和每一级要什么晶体。

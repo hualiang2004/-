@@ -22,8 +22,17 @@ const MATERIALS: Dictionary[String, String] = {
 	"steel": "钢材",
 }
 
+## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
+## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
+const CAR_PRICES: Array[int] = [1, 4, 4, 5, 6, 6, 6]
+## 车上的炮台、营地、改造、家具，看要几级车；要先点亮解锁树的机器另算。防御涨得少，免得守不住夜。
+const FIT_PRICES: Array[int] = [2, 2, 2, 3, 4, 4, 4]
+const MACHINE_PRICE := 3
+## 整张地图上就那么点，机器也做不快的，只乘一半倍数，不然跑遍地图也凑不齐。
+const SCARCE: Array[String] = ["glass", "electronics"]
+
 const CELL := 0.5
-const BASE_STORAGE := 60
+const BASE_STORAGE := 300
 ## 只有骨架的车：装得下多少垃圾、多结实、多快。
 const FRAME_TRUNK := 30
 const FRAME_DURABILITY := 60
@@ -33,7 +42,7 @@ const TOP_SPEED := 12.0
 ## 车辆等级，从第 1 级骨架车起。不设经验，凑齐材料和大件就能升，材料可以分很多次投。
 ## body 用哪种车身    rows 车厢里面多长，一格半米    storeys 几层    soak 挨打少受几成    guns 炮台最高能升几级
 ## cost、comps 升到这一级要什么    flags 还要哪些大件或者图纸，见 FINDS
-const CAR_LEVELS: Array[Dictionary] = [
+static var CAR_LEVELS: Array[Dictionary] = _priced_levels([
 	{"name": "骨架车", "note": "能开，坐上去四面透风", "body": "taxi", "rows": 5, "storeys": 1, "durability": FRAME_DURABILITY, "guns": 0, "cost": {}},
 	{"name": "铁皮小屋", "note": "给骨架装上墙和门，能进去、能住人、能布置", "body": "taxi", "rows": 5, "storeys": 1, "durability": 100, "guns": 2,
 		"cost": {"scrap": 44, "wood": 40, "glass": 8, "cloth": 10}},
@@ -47,7 +56,7 @@ const CAR_LEVELS: Array[Dictionary] = [
 		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 20}, "flags": ["plan_fire", "wreck_fire"]},
 	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "soak": 0.42, "guns": 5,
 		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 26}, "flags": ["blast_plate"]},
-]
+])
 
 ## 只有一份的大件和图纸，拿到以后记在 CarBuild.flags 里。
 const FINDS: Dictionary[String, Dictionary] = {
@@ -84,7 +93,7 @@ const HOME_LEVELS: Array[Dictionary] = [
 ]
 
 ## 车体改造，一级一级往上升，不能拆。带 camp 的是车外营地：平时折叠着焊在车身上，停车以后一键展开，见 Camp。
-const TRACKS: Dictionary[String, Dictionary] = {
+static var TRACKS: Dictionary[String, Dictionary] = _priced_tracks({
 	"walls": {"name": "车厢内饰", "levels": [
 		{"note": "钉上木板墙", "comfort": 4, "cost": {"wood": 27}},
 		{"note": "布艺软包，挂上窗帘", "comfort": 6, "cost": {"cloth": 48}},
@@ -147,7 +156,7 @@ const TRACKS: Dictionary[String, Dictionary] = {
 		{"note": "车门边生一堆火，站在旁边慢慢回血", "heal": 2.0, "comfort": 5, "cost": {"wood": 24, "scrap": 8}, "tech": "fire_pit"},
 		{"note": "支上锅，搬两把椅子，回血更快", "heal": 4.0, "comfort": 5, "cost": {"wood": 40, "scrap": 24, "cloth": 16}, "tech": "kitchen"},
 	]},
-}
+})
 
 ## 挂在车后面的车厢。坐标以车轴下面的地面为原点，前面是 -Z：
 ## half 半宽    front、back 车厢前后沿    height 多高    hook 拖杆的钩子在前面多远    tail 后面给下一节留的钩子
@@ -214,8 +223,8 @@ const GUN_COSTS: Array[float] = [0.8, 1.4, 2.0, 2.8]
 ## 车外挂件。fits 是能装的位置，对应 SLOTS 的编号去掉数字。
 ## 带 gun 的是炮台，自动开火，也能自己上去打：damage 每发伤害    seconds 隔几秒打一次    range 打多远
 ##     ammo 每次用多少弹药    shots 一次几发    blast 炸开多大一圈    chain 电能跳几只    push 打退多远
-const MOUNTS: Dictionary[String, Dictionary] = {
-	"turret": {"name": "机枪塔", "note": "射得快、打得远，最好养。车上第一座还能换上你合成的枪", "fits": ["gun", "post"],
+static var MOUNTS: Dictionary[String, Dictionary] = _priced_all({
+	"turret": {"name": "机枪塔", "note": "射得快、打得远，最好养。车上第一座还能换上你自己做的枪", "fits": ["gun", "post"],
 		"gun": {"damage": 9.0, "seconds": 0.24, "range": 21.0, "ammo": 0.13, "push": 0.6}, "cost": {"scrap": 24, "parts": 6}, "car": 2},
 	"scatter": {"name": "霰弹炮", "note": "近处一喷一大片，还能把丧尸轰退", "fits": ["gun", "post"],
 		"gun": {"damage": 11.0, "seconds": 1.0, "range": 12.0, "ammo": 0.55, "shots": 7, "push": 5.0}, "cost": {"scrap": 34, "wood": 10, "parts": 10}, "car": 3},
@@ -225,8 +234,8 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 		"gun": {"damage": 62.0, "seconds": 2.6, "range": 30.0, "ammo": 1.4, "blast": 3.0, "push": 3.0}, "cost": {"scrap": 46, "parts": 20}, "car": 4},
 	"tesla": {"name": "电弧塔", "note": "不用弹药，电流在丧尸之间跳，电到就麻", "fits": ["gun", "post"],
 		"gun": {"damage": 24.0, "seconds": 1.1, "range": 13.0, "ammo": 0.0, "chain": 4}, "power": -2, "cost": {"scrap": 36, "glass": 14, "electronics": 26}, "car": 5, "flag": "plan_tesla"},
-	"roof_box": {"name": "储物箱", "note": "每种材料上限 +10", "fits": ["roof", "left", "right", "rear"],
-		"storage": 10, "cost": {"scrap": 10, "plastic": 8}, "car": 2},
+	"roof_box": {"name": "储物箱", "note": "每种材料上限 +40", "fits": ["roof", "left", "right", "rear"],
+		"storage": 40, "cost": {"scrap": 10, "plastic": 8}, "car": 2},
 	"solar": {"name": "太阳能板", "note": "供电 +3", "fits": ["roof"],
 		"power": 3, "cost": {"scrap": 8, "glass": 16, "electronics": 13}, "car": 5},
 	"wind": {"name": "小风车", "note": "供电 +2", "fits": ["roof", "rear"],
@@ -243,13 +252,13 @@ const MOUNTS: Dictionary[String, Dictionary] = {
 		"comfort": 3, "cost": {"plastic": 10, "wood": 8}, "car": 2},
 	"spare": {"name": "备胎", "note": "耐久 +15", "fits": ["rear"],
 		"durability": 15, "cost": {"cloth": 6, "parts": 5}, "car": 4},
-}
+})
 
 ## 车里能摆的东西，占多大地方由外形决定。
 ## on 怎么放，见 Placement，默认放地上    top 台面多高，上面能摆小东西    decor 算装饰，单独一页
 ## use 走到跟前能做什么：sit 坐    lie 躺    lamp 开关灯    music 放音乐    eat 吃东西    play 玩    pet 摸
 ##     factory 打开工坊    forge 合成武器    storage 打开储物箱
-const FACILITIES: Dictionary[String, Dictionary] = {
+static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 	"bed": {"name": "床", "use": "lie", "note": "温馨度 +8",
 		"comfort": 8, "cost": {"wood": 21, "cloth": 21}},
 	"sofa": {"name": "沙发", "use": "sit", "note": "温馨度 +5",
@@ -286,10 +295,10 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 		"power": -1, "cost": {"glass": 20, "plastic": 16, "electronics": 12}, "tech": "lab"},
 	"drone": {"name": "拾荒无人机", "use": "factory", "note": "停车时自动飞出去，把附近的东西捡回后备箱", "machine": true,
 		"power": -1, "cost": {"plastic": 30, "parts": 24, "electronics": 24}, "tech": "drone"},
-	"locker": {"name": "储物柜", "top": 1.60, "use": "storage", "note": "每种材料上限 +10",
-		"storage": 10, "cost": {"scrap": 10, "wood": 10}},
+	"locker": {"name": "储物柜", "top": 1.60, "use": "storage", "note": "每种材料上限 +40",
+		"storage": 40, "cost": {"scrap": 10, "wood": 10}},
 	"workbench": {"name": "工作台", "use": "forge", "note": "每次搜刮多拆出 1 件东西",
-		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}, "tech": "forge"},
+		"salvage": 1, "power": -1, "cost": {"scrap": 16, "wood": 16, "parts": 10}, "tech": "crowbar"},
 	"ammo": {"name": "弹药架", "top": 1.10, "note": "机枪塔和队友开火更快",
 		"cost": {"scrap": 16, "parts": 3}},
 	# 下面这些便宜又好看，想怎么摆就怎么摆。
@@ -378,7 +387,43 @@ const FACILITIES: Dictionary[String, Dictionary] = {
 	"globe": {"name": "地球仪", "on": "small", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
 	"arcade": {"name": "街机", "use": "play", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
 	"neon": {"name": "霓虹招牌", "use": "lamp", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
-}
+})
+
+
+## 造价乘上几倍，部件不乘。
+static func priced(info: Dictionary, times: int) -> Dictionary:
+	var result := info.duplicate()
+	if info.has("cost"):
+		result["cost"] = {}
+		for material: String in info["cost"]:
+			result["cost"][material] = info["cost"][material] * (ceili(times * 0.5) if material in SCARCE else times)
+	return result
+
+
+static func _fit_price(info: Dictionary) -> int:
+	return MACHINE_PRICE if info.has("tech") else FIT_PRICES[int(info.get("car", 1)) - 1]
+
+
+static func _priced_all(all: Dictionary) -> Dictionary[String, Dictionary]:
+	var result: Dictionary[String, Dictionary] = {}
+	for id: String in all:
+		result[id] = priced(all[id], _fit_price(all[id]))
+	return result
+
+
+static func _priced_tracks(all: Dictionary) -> Dictionary[String, Dictionary]:
+	var result: Dictionary[String, Dictionary] = {}
+	for id: String in all:
+		result[id] = all[id].duplicate()
+		result[id]["levels"] = all[id]["levels"].map(func(info: Dictionary) -> Dictionary: return priced(info, _fit_price(info)))
+	return result
+
+
+static func _priced_levels(all: Array) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for i in all.size():
+		result.append(priced(all[i], CAR_PRICES[i]))
+	return result
 
 
 ## 车厢从前壁到后壁的 Z 范围。
