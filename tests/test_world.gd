@@ -531,6 +531,42 @@ func _test_mire() -> void:
 				plans[index] = ZonePlan.new(index)
 			_check(at.y > 2.0 or absf(plans[index].height(at) - at.y) < 0.25, "寨子的 %s 脚底是实的 %s，台面 %.2f" % [kind, at, plans[index].height(at)])
 			_check(at.y > 2.0 or kind == "cage" or _waded(_wade_mire(), Rect2(at.x, at.z, 0.01, 0.01)), "寨子的 %s 走得到 %s" % [kind, at])
+	# 两套摆设里都从正门走得到，毒气桶离掩体两到四米。
+	var camp := plans[WorldMap.index_of(Vector2i(-2, 5))]
+	_check(camp.outfits.size() == 1 and camp.outfits[0].flag == MireSights.HOME and camp.outfits[0].only_before.size() == 3, "寨子有两套摆设，三只油桶清掉就没了")
+	for dress: ZonePlan.Dress in [camp.outfits[0].before, camp.outfits[0].after]:
+		var home: bool = dress == camp.outfits[0].after
+		var grid := WalkGrid.new()
+		var patch := WalkGrid.Patch.new(camp.index)
+		camp.obstruct(patch)
+		for spot in camp.spots:
+			if not Props.ALL[spot.prop].get("walk", false) and not (home and spot.id in camp.outfits[0].only_before):
+				patch.block(spot.foot(), 1)
+		for wall in dress.walls:
+			patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+		grid.add_patch(camp.index, patch)
+		var gate := MireSights.stilts("gate")[0].origin
+		for kind: String in ["guard", "boss", "bow", "cover", "flank", "gap", "loot", "asleep", "gas", "herd"] if not home else ["resident", "loot", "gap"]:
+			for pose in MireSights.stilts(kind):
+				var at := pose.origin
+				if at.y > 2.0:
+					continue
+				var path := grid.path(gate, at)
+				_check(grid.is_free(at) and not path.is_empty() and path[-1].distance_to(Vector2(at.x, at.z)) < 0.8, "寨子%s的 %s 从正门走得到 %s" % ["（据点）" if home else "", kind, at])
+	for gas in MireSights.stilts("gas"):
+		var near: float = MireSights.stilts("cover").map(func(pose: Transform3D) -> float: return pose.origin.distance_to(gas.origin)).min()
+		_check(near >= 2.0 and near <= 4.0, "毒气桶 %s 离掩体 %.1f 米" % [gas.origin, near])
+	# 巢穴：正中四米见方是空的，菌囊围成一圈，走得到，四周站得下人。
+	var lair := MireSights.nest("boss")[0].origin
+	var nest := ZonePlan.new(WorldMap.index_at(lair))
+	_check(nest.walls.all(func(wall: ZonePlan.Block) -> bool: return not wall.box.intersects(AABB(lair + Vector3(-2, 0, -2), Vector3(4, 4, 4)))), "巢穴正中放得下首领")
+	for sac in MireSights.nest("sacs"):
+		var far := sac.origin.distance_to(lair)
+		_check(far >= 9.0 and far <= 11.0 and _waded(_wade_mire(), Rect2(sac.origin.x, sac.origin.z, 0.01, 0.01)), "菌囊 %s 离首领 %.1f 米，走得到" % [sac.origin, far])
+		_check(nest.walls.all(func(wall: ZonePlan.Block) -> bool: return not wall.box.intersects(AABB(sac.origin + Vector3(-1, 0, -1), Vector3(2, 2, 2)))), "菌囊 %s 那儿是空的" % sac.origin)
+	Mire.nest_clear = true
+	_check(Mire.poison(Vector2(lair.x, lair.z)) < 0.05 and Mire.poison(Vector2(-394, 266)) > 0.95, "首领打赢以后巢穴的雾散了，别处还在")
+	Mire.nest_clear = false
 	for walk in Mire.walks:
 		for i in walk.size() - 1:
 			var middle := walk[i].lerp(walk[i + 1], 0.5)

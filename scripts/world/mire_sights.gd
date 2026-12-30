@@ -7,7 +7,9 @@ extends RaiderCamps
 const _HERE: Dictionary[String, Vector2] = {
 	"camp": Vector2(-481, 5), "ship": Vector2(-590, 264), "town": Vector2(-392, 262), "birds": Vector2(-440, -300),
 	"doctor": Vector2(-409, 114), "nest": Vector2(-560, -420), "slide": Vector2(-360, -470), "warning": Vector2(-318, 150)}
-## 木台寨子里人站哪儿、躲哪儿，世界坐标，写法同 RaiderCamps.ALL：x、离地多高、z、脸朝哪边。清掉以后换成据点的那一套还没做，等收费站的规则定了照着来。
+## 寨子清掉以后设上的旗子，设完调 World.refresh_landmarks，就换成有人住的样子。
+const HOME := "stilts_home"
+## 木台寨子里人站哪儿、躲哪儿，世界坐标，写法同 RaiderCamps.ALL：x、离地多高、z、脸朝哪边。
 const STILTS: Dictionary[String, Array] = {
 	"guard": [[-444.2, 0.85, 6.6, 90], [-472.0, 1.0, 5.8, 90], [-470.8, 0.9, 30.0, 90], [-481.0, 1.0, -25.6, 0]],
 	"boss": [[-485.2, 1.0, 5.0, 0]],
@@ -18,9 +20,24 @@ const STILTS: Dictionary[String, Array] = {
 	"gap": [[-490.6, 1.0, 7.6, 90], [-480.0, 0.45, -20.0, 0]],
 	"gate": [[-440.6, 0.45, 5.2, 90]],
 	"cage": [[-483.9, 1.0, -28.6, 0]],
-	"loot": [[-487.2, 1.0, 3.0, 0]],
-	"resident": [[-472.8, 1.0, 9.6, -90], [-476.0, 1.0, 5.0, 90], [-464.0, 0.9, 31.4, 0]],
+	# 在大屋里睡觉的五个，听见哨子才出来。
+	"asleep": [[-487.8, 1.0, 5.0, 90], [-487.8, 1.0, 6.6, 90], [-482.6, 1.0, 3.4, -90], [-482.6, 1.0, 5.0, -90], [-482.6, 1.0, 6.6, -90]],
+	# 毒气桶，离掩体两到四米。
+	"gas": [[-480.4, 1.0, -1.6, 0], [-479.6, 1.0, 9.4, 0], [-448.4, 0.85, 8.2, 0]],
+	# 西边小栈道外的丧尸，会顺着栈道走过来。
+	"herd": [[-533.0, 0.0, 24.0, 90], [-535.6, 0.0, 26.4, 90], [-532.0, 0.0, 28.0, 90], [-530.4, 0.0, 31.0, 90], [-534.6, 0.0, 30.4, 90]],
+	"loot": [[-488.0, 1.0, 1.4, 0]],
+	"resident": [[-478.6, 1.0, 2.8, 90], [-481.6, 1.0, -25.4, 180], [-464.0, 0.9, 31.4, 0]],
 }
+## 沼泽巢穴：首领不会走，长在正中的四米空地里；三个菌囊围着它。写法同上。
+const NEST: Dictionary[String, Array] = {
+	"boss": [[-560.0, 0.0, -420.0, 0]],
+	"sacs": [[-560.0, 0.0, -430.0, 0], [-551.3, 0.0, -415.0, 0], [-568.7, 0.0, -415.0, 0]],
+}
+## 寨子另外三座木台的中心：东边的门台、北台、南台。
+const _GATE := Vector2(-447.5, 6.5)
+const _NORTH := Vector2(-479.5, -28)
+const _SOUTH := Vector2(-468, 33.5)
 const _GROVE := Vector2(-556, -62)
 const _MOSS := Color(0.33, 0.42, 0.19)
 const _BARK := Color(0.30, 0.23, 0.16)
@@ -30,6 +47,7 @@ const _HULL_DARK := Color(0.17, 0.22, 0.27)
 const _PLANK := Color(0.47, 0.35, 0.22)
 
 var _area: Rect2
+var _dressing := false
 
 
 func _init(plan: ZonePlan) -> void:
@@ -39,8 +57,16 @@ func _init(plan: ZonePlan) -> void:
 
 
 static func stilts(kind: String) -> Array[Transform3D]:
+	return _poses(STILTS[kind])
+
+
+static func nest(kind: String) -> Array[Transform3D]:
+	return _poses(NEST[kind])
+
+
+static func _poses(spots: Array) -> Array[Transform3D]:
 	var result: Array[Transform3D] = []
-	for spot: Array in STILTS[kind]:
+	for spot: Array in spots:
 		result.append(Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), Vector3(spot[0], spot[1], spot[2])))
 	return result
 
@@ -67,15 +93,19 @@ func _at(at: Vector2, yaw := 0.0) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x - _plan.origin.x, 0, at.y - _plan.origin.z))
 
 
-## 摆在木台上的：画出来的东西抬到台面上，挡路的方块和能拆的东西后面会自己跟着地面抬。
+## 摆在木台上的：画出来的东西抬到台面上，挡路的方块和能拆的东西后面会自己跟着地面抬。会换的那两套摆设不会自己抬，这里一起抬。
 func _raised(up: float, work: Callable) -> void:
 	var from := _plan.details.size()
+	var walls := _plan.walls.size()
 	var roofs := _plan.roofs.size()
 	work.call()
 	for i in range(from, _plan.details.size()):
 		_plan.details[i][0].y += up
 	for i in range(roofs, _plan.roofs.size()):
 		_plan.roofs[i].pose.origin.y += up
+	if _dressing:
+		for i in range(walls, _plan.walls.size()):
+			_plan.walls[i].box.position.y += up
 
 
 # ---- 木栈道和木台 ----
@@ -96,7 +126,7 @@ func _walks() -> void:
 				_plan._plot = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x - here.x, 0, at.y - here.y))
 				# 烂掉了几块，有的翘着一头。
 				if _random.randf() > 0.06:
-					_part(Vector3(_random.randf_range(-0.08, 0.08), Mire.WALK_TALL + 0.05, 0), Vector3(2.5 + _random.randf_range(-0.2, 0.25), 0.09, 0.52), _PLANK.darkened(_random.randf() * 0.22), _S.SLAB, Vector3(0, _random.randf_range(-3, 3), _random.randf_range(-1.6, 1.6)))
+					_part(Vector3(_random.randf_range(-0.08, 0.08), Mire.WALK_TALL - 0.03, 0), Vector3(2.5 + _random.randf_range(-0.2, 0.25), 0.09, 0.52), _PLANK.darkened(_random.randf() * 0.22), _S.SLAB, Vector3(0, _random.randf_range(-3, 3), _random.randf_range(-1.6, 1.6)))
 				if j % 6 == 0:
 					for side: float in [-1.0, 1.0]:
 						var tall := 1.25 if (j / 6) % 2 == 0 else 0.85
@@ -131,7 +161,7 @@ func _pad(area: Rect2, up: float) -> void:
 		var z := deck.position.y + (i + 0.5) * deck.size.y / rows
 		var cut := deck.position.x + deck.size.x * _random.randf_range(0.3, 0.7)
 		for half: Vector2 in [Vector2(deck.position.x, cut - 0.03), Vector2(cut + 0.03, deck.end.x)]:
-			_part(Vector3((half.x + half.y) * 0.5, up + 0.03, z), Vector3(half.y - half.x, 0.10, deck.size.y / rows - 0.05), _PLANK.darkened(_random.randf() * 0.2))
+			_part(Vector3((half.x + half.y) * 0.5, up - 0.04, z), Vector3(half.y - half.x, 0.10, deck.size.y / rows - 0.05), _PLANK.darkened(_random.randf() * 0.2))
 	for side: float in [deck.position.y, deck.end.y]:
 		_part(Vector3(middle.x, up - 0.12, side), Vector3(deck.size.x, 0.26, 0.16), _BARK)
 	for side: float in [deck.position.x, deck.end.x]:
@@ -208,42 +238,38 @@ func _grove() -> void:
 
 ## 四座木台用栈道连着，立在大水洼中间。东边栈道是正门，西边一条小栈道没人看着，北边可以蹚水摸进来。
 func _camp() -> void:
+	var outfit := ZonePlan.Outfit.new()
+	outfit.flag = HOME
+	_plan.outfits.append(outfit)
 	# 主台：头目的大屋、火堆和旗杆。原点是主台中心。
-	_raised(1.05, func() -> void:
+	_raised(1.0, func() -> void:
 		_hall(Vector2(-4.2, -0.4))
 		_fire_pit(Vector2(4.6, 3.2))
-		_pole(Vector2(9.0, -8.6), 9.6, _FLAG, true)
 		_crates(Vector2(5.6, -5.6), 6.0)
 		_crates(Vector2(8.6, 6.8), 82.0)
-		_sandbags(Vector2(9.2, -2.6), 90.0)
-		_sandbags(Vector2(-9.6, 6.4), 90.0)
-		for at: Vector2 in [Vector2(9.4, 2.4), Vector2(-9.8, 1.6)]:
-			_fire_drum(at)
 		_rail(Vector2(-10.6, -10.4), Vector2(-3.0, -10.4))
 		_rail(Vector2(4.2, -10.4), Vector2(10.6, -10.4))
 		_rail(Vector2(-10.6, 8.8), Vector2(6.0, 8.8)))
 	_put("gun_crate", Vector2(-7.6, -5.6), 90)
 	_put("toolbox", Vector2(-1.6, -6.4))
+	var drums := _plan.spots.size()
 	_put("blast_drum", Vector2(2.2, -8.0))
 	_put("blast_drum", Vector2(-6.8, 7.2))
-	# 东边的门台：栈道进来两根图腾柱，一座瞭望台。
-	_plan._plot = _at(Vector2(-447.5, 6.5))
-	_raised(0.9, func() -> void:
-		_tower(Vector2(-2.6, -4.0))
-		_sandbags(Vector2(3.6, 3.6), 90.0)
-		for z: float in [-2.6, 2.4]:
-			_totem(Vector2(5.0, z - 0.4)))
+	# 东边的门台，栈道从这儿进来，一座瞭望台。
+	_plan._plot = _at(_GATE)
+	_raised(0.85, func() -> void: _tower(Vector2(-2.6, -4.0)))
 	_put("blast_drum", Vector2(2.0, 5.4))
-	# 北台：关人的笼子和晾着的鱼。
-	_plan._plot = _at(Vector2(-479.5, -28))
-	_raised(1.05, func() -> void:
-		_cage(Vector2(-4.4, -2.2))
+	for i in range(drums, _plan.spots.size()):
+		outfit.only_before.append(_plan.spots[i].id)
+	# 北台晾着鱼。
+	_plan._plot = _at(_NORTH)
+	_raised(1.0, func() -> void:
 		_fish_rack(Vector2(4.0, 0.4))
 		_hut(Vector2(3.4, -4.0), 0.0))
 	_put("pallet", Vector2(-5.4, 3.4), 20)
 	# 南台：睡觉的棚子和码头，系着两条船。
-	_plan._plot = _at(Vector2(-468, 33.5))
-	_raised(0.95, func() -> void:
+	_plan._plot = _at(_SOUTH)
+	_raised(0.9, func() -> void:
 		_hut(Vector2(-3.4, 1.2), 0.0)
 		_hut(Vector2(3.2, 1.4), 0.0)
 		_crates(Vector2(5.6, -3.2), 90.0))
@@ -251,10 +277,109 @@ func _camp() -> void:
 	_put("barrel", Vector2(-5.8, -3.0))
 	_boat(Vector2(-10.6, 1.0), 12.0)
 	_boat(Vector2(9.8, 3.0), -160.0)
-	# 台子之间高处拉的绳和灯。
+	_dressing = true
+	_dress(outfit.before, _camp_held)
+	_dress(outfit.after, _camp_home)
+	_dressing = false
+
+
+## 掠夺者占着的时候。
+func _camp_held() -> void:
+	_plan._plot = _at(_HERE["camp"])
+	_raised(1.0, func() -> void:
+		_pole(Vector2(9.0, -8.6), 9.6, _FLAG, true)
+		_sandbags(Vector2(9.2, -2.6), 90.0)
+		_sandbags(Vector2(-9.6, 6.4), 90.0)
+		for at: Vector2 in [Vector2(9.4, 2.4), Vector2(-9.8, 1.6)]:
+			_fire_drum(at)
+		_hand(Transform3D(Basis.IDENTITY, Vector3(-4.2, 2.9, 2.6)), 1.2, _CLAY)
+		_throne(Vector2(-4.2, -3.6))
+		# 五个铺位，靠着两边的墙。
+		for bed: Vector2 in [Vector2(-7.0, 0.0), Vector2(-7.0, 1.6), Vector2(-1.4, -1.6), Vector2(-1.4, 0.0), Vector2(-1.4, 1.6)]:
+			_part(Vector3(bed.x, 0.10, bed.y), Vector3(1.9, 0.16, 0.8), [_S.DENIM, _S.CLOTH, _S.INTERIOR.darkened(0.3)][int(bed.y + 3.0) % 3], _S.BOX)
+			_part(Vector3(bed.x + signf(bed.x + 4.2) * 0.7, 0.22, bed.y), Vector3(0.36, 0.14, 0.6), _S.CREAM.darkened(0.2), _S.BOX))
+	_plan._plot = _at(_GATE)
+	_raised(0.85, func() -> void:
+		_sandbags(Vector2(3.6, 3.6), 90.0)
+		for z: float in [-3.0, 2.0]:
+			_totem(Vector2(5.0, z)))
+	_plan._plot = _at(_NORTH)
+	_raised(1.0, func() -> void: _cage(Vector2(-4.4, -2.2)))
 	_plan._plot = _at(_HERE["camp"])
 	_lights(Vector3(9.0, 7.0, -8.6), Vector3(31.0, 6.4, -2.6))
 	_lights(Vector3(9.0, 7.0, -8.6), Vector3(4.6, 5.0, -36.0))
+
+
+## 幸存者住进来以后：黄旗、灯串、换东西的摊子，笼子那儿种上了药草，大屋里摆开长桌吃饭。
+func _camp_home() -> void:
+	_plan._plot = _at(_HERE["camp"])
+	_raised(1.0, func() -> void:
+		_pole(Vector2(9.0, -8.6), 9.6, _CHEER, false)
+		_home_mark(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.3), Vector3(-4.2, 3.0, 2.6)))
+		_stall(Vector2(2.8, -2.2))
+		for at: Vector2 in [Vector2(9.6, 2.8), Vector2(-9.8, 1.6)]:
+			_lamp(at)
+		for i: int in [0, 1, 3, 4]:
+			_rag(Vector3(-8.2 + i * 2.0, 2.5, 2.85), 0.8 + 0.2 * (i % 2), _CHEER if i % 2 == 0 else _S.WHITE)
+		# 长桌、长凳和碗。
+		_part(Vector3(-4.2, 0.74, -1.6), Vector3(4.2, 0.10, 0.95), _S.WOOD)
+		for x: float in [-6.0, -2.4]:
+			_part(Vector3(x, 0.36, -1.6), Vector3(0.12, 0.72, 0.8), _S.DARK_WOOD)
+		for z: float in [-2.55, -0.65]:
+			_part(Vector3(-4.2, 0.42, z), Vector3(3.8, 0.08, 0.34), _S.WOOD.darkened(0.1))
+			for x: float in [-5.8, -2.6]:
+				_part(Vector3(x, 0.20, z), Vector3(0.10, 0.40, 0.30), _S.DARK_WOOD)
+		for i in 6:
+			_part(Vector3(-5.8 + (i / 2) * 1.6, 0.84, -1.85 + 0.5 * (i % 2)), Vector3(0.26, 0.11, 0.26), [_S.CREAM, _S.BLUE, _S.ORANGE][i % 3], _S.ROD)
+		_wall(Vector3(-4.2, 0.4, -1.6), Vector3(4.2, 0.8, 1.0), _S.WOOD, false))
+	_plan._plot = _at(_GATE)
+	_raised(0.85, func() -> void:
+		# 图腾柱拆了，换成两根刷黄的灯柱和一道布条。
+		for z: float in [-3.0, 2.0]:
+			_part(Vector3(5.0, 1.6, z), Vector3(0.24, 3.2, 0.24), _BARK, _S.ROD)
+			_part(Vector3(5.0, 0.9, z), Vector3(0.28, 0.5, 0.28), _CHEER, _S.ROD)
+			_part(Vector3(5.0, 3.34, z), Vector3(0.30, 0.34, 0.30), _S.WARM_GLOW)
+			_part(Vector3(5.0, 3.60, z), Vector3(0.50, 0.18, 0.50), _S.DARK_STEEL, _S.CONE)
+			_wall(Vector3(5.0, 1.6, z), Vector3(0.5, 3.2, 0.5), _S.WOOD, false)
+		_beam(Vector3(5.0, 3.05, -3.0), Vector3(5.0, 3.05, 2.0), 0.05, _S.CREAM)
+		for i in 7:
+			_rag(Vector3(5.0, 3.0, -2.6 + i * 0.7), 0.55 + 0.1 * (i % 3), [_CHEER, _S.WHITE, _S.LEAF][i % 3], 90.0))
+	_plan._plot = _at(_NORTH)
+	_raised(1.0, func() -> void:
+		# 四只旧船壳当菜箱，种药草。
+		for i in 4:
+			var at := Vector2(-6.0 + (i % 2) * 3.4, -4.0 + (i / 2) * 2.3)
+			_part(Vector3(at.x, 0.24, at.y), Vector3(2.5, 0.48, 1.0), _HULL_DARK.lightened(0.1), _S.BOX)
+			_part(Vector3(at.x, 0.48, at.y), Vector3(2.3, 0.06, 0.8), _MUD)
+			for j in 3:
+				_model("herb", Transform3D(Basis(Vector3.UP, i + j * 2.0).scaled(Vector3.ONE * 0.72), Vector3(at.x - 0.75 + j * 0.75, 0.52, at.y)))
+			_wall(Vector3(at.x, 0.4, at.y), Vector3(2.5, 0.8, 1.0), _S.WOOD, false)
+		for i in 2:
+			_part(Vector3(0.6 + i * 0.8, 0.5, -5.2), Vector3(0.66, 1.0, 0.66), _S.BLUE, _S.ROD)
+			_part(Vector3(0.6 + i * 0.8, 0.98, -5.2), Vector3(0.56, 0.06, 0.56), _S.WATER, _S.ROD)
+		_wall(Vector3(1.0, 0.5, -5.2), Vector3(1.6, 1.0, 0.7), _S.BLUE, false))
+	_plan._plot = _at(_SOUTH)
+	_raised(0.9, func() -> void:
+		# 两个棚子中间晾着衣服。
+		for x: float in [-1.6, 1.4]:
+			_part(Vector3(x, 1.0, -2.6), Vector3(0.09, 2.0, 0.09), _S.DARK_WOOD, _S.ROD)
+		_beam(Vector3(-1.6, 1.95, -2.6), Vector3(1.4, 1.95, -2.6), 0.02, _S.CREAM)
+		for i in 4:
+			_part(Vector3(-1.1 + i * 0.72, 1.6, -2.6), Vector3(0.50, 0.66, 0.03), [_S.CLOTH, _S.CREAM, _S.DENIM, _CHEER][i], _S.SLAB, Vector3(0, 0, 3 - i * 2))
+		_wall(Vector3(-0.1, 1.0, -2.6), Vector3(3.2, 2.0, 0.2), _S.WOOD, false))
+	_plan._plot = _at(_HERE["camp"])
+	for to: Vector3 in [Vector3(31.0, 6.4, -2.6), Vector3(4.6, 5.0, -36.0), Vector3(-4.2, 6.2, 1.8), Vector3(10.0, 4.6, 26.0)]:
+		_lights(Vector3(9.0, 7.0, -8.6), to)
+
+
+## 拖拉机座椅焊在船锚上，是头目的椅子。
+func _throne(at: Vector2) -> void:
+	_part(Vector3(at.x, 0.05, at.y + 2.0), Vector3(4.6, 0.04, 4.0), _S.CLOTH.darkened(0.2))
+	_part(Vector3(at.x, 0.45, at.y), Vector3(1.1, 0.9, 0.9), _S.RUST.darkened(0.2))
+	_part(Vector3(at.x, 1.35, at.y - 0.4), Vector3(1.0, 1.2, 0.2), _S.CLOTH, _S.BOX)
+	for side: float in [-1.0, 1.0]:
+		_part(Vector3(at.x + side * 0.75, 1.9, at.y - 0.5), Vector3(0.14, 1.3, 0.14), _BONE, _S.CONE, Vector3(0, 0, side * -24))
+	_wall(Vector3(at.x, 0.7, at.y), Vector3(1.2, 1.4, 1.0), _S.RUST, false)
 
 
 ## 头目的大屋：圆木墙，前面敞着，船壳板拼的大屋顶，屋脊上插着鱼骨。
@@ -282,14 +407,7 @@ func _hall(at: Vector2) -> void:
 	for i in 6:
 		roof.parts.append([Vector3(at.x, 5.45, at.y + 3.2 - i * 0.7), Vector3(0.12, 1.1 - i * 0.12, 0.12), _BONE, _S.CONE, Basis(Vector3.RIGHT, -0.3)])
 	_plan.roofs.append(roof)
-	_part(Vector3(at.x, 0.05, at.y - 1.2), Vector3(4.6, 0.04, 4.0), _S.CLOTH.darkened(0.2))
-	# 拖拉机座椅焊在船锚上，是头目的椅子。
-	_part(Vector3(at.x, 0.45, at.y - 3.2), Vector3(1.1, 0.9, 0.9), _S.RUST.darkened(0.2))
-	_part(Vector3(at.x, 1.35, at.y - 3.6), Vector3(1.0, 1.2, 0.2), _S.CLOTH, _S.BOX)
-	for side: float in [-1.0, 1.0]:
-		_part(Vector3(at.x + side * 0.75, 1.9, at.y - 3.7), Vector3(0.14, 1.3, 0.14), _BONE, _S.CONE, Vector3(0, 0, side * -24))
 	_part(Vector3(at.x, 2.2, at.y - 0.4), Vector3(0.30, 0.36, 0.30), _S.WARM_GLOW)
-	_hand(Transform3D(Basis.IDENTITY, Vector3(at.x, 2.9, at.y + 3.0)), 1.2, _CLAY)
 
 
 ## 睡两个人的小棚：三面草席，顶上压着渔网和苔藓。
@@ -454,6 +572,7 @@ func _ship() -> void:
 	_put("gun_crate", Vector2(-19.0, -2.6), 90)
 	_put("toolbox", Vector2(-14.0, 3.0))
 	_put("generator", Vector2(-21.0, 2.0), 90)
+	_plan._mark("ship_filter", -16.6, -3.2)
 	for at: Vector2 in [Vector2(-9.6, -3.0), Vector2(8.6, 3.0), Vector2(12.8, -2.8)]:
 		_put("pallet", at, at.x * 30.0)
 	_put("barrel", Vector2(6.2, -3.2))
@@ -470,6 +589,9 @@ func _town() -> void:
 	for house: Array in [["clinic", Vector2(-398, 246), 90.0], ["house", Vector2(-386, 240), -90.0], ["shop", Vector2(-386, 270), -90.0]]:
 		_plan._plot = _at(house[1], house[2])
 		_plan._fill_plot(house[0])
+		if house[0] == "clinic":
+			# 采药人落在这儿的药箱。
+			_plan._mark("doctor_box", -0.8, -11.8)
 	_plan._plot = _at(town)
 	_sunk_roof(Vector2(-14.0, 14.0), 90.0, _S.ROOF_SLATE, 0.10)
 	_sunk_roof(Vector2(26.0, 27.0), 0.0, _S.ROOF_RED, -0.16)
@@ -629,51 +751,51 @@ func _doctor() -> void:
 
 # ---- 沼泽巢穴 ----
 
-## 沼泽最深处：一圈枯树中间，肋骨一样拱起来的泥柱，底下结着发酸的卵。以后首领住这儿。
+## 沼泽最深处：一圈枯树中间，肋骨一样拱起来的泥柱，柱脚结着发酸的卵。首领长在拱底下，正中四米见方空着，见 NEST。
 func _nest() -> void:
 	_plan.trodden.append(Vector3(_plan._plot.origin.x, _plan._plot.origin.z, 13.0))
 	_plan._clear.append(Rect2(_plan._plot.origin.x - 19, _plan._plot.origin.z - 19, 38, 38))
 	_disc(Vector2.ZERO, 11.0, Color(_MUD, 0.75))
 	for i in 5:
-		var z := -7.6 + i * 2.5
+		var z := -5.0 + i * 2.5
 		var wide := 6.6 - absf(i - 2) * 0.7
 		var last := Vector3.ZERO
 		for side: float in [-1.0, 1.0]:
-			last = Vector3(side * wide, -0.3, z - 5.0)
+			last = Vector3(side * wide, -0.3, z)
 			for j in range(1, 7):
 				var t := j / 6.0
-				var next := Vector3(side * wide * cos(t * PI * 0.5), sin(t * PI * 0.5) * (6.4 - absf(i - 2) * 0.5), z - 5.0 - t * 0.8)
+				var next := Vector3(side * wide * cos(t * PI * 0.5), sin(t * PI * 0.5) * (6.8 - absf(i - 2) * 0.5), z - t * 0.8)
 				_beam(last, next, 0.95 - t * 0.55, _MUD.lightened(0.05 * (j % 2)))
 				last = next
-			_wall(Vector3(side * wide, 1.4, z - 5.0), Vector3(1.0, 2.8, 1.0), _S.SOIL, false)
+			_wall(Vector3(side * wide, 1.4, z), Vector3(1.0, 2.8, 1.0), _S.SOIL, false)
 	# 泥柱之间挂着黏液，地上一窝窝的卵。
-	for i in 16:
-		var at := Vector3(_random.randf_range(-4.6, 4.6), 0, _random.randf_range(-13.0, -3.6))
-		var size := _random.randf_range(0.5, 1.15)
+	for i in 20:
+		var side := 1.0 if i % 2 else -1.0
+		var at := Vector3(side * _random.randf_range(4.7, 6.2), 0, _random.randf_range(-5.4, 5.4))
+		var size := _random.randf_range(0.35, 0.72)
 		_part(Vector3(at.x, size * 0.42, at.z), Vector3(size, size * 1.25, size), Color(0.62, 0.64, 0.36).darkened(_random.randf() * 0.2), _S.BALL)
 		if i % 3 == 0:
-			_part(Vector3(at.x, size * 0.55, at.z + size * 0.28), Vector3.ONE * size * 0.62, _S.SOUR_GLOW, _S.BALL)
-	_wall(Vector3(0, 0.6, -9.0), Vector3(8.0, 1.2, 7.0), _S.SOIL, false)
+			_part(Vector3(at.x - side * size * 0.28, size * 0.55, at.z), Vector3.ONE * size * 0.62, _S.SOUR_GLOW, _S.BALL)
 	for i in 9:
 		var x := _random.randf_range(-4.0, 4.0)
 		var top := sqrt(maxf(0.0, 1.0 - x * x / 40.0)) * 5.8
 		var fall := _random.randf_range(0.8, 2.6)
-		_part(Vector3(x, top - fall * 0.5, _random.randf_range(-13.0, -4.0)), Vector3(0.12, fall, 0.12), Color(0.58, 0.64, 0.34), _S.CONE, Vector3(180, 0, 0))
+		_part(Vector3(x, top - fall * 0.5, _random.randf_range(-5.4, 4.6)), Vector3(0.12, fall, 0.12), Color(0.58, 0.64, 0.34), _S.CONE, Vector3(180, 0, 0))
 	for i in 11:
 		var way := Vector2.from_angle(TAU * i / 11.0 + 0.3) * _random.randf_range(15.5, 18.5)
 		if way.y > 9.0 and absf(way.x) < 8.0 or way.x > 9.0 and way.y > 4.0:
 			continue
 		_model("tree_dead", _pose(way, i * 77.0).scaled_local(Vector3.ONE * _random.randf_range(1.1, 1.6)))
 		_wall(Vector3(way.x, 1.5, way.y), Vector3(0.6, 3.0, 0.6), _S.WOOD, false)
-	_bones(Vector2(2.0, 3.0), 6.0, 14)
-	_skull(Vector2(-4.0, 4.0), 30.0, 1.6)
-	_skull(Vector2(5.6, 1.0), -60.0, 1.3)
+	_bones(Vector2(2.0, 10.0), 5.0, 14)
+	_skull(Vector2(-4.0, 9.0), 30.0, 1.6)
+	_skull(Vector2(5.2, 11.0), -60.0, 1.3)
 	# 从路上拖进来的一道泥印。
 	for i in 16:
 		_disc(Vector2(15.0 - i * 0.95, 17.0 - i * 1.3) + Vector2(sin(i * 0.8), 0) * 0.5, 1.3, Color(_MUD.darkened(0.3), 0.5))
-	_put("gun_crate", Vector2(-7.6, 3.6), 60)
-	_put("backpack", Vector2(7.6, 6.0), 20)
-	_put("backpack", Vector2(-3.0, 8.4), 160)
+	_put("gun_crate", Vector2(-11.0, -6.0), 60)
+	_put("backpack", Vector2(11.4, -4.0), 20)
+	_put("backpack", Vector2(-3.0, 12.4), 160)
 
 
 # ---- 路边 ----

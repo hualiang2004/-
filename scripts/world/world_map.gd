@@ -65,6 +65,8 @@ const EDITION := 4
 
 ## 任务地点和家里各处的世界坐标，test_world 会核对它们和平面图一致。
 const LANDMARKS: Dictionary[String, Vector3] = {
+	"doctor_box": Vector3(-409.8, 0, 246.8),
+	"ship_filter": Vector3(-606.6, 0, 260.8),
 	"plan_tesla": Vector3(734.0, 0, -640.0),
 	"synth": Vector3(739.6, 0, -620.0),
 	"lin": Vector3(14.0, 0, -338.2),

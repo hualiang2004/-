@@ -33,6 +33,11 @@ const _PAD_EDGE := 1.0
 ## 毒雾总不散的几处：圆心和半径。
 const MIASMA: Array[Vector3] = [Vector3(-556, -62, 52), Vector3(-560, -420, 62), Vector3(-394, 266, 48), Vector3(-592, 264, 50), Vector3(-486, -340, 40)]
 
+## 巢穴那片雾是第几片。首领打赢以后散掉，nest_clear 由 World.refresh_landmarks 照存档里的旗子设。
+const NEST_CLOUD := 1
+const NEST_FLAG := "mire_nest"
+static var nest_clear := false
+
 ## 每一格挨着哪些水洼、干地、栈道和木台，先挑好，免得每个点都从头比。
 static var _near: Dictionary[int, Array] = {}
 
@@ -149,6 +154,9 @@ static func poison(at: Vector2) -> float:
 	if at.x > -300.0:
 		return 0.0
 	var best := 0.0
-	for cloud in MIASMA:
+	for i in MIASMA.size():
+		if nest_clear and i == NEST_CLOUD:
+			continue
+		var cloud := MIASMA[i]
 		best = maxf(best, 1.0 - smoothstep(cloud.z * 0.55, cloud.z, at.distance_to(Vector2(cloud.x, cloud.y)) + Hill.rough(at * 0.7) * 7.0))
 	return best

@@ -22,6 +22,13 @@ static func show_light(haze: Color, night: float) -> void:
 	paint().set_shader_parameter("haze", haze)
 
 
+## 巢穴的首领打赢以后，那片雾几秒里矮下去、散掉。
+func _process(delta: float) -> void:
+	var part := get_child(Mire.NEST_CLOUD) as Node3D
+	part.scale.y = move_toward(part.scale.y, 0.01 if Mire.nest_clear else 1.0, delta / 6.0)
+	part.visible = part.scale.y > 0.02
+
+
 func _ready() -> void:
 	var dice := RandomNumberGenerator.new()
 	var card := QuadMesh.new()
