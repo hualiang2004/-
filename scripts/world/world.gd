@@ -96,6 +96,8 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(-1.75, 0.31, 0.5), Vector3(0.50, 2.04, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, 24, 90)],
 		[Vector3(1.75, 0.31, 0.3), Vector3(0.62, 2.2, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, -16, 90)],
 		[Vector3(1.75, 0.31, 0.3), Vector3(0.50, 2.24, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, -16, 90)]]},
+	# 大山坐在地上，腿压在树干底下，面朝南。救人的规则没接上之前先不给按钮，见 nearest_landmark。
+	"logger": {"action": "和大山说话", "look": "dashan", "pose": ActorModel.Pose.PINNED, "yaw": 180.0},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -113,6 +115,8 @@ class Cell:
 	var cards: Dictionary[int, Array] = {}
 	var roofs: Array[MeshInstance3D] = []
 	var landmarks: Dictionary[String, Node3D] = {}
+	## 等在原地的人，会喘气、会动。
+	var people: Dictionary[String, ActorModel] = {}
 	## 每处会换样子的地方：四个模型，见 Draft.outfits。
 	var outfits: Array[Array] = []
 	## 现在摆的是第几套，和它挡路的方块。
@@ -233,6 +237,9 @@ func _process(delta: float) -> void:
 		_look_around()
 	_build_some()
 	_hide_roofs()
+	for cell: Cell in _cells.values():
+		for person: ActorModel in cell.people.values():
+			person.animate(delta, 0.0)
 
 
 func is_loaded(index: int) -> bool:
@@ -925,7 +932,7 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			# 听过以后不再抢床边的按钮。
-			if id == "radio" and _state.flags.has("radio") or id == "logger_trunk":
+			if id == "radio" and _state.flags.has("radio") or id in ["logger", "logger_trunk"]:
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):
@@ -1010,6 +1017,8 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has(id)
 		"can":
 			return not _state.flags.has("can_joined")
+		"logger":
+			return not _state.flags.has("logger_joined")
 	# 大件搬走以后有的留下光架子，装机的地方换成装好的样子。
 	return not ZonePlan.BIG.has(id) or not _state.flags.has(id) or ZonePlan.BIG[id].has("after")
 
@@ -1032,12 +1041,17 @@ func _add_landmark(cell: Cell, id: String, done: bool) -> void:
 		return
 	if info.has("look"):
 		var person := ActorModel.new(info["look"])
+		# 一进场就摆姿势，所以要先定好。
+		if info.has("pose"):
+			person.pose = info["pose"]
 		place.add_child(person)
-		person.animate(0.0, 0.0)
+		cell.people[id] = person
 	else:
 		place.add_child(Shapes.model(info["parts"]))
 	# 面朝马路。
 	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > cell.plan.origin.x else 1.0) + (PI if info.has("look") else 0.0)
+	if info.has("yaw"):
+		place.rotation.y = deg_to_rad(info["yaw"])
 	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
 	_block_landmark(cell, place, size)
 	if id == "synth":
@@ -1087,6 +1101,7 @@ func _remove_landmark(cell: Cell, id: String) -> void:
 		cell.patch.block(place.get_meta("foot"), -1, grid.moving())
 	place.queue_free()
 	cell.landmarks.erase(id)
+	cell.people.erase(id)
 
 
 # ---- 房顶和边界 ----

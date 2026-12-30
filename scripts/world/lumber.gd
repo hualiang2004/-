@@ -73,14 +73,15 @@ func _mill(at: Vector2) -> void:
 	_part(Vector3(bench.x - 1.4, 1.10, bench.y), Vector3(0.58, 3.2, 0.58), _BARK, _S.ROD, Vector3(0, 0, 90))
 	for x: float in [-3.02, 0.22]:
 		_part(Vector3(bench.x + x, 1.10, bench.y), Vector3(0.50, 0.04, 0.50), _FRESH, _S.ROD, Vector3(0, 0, 90))
-	_part(Vector3(bench.x + 0.5, 1.04, bench.y), Vector3(1.36, 0.035, 1.36), _S.STEEL, _S.ROD, Vector3(90, 0, 0))
-	for i in 16:
-		var way := Vector2.from_angle(TAU * i / 16.0) * 0.70
-		_part(Vector3(bench.x + 0.5 + way.x, 1.04 + way.y, bench.y), Vector3(0.13, 0.13, 0.03), _S.STEEL.darkened(0.15), _S.SLAB, Vector3(0, 0, 45.0 + 360.0 * i / 16.0))
-	_part(Vector3(bench.x + 0.5, 1.04, bench.y + 0.06), Vector3(0.24, 0.10, 0.24), _S.RED, _S.ROD, Vector3(90, 0, 0))
+	_model("yard_saw_blade", _pose(bench + Vector2(0.5, 0), 90.0).translated(Vector3(0, 1.04, 0)).scaled_local(Vector3.ONE * 2.3))
 	for i in 3:
 		_part(Vector3(bench.x + 2.0, 0.86 + i * 0.07, bench.y - 0.1 + i * 0.05), Vector3(2.4, 0.06, 0.44), _FRESH.darkened(0.06 * i))
 	_wall(Vector3(bench.x, 0.7, bench.y), Vector3(6.4, 1.4, 1.1), _S.WOOD, false)
+	# 裁边用的小锯台，靠着后墙。
+	var small := at + Vector2(-2.5, -1.75)
+	_model("yard_saw_table", _pose(small, 90.0))
+	_model("yard_saw_blade", _pose(small, 90.0).translated(Vector3(0, 0.72, 0)))
+	_wall(Vector3(small.x, 0.45, small.y), Vector3(1.7, 0.9, 1.0), _S.WOOD, false)
 	# 带锯片转的柴油机，皮带还挂着。
 	var engine := bench + Vector2(1.2, -1.7)
 	_part(Vector3(engine.x, 0.55, engine.y), Vector3(1.3, 0.8, 0.75), _S.ORANGE.darkened(0.15), _S.BOX)
@@ -177,7 +178,7 @@ func _camp(at: Vector2) -> void:
 
 ## 刚放倒的松树：树干那一段是单独一件（logger_trunk），锯得开；树梢在东边，树桩在西边。人坐在树干北边，面朝马路。
 func _felled(at: Vector2) -> void:
-	_plan._mark("logger", at.x, at.y - 1.0)
+	_plan._mark("logger", at.x, at.y - 0.68)
 	_plan._mark("logger_trunk", at.x, at.y)
 	_model("stump", _pose(at + Vector2(-4.0, 0.3), 10.0))
 	var crown := Sculpts.part("pine_a")

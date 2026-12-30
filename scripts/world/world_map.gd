@@ -83,7 +83,7 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"cooler_pad": Vector3(733.5, 0, -609.2),
 	"gen_pad": Vector3(739.5, 0, -609.2),
 	"blast_plate": Vector3(703.6, 0, -565.0),
-	"logger": Vector3(385.6, 0, -161.8),
+	"logger": Vector3(385.6, 0, -161.48),
 	"logger_trunk": Vector3(385.6, 0, -160.8),
 }
 
