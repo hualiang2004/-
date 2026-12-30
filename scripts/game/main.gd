@@ -371,7 +371,7 @@ func _look_around(delta: float) -> void:
 	player.shelter = world.roof_over(player.position) if world.on_foot else null
 	player.ground = world.height(player.position)
 	sky.day = state.clock.day
-	sky.horde = _is_under_siege()
+	sky.horde = _is_under_siege() and state.clock.is_night()
 	sky.indoors = player.shelter != null and player.shelter.closed
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, Lands.of(index)["row"], car.position)

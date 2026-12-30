@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -172,6 +172,50 @@ func _cold() -> void:
 	var front: Vector3 = place.global_transform * Vector3(0.4, 0, 2.2)
 	var look: Vector3 = place.global_position - front
 	main.player.teleport(front, rad_to_deg(atan2(-look.x, -look.z)), -6.0)
+
+
+## 人站在收费站门外的马路上。
+func _raid(at: Vector3) -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	main.state.clock.hour = 10.0
+	await _game._park_at(Vector3(364, 0, 45))
+	main._step_outside()
+	await _game._until_ready()
+	main.player.teleport(at, 90.0, -6.0)
+	await _game._seconds(1.0)
+	for foe: Zombie in main.battle.foes.duplicate():
+		if not foe is Raider:
+			main.battle._remove(foe)
+
+
+func _raid_gate() -> void:
+	await _raid(Vector3(362, 0.05, -15))
+
+
+func _raid_fight() -> void:
+	await _raid(Vector3(362, 0.05, -15))
+	_game.main.hold.refuse()
+	_game.main.state.health = 9999.0
+	await _game._seconds(4.0)
+	_game.main.player.teleport(_game.main.player.position, 90.0, -6.0)
+
+
+func _raid_fee() -> void:
+	await _raid(Vector3(362, 0.05, -15))
+	_game.main._on_fee_due()
+	await _game._seconds(0.5)
+
+
+func _raid_home() -> void:
+	await _raid(Vector3(330, 0.05, 160))
+	var main: Node = _game.main
+	for i in Raiders.CREWS["toll"].size():
+		main.state.flags["toll_down%d" % i] = true
+	Raiders.clear(main.state, "toll")
+	main.hold.move_in()
+	main.player.teleport(Vector3(356, 0.05, -10), 80.0, -8.0)
+	await _game._seconds(2.0)
 
 
 func _workshop() -> void:

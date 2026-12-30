@@ -6,11 +6,11 @@ extends RefCounted
 ## windup 出手前摆    pause 打完隔多久再打    reach 够多远    foe 打丧尸时重几倍    crystal 掉晶体的机会，种类见 Hero
 const KINDS: Dictionary[String, Dictionary] = {
 	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 420.0, "speed": 3.0, "damage": 22.0, "windup": 0.5, "pause": 1.6, "reach": 1.35,
-		"bite": 0.0, "push": 0.6, "scale": 1.0, "car": 0.5, "foe": 2.2, "crystal": {"white": 0.8, "blue": 0.2}},
+		"bite": 0.0, "push": 0.6, "scale": 1.12, "car": 0.5, "foe": 2.2, "crystal": {"white": 0.8, "blue": 0.2}},
 	"raider_bow": {"name": "弩手", "look": "raider_bow", "health": 240.0, "speed": 2.6, "damage": 18.0, "windup": 0.9, "pause": 3.0, "reach": 26.0,
-		"bite": 0.0, "push": 0.9, "scale": 1.0, "car": 0.3, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
+		"bite": 0.0, "push": 0.9, "scale": 1.10, "car": 0.3, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
 	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 2200.0, "speed": 2.8, "damage": 34.0, "windup": 0.7, "pause": 2.0, "reach": 1.6,
-		"bite": 0.0, "push": 0.25, "scale": 1.12, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}},
+		"bite": 0.0, "push": 0.25, "scale": 1.36, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}},
 }
 
 ## 谁站哪儿：[种类, 站位名, 第几个]。站位见 RaiderCamps。
