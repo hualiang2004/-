@@ -537,7 +537,7 @@ func _show_weapon(index: int) -> void:
 	var weapon := state.weapons[index]
 	GearCard.show_weapon(card, weapon, state.own_weapon())
 	var price := weapon.upgrade_cost()
-	GearCard.show_price(card, state, price, weapon.level)
+	GearCard.show_price(card, state, price, weapon.level, weapon.upgrade_materials())
 	if index != state.equipped or state.tool != "":
 		_add_action("拿在手上", TouchButton.Look.PRIMARY, func() -> void:
 			if not state.take_up(index):

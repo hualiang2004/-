@@ -769,6 +769,33 @@ func _test_level_from_old_save() -> void:
 
 
 ## 人物等级教会武器和防具；穿上真的少受伤，脱掉就没了。
+## 越往后学的武器一秒打得越多；前期的一次只打得到一个，得打好几下。
+func _test_weapon_ladder(state: GameState) -> void:
+	var walker: float = Foes.ALL["walker"]["health"]
+	for id: String in ["club", "spear"]:
+		var made := Gear.sample(id)
+		_check(ceili(walker / made.melee_damage()) >= 6 and made.targets() == 1, "%s打死一只游荡者要 %d 下" % [made.title(), ceili(walker / made.melee_damage())])
+	var best := {}
+	for id: String in Gear.WEAPONS:
+		var made := Gear.sample(id)
+		var level := Gear.level_of(id)
+		var worth := made.gun_dps() if made.is_gun() else made.melee_damage() / made.swing_seconds()
+		best[level] = maxf(best.get(level, 0.0), worth)
+	var before := 0.0
+	for level in range(1, Hero.LEVELS.size() + 1):
+		if best.has(level) and level != 6 and level != 8:
+			_check(best[level] > before, "%d 级学会的比以前的强：每秒 %.0f" % [level, best[level]])
+			before = best[level]
+	var held := Gear.sample("axe")
+	var plain := held.melee_damage()
+	held.level = Weapon.MAX_LEVEL
+	_check(is_equal_approx(held.melee_damage(), plain * 1.5) and held.upgrade_cost().is_empty(), "强化五级到顶，多一半伤害")
+	var old := Weapon.new()
+	old.load_data({"ids": ["pipe", "engine"], "style": "hammer", "quality": 3, "perks": ["leech"], "level": 9})
+	_check(old.level == 9 and old.quality == 3 and old.has_perk("leech") and old.melee_damage() > 100.0, "以前合成的好武器还是好武器：%.0f" % old.melee_damage())
+	_check(state.build.durability() == 180 and Foes.ALL["walker"]["car"] < 0.5 and not Foes.ALL["brute"].has("car"), "小个子啃不动车，大个子才拆得动")
+
+
 func _test_gear() -> void:
 	var state := _settled()
 	_check(state.hero_level() == 1 and Gear.learns(1).has("spear") and not Gear.is_known(state, "machete"), "一级会做短棍和长矛")
@@ -778,6 +805,7 @@ func _test_gear() -> void:
 			var card := Gear.card(state, id)
 			_check(card["name"] != "" and card["stats"].size() >= 2 and not card["cost"].is_empty() and card["cost"].keys().all(func(item: String) -> bool: return Catalog.MATERIALS.has(item) or Components.ALL.has(item)), "说明齐全 " + id)
 	_check(Gear.WEAPONS.size() == Weapon.KINDS.size() - 1, "每种武器都有固定做法")
+	_test_weapon_ladder(state)
 	state.kills = 90
 	_check(state.hero_level() == 3 and state.hero_progress().x == 360 - Hero.LEVELS[2], "打丧尸能升级")
 	_check(Gear.problem(state, "axe") == "人物 5 级学会" and Gear.problem(state, "machete").begins_with("还缺"), "没学会、缺材料都说得清楚")
@@ -913,8 +941,8 @@ func _test_weapons() -> void:
 	var heavy := _weapon(["pipe", "engine"])
 	_check(heavy.melee_damage() > plain.melee_damage() * 2.0 and heavy.swing_seconds() > plain.swing_seconds(), "装上发动机更狠也更慢")
 	_check(not plain.is_gun() and not _weapon(["receiver"]).is_gun(), "光有管子或者光有机匣不是枪")
-	_check(_weapon(["receiver", "pipe", "exhaust"]).gun_dps() > _weapon(["receiver", "pipe"]).gun_dps() * 1.5 \
-		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "多接一根管子多打一倍")
+	_check(is_equal_approx(_weapon(["receiver", "pipe", "exhaust"]).gun_dps(), 40.0) and is_equal_approx(_weapon(["receiver", "pipe"]).gun_dps(), 40.0) \
+		and _weapon(["receiver", "pipe", "exhaust"]).title() == "双管霰弹枪", "枪的伤害写死，多接管子不加")
 	var both := _weapon(["pipe", "saw_blade", "engine"])
 	_check(both.kind() == "chainsaw" and both.options().size() >= 3, "同一堆部件能换样子：%s" % [both.options()])
 	both.style = "axe" if both.kind() != "axe" else "hammer"
@@ -972,8 +1000,9 @@ func _test_synthesis() -> void:
 	while state.weapons[0].level < Weapon.MAX_LEVEL:
 		for tier in Hero.TIERS:
 			state.hero.crystals[tier] = 9
+		_fill(state.build)
 		state.strengthen(0)
-	_check(state.weapons[0].melee_damage() >= damage * 2.0 and state.strengthen_problem(0) == "已经强化到顶", "强化到顶伤害翻倍")
+	_check(state.weapons[0].melee_damage() >= damage * 1.49 and state.strengthen_problem(0) == "已经强化到顶", "强化到顶伤害多一半")
 
 
 func _weapon(ids: Array) -> Weapon:

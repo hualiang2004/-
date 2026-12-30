@@ -20,7 +20,7 @@ const STATS: Dictionary[String, Dictionary] = {
 	"aim": {"name": "枪法", "note": "枪的伤害 +%d%%", "step": 0.08},
 	"speed": {"name": "敏捷", "note": "跑得快、出手快 +%d%%", "step": 0.03},
 	"will": {"name": "抵抗", "note": "被咬后的感染 -%d%%", "step": 0.07},
-	"luck": {"name": "运气", "note": "晶体更多、强化时更容易升品质 +%d%%", "step": 0.06},
+	"luck": {"name": "运气", "note": "打丧尸掉的晶体更多 +%d%%", "step": 0.06},
 }
 const MAX_LEVEL := 10
 

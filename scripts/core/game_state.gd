@@ -59,7 +59,7 @@ const RECIPES: Dictionary[String, Dictionary] = {
 	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
 		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
 	"fuel": {"name": "土制燃油 ×10", "note": "车跑一公里用 9 份", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
-	"repair": {"name": "修车", "note": "车体耐久 +40，每片护栏也补 80", "gives": 40, "cost": {"scrap": 6}},
+	"repair": {"name": "修车", "note": "车体耐久 +80，每片护栏也补 80", "gives": 80, "cost": {"scrap": 10}},
 }
 
 var build := CarBuild.new()
@@ -102,7 +102,7 @@ var food := 80.0
 var infection := 0.0
 var is_zombie := false
 var fuel := 15.0
-var car_health := 60.0
+var car_health := 120.0
 var supplies: Dictionary[String, int] = {"food": 2, "medkit": 1, "serum": 0, "ammo": 0}
 ## 车外营地展开着。
 var camp_out := false
@@ -308,15 +308,16 @@ func strengthen_problem(index: int) -> String:
 	if price.is_empty():
 		return "已经强化到顶"
 	var short: int = price[1] - hero.crystals[price[0]]
-	return "" if short <= 0 else "还缺%s %d 颗，打丧尸会掉" % [Hero.CRYSTALS[price[0]]["name"], short]
+	return build.cost_problem(weapons[index].upgrade_materials()) if short <= 0 else "还缺%s %d 颗，打丧尸会掉" % [Hero.CRYSTALS[price[0]]["name"], short]
 
 
-## 用晶体强化一把武器，有机会连品质一起升。返回品质升了没有。
+## 用晶体和材料强化一把武器，每级固定多一成。返回品质升了没有。
 func strengthen(index: int) -> bool:
 	if strengthen_problem(index) != "":
 		return false
 	var price := weapons[index].upgrade_cost()
 	hero.crystals[price[0]] -= price[1]
+	build.pay(weapons[index].upgrade_materials())
 	return weapons[index].upgrade(forge_luck(), _random)
 
 
@@ -429,7 +430,7 @@ func max_health() -> float:
 
 
 func melee_damage() -> float:
-	return (74.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
+	return (36.0 if is_zombie else weapon().melee_damage()) * (1.0 + hero.bonus("power"))
 
 
 ## 枪的伤害倍数，车顶的炮台不算人的枪法。
@@ -914,8 +915,8 @@ func finish_night(in_car := true) -> Array[String]:
 		fence.clear()
 		lines.append("趁天亮把护栏修好了")
 	if flags.has("can_joined"):
-		car_health = minf(build.durability(), car_health + 60.0)
-		lines.append("阿灿修了车，耐久 +60")
+		car_health = minf(build.durability(), car_health + 100.0)
+		lines.append("阿灿修了车，耐久 +100")
 	return lines
 
 
@@ -1196,6 +1197,8 @@ static func from_dict(data: Dictionary) -> GameState:
 		state._move_to_new_map()
 	state.quick.load_dict(state, data.get("quick"))
 	if not data.has("pace"):
+		# 那时的车没这么结实，伤了几成还是几成。
+		state.car_health = minf(state.car_health * 1.65, state.build.durability())
 		# 升级改慢以前的存档：按原来的算几级就还是几级。
 		var had := Hero.OLD_LEVELS.filter(func(needed: int) -> bool: return state.hero_xp() >= needed).size()
 		state.extra_xp += maxi(0, Hero.LEVELS[had - 1] - state.hero_xp())

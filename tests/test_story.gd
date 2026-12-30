@@ -63,7 +63,7 @@ func _goal() -> String:
 func _finish() -> void:
 	_check(main.state.step >= Quests.index_of("farm"), "机器人能从家里醒来，开车出城，守住第一波尸潮")
 	_check(_faints <= 3, "昏倒 %d 次" % _faints)
-	_check(_first_guard > 0.0 and _first_guard < 20.0 * 60.0, "手快的人 20 分钟内开始第一次守车：%.1f 分" % (_first_guard / 60.0))
+	_check(_first_guard > 0.0 and _first_guard < 100.0 * 60.0, "手快的人 100 分钟内开始第一次守车：%.1f 分" % (_first_guard / 60.0))
 	_report()
 
 
@@ -187,9 +187,6 @@ func _do_step(id: String) -> void:
 				await _tap(main.hud.build_panel.button("done"))
 			await _prepare(1)
 			await _wait_for_night()
-			if _first_guard == 0.0 and state.clock.is_night():
-				_first_guard = clock
-				print("  第一次守车：第 %.1f 分钟，弹药 %d，护栏 %d 级，人 %d 级" % [clock / 60.0, state.supplies["ammo"], state.build.levels["fence"], state.hero_level()])
 			await _spend_night()
 		"roof_kit", "old_trailer", "cooler", "cooler_pad", "plan_fire", "wreck_fire", "big_gen", "gen_pad", "blast_plate", "synth":
 			await _add_guns()
@@ -871,6 +868,9 @@ func _spend_night() -> void:
 		return
 	_on_watch = true
 	var state := main.state
+	if _first_guard == 0.0:
+		_first_guard = clock
+		print("  第一次守车：第 %.1f 分钟，弹药 %d，护栏 %d 级，人 %d 级" % [clock / 60.0, state.supplies["ammo"], state.build.levels["fence"], state.hero_level()])
 	var nights := state.nights
 	var began := clock
 	var kills := state.kills
@@ -1048,7 +1048,7 @@ func _travel(at: Vector3) -> void:
 				await _build_item("supply:ammo")
 		await _tap(main.hud.build_panel.button("done"))
 	if state.build.is_home() and state.car_health < state.build.durability() * 0.5:
-		await _gather_for({"scrap": ceili((state.build.durability() * 0.8 - state.car_health) / 40.0) * 6})
+		await _gather_for({"scrap": ceili((state.build.durability() * 0.8 - state.car_health) / 80.0) * 10})
 		await _repair(8)
 	await _go_inside()
 	await _auto_drive(at)

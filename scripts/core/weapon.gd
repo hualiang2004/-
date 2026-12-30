@@ -2,7 +2,7 @@ class_name Weapon
 extends RefCounted
 ## 部件扔进炉子合成的武器。变成哪一种、什么品质、带什么词条，全是随机的（见 roll）：
 ## 能变成哪些种类由 options() 按部件判断，外形在 WeaponModels 里。
-## 伤害这些数值由部件、种类、品质、词条和强化等级推算，不单独保存。
+## 一下打多重每种武器写死一个数（KINDS 的 hit 和 dps），再乘品质和强化；放进去的部件只管外形、快慢和带电带火。
 
 ## 把部件随机合成武器的玩法开没开。花凉 2026-12-30 说先去掉，代码都留着，改成 true 就回来。
 ## 关着的时候武器只照固定配方做，见 Gear；以前合成的照样能用。
@@ -30,7 +30,9 @@ const PERKS: Dictionary[String, Dictionary] = {
 	"pierce": {"name": "破甲", "note": "无视护甲"},
 	"seeker": {"name": "寻晶", "note": "掉晶体的机会多一半"},
 }
-const MAX_LEVEL := 10
+## 最多强化几级。以前的存档里有强化到 10 级的，照样算数。
+const MAX_LEVEL := 5
+const _OLD_MAX_LEVEL := 10
 ## 出手放慢以后，每一下相应打得更重，一秒打掉的血和原来差不多。
 const HEFT := 1.75
 ## 挥一下最快、最慢要几秒，含起手和收招。
@@ -43,32 +45,30 @@ const HANDLES: Array[String] = ["pipe", "plank", "table_leg", "mop", "sign_pole"
 ## 尖的，配长杆是长矛。
 const _TIPS: Array[String] = ["knife", "glass_shard"]
 
-## 每一种武器的特点。power 伤害倍数    pace 出手时间倍数    reach 够到几米
+## 每一种武器的特点。hit 一下打多少血    dps 枪全打中时每秒多少    pace 出手时间倍数    reach 够到几米
 ## targets 一下最多打几个    shock、stun 自带的效果
 const KINDS: Dictionary[String, Dictionary] = {
-	"fists": {"name": "拳头", "power": 1.0, "pace": 1.0, "reach": 1.6, "note": "赤手空拳"},
-	"club": {"name": "短棍", "power": 1.1, "pace": 0.9, "reach": 1.9, "note": "顺手"},
-	"staff": {"name": "长棍", "power": 1.1, "pace": 0.9, "reach": 2.5, "targets": 4, "note": "够得远，一扫一片"},
-	"machete": {"name": "砍刀", "power": 1.2, "pace": 0.75, "reach": 1.9, "note": "出手快"},
-	"axe": {"name": "战斧", "power": 1.35, "pace": 1.0, "reach": 2.1, "note": "砍得狠"},
-	"hammer": {"name": "战锤", "power": 1.3, "pace": 1.1, "reach": 2.1, "stun": 0.4, "note": "能砸晕"},
-	"mace": {"name": "狼牙棒", "power": 1.4, "pace": 1.0, "reach": 2.0, "note": "又重又扎"},
-	"spear": {"name": "长矛", "power": 1.15, "pace": 0.85, "reach": 2.8, "note": "离得远也能捅到"},
-	"scythe": {"name": "大镰刀", "power": 1.2, "pace": 1.1, "reach": 2.5, "targets": 6, "note": "一下割倒一片"},
-	"greatsword": {"name": "巨剑", "power": 1.35, "pace": 1.2, "reach": 2.6, "targets": 5, "note": "大范围横扫"},
-	"chainsaw": {"name": "链锯", "power": 0.9, "pace": 0.55, "reach": 1.9, "note": "不停地锯"},
-	"baton": {"name": "电棍", "power": 1.1, "pace": 0.8, "reach": 1.9, "shock": 5.0, "note": "一碰就麻"},
-	"gauntlet": {"name": "拳套", "power": 1.15, "pace": 0.6, "reach": 1.7, "stun": 0.3, "note": "连打带晕"},
-	"pistol": {"name": "手枪", "power": 0.7, "pace": 0.9, "reach": 1.8, "note": "轻便"},
-	"smg": {"name": "冲锋枪", "power": 0.7, "pace": 0.9, "reach": 1.8, "note": "几根管子一起打"},
-	"gatling": {"name": "加特林", "power": 0.8, "pace": 1.2, "reach": 1.9, "note": "火力最猛，也最费弹药"},
-	"rifle": {"name": "狙击枪", "power": 0.8, "pace": 1.0, "reach": 2.0, "note": "打得最远"},
-	"shotgun": {"name": "霰弹枪", "power": 0.9, "pace": 1.0, "reach": 2.0, "note": "近处一喷一片"},
-	"flamer": {"name": "喷火器", "power": 0.8, "pace": 1.1, "reach": 1.9, "note": "烧成一片"},
-	"arc": {"name": "电弧枪", "power": 0.8, "pace": 1.0, "reach": 1.9, "note": "电一个，麻一串"},
+	"fists": {"name": "拳头", "hit": 8.0, "targets": 1, "pace": 1.0, "reach": 1.6, "note": "赤手空拳"},
+	"club": {"name": "短棍", "hit": 12.0, "targets": 1, "pace": 0.9, "reach": 1.9, "note": "顺手"},
+	"staff": {"name": "长棍", "hit": 14.0, "targets": 3, "pace": 0.9, "reach": 2.5, "note": "够得远，一扫一片"},
+	"machete": {"name": "砍刀", "hit": 20.0, "targets": 1, "pace": 0.75, "reach": 1.9, "note": "出手快"},
+	"axe": {"name": "战斧", "hit": 34.0, "targets": 2, "pace": 1.0, "reach": 2.1, "note": "砍得狠"},
+	"hammer": {"name": "战锤", "hit": 38.0, "targets": 2, "pace": 1.1, "reach": 2.1, "stun": 0.4, "note": "能砸晕"},
+	"mace": {"name": "狼牙棒", "hit": 44.0, "targets": 2, "pace": 1.0, "reach": 2.0, "note": "又重又扎"},
+	"spear": {"name": "长矛", "hit": 18.0, "targets": 1, "pace": 0.85, "reach": 2.8, "note": "离得远也能捅到"},
+	"scythe": {"name": "大镰刀", "hit": 52.0, "targets": 4, "pace": 1.1, "reach": 2.5, "note": "一下割倒一片"},
+	"greatsword": {"name": "巨剑", "hit": 85.0, "targets": 5, "pace": 1.2, "reach": 2.6, "note": "大范围横扫"},
+	"chainsaw": {"name": "链锯", "hit": 45.0, "targets": 2, "pace": 0.55, "reach": 1.9, "note": "不停地锯"},
+	"baton": {"name": "电棍", "hit": 44.0, "targets": 2, "pace": 0.8, "reach": 1.9, "shock": 5.0, "note": "一碰就麻"},
+	"gauntlet": {"name": "拳套", "hit": 20.0, "targets": 1, "pace": 0.6, "reach": 1.7, "stun": 0.3, "note": "连打带晕"},
+	"pistol": {"name": "手枪", "hit": 10.0, "targets": 1, "dps": 20.0, "pace": 0.9, "reach": 1.8, "note": "轻便"},
+	"smg": {"name": "冲锋枪", "hit": 12.0, "targets": 1, "dps": 45.0, "pace": 0.9, "reach": 1.8, "note": "几根管子一起打"},
+	"gatling": {"name": "加特林", "hit": 16.0, "targets": 1, "dps": 80.0, "pace": 1.2, "reach": 1.9, "note": "火力最猛，也最费弹药"},
+	"rifle": {"name": "狙击枪", "hit": 14.0, "targets": 1, "dps": 45.0, "pace": 1.0, "reach": 2.0, "note": "打得最远"},
+	"shotgun": {"name": "霰弹枪", "hit": 14.0, "targets": 1, "dps": 40.0, "pace": 1.0, "reach": 2.0, "note": "近处一喷一片"},
+	"flamer": {"name": "喷火器", "hit": 12.0, "targets": 1, "dps": 35.0, "pace": 1.1, "reach": 1.9, "note": "烧成一片"},
+	"arc": {"name": "电弧枪", "hit": 14.0, "targets": 1, "dps": 40.0, "pace": 1.0, "reach": 1.9, "note": "电一个，麻一串"},
 }
-
-const _NEXT_SHARE := 0.75
 
 
 ## 一根能开火的枪管。
@@ -184,10 +184,17 @@ func upgrade_cost() -> Array:
 	return [Hero.TIERS[mini(level / 3, 3)], 2 + level % 3 * 2]
 
 
-## 强化一级，运气好时品质也跟着升。返回品质升了没有。
+## 晶体以外还要的材料：前几级要废铁，后几级要钢材。
+func upgrade_materials() -> Dictionary:
+	if level >= MAX_LEVEL:
+		return {}
+	return {"scrap": 15 * (level + 1)} if level < 3 else {"steel": 8 * (level - 2)}
+
+
+## 强化一级。开着合成的时候，运气好品质也跟着升。返回品质升了没有。
 func upgrade(luck: float, random: RandomNumberGenerator) -> bool:
 	level += 1
-	if quality >= QUALITIES.size() - 1 or random.randf() > (0.30 - quality * 0.05) * (1.0 + luck):
+	if not forging or quality >= QUALITIES.size() - 1 or random.randf() > (0.30 - quality * 0.05) * (1.0 + luck):
 		return false
 	quality += 1
 	_roll_perks(random)
@@ -299,19 +306,9 @@ func reach() -> float:
 	return info()["reach"] + (0.5 if has_perk("long") else 0.0)
 
 
-## 最狠的一件算全额，后面每件依次打折，堆得多有用但不会无限变强。
+## 一下打掉多少血。
 func melee_damage() -> float:
-	var hits: Array[float] = []
-	for id in ids:
-		hits.append(Components.ALL[id]["damage"] + Components.ALL[id].get("sharp", 0))
-	hits.sort()
-	hits.reverse()
-	var total := 8.0
-	var share := 1.0
-	for hit in hits:
-		total += hit * share
-		share *= _NEXT_SHARE
-	return total * info()["power"] * power() * HEFT
+	return info()["hit"] * power()
 
 
 ## 挥一次要多少秒。越重越慢，弹簧能加快。
@@ -323,9 +320,9 @@ func _pace() -> float:
 	return 0.8 if has_perk("quick") else 1.0
 
 
-## 一下最多打几个。没合成过的单件只打得到一个，被围住就得靠合成的武器和炮台。
+## 一下最多打几个。前期的武器只打得到一个，被围住就得靠炮台。
 func targets() -> int:
-	return info().get("targets", 3) if ids.size() > 1 else 1
+	return info()["targets"]
 
 
 func shock() -> float:
@@ -406,13 +403,18 @@ func fire_range() -> float:
 	return longest + sum("range") + (8.0 if kind() == "rifle" else 0.0) + (4.0 if has_perk("long") else 0.0)
 
 
-## 全部打中时每秒的伤害，用来给玩家比较。
+## 全部打中时每秒的伤害。
 func gun_dps() -> float:
-	var total := 0.0
+	return info()["dps"] * power() / _pace() if is_gun() else 0.0
+
+
+## 每颗子弹的伤害乘多少，才正好是这种枪写死的每秒伤害。多接管子只是多打几发，不会更疼。
+func shot_scale() -> float:
+	var raw := 0.0
 	for muzzle in muzzles():
 		var core := Components.CORES[muzzle.core]
-		total += core["damage"] * core["shots"]
-	return total * power() / fire_seconds() if total > 0.0 else 0.0
+		raw += core["damage"] * core["shots"]
+	return info()["dps"] * fire_seconds() / _pace() / raw if raw > 0.0 else 0.0
 
 
 # ---- 名字和说明 ----
@@ -526,7 +528,7 @@ func load_data(data: Variant) -> Array[String]:
 	if data is Dictionary:
 		style = str(data.get("style", ""))
 		quality = clampi(int(data.get("quality", 0)), 0, QUALITIES.size() - 1)
-		level = clampi(int(data.get("level", 0)), 0, MAX_LEVEL)
+		level = clampi(int(data.get("level", 0)), 0, _OLD_MAX_LEVEL)
 		perks.clear()
 		for perk: Variant in data.get("perks") if data.get("perks") is Array else []:
 			if PERKS.has(str(perk)) and not str(perk) in perks and perks.size() < QUALITIES[quality]["perks"]:

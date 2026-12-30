@@ -95,11 +95,11 @@ static func _show_owned(card: InfoCard, state: GameState, id: String, done: Call
 
 
 ## 强化一次要什么晶体，武器和防具一个样子。price 是空的就是到顶了，level 是现在强化了几次。
-static func show_price(card: InfoCard, state: GameState, price: Array, level: int) -> void:
+static func show_price(card: InfoCard, state: GameState, price: Array, level: int, materials := {}) -> void:
 	if price.is_empty():
 		card.show_foot("已经强化到顶")
 	else:
-		card.show_needs("强化到 +%d 要用" % (level + 1), [[Icons.icon("crystal:" + price[0]), Hero.CRYSTALS[price[0]]["name"], state.hero.crystals[price[0]], price[1]]])
+		card.show_needs("强化到 +%d 要用" % (level + 1), [[Icons.icon("crystal:" + price[0]), Hero.CRYSTALS[price[0]]["name"], state.hero.crystals[price[0]], price[1]]] + _needs(state, materials))
 
 
 static func _needs(state: GameState, cost: Dictionary) -> Array:

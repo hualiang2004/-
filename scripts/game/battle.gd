@@ -517,7 +517,7 @@ func car_bitten(foe: Zombie, amount: float) -> void:
 	var thorns := state.build.thorns()
 	if thorns > 0.0:
 		damage(foe, thorns, foe.position - car.nearest_point(foe.position))
-	hurt_car(amount, foe.kind)
+	hurt_car(amount * Foes.info(foe.kind).get("car", 1.0), foe.kind)
 
 
 ## 吐酸者的酸液慢慢飞过来，落点固定，走开就躲得掉。
@@ -735,7 +735,7 @@ func _elements(foe: Zombie, weapon: Weapon) -> void:
 
 ## 每根枪管各打一次。mine 是玩家自己开枪。hand 是武器所在的节点，枪口位置跟着它走。
 func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, power: float, mine := false) -> void:
-	power *= weapon.power()
+	power *= weapon.power() * weapon.shot_scale()
 	shooting = mine
 	for muzzle in weapon.muzzles():
 		var core := Components.CORES[muzzle.core]

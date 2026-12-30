@@ -24,7 +24,7 @@ const MATERIALS: Dictionary[String, String] = {
 
 ## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
 ## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
-const CAR_PRICES: Array[int] = [1, 6, 6, 6, 6, 6, 6]
+const CAR_PRICES: Array[int] = [1, 5, 6, 6, 6, 6, 6]
 ## 车上的炮台、营地、改造、家具，看要几级车；要先点亮解锁树的机器另算。防御涨得少，免得守不住夜。
 const FIT_PRICES: Array[int] = [2, 2, 2, 3, 4, 4, 4]
 const MACHINE_PRICE := 3
@@ -35,7 +35,7 @@ const CELL := 0.5
 const BASE_STORAGE := 300
 ## 只有骨架的车：装得下多少垃圾、多结实、多快。
 const FRAME_TRUNK := 30
-const FRAME_DURABILITY := 60
+const FRAME_DURABILITY := 120
 const FRAME_SPEED := 9.0
 const TOP_SPEED := 12.0
 
@@ -44,17 +44,17 @@ const TOP_SPEED := 12.0
 ## cost、comps 升到这一级要什么    flags 还要哪些大件或者图纸，见 FINDS
 static var CAR_LEVELS: Array[Dictionary] = _priced_levels([
 	{"name": "骨架车", "note": "能开，坐上去四面透风", "body": "taxi", "rows": 5, "storeys": 1, "durability": FRAME_DURABILITY, "guns": 0, "cost": {}},
-	{"name": "铁皮小屋", "note": "给骨架装上墙和门，能进去、能住人、能布置", "body": "taxi", "rows": 5, "storeys": 1, "durability": 100, "guns": 2,
+	{"name": "铁皮小屋", "note": "给骨架装上墙和门，能进去、能住人、能布置", "body": "taxi", "rows": 5, "storeys": 1, "durability": 180, "guns": 2,
 		"cost": {"scrap": 44, "wood": 40, "glass": 8, "cloth": 10}},
-	{"name": "加固小屋", "note": "车厢加长 1 米，墙里垫上钢筋", "body": "taxi", "rows": 7, "storeys": 1, "durability": 150, "soak": 0.10, "guns": 2,
+	{"name": "加固小屋", "note": "车厢加长 1 米，墙里垫上钢筋", "body": "taxi", "rows": 7, "storeys": 1, "durability": 260, "soak": 0.10, "guns": 2,
 		"cost": {"steel": 8, "parts": 8, "scrap": 40, "wood": 20}},
-	{"name": "面包车", "note": "两米宽，家具能摆两排，多一个炮位", "body": "van", "rows": 8, "storeys": 1, "durability": 200, "soak": 0.18, "guns": 3,
+	{"name": "面包车", "note": "两米宽，家具能摆两排，多一个炮位", "body": "van", "rows": 8, "storeys": 1, "durability": 340, "soak": 0.18, "guns": 3,
 		"cost": {"scrap": 60, "plastic": 26, "glass": 14, "electronics": 6}, "comps": {"tire": 2, "engine": 1}, "flags": ["plan_van"]},
-	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 250, "soak": 0.26, "guns": 3,
+	{"name": "双层面包车", "note": "车顶上再盖一层，有梯子上下", "body": "van", "rows": 10, "storeys": 2, "durability": 420, "soak": 0.26, "guns": 3,
 		"cost": {"wood": 60, "scrap": 30, "glass": 16, "cloth": 20}, "flags": ["roof_kit"]},
-	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 380, "soak": 0.34, "guns": 4,
+	{"name": "消防车", "note": "又宽又结实，四个炮位，拉得动最重的东西", "body": "fire", "rows": 10, "storeys": 2, "durability": 600, "soak": 0.34, "guns": 4,
 		"cost": {"scrap": 40, "plastic": 40, "glass": 30, "parts": 12, "electronics": 20}, "flags": ["plan_fire", "wreck_fire"]},
-	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 430, "soak": 0.42, "guns": 5,
+	{"name": "移动堡垒", "note": "三层小楼，外面包着防爆钢板", "body": "fire", "rows": 12, "storeys": 3, "durability": 700, "soak": 0.42, "guns": 5,
 		"cost": {"wood": 80, "scrap": 40, "glass": 30, "cloth": 30, "electronics": 26}, "flags": ["blast_plate"]},
 ])
 
@@ -109,7 +109,7 @@ static var TRACKS: Dictionary[String, Dictionary] = _priced_tracks({
 		{"name": "生活车厢", "note": "换成能住人的车厢，里面 2×3 米，车顶多 1 个炮位", "where": "绿谷农场有一节旧房车车厢", "wagons": ["cabin"], "cost": {}},
 		{"name": "第二节车厢", "note": "再挂一节，又多 2×3 米", "project": true, "wagons": ["cabin", "cabin"],
 			"cost": {"wood": 80, "scrap": 80, "plastic": 40, "steel": 10}, "comps": {"tire": 4}, "car": 6},
-		{"name": "钢板车厢", "note": "两节都包上钢板，整车耐久 +50", "project": true, "wagons": ["cabin", "cabin"], "durability": 50,
+		{"name": "钢板车厢", "note": "两节都包上钢板，整车耐久 +90", "project": true, "wagons": ["cabin", "cabin"], "durability": 90,
 			"cost": {"steel": 30, "parts": 20}, "car": 7},
 	]},
 	"battery": {"name": "电瓶组", "levels": [
@@ -118,9 +118,9 @@ static var TRACKS: Dictionary[String, Dictionary] = _priced_tracks({
 		{"note": "供电 +2", "power": 2, "cost": {"parts": 15, "electronics": 28}, "tech": "solar"},
 	]},
 	"armor": {"name": "装甲", "levels": [
-		{"note": "焊上铁皮，耐久 +50", "durability": 50, "cost": {"scrap": 24}},
-		{"note": "换成钢板，耐久 +50", "durability": 50, "cost": {"scrap": 24, "steel": 10}, "tech": "furnace"},
-		{"note": "加装尖刺护甲，耐久 +50", "durability": 50, "cost": {"scrap": 30, "steel": 22}, "tech": "power"},
+		{"note": "焊上铁皮，耐久 +90", "durability": 90, "cost": {"scrap": 24}},
+		{"note": "换成钢板，耐久 +90", "durability": 90, "cost": {"scrap": 24, "steel": 10}, "tech": "furnace"},
+		{"note": "加装尖刺护甲，耐久 +90", "durability": 90, "cost": {"scrap": 30, "steel": 22}, "tech": "power"},
 	]},
 	"engine": {"name": "发动机", "levels": [
 		{"note": "开得快一截", "speed": 1.5, "cost": {"scrap": 9, "parts": 9}, "car": 4},
