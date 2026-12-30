@@ -23,6 +23,7 @@ const GEMS: Dictionary[String, Color] = {
 const PLANS: Dictionary[String, Array] = {
 	"riot_maul": ["hammer", "pipe", "sheet"], "fang_gloves": ["boxing", "nails", "nails"],
 	"oil_thrower": ["burner", "pipe", "gas_can"], "zero_arc": ["coil", "pipe", "pipe"],
+	"toll_bow": ["nailer", "pipe", "sheet"],
 }
 
 
@@ -111,6 +112,9 @@ static func weapon_parts(plan: String, weapon: Weapon) -> Array:
 			return _oil_thrower(weapon)
 		"zero_arc":
 			return _zero_arc(weapon)
+		"toll_bow":
+			# 就是弩手手里那把。
+			return [Sculpts.part("raid_crossbow")]
 	return []
 
 

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -214,8 +214,24 @@ func _raid_home() -> void:
 		main.state.flags["toll_down%d" % i] = true
 	Raiders.clear(main.state, "toll")
 	main.hold.move_in()
-	main.player.teleport(Vector3(356, 0.05, -10), 80.0, -8.0)
+	var way := RaiderCamps.points("toll", "resident")[1]
+	_look_at(way * Vector3(1.0, 0.05, 3.2), way.origin)
 	await _game._seconds(2.0)
+
+
+func _raid_cage() -> void:
+	await _raid(Vector3(330, 0.05, 160))
+	var cage := RaiderCamps.points("toll", "cage")[0]
+	var main: Node = _game.main
+	for i in Raiders.CREWS["toll"].size():
+		main.state.flags["toll_down%d" % i] = true
+	_look_at(cage * Vector3(0.6, 0.05, 4.6), cage.origin)
+	await _game._seconds(1.0)
+
+
+func _look_at(from: Vector3, to: Vector3) -> void:
+	var way := to - from
+	_game.main.player.teleport(from, rad_to_deg(atan2(-way.x, -way.z)), -6.0)
 
 
 func _workshop() -> void:

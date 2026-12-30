@@ -47,6 +47,7 @@ var _asked := false
 var _order_left := 0.0
 var _far_for := 0.0
 var _folk: Array[ActorModel] = []
+var _folk_stage := ""
 var _was := Vector3.INF
 
 
@@ -59,9 +60,7 @@ func _forget() -> void:
 	for bolt in _bolts:
 		bolt.model.queue_free()
 	_bolts.clear()
-	for one in _folk:
-		one.queue_free()
-	_folk.clear()
+	_drop_folk()
 
 
 # ---- 地方 ----
@@ -125,8 +124,10 @@ func tick(delta: float) -> void:
 	_run_bolts(delta)
 	_run_fuses(delta)
 	var far := _here().distance_to(center())
+	_show_folk(far, delta)
 	if is_cleared():
-		_run_home(far, delta)
+		if not is_home() and far > Raiders.MOVE_IN:
+			move_in()
 		return
 	men = men.filter(func(man: Raider) -> bool: return is_instance_valid(man) and man.alive and man in battle.foes)
 	if far > _LEAVE:
@@ -520,29 +521,44 @@ func blow(id: int) -> void:
 
 # ---- 住上人以后 ----
 
-func _run_home(far: float, delta: float) -> void:
-	if not is_home():
-		if far > Raiders.MOVE_IN:
-			move_in()
-		return
+## 清掉以前笼子里关着两个；开了笼子他们先站在门外，等人走远了三个人一起住进来。
+func _show_folk(far: float, delta: float) -> void:
 	if far > _LEAVE or not world.is_loaded(WorldMap.index_at(center())):
-		for one in _folk:
-			one.queue_free()
-		_folk.clear()
+		_drop_folk()
 		return
-	if _folk.is_empty():
-		var looks: Array[String] = ["can", "lin", "can"]
-		var spots := RaiderCamps.points(ID, "resident")
-		for i in spots.size():
-			var one := ActorModel.new(looks[i % looks.size()])
-			add_child(one)
-			one.position = spots[i].origin
-			one.position.y = world.height(one.position)
-			var way := spots[i].basis.z
-			one.rotation.y = atan2(-way.x, -way.z)
-			_folk.append(one)
+	var stage := "home" if is_home() else "free" if state.flags.has(ID + "_cage") else "caged"
+	if stage != _folk_stage:
+		_drop_folk()
+		_folk_stage = stage
+		if is_home():
+			var looks: Array[String] = ["folk_woman", "folk_boy", "folk_old"]
+			var spots := RaiderCamps.points(ID, "resident")
+			for i in spots.size():
+				var way := spots[i].basis.z
+				_put_folk(looks[i], spots[i].origin, atan2(-way.x, -way.z))
+		else:
+			var cage := RaiderCamps.points(ID, "cage")[0]
+			for side: float in [-1.0, 1.0]:
+				var at := Vector3(side * 0.75, 0, 2.4) if stage == "free" else Vector3(side * 0.7, 0.16, 0.3)
+				_put_folk("folk_old" if side < 0.0 else "folk_woman", cage * at, cage.basis.get_euler().y + PI)
 	for one in _folk:
 		one.animate(delta, 0.0)
+
+
+func _put_folk(look: String, at: Vector3, yaw: float) -> void:
+	var one := ActorModel.new(look)
+	add_child(one)
+	one.position = at
+	one.position.y += world.height(at)
+	one.rotation.y = yaw
+	_folk.append(one)
+
+
+func _drop_folk() -> void:
+	for one in _folk:
+		one.queue_free()
+	_folk.clear()
+	_folk_stage = ""
 
 
 func move_in() -> void:
@@ -553,7 +569,7 @@ func move_in() -> void:
 
 ## 跟前能不能和据点的人说话。
 func near_folk(at: Vector3) -> bool:
-	return _folk.any(func(one: ActorModel) -> bool: return one.position.distance_to(at) < 2.2)
+	return is_home() and _folk.any(func(one: ActorModel) -> bool: return one.position.distance_to(at) < 2.2)
 
 
 ## 笼子开没开，人在不在跟前。
