@@ -12,6 +12,8 @@ func run() -> void:
 	_test_hills()
 	_test_ground()
 	_test_mines()
+	_test_lumber()
+	_test_camps()
 	_test_interiors()
 
 
@@ -397,6 +399,64 @@ func _test_mines() -> void:
 			for foe in plan.foes:
 				_check(foe.position.distance_to(plan.mines[0]) > 14.0, "%s旁边没有丧尸" % name)
 	_check(total > 110 and counts.size() == 4, "全图 %d 片矿点：%s" % [total, counts])
+
+
+## 大山的伐木站：离首领远，从马路走得到他跟前，周围有树可砍，东西都站在平地上。
+func _test_lumber() -> void:
+	var plan := ZonePlan.new(WorldMap.index_of(Lumber.WHERE))
+	var man := plan.landmarks["logger"]
+	for boss in WorldMap.LAIRS:
+		_check(WorldMap.LAIRS[boss].distance_to(man) > 60.0, "伐木站离%s的地盘 %.0f 米" % [boss, WorldMap.LAIRS[boss].distance_to(man)])
+	_check(WorldMap.road_distance(man) < 16.0, "伐木站就在路边")
+	_check(plan.landmarks["logger_trunk"].distance_to(man) < 1.2, "树干压在他腿上")
+	var trees := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return Lands.TREES.has(spot.prop) and spot.prop != "bush" and spot.position.distance_to(man) < 40.0)
+	_check(trees.size() >= 8, "40 米内有 %d 棵树" % trees.size())
+	for corner: Vector3 in [Vector3(-11, 0, -6), Vector3(9.5, 0, -3), Vector3(11, 0, 6), Vector3(-11, 0, 6), Vector3.ZERO]:
+		_check(plan.height(plan.origin + Vector3(24, 0, -14) + corner) < 0.35, "伐木站的地是平的：%s %.2f" % [corner, plan.height(plan.origin + Vector3(24, 0, -14) + corner)])
+	for foe in plan.foes:
+		_check(foe.position.distance_to(man) > 14.0, "伐木站里没有丧尸")
+	var grid := _grid_of(plan)
+	var trunk := ZonePlan.big_area("logger_trunk", plan.landmarks["logger_trunk"])
+	for side: Vector3 in [Vector3(0, 0, 2.4), Vector3(0, 0, -1.6)]:
+		var path := grid.path(WorldMap.nearest_on_road(man, plan.index), man + side)
+		_check(not trunk.has_point(Vector2(man.x + side.x, man.z + side.z)) and not path.is_empty() and path[-1].distance_to(Vector2(man.x, man.z + side.z)) < 0.8, "从马路走得到大山%s面" % ("前" if side.z > 0.0 else "后"))
+
+
+## 掠夺者的营地：离首领远，每个站位都空着、互相走得通，两套摆设都一样；东边半条路一直空着，车过得去。
+func _test_camps() -> void:
+	for id in RaiderCamps.ALL:
+		var camp := RaiderCamps.ALL[id]
+		var plan := ZonePlan.new(WorldMap.index_of(camp["cell"]))
+		var middle := RaiderCamps.points(id, "boss")[0].origin
+		for boss in WorldMap.LAIRS:
+			_check(WorldMap.LAIRS[boss].distance_to(middle) > 100.0, "%s离%s的地盘 %.0f 米" % [id, boss, WorldMap.LAIRS[boss].distance_to(middle)])
+		var gate := RaiderCamps.points(id, "gate")[0].origin
+		_check(RaiderCamps.points(id, "cover").size() >= 8, "%s有 %d 个掩体" % [id, RaiderCamps.points(id, "cover").size()])
+		_check(plan.outfits.size() == 1 and plan.outfits[0].only_before.size() == 5, "%s的大门和四只油桶都摆下了" % id)
+		for dress: ZonePlan.Dress in [plan.outfits[0].before, plan.outfits[0].after]:
+			var home: bool = dress == plan.outfits[0].after
+			var name: String = "%s%s" % [id, "（据点）" if home else ""]
+			var grid := WalkGrid.new()
+			var patch := WalkGrid.Patch.new(plan.index)
+			plan.obstruct(patch)
+			for spot in plan.spots:
+				if not Props.ALL[spot.prop].get("walk", false) and not (home and spot.id in plan.outfits[0].only_before):
+					patch.block(spot.foot(), 1)
+			for wall in dress.walls:
+				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+			grid.add_patch(plan.index, patch)
+			var hole := RaiderCamps.points(id, "gap")[1].origin
+			for kind: String in ["guard", "boss", "bow", "cover", "flank", "gap", "loot", "fee", "wander"] if not home else ["resident", "loot", "gate"]:
+				for pose in RaiderCamps.points(id, kind):
+					var at := pose.origin
+					if at.y > 1.0:
+						continue
+					_check(grid.is_free(at), "%s的 %s 站得下 (%.1f, %.1f)" % [name, kind, at.x - plan.origin.x, at.z - plan.origin.z])
+					var path := grid.path(at, hole)
+					_check(not path.is_empty() and path[-1].distance_to(Vector2(hole.x, hole.z)) < 0.8, "%s的 %s 走得到西边的破口 (%.1f, %.1f)" % [name, kind, at.x - plan.origin.x, at.z - plan.origin.z])
+			for z in range(-40, 41, 2):
+				for x: float in [-1.6, 0.0, 1.6]:
+					_check(grid.is_free(Vector3(gate.x + 7.0 + x, 0, gate.z + z)), "%s前面的路让得开车 (%.1f, %d)" % [name, x, z])
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。
