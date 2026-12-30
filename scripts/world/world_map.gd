@@ -1,10 +1,17 @@
 class_name WorldMap
 extends RefCounted
-## 整张大地图：10 列 8 行的格子，每格 120 × 150 米，修车铺在世界原点。
+## 整张大地图：中间一块 10 列 8 行的格子，西边接着毒雾沼泽，每格 120 × 150 米，修车铺在世界原点。
 ## 哪一格是什么地方、马路怎么走都写在这里。不碰画面，格子里具体摆什么见 ZonePlan。
+## 一开始那 80 格的编号永远不变，后来加的地方从 80 号往后排，旧存档才对得上。
 
 const COLUMNS := 10
 const ROWS := 8
+## 后来加的地方：占哪几格，编号照着次序往后接。只能往最后加。
+const ANNEXES: Array[Rect2i] = [Rect2i(-3, 2, 3, 6)]
+const _ANNEX_LANDS: Array[Array] = [["WWW", "WWW", "WWW", "WWW", "WWW", "WWW"]]
+## 所有格子放进一个大方框，左上角是哪一格、一共几列几行。框里有的地方是空的，外面是山。
+const LOW := Vector2i(-3, 0)
+const SPREAD := Vector2i(13, 8)
 const CELL := Vector2(120.0, 150.0)
 const HOME := Vector2i(2, 5)
 const ROAD_HALF := 5.0
@@ -37,9 +44,16 @@ const _ROADS: Array[Array] = [
 	# 城里的横街，还有北边林子里的山路。
 	[Vector2i(1, 6), Vector2i(2, 6), Vector2i(3, 6), Vector2i(3, 7)],
 	[Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(5, 2)],
+	# 沼泽里绕一圈，往北那条以后通到水库，现在到头是塌方。
+	[Vector2i(-1, 6), Vector2i(-2, 6), Vector2i(-3, 6), Vector2i(-3, 5), Vector2i(-3, 4), Vector2i(-2, 4), Vector2i(-1, 4), Vector2i(-1, 5), Vector2i(-1, 6)],
+	[Vector2i(-1, 4), Vector2i(-1, 3), Vector2i(-1, 2)],
 ]
+## 后来才从老地方穿过去的路：那几格照没有这条路来摆，东西的编号不变，最后再把路上的挪开，见 ZonePlan。
+const _LATE_ROADS: Array[Array] = [[Vector2i(1, 6), Vector2i(0, 6), Vector2i(-1, 6)]]
 ## 没铺柏油的几格。
-const _DIRT_ROADS: Array[Vector2i] = [Vector2i(2, 0), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]
+const _DIRT_ROADS: Array[Vector2i] = [Vector2i(0, 6),
+	Vector2i(-1, 6), Vector2i(-2, 6), Vector2i(-3, 6), Vector2i(-3, 5), Vector2i(-3, 4), Vector2i(-2, 4), Vector2i(-1, 4), Vector2i(-1, 5), Vector2i(-1, 3), Vector2i(-1, 2),
+	Vector2i(2, 0), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]
 
 ## 山脊：开车翻不过去，只有隧道那一格留了口子。每条是连起来的格子中心。
 const _RIDGE: Array[Vector2i] = [
@@ -103,22 +117,52 @@ const WAYS: Dictionary[int, Vector2i] = {
 	Arm.NORTH: Vector2i(0, -1), Arm.EAST: Vector2i(1, 0), Arm.SOUTH: Vector2i(0, 1), Arm.WEST: Vector2i(-1, 0)}
 
 static var _arms: PackedInt32Array
+static var _first_arms: PackedInt32Array
+static var _slots: PackedInt32Array
+static var _blocks: Array[Rect2] = []
 
 
 static func count() -> int:
-	return COLUMNS * ROWS
+	return COLUMNS * ROWS + ANNEXES.reduce(func(sum: int, annex: Rect2i) -> int: return sum + annex.get_area(), 0)
 
 
-static func index_of(cell: Vector2i) -> int:
-	return cell.y * COLUMNS + cell.x
+## 没有这一格就取最近的。
+static func index_of(at: Vector2i) -> int:
+	if _slots.is_empty():
+		_number()
+	var local := (at - LOW).clamp(Vector2i.ZERO, SPREAD - Vector2i.ONE)
+	return _slots[local.y * SPREAD.x + local.x]
 
 
 static func cell(index: int) -> Vector2i:
-	return Vector2i(index % COLUMNS, index / COLUMNS)
+	if index < COLUMNS * ROWS:
+		return Vector2i(index % COLUMNS, index / COLUMNS)
+	index -= COLUMNS * ROWS
+	for annex in ANNEXES:
+		if index < annex.get_area():
+			return annex.position + Vector2i(index % annex.size.x, index / annex.size.x)
+		index -= annex.get_area()
+	return HOME
 
 
 static func has_cell(at: Vector2i) -> bool:
-	return at.x >= 0 and at.x < COLUMNS and at.y >= 0 and at.y < ROWS
+	return Rect2i(0, 0, COLUMNS, ROWS).has_point(at) or ANNEXES.any(func(annex: Rect2i) -> bool: return annex.has_point(at))
+
+
+## 大方框里每个位置是几号格子，空的地方填最近的一格。
+static func _number() -> void:
+	var found := PackedInt32Array()
+	for y in SPREAD.y:
+		for x in SPREAD.x:
+			var best := 0
+			var nearest := INF
+			for index in count():
+				var away := Vector2(cell(index) - LOW - Vector2i(x, y)).length()
+				if away < nearest:
+					nearest = away
+					best = index
+			found.append(best)
+	_slots = found
 
 
 ## 格子中心的世界坐标。
@@ -132,15 +176,33 @@ static func area(index: int) -> Rect2:
 	return Rect2(Vector2(middle.x, middle.z) - CELL * 0.5, CELL)
 
 
-## 整张地图的范围。
+## 装得下整张地图的方框。西北角有一块在地图外面，出没出界要问 beyond。
 static func bounds() -> Rect2:
-	return area(0).merge(area(count() - 1))
+	return Rect2((Vector2(LOW - HOME) - Vector2.ONE * 0.5) * CELL, Vector2(SPREAD) * CELL)
+
+
+## 地图由哪几块方方正正的地拼成，世界坐标。
+static func blocks() -> Array[Rect2]:
+	if _blocks.is_empty():
+		var found: Array[Rect2] = [Rect2((-Vector2(HOME) - Vector2.ONE * 0.5) * CELL, Vector2(COLUMNS, ROWS) * CELL)]
+		for annex in ANNEXES:
+			found.append(Rect2((Vector2(annex.position - HOME) - Vector2.ONE * 0.5) * CELL, Vector2(annex.size) * CELL))
+		_blocks = found
+	return _blocks
+
+
+## 离地图的边多远，在地图里面是 0。
+static func beyond(at: Vector2) -> float:
+	var best := INF
+	for block in blocks():
+		best = minf(best, at.distance_to(at.clamp(block.position, block.end)))
+	return best
 
 
 ## 世界坐标落在哪一格，出了地图取最近的。
 static func index_at(at: Vector3) -> int:
 	var inside := Vector2i(floori(at.x / CELL.x + 0.5), floori(at.z / CELL.y + 0.5)) + HOME
-	return index_of(inside.clamp(Vector2i.ZERO, Vector2i(COLUMNS - 1, ROWS - 1)))
+	return index_of(inside)
 
 
 ## 六个大地方之一，不是的话返回 -1。
@@ -159,7 +221,12 @@ static func home_index() -> int:
 ## 这一格是哪种地形，见 Lands.ALL。
 static func land(index: int) -> String:
 	var at := cell(index)
-	return _LANDS[at.y][at.x]
+	if index < COLUMNS * ROWS:
+		return _LANDS[at.y][at.x]
+	for i in ANNEXES.size():
+		if ANNEXES[i].has_point(at):
+			return _ANNEX_LANDS[i][at.y - ANNEXES[i].position.y][at.x - ANNEXES[i].position.x]
+	return "N"
 
 
 ## 天色、声音和丧尸种类按 ZonePlan.ZONES 里的哪一种。
@@ -186,18 +253,29 @@ static func title(index: int) -> String:
 ## 这一格的路往哪几个方向通，Arm 按位相加，没有路是 0。
 static func arms(index: int) -> int:
 	if _arms.is_empty():
-		var found := PackedInt32Array()
-		found.resize(count())
-		for road in _ROADS:
-			for i in road.size() - 1:
-				var step: Vector2i = road[i + 1] - road[i]
-				for arm: int in WAYS:
-					if WAYS[arm] == step:
-						found[index_of(road[i])] |= arm
-					elif WAYS[arm] == -step:
-						found[index_of(road[i + 1])] |= arm
-		_arms = found
+		_first_arms = _join(_ROADS)
+		_arms = _join(_ROADS + _LATE_ROADS)
 	return _arms[index]
+
+
+## 不算后来穿过去的路。
+static func first_arms(index: int) -> int:
+	arms(index)
+	return _first_arms[index] if index < COLUMNS * ROWS else _arms[index]
+
+
+static func _join(roads: Array[Array]) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	found.resize(count())
+	for road in roads:
+		for i in road.size() - 1:
+			var step: Vector2i = road[i + 1] - road[i]
+			for arm: int in WAYS:
+				if WAYS[arm] == step:
+					found[index_of(road[i])] |= arm
+				elif WAYS[arm] == -step:
+					found[index_of(road[i + 1])] |= arm
+	return found
 
 
 ## 是不是转弯的一格：正好两个方向，而且不在一条直线上。

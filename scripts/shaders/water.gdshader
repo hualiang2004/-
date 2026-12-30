@@ -7,6 +7,10 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 shallow : source_color = vec3(0.42, 0.66, 0.60);
 uniform vec3 deep : source_color = vec3(0.12, 0.36, 0.45);
 uniform vec3 sky : source_color = vec3(0.66, 0.82, 0.90);
+// 沼泽里的水：拍岸的白沫几成，浮萍盖住多少。
+uniform float froth = 0.8;
+uniform float weed = 0.0;
+uniform vec3 weed_tone : source_color = vec3(0.44, 0.52, 0.22);
 uniform vec3 mud : source_color = vec3(0.42, 0.31, 0.20);
 
 varying vec3 place;
@@ -40,7 +44,11 @@ void fragment() {
 	// 拍岸的白沫一进一出，两道硬边。
 	float lap = 0.55 + 0.35 * sin(TIME * 0.9 + wave * 8.0);
 	float foam = step(abs(out_far + wave - lap), 0.16) + step(abs(out_far + wave - lap - 1.1), 0.07);
-	c = mix(c, vec3(0.92, 0.95, 0.92), clamp(foam, 0.0, 1.0) * 0.8);
+	c = mix(c, vec3(0.92, 0.95, 0.92), clamp(foam, 0.0, 1.0) * froth);
+	if (weed > 0.0) {
+		float raft = texture(noise, at * 0.021 + vec2(TIME * 0.0004, 0.3)).g * 0.6 + texture(noise, at * 0.13).b * 0.4;
+		c = mix(c, weed_tone * (0.86 + 0.28 * lot), step(1.0 - weed, raft) * step(0.4, out_far));
+	}
 
 	float wet = step(0.0, out_far + wave);
 	float damp = step(-1.6 + wave * 2.0, out_far) * 0.62;

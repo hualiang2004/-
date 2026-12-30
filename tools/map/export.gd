@@ -32,7 +32,8 @@ func _initialize() -> void:
 		var bits := []
 		for arm: int in WorldMap.WAYS:
 			bits.append(1 if WorldMap.arms(plan.index) & arm else 0)
-		cells.append({"land": WorldMap.land(plan.index), "arms": bits, "paved": WorldMap.is_paved(plan.index)})
+		var there := WorldMap.cell(plan.index) - WorldMap.LOW
+		cells.append({"at": [there.x, there.y], "land": WorldMap.land(plan.index), "arms": bits, "paved": WorldMap.is_paved(plan.index)})
 		for spot in plan.spots:
 			if spot.prop in ["pine", "tree", "bush"] and not spot.indoor:
 				trees.append([spot.prop, spot.position.x, spot.position.z])
@@ -49,8 +50,8 @@ func _initialize() -> void:
 		lands[id] = {"dirt": land["dirt"], "turf": land["turf"], "lush": land["lush"]}
 	var file := FileAccess.open(out.path_join("map.json"), FileAccess.WRITE)
 	file.store_string(JSON.stringify({"corner": [space.position.x, space.position.y], "size": [space.size.x, space.size.y], "grain": _GRAIN,
-		"columns": WorldMap.COLUMNS, "rows": WorldMap.ROWS, "cell": [WorldMap.CELL.x, WorldMap.CELL.y], "bend": WorldMap.BEND, "home": [WorldMap.HOME.x, WorldMap.HOME.y],
-		"ridge": WorldMap._RIDGE.map(func(at: Vector2i) -> Array: return [at.x, at.y]), "tunnel": [WorldMap.TUNNEL.x, WorldMap.TUNNEL.y],
+		"columns": WorldMap.SPREAD.x, "rows": WorldMap.SPREAD.y, "cell": [WorldMap.CELL.x, WorldMap.CELL.y], "bend": WorldMap.BEND,
+		"ridge": WorldMap._RIDGE.map(func(at: Vector2i) -> Array: return [at.x - WorldMap.LOW.x, at.y - WorldMap.LOW.y]), "tunnel": [WorldMap.TUNNEL.x - WorldMap.LOW.x, WorldMap.TUNNEL.y - WorldMap.LOW.y],
 		"cells": cells, "lands": lands, "trees": trees, "roofs": roofs, "crops": crops}))
 	print("写好了：%d 棵树，%d 间房子" % [trees.size(), roofs.size()])
 	quit()

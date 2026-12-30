@@ -187,6 +187,7 @@ func _ready() -> void:
 	Landscape.add_ground(self)
 	Water.add_to(self)
 	add_child(Backdrop.new())
+	add_child(MireMist.new())
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	add_child(body)
@@ -194,10 +195,12 @@ func _ready() -> void:
 	var middle := Vector3(space.get_center().x, 0, space.get_center().y)
 	Shapes.add_blocker(body, middle + Vector3.DOWN * 0.5, Vector3(space.size.x + 40, 1, space.size.y + 40)).set_meta("spot", GROUND)
 	# 地图的边：看不见的墙，外面是密林。
-	for side: float in [-1.0, 1.0]:
-		Shapes.add_blocker(body, middle + Vector3(side * (space.size.x * 0.5 - 1.0), 6, 0), Vector3(2, 14, space.size.y))
-		Shapes.add_blocker(body, middle + Vector3(0, 6, side * (space.size.y * 0.5 - 1.0)), Vector3(space.size.x, 14, 2))
-	_add_border_woods(space)
+	for edge in _borders():
+		var from: Vector2 = edge[0]
+		var to: Vector2 = edge[1]
+		var mid: Vector2 = (from + to) * 0.5 - edge[2]
+		Shapes.add_blocker(body, Vector3(mid.x, 6, mid.y), Vector3(absf(to.x - from.x) + 2.0, 14, absf(to.y - from.y) + 2.0))
+	_add_border_woods()
 
 
 func _exit_tree() -> void:
@@ -365,7 +368,7 @@ static func _prepare(draft: Draft) -> void:
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if plan.relief != null or not plan.hills.is_empty():
-		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.lift, true, plan.worn)
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.seen_lift, true, plan.worn)
 		draft.banks = plan.banks()
 		if plan.relief != null:
 			draft.slopes = ConcavePolygonShape3D.new()
@@ -502,7 +505,8 @@ static func _bare_ground(plan: ZonePlan) -> PackedByteArray:
 	if Water.touches(plan.index):
 		for y in tall:
 			for x in wide:
-				if Water.depth(corner + Vector2(x + 0.5, y + 0.5)) > -0.8:
+				var here := corner + Vector2(x + 0.5, y + 0.5)
+				if Water.depth(here) > -0.8 or Mire.deck(here, plan.index) > 0.0:
 					mask[y * wide + x] = 1
 	for crop in plan.crops:
 		for x in range(maxi(0, floori(crop.position.x - corner.x)), mini(wide, ceili(crop.end.x - corner.x))):
@@ -1143,20 +1147,35 @@ func _hide_roofs() -> void:
 			cell.roofs[i].visible = not inside and not box.has_point(from) and box.intersects_segment(from, to) == null
 
 
+## 地图的边，一格一段：[一头, 另一头, 朝外的方向]。
+static func _borders() -> Array[Array]:
+	var result: Array[Array] = []
+	for index in WorldMap.count():
+		var middle := WorldMap.area(index).get_center()
+		for way: Vector2i in WorldMap.WAYS.values():
+			if not WorldMap.has_cell(WorldMap.cell(index) + way):
+				var out := Vector2(way)
+				var half := out.orthogonal().abs() * WorldMap.CELL * 0.5
+				var edge := middle + out * WorldMap.CELL * 0.5
+				result.append([edge - half, edge + half, out])
+	return result
+
+
 ## 地图外面是长满树的山坡，走不出去。
-func _add_border_woods(space: Rect2) -> void:
+func _add_border_woods() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 5
-	var length := (space.size.x + space.size.y) * 2.0
-	const STRETCH := 150.0
-	for part in ceili(length / STRETCH):
+	for border in _borders():
 		var kinds: Dictionary[String, Array] = {}
-		for i in 40:
-			var along := part * STRETCH + random.randf() * STRETCH
-			var at := _around(space.grow(4.0 + random.randf() * 52.0), along / length)
-			var land := WorldMap.land(WorldMap.index_at(at))
+		var long: float = border[0].distance_to(border[1])
+		var inside: Vector2 = (border[0] + border[1]) * 0.5 - border[2] * 10.0
+		var land := WorldMap.land(WorldMap.index_at(Vector3(inside.x, 0, inside.y)))
+		for i in roundi(long / 3.75):
+			var spot: Vector2 = border[0].lerp(border[1], random.randf_range(-0.1, 1.1)) + border[2] * (4.0 + random.randf() * 52.0)
+			if WorldMap.beyond(spot) < 3.0:
+				continue
 			var title := Lands.tree_model("pine" if land in ["N", "D", "S", "M"] else "tree", land, random.randi())
-			at.y = Landscape.rim(Vector2(at.x, at.z)) - 0.3
+			var at := Vector3(spot.x, Landscape.rim(spot) - 0.3, spot.y)
 			kinds.get_or_add(title, []).append(Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * random.randf_range(0.9, 1.5)), at))
 		for title in kinds:
 			var places: Array[Transform3D] = []
@@ -1166,32 +1185,15 @@ func _add_border_woods(space: Rect2) -> void:
 			woods.material_override = Landscape.border_material()
 			woods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(woods)
-	# 四条边各切成几段，看不见的整段不画。
-	const WIDE := 90.0
-	var strips: Array[Rect2] = []
-	for i in ceili((space.size.x + WIDE * 2.0) / STRETCH):
-		var from := space.position.x - WIDE + i * STRETCH
-		var long := minf(STRETCH, space.end.x + WIDE - from)
-		strips.append(Rect2(from, space.position.y - WIDE, long, WIDE))
-		strips.append(Rect2(from, space.end.y, long, WIDE))
-	for i in ceili(space.size.y / STRETCH):
-		strips.append(Rect2(space.position.x - WIDE, space.position.y + i * STRETCH, WIDE, STRETCH))
-		strips.append(Rect2(space.end.x, space.position.y + i * STRETCH, WIDE, STRETCH))
-	for strip in strips:
-		var slope := Shapes.add_mesh(self, Landscape.raise_ground(strip, 7.5, Landscape.rim))
-		slope.material_override = Landscape.ground_paint()
-		slope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-## 沿着方框走一圈，t 从 0 到 1。
-static func _around(box: Rect2, t: float) -> Vector3:
-	var along := t * (box.size.x + box.size.y) * 2.0
-	if along < box.size.x:
-		return Vector3(box.position.x + along, 0, box.position.y)
-	along -= box.size.x
-	if along < box.size.y:
-		return Vector3(box.end.x, 0, box.position.y + along)
-	along -= box.size.y
-	if along < box.size.x:
-		return Vector3(box.end.x - along, 0, box.end.y)
-	return Vector3(box.position.x, 0, box.end.y - (along - box.size.x))
+	# 外面那圈坡按格子切开，看不见的整块不画。
+	for y in range(-1, WorldMap.SPREAD.y + 1):
+		for x in range(-1, WorldMap.SPREAD.x + 1):
+			var cell := WorldMap.LOW + Vector2i(x, y)
+			if WorldMap.has_cell(cell):
+				continue
+			var ground := Landscape.raise_ground(Rect2((Vector2(cell - WorldMap.HOME) - Vector2.ONE * 0.5) * WorldMap.CELL, WorldMap.CELL), 7.5, Landscape.rim)
+			if ground == null:
+				continue
+			var slope := Shapes.add_mesh(self, ground)
+			slope.material_override = Landscape.ground_paint()
+			slope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

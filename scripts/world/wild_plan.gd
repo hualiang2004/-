@@ -111,7 +111,7 @@ func reeds() -> void:
 			break
 		var at := Vector2(_random.randf_range(-60, 60), _random.randf_range(-75, 75))
 		var wet := Water.depth(at + here)
-		if wet < -1.0 or wet > 2.4 or Hill.rough((at + here) * 1.1 + Vector2(300, 0)) < -0.04 or absf(at.y - 32.0) < 3.0 and WorldMap.cell(_plan.index) == Vector2i(5, 3):
+		if wet < -1.0 or wet > 2.4 or Mire.deck(at + here, _plan.index) > 0.0 or Hill.rough((at + here) * 1.1 + Vector2(300, 0)) < -0.04 or absf(at.y - 32.0) < 3.0 and WorldMap.cell(_plan.index) == Vector2i(5, 3):
 			continue
 		_plan.reeds.append(Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * _random.randf_range(0.7, 1.15)), Vector3(at.x, 0, at.y)))
 	for i in 26:

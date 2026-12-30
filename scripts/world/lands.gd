@@ -1,6 +1,6 @@
 class_name Lands
 extends RefCounted
-## 十二种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
+## 十三种地形各长什么样：地面和草的颜色、散着什么、有没有土坡、几只丧尸。哪一格是哪种写在 WorldMap 里。
 
 ## biome 是 ZonePlan.ZONES 里最像的一种，天色、声音、丧尸种类跟着它走。
 ## row 地面用色板的第几行，见 tools/art/palette.py    dirt 泥土色和 turf 草皮色给大地图页和地上的土堆用，要和色板接近    tip、dry 草尖和枯草色    lush 草皮占多少    grass 草有多密    tall 草有多高
@@ -58,6 +58,11 @@ const ALL: Dictionary[String, Dictionary] = {
 		"lush": 0.6, "grass": 0.7, "tall": 1.0, "hills": [2, 9.0, 15.0, 2.0, 4.0], "hill_trees": ["tree"],
 		"scatter": {"tree": 32, "bush": 18, "branches": 9, "stones": 8, "ore": 2, "tires": 2, "barrel": 2}, "bloom": ["efd45c", "f1ead2"], "rocks": 8,
 		"foes": {"walker": 4, "runner": 1}},
+	"W": {"name": "毒雾沼泽", "biome": 5, "row": 9, "dirt": "5a4e3a", "turf": "414d2e", "tip": "76834a", "dry": "a09a5a",
+		"lush": 0.95, "grass": 0.9, "tall": 1.25, "hills": [3, 8.0, 15.0, 1.6, 3.6], "hill_trees": ["tree"],
+		"scatter": {"tree": 64, "bush": 34, "branches": 12, "stones": 4, "ore": 2, "log_pile": 1, "backpack": 1},
+		"trees": {"tree": ["mire_a", "mire_b", "mire_c"], "bush": ["fern", "bush_b"]}, "bloom": ["d8dca0", "9fd8c0"], "rocks": 5,
+		"foes": {"walker": 5, "spitter": 3, "fat": 1}},
 }
 
 
@@ -71,5 +76,4 @@ static func tree_model(prop: String, land: String, lot: int) -> String:
 		return ""
 	var looks: Array = ALL[land].get("trees", {}).get(prop, TREES[prop])
 	var title: String = looks[absi(lot) % looks.size()]
-	# 新画的树还没放进来时，先用普通的顶着。
-	return title if Sculpts.has(title) else TREES[prop][absi(lot) % 2]
+	return title
