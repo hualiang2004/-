@@ -1,0 +1,553 @@
+class_name Stronghold
+extends Node3D
+## 掠夺者占着的营地：谁在站岗、谁喊人、谁冲谁绕、过路费、油桶、清掉以后住进来的人。
+## 一个人怎么打见 Raider，数值见 Raiders，站位和掩体见 RaiderCamps。样板只有路边收费站一座。
+
+signal said(text: String)
+## 车开到收费的地方了。
+signal fee_due
+signal cleared(loot: String)
+
+const ID := "toll"
+
+const _COME := 75.0
+const _LEAVE := 100.0
+const _BOLT_SPEED := 26.0
+const _BOLT_SECONDS := 1.4
+const _ASK := 15.0
+
+
+class Bolt:
+	var model: Node3D
+	var way := Vector3.ZERO
+	var left := _BOLT_SECONDS
+	var by: Raider
+
+
+var state: GameState:
+	set(value):
+		state = value
+		_forget()
+var car: Car
+var world: World
+var battle: Battle
+var effects: Effects
+
+## 走路的人这会儿走多快，慢慢走的不容易被看见。
+var pace := 0.0
+## 有人喊出声了。
+var alarmed := false
+var paid := false
+
+var men: Array[Raider] = []
+var _bolts: Array[Bolt] = []
+## 点着了的油桶：[编号, 还剩几秒]。
+var _fuses: Array[Array] = []
+var _asked := false
+var _order_left := 0.0
+var _far_for := 0.0
+var _folk: Array[ActorModel] = []
+var _was := Vector3.INF
+
+
+func _forget() -> void:
+	men.clear()
+	alarmed = false
+	paid = false
+	_asked = false
+	_fuses.clear()
+	for bolt in _bolts:
+		bolt.model.queue_free()
+	_bolts.clear()
+	for one in _folk:
+		one.queue_free()
+	_folk.clear()
+
+
+# ---- 地方 ----
+
+func center() -> Vector3:
+	return RaiderCamps.points(ID, "boss")[0].origin
+
+
+func _here() -> Vector3:
+	return battle.focus()
+
+
+func is_cleared() -> bool:
+	return state.flags.has(ID + "_clear")
+
+
+## 住上人了。
+func is_home() -> bool:
+	return state.flags.has(ID + "_home")
+
+
+## 车停在据点旁边，夜里没有零散的摸过来。
+func shelters(at: Vector3) -> bool:
+	return is_home() and at.distance_to(center()) < Raiders.SHELTER
+
+
+## 正打着，人坐在车里时外面也不停。
+func is_fighting() -> bool:
+	return alarmed and _here().distance_to(center()) < Raiders.GIVE_UP + 12.0
+
+
+## 人在外面走着，才有得看见。
+func can_be_seen() -> bool:
+	return battle.player.is_outside() and not battle.driving and not state.is_zombie
+
+
+## 喊起来以后，人和车都打。
+func can_be_hit() -> bool:
+	return alarmed and not state.is_zombie and _here().distance_to(center()) < Raiders.GIVE_UP + 12.0
+
+
+func is_at_car() -> bool:
+	return not battle.player.is_outside() or battle.driving
+
+
+func aim_at() -> Vector3:
+	return car.position if is_at_car() else battle.player.position
+
+
+func is_stopping_car() -> bool:
+	return battle.driving and not alarmed and not paid and car.position.distance_to(_fee_at()) < 34.0
+
+
+func _fee_at() -> Vector3:
+	return RaiderCamps.points(ID, "fee")[0].origin
+
+
+# ---- 每帧 ----
+
+func tick(delta: float) -> void:
+	_run_bolts(delta)
+	_run_fuses(delta)
+	var far := _here().distance_to(center())
+	if is_cleared():
+		_run_home(far, delta)
+		return
+	men = men.filter(func(man: Raider) -> bool: return is_instance_valid(man) and man.alive and man in battle.foes)
+	if far > _LEAVE:
+		_send_off()
+		return
+	if far < _COME and world.is_loaded(WorldMap.index_at(center())):
+		_fill()
+	if men.is_empty():
+		return
+	_watch_player(delta)
+	_ask_fee()
+	_order_left -= delta
+	if _order_left <= 0.0:
+		_order_left = 0.5
+		if alarmed:
+			_give_orders()
+	if alarmed:
+		_far_for = _far_for + delta if far > Raiders.GIVE_UP else 0.0
+		if _far_for > Raiders.GIVE_UP_SECONDS:
+			_stand_down()
+
+
+func _send_off() -> void:
+	for man in men:
+		battle.drop_out(man)
+	men.clear()
+	alarmed = false
+	_asked = false
+	paid = false
+
+
+## 缺的人补到自己的岗上，倒下过的不再回来。
+func _fill() -> void:
+	var crew := Raiders.CREWS[ID]
+	for i in crew.size():
+		if state.flags.has("%s_down%d" % [ID, i]) or men.any(func(man: Raider) -> bool: return man.number == i):
+			continue
+		var man := Raider.new(battle, crew[i][0], self, i)
+		man.post = RaiderCamps.points(ID, crew[i][1])[crew[i][2]]
+		man.high = man.post.origin.y - world.height(man.post.origin) > 2.0
+		battle.enlist(man, man.post.origin)
+		var way := man.post.basis.z
+		man.rotation.y = atan2(-way.x, -way.z)
+		men.append(man)
+
+
+## 人走多快、跑步声有没有人听见。
+func _watch_player(delta: float) -> void:
+	var at := battle.player.position
+	if _was != Vector3.INF and delta > 0.0:
+		pace = lerpf(pace, minf(8.0, Vector2(at.x - _was.x, at.z - _was.z).length() / delta), minf(1.0, delta * 6.0))
+	_was = at
+	if alarmed or not can_be_seen() or pace < 3.4:
+		return
+	for man in men:
+		var away := man.position.distance_to(at)
+		if away < Raiders.EARS_CLOSE:
+			shout(man)
+			return
+		if away < Raiders.EARS:
+			man.hear(at)
+
+
+# ---- 喊人 ----
+
+## 有人看见了，喊一嗓子，附近的都知道了。
+func shout(man: Raider) -> void:
+	if not is_instance_valid(man) or not man.alive or man.is_out():
+		return
+	if not man.awake:
+		Sounds.play_at("bang3", man.chest(), 4.0, 0.05)
+	_raise(man.position, Raiders.SHOUT)
+	man.wake_up()
+
+
+func wake(man: Raider) -> void:
+	shout(man)
+
+
+## 头目的哨子，全营地都来。
+func rally() -> void:
+	_raise(center(), 999.0)
+
+
+func _raise(at: Vector3, reach: float) -> void:
+	if not alarmed:
+		alarmed = true
+		_far_for = 0.0
+		_open_gate()
+	for man in men:
+		if man.position.distance_to(at) < reach:
+			man.wake_up()
+	_order_left = 0.0
+
+
+func has_sleepers() -> bool:
+	return men.any(func(man: Raider) -> bool: return not man.awake and not man.is_out())
+
+
+func _stand_down() -> void:
+	alarmed = false
+	_far_for = 0.0
+	for man in men:
+		man.calm_down()
+
+
+## 他们自己要冲出来，大门就从里面撞开了。
+func _open_gate() -> void:
+	for id in _spots("camp_gate"):
+		var spot := world.spot(id)
+		world.remove_spot(id)
+		effects.burst(spot.position + Vector3.UP, Shapes.RUST, 8, 0.16)
+		Sounds.play_at("bang2", spot.position, 0.0)
+
+
+func _spots(prop: String) -> Array[int]:
+	var result: Array[int] = []
+	for spot in world.standing_spots():
+		if spot.prop == prop and spot.position.distance_to(center()) < 40.0:
+			result.append(spot.id)
+	return result
+
+
+# ---- 派活 ----
+
+## 拿刀的里头离得最近的两个冲，别的绕侧面或者躲着等。
+func _give_orders() -> void:
+	var blades: Array[Raider] = men.filter(func(man: Raider) -> bool: return man.is_blade() and man.awake and not man.is_out())
+	var target := aim_at()
+	blades.sort_custom(func(a: Raider, b: Raider) -> bool: return _eager(a, target) < _eager(b, target))
+	for i in blades.size():
+		var man := blades[i]
+		if i < Raiders.RUSHERS:
+			man.role = Raider.Role.RUSH
+			man.spot = Vector3.INF
+		elif man.role != Raider.Role.FLANK or man.spot == Vector3.INF or not _is_beside(man.spot, target):
+			man.role = Raider.Role.FLANK
+			if not _find_flank(man, target):
+				man.role = Raider.Role.COVER
+				find_cover(man)
+
+
+## 正冲着的优先接着冲，不要两个人来回换。
+static func _eager(man: Raider, target: Vector3) -> float:
+	return man.position.distance_to(target) - (4.0 if man.role == Raider.Role.RUSH else 0.0)
+
+
+## 在人的侧面或者背后，不太近也不太远。
+func _is_beside(at: Vector3, target: Vector3) -> bool:
+	var far := at.distance_to(target)
+	return far > 3.0 and far < 15.0
+
+
+func _find_flank(man: Raider, target: Vector3) -> bool:
+	var facing := (-car.basis.z if is_at_car() else battle.player.facing()) * Vector3(1, 0, 1)
+	var best := INF
+	for kind: String in ["flank", "cover"]:
+		for spot in RaiderCamps.points(ID, kind):
+			if not _is_beside(spot.origin, target) or _is_taken(spot.origin, man):
+				continue
+			# 越在背后越好，绕得太远的不要。
+			var cost := (spot.origin - target).normalized().dot(facing.normalized()) * 8.0 + spot.origin.distance_to(man.position) * 0.5
+			if cost < best:
+				best = cost
+				man.spot = spot.origin
+				man.spot_face = spot.basis.z
+	return best < INF
+
+
+## 找一处挡得住人的掩体：不挨着人、没人占着、离得不远。找不到返回 false。
+func find_cover(man: Raider) -> bool:
+	var target := aim_at()
+	var best := INF
+	var chosen := Transform3D.IDENTITY
+	for spot in RaiderCamps.points(ID, "cover"):
+		var far := spot.origin.distance_to(target)
+		if far < Raiders.TOO_CLOSE + 1.0 or far > 24.0 or _is_taken(spot.origin, man) or spot.origin.distance_to(man.spot) < 0.5:
+			continue
+		var way := ((target - spot.origin) * Vector3(1, 0, 1)).normalized()
+		# 掩体要朝着人。
+		var cost := spot.origin.distance_to(man.position) - way.dot(spot.basis.z) * 9.0 + absf(far - 12.0) * 0.4
+		if cost < best:
+			best = cost
+			chosen = spot
+	if best == INF:
+		return false
+	man.spot = chosen.origin
+	man.spot_face = chosen.basis.z
+	return true
+
+
+func _is_taken(at: Vector3, by: Raider) -> bool:
+	return men.any(func(man: Raider) -> bool: return man != by and man.spot != Vector3.INF and man.spot.distance_to(at) < 1.0)
+
+
+## 台上的什么时候下来：别人都倒了，或者人已经到了脚下。
+func alone_up(man: Raider) -> bool:
+	return man.high
+
+
+func tower_foot(man: Raider) -> Vector3:
+	return world.grid.way_out(man.post.origin * Vector3(1, 0, 1) + Vector3(-2.6, 0, 0))
+
+
+## 往哪边跑出去。
+func way_off(from: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var most := -INF
+	for spot in RaiderCamps.points(ID, "wander"):
+		var gain := spot.origin.distance_to(_here()) - spot.origin.distance_to(from) * 0.5
+		if gain > most:
+			most = gain
+			best = spot.origin
+	return world.grid.way_out(best)
+
+
+# ---- 倒下、投降、跑掉 ----
+
+func fell(man: Raider) -> void:
+	state.flags["%s_down%d" % [ID, man.number]] = true
+	men.erase(man)
+	if man.kind == "raider_boss":
+		for other in men:
+			if other.health < other.max_health * Raiders.YIELD_AT and not other.is_out():
+				other.give_up()
+	_check_clear()
+
+
+## 跑掉了，或者被放走了。
+func gone(man: Raider) -> void:
+	state.flags["%s_down%d" % [ID, man.number]] = true
+	men.erase(man)
+	battle.drop_out(man)
+	_check_clear()
+
+
+## 跟前举着手的那个，没有返回空。
+func yielding(at: Vector3) -> Raider:
+	for man in men:
+		if is_instance_valid(man) and man.alive and man.role == Raider.Role.YIELD and man.position.distance_to(at) < 2.4:
+			return man
+	return null
+
+
+## 放他走，长的经验和打倒一样。
+func let_go(man: Raider) -> void:
+	battle.reward(man)
+	man.run_off()
+	said.emit("“……谢了。”他头也不回地跑了")
+
+
+func _check_clear() -> void:
+	if is_cleared() or men.any(func(man: Raider) -> bool: return is_instance_valid(man) and man.alive and man.role != Raider.Role.FLEE):
+		return
+	for i in Raiders.CREWS[ID].size():
+		if not state.flags.has("%s_down%d" % [ID, i]) and not men.any(func(man: Raider) -> bool: return man.number == i):
+			return
+	alarmed = false
+	cleared.emit(Raiders.clear(state, ID))
+
+
+# ---- 过路费 ----
+
+func _ask_fee() -> void:
+	var away := car.position.distance_to(_fee_at())
+	if away > 60.0:
+		_asked = false
+		paid = false
+	if battle.driving and not alarmed and not paid and not _asked and away < _ASK and _on_road(car.position):
+		_asked = true
+		fee_due.emit()
+
+
+func _on_road(at: Vector3) -> bool:
+	return absf(at.x - _fee_at().x) < 9.0
+
+
+func refuse() -> void:
+	_raise(center(), 999.0)
+
+
+# ---- 弩箭 ----
+
+func loose(man: Raider, from: Vector3, target: Vector3) -> void:
+	var bolt := Bolt.new()
+	bolt.by = man
+	bolt.way = (target - from).normalized() * _BOLT_SPEED
+	bolt.model = Shapes.model([[Vector3.ZERO, Vector3(0.045, 0.7, 0.045), Shapes.WOOD, Shapes.ROD, Vector3(90, 0, 0)],
+		[Vector3(0, 0, -0.36), Vector3(0.08, 0.08, 0.12), Shapes.WARM_GLOW]])
+	add_child(bolt.model)
+	bolt.model.position = from
+	bolt.model.look_at(from + bolt.way)
+	_bolts.append(bolt)
+	Sounds.play_at("nail", from, 0.0, 0.05)
+
+
+func _run_bolts(delta: float) -> void:
+	for bolt: Bolt in _bolts.duplicate():
+		bolt.left -= delta
+		var from := bolt.model.position
+		var to := from + bolt.way * delta
+		if bolt.left <= 0.0 or _bolt_hits(bolt, from, to):
+			_bolts.erase(bolt)
+			bolt.model.queue_free()
+		else:
+			bolt.model.position = to
+
+
+func _bolt_hits(bolt: Bolt, from: Vector3, to: Vector3) -> bool:
+	var amount: float = Raiders.KINDS["raider_bow"]["damage"]
+	var player := battle.player
+	if not is_at_car():
+		var middle := player.position + Vector3.UP * 0.9
+		var near := Geometry3D.get_closest_point_to_segment(middle, from, to)
+		if Vector2(near.x - middle.x, near.z - middle.z).length() < 0.42 and absf(near.y - middle.y) < 1.0:
+			if is_instance_valid(bolt.by):
+				battle.player_bitten(bolt.by, amount, 0.0)
+			return true
+	elif car.distance_to(to) < 0.1:
+		if is_instance_valid(bolt.by):
+			battle.car_struck.emit(to, amount / 6.0)
+			battle.hurt_car(amount * float(Raiders.KINDS["raider_bow"]["car"]), "raider_bow")
+		return true
+	for foe in battle.foes:
+		if foe.alive and not foe is Raider and Geometry3D.get_closest_point_to_segment(foe.chest(), from, to).distance_to(foe.chest()) < 0.6:
+			brawl(foe, amount * Raiders.KINDS["raider_bow"]["foe"], bolt.way.normalized())
+			return true
+	if shot_through(from, to):
+		return true
+	return not battle.can_see(from, to)
+
+
+## 掠夺者打丧尸，不算玩家的。
+func brawl(foe: Zombie, amount: float, push: Vector3) -> void:
+	battle.brawling = true
+	battle.damage(foe, amount, push.normalized() * 2.0)
+	battle.brawling = false
+
+
+# ---- 油桶 ----
+
+## 砍了一下，嘶嘶响一会儿就炸，来得及退开。
+func light(id: int) -> void:
+	if _fuses.any(func(fuse: Array) -> bool: return fuse[0] == id):
+		return
+	_fuses.append([id, Raiders.DRUM_FUSE])
+	Sounds.play_at("flame", world.spot(id).position, 2.0)
+
+
+## 子弹擦过油桶，当场就炸。返回打没打着。
+func shot_through(from: Vector3, to: Vector3) -> bool:
+	if from.distance_to(center()) > 60.0:
+		return false
+	for id in _spots("blast_drum"):
+		var middle := world.spot(id).position + Vector3.UP * 0.6
+		if Geometry3D.get_closest_point_to_segment(middle, from, to).distance_to(middle) < 0.55:
+			blow(id)
+			return true
+	return false
+
+
+func _run_fuses(delta: float) -> void:
+	for fuse: Array in _fuses.duplicate():
+		fuse[1] -= delta
+		if randf() < delta * 14.0 and world.has_spot(fuse[0]):
+			effects.ember(world.spot(fuse[0]).position + Vector3.UP * 0.9)
+		if fuse[1] <= 0.0:
+			_fuses.erase(fuse)
+			blow(fuse[0])
+
+
+func blow(id: int) -> void:
+	if not world.has_spot(id):
+		return
+	var at := world.spot(id).position
+	world.remove_spot(id)
+	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE)
+	battle.noise(at, 40.0)
+	for other in _spots("blast_drum"):
+		if world.spot(other).position.distance_to(at) < Raiders.DRUM_REACH:
+			_fuses.append([other, 0.25])
+
+
+# ---- 住上人以后 ----
+
+func _run_home(far: float, delta: float) -> void:
+	if not is_home():
+		if far > Raiders.MOVE_IN:
+			move_in()
+		return
+	if far > _LEAVE or not world.is_loaded(WorldMap.index_at(center())):
+		for one in _folk:
+			one.queue_free()
+		_folk.clear()
+		return
+	if _folk.is_empty():
+		var looks: Array[String] = ["can", "lin", "can"]
+		var spots := RaiderCamps.points(ID, "resident")
+		for i in spots.size():
+			var one := ActorModel.new(looks[i % looks.size()])
+			add_child(one)
+			one.position = spots[i].origin
+			one.position.y = world.height(one.position)
+			var way := spots[i].basis.z
+			one.rotation.y = atan2(-way.x, -way.z)
+			_folk.append(one)
+	for one in _folk:
+		one.animate(delta, 0.0)
+
+
+func move_in() -> void:
+	if is_cleared() and not is_home():
+		state.flags[ID + "_home"] = true
+		world.refresh_landmarks()
+
+
+## 跟前能不能和据点的人说话。
+func near_folk(at: Vector3) -> bool:
+	return _folk.any(func(one: ActorModel) -> bool: return one.position.distance_to(at) < 2.2)
+
+
+## 笼子开没开，人在不在跟前。
+func near_cage(at: Vector3) -> bool:
+	return is_cleared() and not is_home() and not state.flags.has(ID + "_cage") and at.distance_to(RaiderCamps.points(ID, "cage")[0].origin) < 3.2

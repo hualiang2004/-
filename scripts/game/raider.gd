@@ -1,0 +1,441 @@
+class_name Raider
+extends Zombie
+## 一个掠夺者。会站岗、会挡、会躲在掩体后面、会绕到侧面；谁冲谁躲由 Stronghold 派。
+## 算在 Battle.foes 里，挨打、炮台瞄准、掉东西都和丧尸走同一套。数值见 Raiders。
+
+enum Role { GUARD, RUSH, FLANK, COVER, SHOOT, WHISTLE, BACK, YIELD, FLEE }
+
+const _BOLT_LOCK := 0.18
+const _HIGH := 4.0
+
+var role := Role.GUARD
+var hold: Stronghold
+## CREWS 里第几个。
+var number := 0
+## 站岗的地方，+Z 是脸朝的方向。
+var post := Transform3D.IDENTITY
+## 在瞭望台上。
+var high := false
+## 看见人的程度，到 1 就喊出声。
+var aware := 0.0
+## 知道有人来了。
+var awake := false
+## 正躲着的掩体或者要绕去的地方，没有是 INF。
+var spot := Vector3.INF
+var spot_face := Vector3.FORWARD
+var blocks := Raiders.BLOCKS
+
+var _heard := Vector3.INF
+var _heard_left := 0.0
+var _look_clock := randf() * 9.0
+var _rest := 0.0
+var _lean_side := 1.0
+var _blind := 0.0
+var _whistle_rest := 0.0
+var _prey: Zombie
+var _prey_look := 0.0
+var _yielded := 0.0
+var _block_back := 0.0
+var _down_left := -1.0
+## 验收时看：换过几次掩体，从侧后方来过没有。
+var moved := 0
+
+
+func _init(battle: Battle, foe_kind: String, camp: Stronghold, index: int) -> void:
+	super(battle, foe_kind)
+	hold = camp
+	number = index
+	_model.pose = ActorModel.Pose.NORMAL
+
+
+func is_blade() -> bool:
+	return kind != "raider_bow"
+
+
+func is_out() -> bool:
+	return role in [Role.YIELD, Role.FLEE]
+
+
+func speed() -> float:
+	return _info["speed"] * (1.5 if role == Role.FLEE else 1.0) * (0.5 if spiked else 1.0)
+
+
+func damage() -> float:
+	return _info["damage"]
+
+
+## 听见动静：离得近的直接知道，远的转过来看。
+func alert() -> void:
+	if not is_out():
+		hold.wake(self)
+
+
+func hear(at: Vector3) -> void:
+	if not awake:
+		_heard = at
+		_heard_left = 3.0
+
+
+func wake_up() -> void:
+	if awake or is_out():
+		return
+	awake = true
+	hunting = true
+	_rest = randf_range(0.2, 0.8)
+	role = Role.SHOOT if kind == "raider_bow" else Role.COVER
+
+
+func calm_down() -> void:
+	if is_out():
+		return
+	awake = false
+	hunting = false
+	aware = 0.0
+	spot = Vector3.INF
+	role = Role.BACK
+
+
+func tick(delta: float) -> void:
+	_rest -= delta
+	_whistle_rest -= delta
+	_block_back -= delta
+	if _block_back <= 0.0:
+		blocks = Raiders.BLOCKS
+	super(delta)
+
+
+## 白天人坐在车里时，没打起来就照样站岗。
+func amble(delta: float) -> void:
+	tick(delta)
+
+
+func daze(seconds: float) -> void:
+	super(seconds)
+	if not awake:
+		alert()
+
+
+func _think(delta: float) -> void:
+	if _down_left > 0.0:
+		_climb_down(delta)
+		return
+	if _windup != "":
+		_wind_up(delta)
+		return
+	match role:
+		Role.GUARD:
+			_guard(delta)
+			return
+		Role.BACK:
+			_go_back(delta)
+			return
+		Role.YIELD:
+			_model.pose = ActorModel.Pose.SURRENDER
+			_yielded += delta
+			if _yielded > Raiders.YIELD_SECONDS:
+				run_off()
+			return
+		Role.FLEE:
+			_model.pose = ActorModel.Pose.FLEE
+			_walk_to(spot, _flat(spot), delta)
+			if _flat(spot) < 2.0 or _yielded > 25.0:
+				hold.gone(self)
+			_yielded += delta
+			return
+	_fight(delta)
+
+
+# ---- 站岗 ----
+
+func _guard(delta: float) -> void:
+	_model.pose = ActorModel.Pose.STOP if hold.is_stopping_car() and kind == "raider_blade" else ActorModel.Pose.NORMAL
+	_look_clock += delta
+	_heard_left -= delta
+	var way := post.basis.z.rotated(Vector3.UP, sin(_look_clock * 0.5) * 0.45)
+	if _heard_left > 0.0:
+		way = _heard - position
+	elif hold.is_stopping_car():
+		way = _battle.car.position - position
+	_face(position + way, delta * 0.5)
+	if _near_prey(delta) != null and _flat(_prey.position) < 7.0:
+		_fight_prey(delta)
+		return
+	var seen := hold.can_be_seen() and Raiders.notices(position, -basis.z, _battle.player.position, hold.pace) \
+		and _battle.can_see(chest() + Vector3.UP * 0.5, _battle.player.position + Vector3.UP * 1.1)
+	aware = clampf(aware + (delta if seen else -delta * 0.5) / Raiders.NOTICE, 0.0, 1.0)
+	if aware >= 1.0:
+		hold.shout(self)
+
+
+func _go_back(delta: float) -> void:
+	_model.pose = ActorModel.Pose.NORMAL
+	var far := _flat(post.origin)
+	if far < 0.7 or high:
+		role = Role.GUARD
+		health = max_health
+		return
+	_walk_to(post.origin, far, delta)
+
+
+# ---- 打 ----
+
+func _fight(delta: float) -> void:
+	if _near_prey(delta) != null and (not hold.can_be_hit() or _flat(_prey.position) < _flat(hold.aim_at()) or _flat(_prey.position) < 2.5):
+		_fight_prey(delta)
+		return
+	if not hold.can_be_hit():
+		_model.pose = ActorModel.Pose.NORMAL
+		return
+	if kind == "raider_boss" and _whistle_rest <= 0.0 and hold.has_sleepers():
+		_whistle_rest = Raiders.WHISTLE_REST
+		_begin("whistle", Raiders.WHISTLE_SECONDS, position - basis.z)
+		_model.pose = ActorModel.Pose.WHISTLE
+		return
+	if kind == "raider_bow":
+		_shoot_it_out(delta)
+		return
+	var target := hold.aim_at()
+	var far := _flat(target)
+	if far < _info["reach"] + (0.6 if hold.is_at_car() else 0.0) and _sees(target):
+		_melee(target, delta)
+		return
+	match role:
+		Role.RUSH:
+			_model.pose = ActorModel.Pose.NORMAL
+			_walk_to(target, far, delta)
+		_:
+			_take_place(delta)
+
+
+## 够得着了：歇够了就砍，没歇够就举刀挡着。
+func _melee(target: Vector3, delta: float) -> void:
+	_face(target, delta * 1.4)
+	if _rest <= 0.0:
+		_model.pose = ActorModel.Pose.NORMAL
+		_begin("hack", _info["windup"], target)
+	elif blocks > 0 and not hold.is_at_car():
+		_model.pose = ActorModel.Pose.BLOCK
+	else:
+		_model.pose = ActorModel.Pose.NORMAL
+
+
+## 走到派给自己的地方，到了就蹲着等。
+func _take_place(delta: float) -> void:
+	if spot == Vector3.INF:
+		_model.pose = ActorModel.Pose.NORMAL
+		_face(hold.aim_at(), delta)
+		return
+	var far := _flat(spot)
+	if far > 0.6:
+		_model.pose = ActorModel.Pose.NORMAL
+		_walk_to(spot, far, delta)
+		return
+	_model.pose = ActorModel.Pose.COVER
+	_model.lean = 0.0
+	_face(position + spot_face if role == Role.COVER else hold.aim_at(), delta)
+
+
+## 弩手：找一处看得见人的掩体，缩一会儿、探出去射一箭。人贴近了换地方，站不住就边退边射。
+func _shoot_it_out(delta: float) -> void:
+	var target := hold.aim_at()
+	var far := _flat(target)
+	if high:
+		_model.pose = ActorModel.Pose.NORMAL
+		_face(target, delta)
+		if far < 4.5 and hold.alone_up(self):
+			_down_left = 1.0
+		elif _rest <= 0.0 and far < _info["reach"]:
+			if _sees(target):
+				_begin("bolt", _info["windup"], target)
+			else:
+				_rest = 0.4
+		return
+	if far < Raiders.TOO_CLOSE and _rest < 1.8 or _blind > 2.5:
+		if hold.find_cover(self):
+			_blind = 0.0
+			moved += 1
+			_rest = maxf(_rest, 0.5)
+	if spot != Vector3.INF and _flat(spot) > 0.6:
+		_model.pose = ActorModel.Pose.NORMAL
+		_model.lean = 0.0
+		_walk_to(spot, _flat(spot), delta)
+		return
+	_face(target, delta)
+	_model.pose = ActorModel.Pose.COVER if spot != Vector3.INF else ActorModel.Pose.NORMAL
+	if _rest > 0.35:
+		_model.lean = 0.0
+		return
+	_model.lean = _lean_side
+	if _rest > 0.0:
+		return
+	if far < _info["reach"] and _sees(target):
+		_blind = 0.0
+		_begin("bolt", _info["windup"], target)
+	else:
+		_blind += 0.5
+		_rest = 0.5
+		_lean_side = -_lean_side
+
+
+func _climb_down(delta: float) -> void:
+	_down_left -= delta
+	var foot := hold.tower_foot(self)
+	position = position.lerp(foot, minf(1.0, delta / maxf(_down_left + delta, 0.01)))
+	if _down_left <= 0.0:
+		_down_left = -1.0
+		high = false
+		position = foot
+		hold.find_cover(self)
+
+
+func _sees(target: Vector3) -> bool:
+	return hold.is_at_car() or _battle.can_see(chest() + Vector3.UP * 0.35, target + Vector3.UP * 1.0)
+
+
+# ---- 丧尸也来了 ----
+
+func _near_prey(delta: float) -> Zombie:
+	_prey_look -= delta
+	if _prey_look <= 0.0:
+		_prey_look = 0.4
+		_prey = null
+		var best := 9.0 if is_blade() else 14.0
+		for foe in _battle.foes:
+			if foe.alive and not foe is Raider and not foe is Boss and _flat(foe.position) < best:
+				best = _flat(foe.position)
+				_prey = foe
+	if _prey != null and (not is_instance_valid(_prey) or not _prey.alive):
+		_prey = null
+	return _prey
+
+
+func _fight_prey(delta: float) -> void:
+	var far := _flat(_prey.position)
+	_model.pose = ActorModel.Pose.NORMAL
+	if not is_blade():
+		_face(_prey.position, delta)
+		if _rest <= 0.0:
+			_begin("bolt", _info["windup"], _prey.position)
+		return
+	if high:
+		return
+	if far > _info["reach"]:
+		_walk_to(_prey.position, far, delta)
+	else:
+		_face(_prey.position, delta)
+		if _rest <= 0.0:
+			_begin("hack", _info["windup"], _prey.position)
+
+
+# ---- 出手 ----
+
+func _begin(move: String, seconds: float, target: Vector3) -> void:
+	_windup = move
+	_windup_left = seconds
+	_aim = target
+	_rest = seconds + float(_info["pause"])
+	match move:
+		"hack":
+			_model.swing(seconds / Battle.HIT_AT)
+		"bolt":
+			# 弩先亮一下。
+			_model.pose = ActorModel.Pose.AIM
+			_model.flash(Color(1.0, 0.75, 0.25))
+			Sounds.play_at("tap", chest(), 2.0, 0.1)
+		"whistle":
+			Sounds.play_at("whistle", chest(), 6.0, 0.02)
+
+
+func _wind_up(delta: float) -> void:
+	_windup_left -= delta
+	if _windup == "bolt" and _windup_left > _BOLT_LOCK:
+		_aim = _prey.position if _prey != null and is_instance_valid(_prey) and not hold.can_be_hit() else hold.aim_at()
+	if _windup != "whistle":
+		_face(_aim, delta * 1.5)
+	if _windup_left > 0.0:
+		return
+	var move := _windup
+	_windup = ""
+	match move:
+		"hack":
+			_hack()
+		"bolt":
+			_model.swing(0.3)
+			hold.loose(self, chest() + Vector3.UP * 0.35 - basis.z * 0.5, _aim + Vector3.UP * (0.9 if not hold.is_at_car() else 1.2))
+			_lean_side = -_lean_side
+		"whistle":
+			_model.pose = ActorModel.Pose.NORMAL
+			hold.rally()
+
+
+func _hack() -> void:
+	if _prey != null and is_instance_valid(_prey) and _prey.alive and _flat(_prey.position) < _info["reach"] + 0.5:
+		hold.brawl(_prey, damage() * _info["foe"], _prey.position - position)
+		return
+	if hold.is_at_car():
+		if _battle.car.distance_to(position) < _info["reach"] + 0.9:
+			_battle.car_bitten(self, damage())
+		return
+	var player := _battle.player
+	if player.is_outside() and not player.is_high() and _flat(player.position) < _info["reach"] + 0.35:
+		_battle.player_bitten(self, damage(), 0.0)
+
+
+# ---- 挨打 ----
+
+func take(amount: float, from: Vector3, pierce: bool, mine: bool) -> float:
+	var way := (from * Vector3(1, 0, 1)).normalized()
+	var front := way != Vector3.ZERO and way.dot(-basis.z.normalized()) < -0.35
+	if role == Role.GUARD and not awake and mine and not front and way != Vector3.ZERO and not _battle.shooting:
+		# 背后偷袭。
+		return health + 1.0
+	if mine and _windup == "whistle":
+		_windup = ""
+		_model.pose = ActorModel.Pose.NORMAL
+	if not awake and not is_out():
+		hold.shout.call_deferred(self)
+	if front and mine and not pierce and not _battle.shooting and is_blade() and awake and stunned <= 0.0 and _windup == "" and blocks > 0:
+		blocks -= 1
+		_block_back = 5.0
+		Sounds.play_at("clank", chest(), 0.0, 0.1)
+		_battle.effects.burst(chest() - basis.z * 0.4, Shapes.WARM_GLOW, 4, 0.05)
+		if blocks == 0:
+			daze(Raiders.OPEN_SECONDS)
+			_rest = maxf(_rest, Raiders.OPEN_SECONDS + 0.4)
+		return amount * Raiders.BLOCKED
+	return amount
+
+
+func shove(direction: Vector3, power: float) -> void:
+	if not high:
+		super(direction, power)
+
+
+func give_up() -> void:
+	role = Role.YIELD
+	hunting = false
+	awake = false
+	_windup = ""
+	_yielded = 0.0
+	_model.drop_arms()
+	_model.pose = ActorModel.Pose.SURRENDER
+
+
+func run_off() -> void:
+	role = Role.FLEE
+	_yielded = 0.0
+	spot = hold.way_off(position)
+
+
+func die() -> void:
+	super()
+	hold.fell(self)
+
+
+func _groan() -> void:
+	_groan_left = 99.0
+
+
+func _step(offset: Vector3) -> void:
+	if not high:
+		super(offset)

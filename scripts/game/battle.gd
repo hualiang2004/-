@@ -78,6 +78,10 @@ const _CHASE_LIMIT := 10
 @export var shop: Shop
 ## 在车外干活的伙伴在哪儿，没有返回 Vector3.INF。
 var mate_out := Callable()
+## 掠夺者的营地。
+var hold: Stronghold
+## 掠夺者和丧尸自己打起来了，倒下的不算玩家的，也不掉东西。
+var brawling := false
 
 var state: GameState
 ## 玩家正在开车，丧尸会朝车跑过来。
@@ -441,7 +445,8 @@ func player_attack() -> bool:
 			player.face(target.position)
 			_shoot(weapon, player.model.hand, target, player.position + Vector3.UP * 0.95, state.gun_power() * (_HIGH_POWER if high else 1.0), true)
 			_spend_ammo(weapon.ammo_per_shot())
-			noise(player.position, 24.0)
+			if weapon.plan != "toll_bow":
+				noise(player.position, 24.0)
 			return true
 	if high:
 		# 在台子上抡不到地上的丧尸。
@@ -793,6 +798,8 @@ func _shoot(weapon: Weapon, holder: Node3D, target: Zombie, fallback: Vector3, p
 						.rotated(Vector3.UP, deg_to_rad(randf_range(-spread, spread)))
 					var foe := _hit_by_ray(from, direction, weapon.fire_range() if holder != null else 24.0)
 					var end := foe.chest() if foe != null else from + direction * 14.0
+					if mine and hold != null and hold.shot_through(from, end):
+						foe = null
 					effects.tracer(from, end, Shapes.WARM_GLOW, 0.03)
 					if foe != null:
 						dealt[foe] = dealt.get(foe, 0.0) + float(core["damage"]) * power
@@ -844,8 +851,10 @@ func _kill(foe: Zombie) -> void:
 	if foe.has_meta("roam"):
 		_dead[foe.get_meta("roam")] = true
 		_out.erase(foe.get_meta("roam"))
-	state.kills += 1
 	effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 9, 0.13)
+	if brawling:
+		return
+	state.kills += 1
 	if foe is Boss:
 		_drop_treasure(foe.kind, foe.chest())
 		return
@@ -899,6 +908,52 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 	state.gain_supplies(amounts)
 	effects.number(foe.chest() + Vector3.UP * 1.1, "+" + GameState.describe_supplies(amounts), Color(0.6, 1.0, 0.7))
 	Sounds.play("pickup", -10.0)
+
+
+# ---- 掠夺者 ----
+
+func enlist(man: Raider, at: Vector3) -> void:
+	add_child(man)
+	man.position = Vector3(at.x, at.y if man.high else world.height(at), at.z)
+	man.home = man.position
+	foes.append(man)
+
+
+func drop_out(man: Raider) -> void:
+	if is_instance_valid(man):
+		_remove(man)
+
+
+## 放走一个，长的经验和打倒一样。
+func reward(foe: Zombie) -> void:
+	_drop_crystals(foe)
+
+
+## 离得最近的掠夺者，太远或者没有返回空。丧尸也咬他们。
+func raider_near(at: Vector3, reach: float) -> Raider:
+	var best: Raider = null
+	if hold != null:
+		for man in hold.men:
+			if is_instance_valid(man) and man.alive and not man.high and man.position.distance_to(at) < reach:
+				best = man
+				reach = man.position.distance_to(at)
+	return best
+
+
+## 油桶炸了，近处不分敌我。
+func blow_up(at: Vector3, reach: float, amount: float) -> void:
+	Sounds.play_at("shotgun", at, 8.0)
+	effects.flash(at + Vector3.UP * 0.6, 2.4)
+	effects.ring(at, reach, Shapes.FIRE_GLOW)
+	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 16, 0.2)
+	for foe: Zombie in foes.duplicate():
+		if foe.alive and foe.position.distance_to(at) < reach + foe.radius:
+			damage(foe, amount, foe.position - at + Vector3(0.01, 0, 0))
+	if player.is_outside() and not driving and player.position.distance_to(at) < reach:
+		_hurt_player(amount, 0.0)
+	if car.distance_to(at) < reach:
+		hurt_car(amount * 0.5)
+	player.shake(clampf(1.4 - player.position.distance_to(at) * 0.05, 0.0, 1.0))
 
 
 ## 摆一只在那儿等着，人走近了才追。
@@ -999,7 +1054,7 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 
 ## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
 static func is_dozing(foe: Zombie) -> bool:
-	return foe is Boss and not foe.raider and not foe.hunting
+	return (foe is Boss and not foe.raider or foe is Raider) and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。
@@ -1251,7 +1306,7 @@ func _run_night(delta: float) -> void:
 		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2 - 2 * int(state.danger() == 0), _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
 		if night == "heavy":
 			limit /= 2
-		if foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
+		if not (home and hold != null and hold.shelters(car.position)) and foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
 			# 大个子那一夜路过的也不出防暴尸，弹药留给大个子。
 			var stray := _spawn(Foes.pick(mini(state.danger(), 2) if night == "heavy" else state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)

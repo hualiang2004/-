@@ -98,6 +98,7 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
+var hold := Stronghold.new()
 
 
 func _ready() -> void:
@@ -198,6 +199,15 @@ func _ready() -> void:
 	mates.battle = battle
 	add_child(mates)
 	battle.mate_out = mates.out_position
+	hold.car = car
+	hold.world = world
+	hold.battle = battle
+	hold.effects = effects
+	add_child(hold)
+	battle.hold = hold
+	hold.said.connect(hud.show_toast)
+	hold.fee_due.connect(_on_fee_due)
+	hold.cleared.connect(_on_hold_cleared)
 	mates.said.connect(hud.show_toast)
 	mates.felled.connect(_on_mate_felled)
 	mates.brought.connect(_on_mate_brought)
@@ -209,7 +219,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates, hold]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -320,6 +330,7 @@ func _process(delta: float) -> void:
 		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
+		hold.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
@@ -649,6 +660,9 @@ func _on_context() -> void:
 		return
 	if _near_dropped():
 		_pick_up_bag()
+		return
+	if _hold_text() != "":
+		_use_hold()
 		return
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
@@ -1063,6 +1077,10 @@ func _salvage(delta: float) -> void:
 
 ## 砍中一下，掉下来的那几份马上飞进背包，旁边弹出得到了什么。最后一下连壳一起拆走。
 func _earn(spot: ZonePlan.Spot) -> void:
+	if spot.prop == "blast_drum":
+		hold.light(spot.id)
+		_stop_salvage()
+		return
 	var before: float = state.cut.get(spot.id, 0.0)
 	var now := state.next_cut(spot.prop, spot.loot_seed, before)
 	if now >= 1.0:
@@ -1276,6 +1294,81 @@ func _show_drone_catch(id: int) -> void:
 		_stop_salvage()
 	world.remove_spot(id)
 	effects.collect(Shapes.model_mesh(Props.ALL[spot.prop]["parts"]), spot.position + Vector3.UP * 2.0, car, 0.3)
+
+
+# ---- 路边收费站 ----
+
+## 开到收费的地方：先停住，交钱、冲过去还是停在这儿，自己选。
+func _on_fee_due() -> void:
+	var auto := driver.route.duplicate()
+	driver.speed = 0.0
+	var short := Raiders.fee_problem(state)
+	var pay := func() -> void:
+		if short != "":
+			hud.show_toast(short)
+			return
+		Raiders.pay_fee(state)
+		hold.paid = true
+		Sounds.play("pickup")
+		hud.show_toast("“走吧，走吧。”")
+		driver.route = auto
+	hud.show_dialog("路边收费站", "门口的人抬手拦在路中间：“停车！这条路是我们的。\n燃油 %d，食物 %d，交了放你过去。”%s" % [Raiders.FEE["fuel"], Raiders.FEE["food"], "\n\n" + short + "。" if short != "" else ""],
+		[["交过路费", pay], ["冲过去", func() -> void:
+			driver.route = auto
+			driver.speed = 4.0
+			hold.refuse()], ["停在这儿", func() -> void: driver.route.clear()]])
+
+
+func _on_hold_cleared(loot: String) -> void:
+	Sounds.play("win", -2.0)
+	hud.show_alert("收费站拿下来了")
+	hud.show_toast("搜出来%s\n笼子里还关着人" % loot)
+	_save()
+
+
+func _hold_text() -> String:
+	if not player.is_outside() or player.is_resting():
+		return ""
+	if hold.yielding(player.position) != null:
+		return "放他走"
+	if hold.near_cage(player.position):
+		return "打开笼子"
+	return "换东西" if hold.near_folk(player.position) else ""
+
+
+func _use_hold() -> void:
+	var man := hold.yielding(player.position)
+	if man != null:
+		hold.let_go(man)
+	elif hold.near_cage(player.position):
+		state.flags[Stronghold.ID + "_cage"] = true
+		Sounds.play("open")
+		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
+	else:
+		_open_trade()
+
+
+## 据点每天换两样，另外有一趟捎东西的活。
+func _open_trade() -> void:
+	var options: Array = []
+	for index in Raiders.offers(state.clock.day):
+		var deal: Array = Raiders.TRADES[index]
+		options.append(["%s换%s" % [Raiders.describe(deal[0]), Raiders.describe(deal[1])], func() -> void:
+			var short := Raiders.trade_problem(state, index)
+			if short != "":
+				hud.show_toast(short)
+				return
+			Raiders.trade(state, index)
+			Sounds.play("pickup")
+			hud.show_toast("换到%s" % Raiders.describe(deal[1]))
+			_save()])
+	if not state.flags.has("errand") and not state.flags.has("errand_done"):
+		options.append(["帮忙捎一箱罐头", func() -> void:
+			state.flags["errand"] = true
+			hud.show_toast("罐头装上车了，送去绿谷农场给林婶")
+			_save()])
+	options.append(["走了", func() -> void: pass])
+	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
 
 ## 大山放倒了一棵，扛着往回走。
@@ -1536,7 +1629,7 @@ func _is_idling() -> bool:
 
 ## 夜里人在车里时，外面的丧尸照样来。
 func _is_under_siege() -> bool:
-	return flow.state == GameFlow.State.IN_CAR and state.clock.is_night()
+	return flow.state == GameFlow.State.IN_CAR and (state.clock.is_night() or hold.is_fighting())
 
 
 func _skip_hours(hours: float) -> void:
@@ -1569,6 +1662,10 @@ func _on_dawn() -> void:
 	if flow.state == GameFlow.State.IN_CAR:
 		battle.calm()
 	var lines := state.finish_night(not flow.is_on_foot())
+	if hold.is_cleared() and not state.flags.has("toll_news"):
+		state.flags["toll_news"] = true
+		lines.append("收音机里说：“收费站那帮人散了，路通了。”")
+	hold.move_in()
 	if fell:
 		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
 	shop.refresh()
@@ -1794,6 +1891,14 @@ func _take(flag: String, text: String) -> void:
 
 
 func _talk_to_lin() -> void:
+	if state.flags.has("errand"):
+		state.flags.erase("errand")
+		state.flags["errand_done"] = true
+		state.build.gain(Raiders.ERRAND_PAY["materials"])
+		state.gain_supplies(Raiders.ERRAND_PAY["supplies"])
+		Sounds.play("win", -4.0)
+		hud.show_dialog("林婶", "“收费站的人捎来的？那条路总算有人管了。\n这些你拿着，别跟我客气。”\n\n拿到%s，%s。" % [Catalog.describe(Raiders.ERRAND_PAY["materials"]), GameState.describe_supplies(Raiders.ERRAND_PAY["supplies"])], [["谢谢", func() -> void: _save()]])
+		return
 	var text := "“车不错。需要吃的就自己摘，别客气。”"
 	if not state.flags.has("met_lin"):
 		state.flags["met_lin"] = true
@@ -2188,6 +2293,8 @@ func _context_text() -> String:
 		return "起身"
 	if _near_dropped():
 		return "捡回背包"
+	if _hold_text() != "":
+		return _hold_text()
 	var landmark := world.nearest_landmark(player.position)
 	if landmark != "":
 		return World.LANDMARKS[landmark]["action"]

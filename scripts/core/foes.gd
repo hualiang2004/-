@@ -68,6 +68,8 @@ const _BRUTE_FROM := 4
 
 ## 一种丧尸或者首领的资料。
 static func info(kind: String) -> Dictionary:
+	if Raiders.KINDS.has(kind):
+		return Raiders.KINDS[kind]
 	return Bosses.ALL[kind] if Bosses.ALL.has(kind) else ALL[kind]
 
 

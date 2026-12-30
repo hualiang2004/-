@@ -51,6 +51,8 @@ var _aims_car := false
 var _aims_panel := -1
 ## 正在砸修车铺的门板。
 var _aims_door := false
+## 正在咬的掠夺者。
+var _aims_man: Raider
 ## 刚被打断过，这段时间里打不断。
 var _poise := 0.0
 var _skill_left := randf_range(0.5, 3.0)
@@ -153,6 +155,17 @@ func _think(delta: float) -> void:
 	# 开着车经过，或者夜里人躲在车里，附近的丧尸会朝车扑过来。
 	var sees_car := raids_car or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
 		and car_gap < (_GIVE_UP if hunting else sight + 4.0)
+	var man := _battle.raider_near(position, sight)
+	if man != null and (not sees_player or _flat(man.position) < gap):
+		hunting = true
+		if _flat(man.position) > _reach(false) + 0.1:
+			_walk_to(man.position, _flat(man.position), delta)
+		else:
+			_face(man.position, delta)
+			if _cooldown <= 0.0:
+				_start_windup("bite", man.position, false, _WINDUP)
+				_aims_man = man
+		return
 	if not sees_player and not sees_car:
 		# 人和车都够不着，就去追在外面砍树的伙伴。
 		var mate: Vector3 = _battle.mate_out.call() if _battle.mate_out.is_valid() else Vector3.INF
@@ -263,6 +276,7 @@ func _start_windup(move: String, target: Vector3, at_car: bool, seconds: float) 
 	_aims_car = at_car
 	_aims_panel = -1
 	_aims_door = false
+	_aims_man = null
 	_cooldown = _ATTACK_SECONDS + seconds
 	_model.swing(seconds / Battle.HIT_AT, move)
 
@@ -330,7 +344,12 @@ func _wind_up(delta: float) -> void:
 
 
 func _bite() -> void:
-	if _aims_panel >= 0:
+	if _aims_man != null:
+		if is_instance_valid(_aims_man) and _aims_man.alive and _flat(_aims_man.position) < _reach(false) + 0.35:
+			_battle.brawling = true
+			_battle.damage(_aims_man, damage(), _aims_man.position - position)
+			_battle.brawling = false
+	elif _aims_panel >= 0:
 		_battle.fence_bitten(self, _aims_panel, damage())
 	elif _aims_door:
 		_battle.door_bitten(self, damage())
