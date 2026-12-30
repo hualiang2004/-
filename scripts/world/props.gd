@@ -350,7 +350,7 @@ const TOOL: Dictionary[String, int] = {
 	"locker": 2, "fridge": 2, "stove": 2, "washer": 2, "vending": 2, "dumpster": 2, "toolbox": 2, "tires": 2, "gas_pump": 2,
 	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 0, "scrap_pile": 2,
 	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,
-	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3,
+	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3, "logger_trunk": 3,
 	"vein_copper": 2, "vein_sulfur": 2,
 }
 ## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
@@ -421,6 +421,8 @@ static func tool_of(prop: String) -> String:
 		return ""
 	if prop in WRENCH:
 		return "wrench"
+	if prop == "logger_trunk":
+		return "axe"
 	return "pick" if prop in MINED else ("crowbar" if needed >= 2 else "axe")
 
 

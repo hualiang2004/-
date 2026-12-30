@@ -85,6 +85,17 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 	"blast_plate": {"action": "搬走防爆钢板", "big": true},
 	"cooler_pad": {"action": "接上冷却机", "big": true},
 	"gen_pad": {"action": "接上发电机", "big": true},
+	# 压着大山的树干，自己不能动手，跟大山说话才锯。done 是锯开以后的两截。
+	"logger_trunk": {"action": "", "big": true, "parts": [
+		[Vector3(0, 0.55, 0), Vector3(0.62, 5.0, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(0, 0.55, 0), Vector3(0.50, 5.04, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(-1.4, 0.98, 0.1), Vector3(0.12, 0.5, 0.12), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(20, 0, 14)],
+		[Vector3(1.2, 0.95, -0.1), Vector3(0.10, 0.4, 0.10), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(-24, 0, -10)]],
+		"done": [
+		[Vector3(-1.75, 0.31, 0.5), Vector3(0.62, 2.0, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, 24, 90)],
+		[Vector3(-1.75, 0.31, 0.5), Vector3(0.50, 2.04, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, 24, 90)],
+		[Vector3(1.75, 0.31, 0.3), Vector3(0.62, 2.2, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, -16, 90)],
+		[Vector3(1.75, 0.31, 0.3), Vector3(0.50, 2.24, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, -16, 90)]]},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -875,7 +886,7 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			# 听过以后不再抢床边的按钮。
-			if id == "radio" and _state.flags.has("radio"):
+			if id == "radio" and _state.flags.has("radio") or id == "logger_trunk":
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):
@@ -970,6 +981,11 @@ func _add_big(cell: Cell, id: String, place: Node3D, done: bool) -> void:
 	var size: Vector3 = info["size"]
 	place.rotation.y = deg_to_rad(info["yaw"])
 	var parts: Array = []
+	if LANDMARKS[id].has("parts"):
+		place.add_child(Shapes.model(LANDMARKS[id]["done" if done else "parts"]))
+		if not done:
+			_block_landmark(cell, place, size)
+		return
 	if not info.has("model"):
 		# 水泥底座，四角有螺栓，边上刷着黄线。
 		parts.append([Vector3(0, 0.09, 0), size * Vector3(1, 0.8, 1), Shapes.CONCRETE])
@@ -997,8 +1013,9 @@ func _block_landmark(cell: Cell, place: Node3D, size: Vector3) -> void:
 
 func _remove_landmark(cell: Cell, id: String) -> void:
 	var place := cell.landmarks[id]
-	(place.get_meta("blocker") as Node).queue_free()
-	cell.patch.block(place.get_meta("foot"), -1, grid.moving())
+	if place.has_meta("blocker"):
+		(place.get_meta("blocker") as Node).queue_free()
+		cell.patch.block(place.get_meta("foot"), -1, grid.moving())
 	place.queue_free()
 	cell.landmarks.erase(id)
 

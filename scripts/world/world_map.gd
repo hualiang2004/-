@@ -83,6 +83,8 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"cooler_pad": Vector3(733.5, 0, -609.2),
 	"gen_pad": Vector3(739.5, 0, -609.2),
 	"blast_plate": Vector3(703.6, 0, -565.0),
+	"logger": Vector3(385.6, 0, -161.8),
+	"logger_trunk": Vector3(385.6, 0, -160.8),
 }
 
 ## 六个首领守在哪里，中间那块空地的中心。怎么摆见 Lairs；零号没有地盘，最后一夜从研究所南边的路上过来。

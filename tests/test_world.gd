@@ -12,6 +12,7 @@ func run() -> void:
 	_test_hills()
 	_test_ground()
 	_test_mines()
+	_test_lumber()
 	_test_interiors()
 
 
@@ -397,6 +398,27 @@ func _test_mines() -> void:
 			for foe in plan.foes:
 				_check(foe.position.distance_to(plan.mines[0]) > 14.0, "%s旁边没有丧尸" % name)
 	_check(total > 110 and counts.size() == 4, "全图 %d 片矿点：%s" % [total, counts])
+
+
+## 大山的伐木站：离首领远，从马路走得到他跟前，周围有树可砍，东西都站在平地上。
+func _test_lumber() -> void:
+	var plan := ZonePlan.new(WorldMap.index_of(Lumber.WHERE))
+	var man := plan.landmarks["logger"]
+	for boss in WorldMap.LAIRS:
+		_check(WorldMap.LAIRS[boss].distance_to(man) > 60.0, "伐木站离%s的地盘 %.0f 米" % [boss, WorldMap.LAIRS[boss].distance_to(man)])
+	_check(WorldMap.road_distance(man) < 16.0, "伐木站就在路边")
+	_check(plan.landmarks["logger_trunk"].distance_to(man) < 1.2, "树干压在他腿上")
+	var trees := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return Lands.TREES.has(spot.prop) and spot.prop != "bush" and spot.position.distance_to(man) < 40.0)
+	_check(trees.size() >= 8, "40 米内有 %d 棵树" % trees.size())
+	for corner: Vector3 in [Vector3(-11, 0, -6), Vector3(9.5, 0, -3), Vector3(11, 0, 6), Vector3(-11, 0, 6), Vector3.ZERO]:
+		_check(plan.height(plan.origin + Vector3(24, 0, -14) + corner) < 0.35, "伐木站的地是平的：%s %.2f" % [corner, plan.height(plan.origin + Vector3(24, 0, -14) + corner)])
+	for foe in plan.foes:
+		_check(foe.position.distance_to(man) > 14.0, "伐木站里没有丧尸")
+	var grid := _grid_of(plan)
+	var trunk := ZonePlan.big_area("logger_trunk", plan.landmarks["logger_trunk"])
+	for side: Vector3 in [Vector3(0, 0, 2.4), Vector3(0, 0, -1.6)]:
+		var path := grid.path(WorldMap.nearest_on_road(man, plan.index), man + side)
+		_check(not trunk.has_point(Vector2(man.x + side.x, man.z + side.z)) and not path.is_empty() and path[-1].distance_to(Vector2(man.x, man.z + side.z)) < 0.8, "从马路走得到大山%s面" % ("前" if side.z > 0.0 else "后"))
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。

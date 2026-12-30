@@ -134,6 +134,8 @@ const BIG: Dictionary[String, Dictionary] = {
 	"blast_plate": {"model": "blast_plate", "size": Vector3(3.1, 2.1, 1.4), "yaw": 90.0},
 	"cooler_pad": {"size": Vector3(2.6, 0.2, 2.2), "yaw": 180.0, "after": "cooler"},
 	"gen_pad": {"size": Vector3(2.6, 0.2, 3.4), "yaw": 0.0, "after": "big_gen"},
+	# 压住大山的树干。拿电锯锯开后断成两截，样子写在 World.LANDMARKS 里。
+	"logger_trunk": {"size": Vector3(5.0, 0.9, 0.6), "yaw": 0.0, "after": ""},
 }
 
 ## 一件能拆的东西。
@@ -408,6 +410,7 @@ func _fill_wild() -> void:
 	Slopes.new(self).settle()
 	Waymarks.new(self).settle()
 	Mines.new(self).settle()
+	Lumber.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
