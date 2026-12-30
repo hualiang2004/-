@@ -396,6 +396,17 @@ func tick(delta: float) -> void:
 	ticked.emit(delta)
 
 
+## 白天停着车坐在里面：窗外的丧尸照样慢慢走，不追人、不打车，也不靠近车门。
+func idle(delta: float) -> void:
+	_roam_left -= delta
+	if _roam_left <= 0.0:
+		_roam_left = 0.4
+		_roam(42.0)
+	for foe in foes:
+		if foe.alive and not foe is Boss:
+			foe.amble(delta)
+
+
 ## 让挤在一起的丧尸散开。
 func spacing(self_foe: Zombie) -> Vector3:
 	var push := Vector3.ZERO

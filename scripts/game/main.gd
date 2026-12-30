@@ -264,7 +264,7 @@ func _sit_inside(at: Variant = null) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	car.visible = true
 	car.show_interior(true)
-	battle.visible = _is_under_siege() or flow.state == GameFlow.State.CRUISING
+	battle.visible = true
 	player.enter_car(car, car.free_spot(at))
 	_play_records()
 
@@ -302,6 +302,8 @@ func _process(delta: float) -> void:
 		GameFlow.State.IN_CAR when running:
 			if _is_under_siege():
 				battle.tick(delta)
+			else:
+				battle.idle(delta)
 	_run_time(delta)
 	_look_around(delta)
 	_run_factory(delta)
@@ -1501,7 +1503,6 @@ func _on_dawn() -> void:
 	battle.end_night()
 	if flow.state == GameFlow.State.IN_CAR:
 		battle.calm()
-		battle.visible = fell
 	var lines := state.finish_night(not flow.is_on_foot())
 	if fell:
 		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
@@ -1520,7 +1521,6 @@ func _on_dawn() -> void:
 	if fell:
 		# 看着它倒下去，再说疫苗做好了。
 		await get_tree().create_timer(_FALL_SECONDS, false).timeout
-		battle.visible = battle.visible and (flow.state != GameFlow.State.IN_CAR or state.clock.is_night())
 	if final:
 		_show_ending()
 

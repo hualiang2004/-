@@ -7,7 +7,7 @@ func run() -> void:
 	await _start_game()
 	# 前半段从两手空空开始，后半段直接跳到住进小屋以后。
 	for test: Callable in [_test_bare_hands, _test_tree, _test_place_home, _test_shop_night, _test_map, _test_first_car, _test_frame_drive,
-			_settle, _test_first_steps, _test_two_fingers, _test_gains, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
+			_settle, _test_first_steps, _test_window_foes, _test_two_fingers, _test_gains, _test_quick_bar, _test_jump, _test_change_body, _test_pick_slot, _test_gunner, _test_arrange_camp, _test_camp, _test_place_furniture, _test_live_inside, _test_factory,
 			_test_driving, _test_walk_inside_van, _test_arms, _test_bag, _test_gear, _test_treasure, _test_boss_bar, _test_welding, _test_storeys, _test_zones,
 			_test_wrecked, _test_night, _test_dread, _test_night_kinds, _test_reload_in_wave, _test_sleep, _test_cruise, _test_infection, _test_ceiling, _test_faint, _test_faint_at_last_dawn, _test_foe_skills, _test_dead_foe_while_paused,
 			_test_reopen_game]:
@@ -329,6 +329,24 @@ func _test_frame_drive() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "能走进小屋")
 
 
+## 白天坐在车里往外看：丧尸照样慢慢走，不追人、不碰车。
+func _test_window_foes() -> void:
+	main.battle.clear()
+	var car := main.car.position
+	var out: Array[Zombie] = []
+	var from: Array[Vector3] = []
+	for i in 3:
+		out.append(main.battle._spawn(["walker", "wolf", "fat"][i], main.world.grid.way_out(car + Vector3(-12 + i * 12, 0, 13))))
+		out[i].provoke()
+		from.append(out[i].position)
+	var health := main.state.car_health
+	await _seconds(12.0)
+	_check(main.flow.state == GameFlow.State.IN_CAR and not main.state.clock.is_night() and main.battle.is_visible_in_tree(), "白天坐在车里，窗外的丧尸看得见")
+	_check(range(3).any(func(i: int) -> bool: return out[i].position.distance_to(from[i]) > 0.5), "它们在慢慢走")
+	_check(main.battle.hunting_count() == 0 and main.state.car_health == health and out.all(func(foe: Zombie) -> bool: return main.car.distance_to(foe.position) > 6.0), "不追人，不碰车，也不贴到车门口")
+	main.battle.clear()
+
+
 func _test_first_steps() -> void:
 	_check(main.flow.state == GameFlow.State.IN_CAR and not main.player.is_outside(), "坐在小屋里")
 	var seat := main.player.position
@@ -375,6 +393,10 @@ func _test_two_fingers() -> void:
 	_take_tool("bench")
 	await _stand_by(spot)
 	main.battle.clear()
+	# 用石斧，一下只掉一份，才来得及拆到一半松手。
+	var lit := main.state.lit.duplicate()
+	for better: String in ["power", "crowbar"]:
+		main.state.lit.erase(better)
 	var parts := main.state.parts.size()
 	_hold_attack(true)
 	# 抡到第一下打中才算拆了一点。
@@ -398,8 +420,9 @@ func _test_two_fingers() -> void:
 	main.battle.clear()
 	await _stand_by(spot)
 	_hold_attack(true)
-	await _seconds(4.0)
+	await _seconds(8.0)
 	_hold_attack(false)
+	main.state.lit = lit
 	_check(main.state.taken.has(spot) and main.state.parts.size() > parts, "拆完拿到部件")
 	_check(main.world.nearest_spot(main.player.position) != spot, "拆掉的东西消失了")
 	await _enter_car()

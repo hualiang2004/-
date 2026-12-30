@@ -3,6 +3,8 @@ extends Node3D
 ## 一只丧尸。自己找路、咬人、砸车、放本事；受伤和死亡由 Battle 处理。
 
 const _SIGHT := 9.5
+## 白天人坐在车里时，闲逛的离车至少这么远，一开门不会撞个满怀。
+const _KEEP_OFF := 8.0
 const _GIVE_UP := 28.0
 const _ATTACK_SECONDS := 1.0
 ## 抬手到咬下来有多久，来得及退开。
@@ -109,6 +111,24 @@ func tick(delta: float) -> void:
 		_model.animate(delta, 0.0)
 		return
 	_think(delta)
+	_model.animate(delta, minf((position - before).length() / maxf(delta, 0.001), 4.0))
+
+
+## 只闲逛，见了什么都不理。走到车跟前就掉头。
+func amble(delta: float) -> void:
+	hunting = false
+	_windup = ""
+	if _leap_left > 0.0:
+		_leap_left = 0.0
+		_model.position.y = 0.0
+	hurt_left -= delta
+	stunned = maxf(0.0, stunned - delta)
+	var before := position
+	if stunned <= 0.0:
+		if _battle.car.distance_to(position) < _KEEP_OFF:
+			_wander = ((position - _battle.car.nearest_point(position)) * Vector3(1, 0, 1)).normalized()
+			_wander_left = 2.0
+		_stroll(delta)
 	_model.animate(delta, minf((position - before).length() / maxf(delta, 0.001), 4.0))
 
 
