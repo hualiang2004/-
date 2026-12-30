@@ -15,6 +15,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.0, 3.2), "idle": "breathe", "halt": "halt", "claws": ["punch", "punch_b", "punch", "punch_c"], "tuck": 0.0},
 	"lin": {"models": ["lin"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"can": {"models": ["can"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"xiaoman": {"models": ["xiaoman"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"dashan": {"models": ["dashan"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
@@ -34,9 +36,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
@@ -114,10 +116,15 @@ const _DOWN := Vector3(-0.6157, -0.7880, 0)
 ## 武器是照 1.7 米的人做的，拿在手里缩一点。
 const _WEAPON_SCALE := 0.86
 
-## SIT 坐着握方向盘，LIE 躺平。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE }
+## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
+## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED]
 
 var pose := Pose.NORMAL
+## 扛着的木头或手里的锅铲，摆那几种架势时才有。
+var _prop: MeshInstance3D
+var _prop_for := Pose.NORMAL
 ## 手里的东西挂在这里，自身 +Z 是武器前方。
 var hand := Node3D.new()
 
@@ -458,12 +465,14 @@ func animate(delta: float, speed: float) -> void:
 		_brake(speed)
 	# 起步和停下都有个过程，不会一帧就换姿势。
 	_speed = lerpf(_speed, speed, 1.0 - exp(-delta * 11.0))
-	var lively: bool = _sway != null and _look["models"][0] == "hero" and is_inside_tree() and is_visible_in_tree() and pose != Pose.SIT and pose != Pose.LIE
+	var lively: bool = _sway != null and _look["models"][0] == "hero" and is_inside_tree() and is_visible_in_tree() and not pose in [Pose.SIT, Pose.LIE] and not pose in _CHORES
 	if lively:
 		_sway.watch(self, delta)
 	elif _sway != null:
 		_sway.rest()
 	_walk(delta)
+	if pose in _CHORES:
+		_do_chore()
 	if lively:
 		_leap()
 		_ease_pose(delta)
@@ -481,6 +490,7 @@ func animate(delta: float, speed: float) -> void:
 		_sway.dangle(delta)
 	if _boss != null:
 		_boss.carry(self)
+	_place_prop()
 	_place_hand()
 	if _toil > 0.0 and not _tool.is_empty():
 		_reach_tool(smoothstep(0.0, 1.0, _toil))
@@ -502,10 +512,10 @@ func _rest_frames() -> int:
 
 ## 站、走、跑按速度混在一起。走和跑都从左脚最靠前开始，脚步对得上。
 func _walk(delta: float) -> void:
-	if pose == Pose.SIT or pose == Pose.LIE:
-		_play("sit" if pose == Pose.SIT else "idle", _clock)
+	if pose in [Pose.SIT, Pose.LIE, Pose.REST]:
+		_play("idle" if pose == Pose.LIE else "sit", _clock)
 		# 座位的高低是照共用的胯高定的。
-		_hips = Vector3(0, _HIPS_HIGH - _hips_rest.y, -0.09 if pose == Pose.SIT else 0.0)
+		_hips = Vector3(0, _HIPS_HIGH - _hips_rest.y, 0.0 if pose == Pose.LIE else -0.09)
 		if pose == Pose.SIT and not _look["whole"]:
 			_reach_arms(1.0, 0.55, 0.45, 0.10)
 		return
@@ -609,7 +619,7 @@ func _busy() -> float:
 func _raise(delta: float) -> void:
 	var up := pose == Pose.AIM or pose == Pose.REACH
 	_raised = move_toward(_raised, 1.0 if up else 0.0, delta * 6.0)
-	if _raised <= 0.0 or _look["beast"] or pose == Pose.SIT or pose == Pose.LIE:
+	if _raised <= 0.0 or _look["beast"] or pose in [Pose.SIT, Pose.LIE, Pose.PINNED]:
 		return
 	var weight := smoothstep(0.0, 1.0, _raised)
 	if pose == Pose.REACH:
@@ -626,6 +636,77 @@ func _raise(delta: float) -> void:
 		var jolt := Quaternion(Vector3.RIGHT, sin((_stride * 2.0 - 0.10) * TAU) * 0.07 * loose * weight)
 		for i in 2:
 			_turns[_ARM[i]] = jolt * _turns[_ARM[i]]
+
+
+## 伙伴干活、歇着和被压住的架势，盖在站和走的动作上面。绕 RIGHT 转正数是往前抬。
+func _do_chore() -> void:
+	var breath := sin(_clock * 1.6)
+	match pose:
+		Pose.REST:
+			for i in 2:
+				_bend_arm(i, 0.30 + 0.02 * breath, 0.70, 0.85)
+			_turns[_CHEST] = Quaternion(Vector3.RIGHT, -0.10 + 0.02 * breath) * _turns[_CHEST]
+		Pose.COOK:
+			# 左手扶锅，右手画着圈翻炒，头低下看着锅。
+			var stir := _clock * 5.2
+			_bend_arm(0, 0.50, 0.75, 0.95)
+			_bend_arm(1, 0.48 + 0.12 * sin(stir), 0.85 + 0.20 * cos(stir), 1.00 + 0.14 * cos(stir))
+			_turns[_SPINE] = Quaternion(Vector3.UP, 0.05 * sin(stir)) * _turns[_SPINE]
+			_turns[_HEAD] = Quaternion(Vector3.RIGHT, -0.30 + 0.03 * breath) * _turns[_HEAD]
+		Pose.HAUL:
+			# 右肩扛着，右手往上扶住，身子往左让一点。
+			_bend_arm(1, 1.05, 0.62, 1.75)
+			_turns[_SPINE] = Quaternion(Vector3.BACK, 0.07) * _turns[_SPINE]
+			_turns[_HEAD] = Quaternion(Vector3.BACK, 0.12) * _turns[_HEAD]
+		Pose.PINNED:
+			var cycle := fposmod(_clock, 5.0)
+			var push := smoothstep(0.0, 0.7, cycle) * smoothstep(2.6, 1.9, cycle)
+			var shake := 0.025 * sin(_clock * 31.0) * push
+			_turns.fill(Quaternion.IDENTITY)
+			_hips = Vector3(0, 0.115 - _hips_rest.y, 0)
+			for i in 2:
+				var side := -1.0 if i == 0 else 1.0
+				_bend(_LEG[i], 1.50, side * 0.09)
+				_bend(_LEG[i] + 1, -0.03, 0.0)
+				_bend(_LEG[i] + 2, -0.25, 0.0)
+				# 平时两手撑在身后，使劲时一起往前推。
+				_bend_arm(i, lerpf(-0.75, 1.00, push) + shake, lerpf(0.55, 0.95, push), lerpf(0.10, 0.35, push))
+			_bend(_SPINE, lerpf(0.20, -0.22, push) + 0.01 * breath, 0.0)
+			_bend(_CHEST, lerpf(0.10, -0.20, push) + shake, 0.0)
+			_bend(_HEAD, lerpf(-0.16, 0.10, push), 0.10 * sin(_clock * 0.7) * (1.0 - push))
+
+
+## 一根骨头从摆正的样子往前抬 ahead，再往左右歪 aside。
+func _bend(bone: int, ahead: float, aside: float) -> void:
+	_turns[bone] = Quaternion(Vector3.BACK, aside) * Quaternion(Vector3.RIGHT, ahead)
+
+
+## 一只胳膊：先从斜着垂下收到身侧（inward 是收几成），再往前抬 ahead，胳膊肘弯 flex。
+func _bend_arm(side: int, ahead: float, inward: float, flex: float) -> void:
+	var out := -1.0 if side == 0 else 1.0
+	_turns[_ARM[side]] = Quaternion(Vector3.RIGHT, ahead) * Quaternion(Vector3.BACK, -out * 0.66 * inward)
+	var down := Vector3(out * -_DOWN.x, _DOWN.y, 0)
+	_turns[_FORE[side]] = Quaternion(down.cross(Vector3.FORWARD).normalized(), flex)
+	_turns[_HAND[side]] = Quaternion.IDENTITY
+
+
+## 扛着的木头架在右肩上，锅铲握在右手里。
+func _place_prop() -> void:
+	if _prop_for != pose:
+		_prop_for = pose
+		if _prop != null:
+			_prop.queue_free()
+			_prop = null
+		if pose == Pose.HAUL or pose == Pose.COOK:
+			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_haul_log" if pose == Pose.HAUL else "yard_spatula"))
+	if _prop == null:
+		return
+	if pose == Pose.HAUL:
+		var chest := _skeleton.get_bone_global_pose(_CHEST)
+		var shoulder := _skeleton.get_bone_global_pose(_ARM[1]).origin
+		_prop.transform = Transform3D(chest.basis * Basis(Vector3.RIGHT, 0.10), shoulder + chest.basis * Vector3(-0.03, 0.17, 0.02))
+	else:
+		_prop.transform = _grip()
 
 
 ## 两只胳膊往前伸，left、right 是各往下垂多少，wide 是分开多少。

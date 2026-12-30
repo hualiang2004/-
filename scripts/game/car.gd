@@ -785,7 +785,7 @@ func animate_machines(factory: Factory, delta: float) -> void:
 		var pace := minf(3.0, factory.speed(id))
 		if info.has("axis"):
 			part.rotate_object_local(info["axis"], delta * 4.0 * pace)
-		else:
+		if info.has("bob"):
 			part.position.y = info["at"].y + sin(_time * 5.0 * pace) * float(info["bob"])
 		if id == "drone":
 			# 在外面飞的时候，机座是空的。
