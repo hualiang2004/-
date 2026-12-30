@@ -4,7 +4,9 @@ extends Node3D
 ## 换种类时先稀下去再换，风向突然变也看不出来。
 
 ## 盒子里最多几粒，一粒两个三角形。
-const COUNT := 900
+const COUNT := 1400
+## 只有下雨用得上全部，别的飘这么几成。
+const _LIGHT := 0.64
 ## 从一种换到另一种，先用多少秒散掉，再用多少秒聚起来。
 const _FADE := 1.5
 ## 颜色、浓淡、每秒往哪边飘多少米、一粒的半宽和长度。
@@ -44,7 +46,7 @@ func _process(delta: float) -> void:
 		for key: String in KINDS[kind]:
 			_paint.set_shader_parameter(key, KINDS[kind][key])
 	_part.visible = _thick > 0.0
-	_paint.set_shader_parameter("share", _thick)
+	_paint.set_shader_parameter("share", _thick * (1.0 if _shown == "rain" else _LIGHT))
 	_paint.set_shader_parameter("shelter", shelter)
 
 

@@ -95,7 +95,12 @@ static func parts_of(key: String) -> Array:
 		"mount":
 			return PartModels.mount_parts(id)
 		"facility":
-			return PartModels.FACILITIES[id]
+			if not Sculpts.has("home_" + id):
+				return PartModels.FACILITIES[id]
+			var home := [Sculpts.part("home_" + id)]
+			if PartModels.MOVING.has(id):
+				home.append_array(Shapes.posed(PartModels.MOVING[id]["parts"], Transform3D(Basis.IDENTITY, PartModels.MOVING[id]["at"])))
+			return home
 		"part":
 			return Components.ALL[id]["parts"]
 		"supply":
