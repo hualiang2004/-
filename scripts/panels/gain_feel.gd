@@ -7,8 +7,8 @@ const _SECONDS := 1.7
 const _FADE := 0.45
 const _ROW := 92.0
 const _MOST := 5
-## 离砍的地方往右偏多少，免得被人的后背挡住。
-const _ASIDE := Vector2(120, -40)
+## 右边缘离砍的地方多远。放左边：正中是人的后背，右边是“按住 砍大树”和进度条。
+const _ASIDE := Vector2(-120, -40)
 ## 两下砍的地方差这么近，就算同一样东西，排在一起。
 const _SAME := 2.5
 
@@ -77,7 +77,7 @@ func _draw() -> void:
 		var count := "+%d" % pop.amount
 		var wide := 84.0 + UiTheme.text_width(self, count, 60) + 14.0 + maxf(UiTheme.text_width(self, pop.title, 36), 90.0)
 		# 贴着镜头边缘的往回收，别跑到屏幕外面，也别压住两边的按键。
-		var at := (camera.unproject_position(pop.at) + _ASIDE).clamp(Vector2(380, 260), Vector2(size.x - 420.0 - wide, size.y - 330.0))
+		var at := (camera.unproject_position(pop.at) + _ASIDE - Vector2(wide, 0)).clamp(Vector2(380, 260), Vector2(size.x - 420.0 - wide, size.y - 330.0))
 		at.y -= pop.lift * _ROW
 		draw_set_transform(at, 0.0, Vector2.ONE * swell)
 		if pop.icon != null:
