@@ -229,6 +229,9 @@ func set_look(look: String) -> void:
 			_look["tilt"] = -_look["tilt"]
 	if not _armed:
 		_swings = _look["claws"]
+	# 新样子不一定有急停的动作，停到一半的别带过来。
+	_halting = -1.0
+	_halt_weight = 0.0
 	var models: Array = _look["models"]
 	var title: String = models[randi() % models.size()]
 	var mesh: ArrayMesh = load("res://assets/people/%s.res" % title)

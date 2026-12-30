@@ -279,6 +279,8 @@ junk:barrel
 junk:pallet
 junk:gun_crate
 junk:potatoes
+junk:camp_gate
+junk:blast_drum
 junk:fence
 junk:scarecrow
 junk:farm_tools

@@ -1412,7 +1412,7 @@ func _test_rigs() -> void:
 		plan.spots.append(spot)
 		return spot
 	var trees: Array = [add.call("tree", 8.0), add.call("pine", 12.0), add.call("tree", 21.0)]
-	var far: ZonePlan.Spot = add.call("tree", 23.0)
+	var far: ZonePlan.Spot = add.call("tree", Factory.DIG_REACH + 1.0)
 	var kept: ZonePlan.Spot = add.call("pine", 5.0)
 	kept.fixed = true
 	var iron: ZonePlan.Spot = add.call("vein_iron", 9.0)
