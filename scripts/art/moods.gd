@@ -63,7 +63,10 @@ static func at(hour: float, row: int, rain := 0.0, horde := 0.0) -> Dictionary:
 	look["angle"] = Vector2(lerpf(a[2], b[2], t), lerpf(a[3], b[3], t))
 	look["dust"] = Color(_DAYS[row][4])
 	if rain > 0.0:
-		look = blend(look, _look("acid", row), rain)
+		# 夜里下雨还是夜里，只带上一点酸雨的绿。
+		look = blend(look, _look("acid", row), rain * (1.0 - 0.86 * float(look["stars"])))
+		look["air"] = lerpf(look["air"], 1.0, rain)
+		look["cover"] = lerpf(look["cover"], 1.0, rain)
 	if horde > 0.0:
 		look = blend(look, _look("horde", row), horde)
 	return look
@@ -80,9 +83,13 @@ static func blend(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	return result
 
 
-## 这一天这个钟点的酸雨有多大。隔几天的下午来一场，头两天没有。只是好看，淋了不掉血。
+## 这一天这个钟点的酸雨有多大。隔几天的下午来一场，每三天有一天从傍晚下到半夜，头两天没有。只是好看，淋了不掉血。
 static func rain(day: int, hour: float) -> float:
-	if day < 3 or hash(day * 31) % 4 != 0:
+	if day < 3:
+		return 0.0
+	if day % 3 == 2:
+		return smoothstep(17.6, 18.4, hour) * (1.0 - smoothstep(22.8, 23.6, hour))
+	if hash(day * 31) % 4 != 0:
 		return 0.0
 	return smoothstep(12.5, 13.3, hour) * (1.0 - smoothstep(15.6, 16.4, hour))
 

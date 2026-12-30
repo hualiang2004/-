@@ -64,6 +64,8 @@ var _storey := 0
 var _leaning := Vector2.ZERO
 ## 骨架车没有壳，开车的人坐在外面看得见。
 var _driver: ActorModel
+## 做过新内部的车型，墙、灯和家具的样子归它管；没有就是 null，见 Cabin.fits。
+var _cabin: Cabin
 
 
 func _init() -> void:
@@ -99,6 +101,7 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 
 func show_interior(inside: bool) -> void:
 	_inside = inside and _build.is_home()
+	Sounds.shut_in(_inside)
 	if not _build.is_home():
 		return
 	var in_wagon := inside and _storey >= CarBuild.WAGON
@@ -186,6 +189,8 @@ func lean(tilt: Vector2, wagon := -1) -> void:
 
 ## 车里的灯暗到几成，1 是照常。
 func dim_lights(share: float) -> void:
+	if _cabin != null:
+		_cabin.dim = share
 	for model: Node3D in _furniture.values():
 		if model.has_node("Light"):
 			(model.get_node("Light") as OmniLight3D).light_energy = _LAMP_ENERGY * share
@@ -334,6 +339,8 @@ func refresh_item(index: int) -> void:
 	_interior.add_child(model)
 	_furniture[index] = model
 	old.queue_free()
+	if _cabin != null:
+		_cabin.light_up()
 
 
 ## 站在 point 朝 toward 看，手边能用的是第几件，没有返回 -1。
@@ -746,6 +753,19 @@ func _build_interior() -> void:
 	for block: Array in blocks:
 		Shapes.add_blocker(room, block[0] + origin, block[1])
 
+	_cabin = null
+	if Cabin.fits(_build, _storey):
+		_cabin = Cabin.new(_build, nose)
+		_cabin.position = origin
+		room.add_child(_cabin)
+		_walls = _cabin.walls
+		var steps: Array = []
+		_add_ladder(steps, height)
+		if not steps.is_empty():
+			Cabin.dress(Shapes.add_mesh(_cabin, Shapes.merge(steps, false)))
+		_build_furniture(room)
+		return
+
 	var floor_mesh := _add_surface(room, [[Vector3(0, -_WALL * 0.5, middle), Vector3(wide, _WALL, full)]], ground)
 	floor_mesh.name = "Floor"
 	var cockpit: Array = []
@@ -942,14 +962,18 @@ func _build_furniture(room: StaticBody3D) -> void:
 ## 一件东西的模型，位置是车自己的坐标。关着的灯不亮。
 func make_furniture(item: Placement, lit := false) -> Node3D:
 	var is_lamp: bool = Catalog.FACILITIES[item.id].get("use") == "lamp"
-	var model := Shapes.model(PartModels.unlit(item.id) if is_lamp and item.off else PartModels.FACILITIES[item.id])
+	var cozy := Cabin.fits(_build, item.storey)
+	var parts: Array = PartModels.unlit(item.id) if is_lamp and item.off else PartModels.FACILITIES[item.id]
+	var model := Cabin.furniture(item.id, parts, is_lamp and item.off) if cozy else Shapes.model(parts)
 	model.transform = Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
 	if PartModels.MOVING.has(item.id):
 		var part := Shapes.model(PartModels.MOVING[item.id]["parts"])
 		part.name = "Moving"
 		part.position = PartModels.MOVING[item.id]["at"]
 		model.add_child(part)
-	if is_lamp and not item.off and lit:
+	if cozy:
+		Cabin.dress(model)
+	elif is_lamp and not item.off and lit:
 		var glow := PartModels.glow_of(item.id)
 		var light := OmniLight3D.new()
 		light.name = "Light"

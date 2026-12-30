@@ -88,6 +88,7 @@ func _ready() -> void:
 	_round.light_color = Color(1.0, 0.82, 0.55)
 	_round.omni_range = 19.0
 	_round.omni_attenuation = 0.8
+	_round.light_cull_mask &= ~Cabin.LAYER # 这盏灯没有影子，别照进车里
 	add_child(_beams)
 	add_child(_weather)
 	var layer := CanvasLayer.new()
@@ -140,12 +141,14 @@ func show_time(hour: float, place: int, lamp_at: Vector3) -> void:
 	_look = Moods.at(hour, _place, rain, _horde)
 	if _moved < 1.0 and _from != _place:
 		_look = Moods.blend(Moods.at(hour, _from, rain, _horde), _look, smoothstep(0.0, 1.0, _moved))
-	_weather.kind = "ember" if _horde > 0.5 else ("rain" if rain > 0.0 else ("snow" if _place == _SNOW else "dust"))
+	_weather.kind = "rain" if rain > 0.0 else ("ember" if _horde > 0.5 else ("snow" if _place == _SNOW else "dust"))
 	_apply(rain)
 
 
 func _apply(rain: float) -> void:
 	var haze: Color = _look["haze"]
+	Cabin.rain = rain
+	Sounds.rain(rain)
 	sun.rotation_degrees = Vector3(_look["angle"].x, _look["angle"].y, 0)
 	sun.light_color = _look["sun"]
 	sun.light_energy = _look["sun_power"]
