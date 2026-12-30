@@ -1578,7 +1578,7 @@ func _test_wrecked() -> void:
 		await _seconds(0.5)
 	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")
 	main.state.car_health = 1.0
-	main.battle.car_bitten(main.battle.foes[0], 5.0)
+	main.battle.car_bitten(main.battle._spawn("brute", main.car.position + Vector3(0, 0, 9)), 5.0)
 	await _until_ready()
 	_check(main.flow.state == GameFlow.State.IN_CAR and main.hud.is_dialog_open(), "车被拆烂会告诉玩家")
 	var why: String = main.hud.ui.event_popup.get_node("%Text").text
