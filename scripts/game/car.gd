@@ -95,6 +95,11 @@ func show_interior(inside: bool) -> void:
 		_set_active(tow.bodies[i], not in_wagon or i != _storey - CarBuild.WAGON)
 
 
+## 正看着车里面的样子。
+func is_open() -> bool:
+	return _inside
+
+
 func storey() -> int:
 	return _storey
 

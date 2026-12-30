@@ -76,6 +76,8 @@ const _CHASE_LIMIT := 10
 @export var world: World
 @export var effects: Effects
 @export var shop: Shop
+## 在车外干活的伙伴在哪儿，没有返回 Vector3.INF。
+var mate_out := Callable()
 
 var state: GameState
 ## 玩家正在开车，丧尸会朝车跑过来。
@@ -386,7 +388,7 @@ func tick(delta: float) -> void:
 			foe.tick(delta)
 	if camp.is_out():
 		_run_spikes(delta)
-		camp.swing_gates(player.position if player.is_outside() else Vector3.INF)
+		camp.swing_gates(player.position if player.is_outside() else Vector3.INF, mate_out.call() if mate_out.is_valid() else Vector3.INF)
 	_run_pools(delta)
 	_run_turrets(delta)
 	_run_mate(delta)
@@ -897,6 +899,11 @@ func _drop(foe: Zombie, amounts: Dictionary) -> void:
 	state.gain_supplies(amounts)
 	effects.number(foe.chest() + Vector3.UP * 1.1, "+" + GameState.describe_supplies(amounts), Color(0.6, 1.0, 0.7))
 	Sounds.play("pickup", -10.0)
+
+
+## 摆一只在那儿等着，人走近了才追。
+func post(kind: String, at: Vector3) -> Zombie:
+	return _spawn(kind, at)
 
 
 func _spawn(kind: String, at: Vector3) -> Zombie:

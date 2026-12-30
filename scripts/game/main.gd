@@ -97,6 +97,7 @@ var _full_warned := false
 @onready var shop: Shop = $Shop
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
+var mates := Mates.new()
 
 
 func _ready() -> void:
@@ -192,6 +193,14 @@ func _ready() -> void:
 	sky.high_quality = _settings().get("quality", "high") == "high"
 	Comfort.load_dict(_settings())
 	hud.keys_changed.connect(_save_settings)
+	mates.car = car
+	mates.world = world
+	mates.battle = battle
+	add_child(mates)
+	battle.mate_out = mates.out_position
+	mates.said.connect(hud.show_toast)
+	mates.felled.connect(_on_mate_felled)
+	mates.brought.connect(_on_mate_brought)
 	_use_state(GameState.from_dict(SaveFile.new(save_path).read()))
 	if show_title:
 		_open_title()
@@ -200,7 +209,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -307,6 +316,10 @@ func _process(delta: float) -> void:
 	_run_time(delta)
 	_look_around(delta)
 	_run_factory(delta)
+	if not hud.is_blocking():
+		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
+		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
+		mates.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
@@ -1265,6 +1278,33 @@ func _show_drone_catch(id: int) -> void:
 	effects.collect(Shapes.model_mesh(Props.ALL[spot.prop]["parts"]), spot.position + Vector3.UP * 2.0, car, 0.3)
 
 
+## 大山放倒了一棵，扛着往回走。
+func _on_mate_felled(id: int) -> void:
+	var spot := world.spot(id)
+	if spot == null or not world.has_spot(id):
+		return
+	if id == _salvaging:
+		_stop_salvage()
+	world.remove_spot(id)
+	Sounds.play_at("break", spot.position, -8.0, 0.15)
+	effects.burst(spot.position + Vector3.UP * 0.6, Shapes.WOOD, 6, 0.10)
+
+
+func _on_mate_brought(made: Dictionary, at: Vector3) -> void:
+	for id: String in made:
+		hud.feed(id, made[id])
+	if not flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]:
+		effects.number(at + Vector3.UP * 1.6, "+" + Factory.describe(made), Color(0.75, 1.0, 0.62))
+		Sounds.play_at("pickup", at, -8.0)
+
+
+## 跟前站着哪个伙伴，没有返回空。
+func _near_mate() -> String:
+	if player.is_resting() or flow.state == GameFlow.State.CRUISING and car.in_wagon():
+		return ""
+	return mates.near(player.position, player.look_direction(), not player.is_outside())
+
+
 ## 树倒下、矿裂开，再一趟趟飞到机器上，机器吐进车里。
 func _show_rig_catch(event: Dictionary) -> void:
 	var spot := world.spot(event["spot"])
@@ -1655,8 +1695,52 @@ func _use_landmark(id: String) -> void:
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+		"xiaoman":
+			_open_cold_store()
+		"logger":
+			_free_logger()
 		_:
 			_move_big(id)
+
+
+## 小满躲在加油站的冷库里，外面的打完才敢开门。
+func _open_cold_store() -> void:
+	if not state.flags.has("cold_clear"):
+		hud.show_toast("里面有人敲门：“外头那几只还在！先收拾掉再开！”")
+		return
+	var needs := Crew.bed_problem(state)
+	if needs != "":
+		hud.show_dialog("小满", "“可算有人了！我是这儿快餐店的厨子，在冷库里啃了四天冻薯条。\n你车上有地方睡吗？有张床我就跟你走，一日三餐包在我身上。”\n\n%s。" % needs, [["回头再来", func() -> void: _save()]])
+		return
+	hud.show_dialog("小满", "“可算有人了！我是这儿快餐店的厨子，在冷库里啃了四天冻薯条。\n有床？那还等什么，走！灶台归我，谁也别抢。”", [["一起走", func() -> void:
+		Crew.join(state, "xiaoman")
+		Sounds.play("win", -4.0)
+		hud.show_toast("小满上车了，每天早上做一顿热饭%s" % ("" if state.build.has("kitchen") else "。车里要有小厨房"))
+		world.refresh_landmarks()
+		_save()], ["再等等", func() -> void: pass]])
+
+
+## 大山的腿压在树干底下，电锯锯开，再给一个急救包。
+func _free_logger() -> void:
+	var needs: Array[String] = []
+	if Tech.tool_problem(state.lit, "logger_trunk") != "":
+		needs.append("树干太粗，要用电锯")
+	if state.supplies["medkit"] < Crew.DASHAN_COST["medkit"]:
+		needs.append("要一个急救包")
+	if Crew.bed_problem(state) != "":
+		needs.append(Crew.bed_problem(state))
+	if not needs.is_empty():
+		hud.show_dialog("大山", "“……别费劲了，这树三个人都抬不动。\n有锯子的话，另说。”\n\n%s。" % "，".join(needs), [["回头再来", func() -> void: _save()]])
+		return
+	hud.show_dialog("大山", "“电锯？……行。锯那头，别锯我。\n出来了我给你砍树，不白吃你的饭。”", [["锯开树干", func() -> void:
+		state.supplies["medkit"] -= Crew.DASHAN_COST["medkit"]
+		state.flags["logger_trunk"] = true
+		state.flags["logger_joined"] = true
+		Crew.join(state, "dashan")
+		Sounds.play("break")
+		hud.show_toast("大山上车了，白天停车时他会去附近砍树")
+		world.refresh_landmarks()
+		_save()], ["再等等", func() -> void: pass]])
 
 
 ## 搬大件：拆下来、装上车、拉到研究所接上。
@@ -1839,6 +1923,9 @@ func _use_item() -> void:
 	if player.is_resting():
 		player.get_up()
 		return
+	if _near_mate() != "":
+		mates.talk(_near_mate())
+		return
 	var index := _reachable_item()
 	if index < 0:
 		if _by_wheel():
@@ -1891,6 +1978,8 @@ func _settle_down(pose: Array, lying: bool) -> void:
 func _use_text() -> String:
 	if player.is_resting():
 		return "起身"
+	if _near_mate() != "":
+		return "和%s说话" % Crew.ALL[_near_mate()]["name"]
 	var index := _reachable_item()
 	if index < 0:
 		return "坐下" if _by_wheel() else ""

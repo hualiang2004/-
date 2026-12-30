@@ -66,7 +66,6 @@ var state: GameState:
 var car: Car
 var world: World
 var battle: Battle
-var sky_rain := Callable()
 ## 车在开，或者改造界面开着。
 var driving := false
 var hidden := false
@@ -87,6 +86,7 @@ func _clear() -> void:
 	for id in _ones:
 		_ones[id].model.queue_free()
 	_ones.clear()
+	_guards.clear()
 	_skip.clear()
 	_grid_key = ""
 
@@ -103,7 +103,26 @@ func out_position() -> Vector3:
 	return Vector3.INF
 
 
+## 冷库门外守着的，打完才开得了门。跑远了它们不在了，回来还是那几只。
+var _guards: Array[Zombie] = []
+
+
+func _guard_cold() -> void:
+	if state.crew.has("xiaoman") or state.flags.has("cold_clear"):
+		return
+	var at := World.landmark_pose("xiaoman").origin
+	if battle.focus().distance_to(at) > 32.0 or not world.is_loaded(WorldMap.index_at(at)):
+		_guards.clear()
+		return
+	if _guards.is_empty():
+		for i in Crew.COLD_GUARD:
+			_guards.append(battle.post("walker", world.grid.way_out(at + Vector3(-2.1 + i * 1.4, 0, 2.0 + 1.1 * (i % 2)))))
+	elif _guards.all(func(foe: Variant) -> bool: return not is_instance_valid(foe) or not foe.alive):
+		state.flags["cold_clear"] = true
+
+
 func tick(delta: float) -> void:
+	_guard_cold()
 	for id in state.crew:
 		if not _ones.has(id):
 			_board(id)
@@ -158,7 +177,7 @@ func _run(it: One, delta: float) -> void:
 # ---- 在车里 ----
 
 func _live(it: One, delta: float) -> void:
-	it.model.visible = car.is_inside_shown() and it.storey == car.storey() and not hidden
+	it.model.visible = car.is_open() and it.storey == car.storey() and not hidden
 	var plan := _place_for(it)
 	var key := str(plan)
 	if key != it.goal_key:
@@ -170,7 +189,6 @@ func _live(it: One, delta: float) -> void:
 			it.way = PackedVector2Array()
 		else:
 			it.way = _indoor_path(it.storey, it.at, plan[4])
-			it.way.append(Vector2(plan[1].x, plan[1].z))
 			it.at.y = 0.0
 	var speed := 0.0
 	if not it.way.is_empty():
@@ -205,7 +223,7 @@ func _place_for(it: One) -> Array:
 		var bed := _bed_of(it.id)
 		if bed != null:
 			var pose := bed.pose()
-			return [bed.storey, pose * Vector3(0, 0.56, -0.86), bed.turn_angle(), ActorModel.Pose.LIE, _beside(bed)]
+			return [bed.storey, pose * Vector3(0, 0.62, -0.86), pose.basis.get_euler().y, ActorModel.Pose.LIE, _beside(bed)]
 	if it.id == "xiaoman" and (hour < 9.0 or absf(hour - 12.0) < 1.2 or hour > 16.5) and not lying:
 		var stove := _first(["kitchen"])
 		if stove != null:
@@ -302,8 +320,13 @@ func _survey(storey: int) -> void:
 
 # ---- 大山出门 ----
 
+## 车门口。那一边贴着树或石头就换另一边。
 func _door() -> Vector3:
-	return car.exit_spots()[0]
+	var spots := car.exit_spots()
+	for spot in spots:
+		if world.grid.is_free(spot):
+			return spot
+	return spots[0]
 
 
 func _is_day() -> bool:
@@ -311,7 +334,7 @@ func _is_day() -> bool:
 
 
 func _is_wet() -> bool:
-	return sky_rain.is_valid() and sky_rain.call() > 0.4
+	return Moods.rain(state.clock.day, state.clock.hour) > 0.4
 
 
 func _threat(near: Vector3) -> Zombie:
@@ -333,7 +356,7 @@ func _try_go_out(it: One) -> void:
 	if state.build.materials["wood"] >= state.build.storage() * Factory.DIG_STOP or _threat(_door()) != null:
 		it.wait = 5.0
 		return
-	var spot := Factory.find_spot(state, ["tree", "pine"], REACH, _skip)
+	var spot := state.factory.find_spot(state, ["tree", "pine"], REACH, _skip)
 	if spot == null or Tech.tool_problem(state.lit, spot.prop) != "":
 		it.wait = 10.0
 		return
@@ -556,6 +579,7 @@ func _fall(it: One) -> void:
 	it.mode = Mode.DOWN
 	it.wait = 3.5
 	it.model.pose = ActorModel.Pose.NORMAL
+	it.model.hold_tool("")
 	it.model.fall_down()
 	Crew.knock_out(state, it.id)
 	said.emit("%s被扑倒了。他爬回了床上，今天出不了门" % Crew.ALL[it.id]["name"])

@@ -88,6 +88,8 @@ var totals: Dictionary[String, int] = {}
 var _clock := 0.0
 ## 没活干的机器，到什么时刻再找一次。
 var _resting: Dictionary[String, float] = {}
+## 大山正要砍的那棵，机器别去抢。
+var reserved := -1
 ## 正在补离开游戏的那段时间。
 var _away := false
 ## 分解时不足一份的零头，攒着下次给。
@@ -482,11 +484,21 @@ func _take_junk(prop: String) -> void:
 func _next_spot(state: GameState, id := "drone", wanted := true) -> ZonePlan.Spot:
 	if state.scout.is_null():
 		return null
+	if is_rig(id):
+		var digs: Array = MACHINES[id]["digs"]
+		return find_spot(state, digs.filter(func(prop: String) -> bool:
+			return not wanted or _fullness(_main_yield(prop), state) < DIG_STOP), DIG_REACH, {}, false)
+	return find_spot(state, [], INF)
+
+
+## 车周围 reach 米里最近的、能采的一个；props 空着是什么都行，skip 是不要的编号。别人正在砍的不算。
+func find_spot(state: GameState, props: Array, reach: float, skip: Dictionary[int, bool] = {}, any := true) -> ZonePlan.Spot:
+	if props.is_empty() and not any:
+		return null
 	var best: ZonePlan.Spot = null
-	var digs: Array = MACHINES[id].get("digs", [])
-	var best_distance := DIG_REACH * DIG_REACH if is_rig(id) else INF
+	var best_distance := reach * reach
 	for spot: ZonePlan.Spot in state.scout.call():
-		if not digs.is_empty() and not (spot.prop in digs and (not wanted or _fullness(_main_yield(spot.prop), state) < DIG_STOP)):
+		if spot.id == reserved or skip.has(spot.id) or not (props.is_empty() or spot.prop in props):
 			continue
 		if spot.hidden != "" or spot.fixed or state.taken.has(spot.id) or Props.ALL[spot.prop]["cost"].is_empty() \
 				or spot.prop == "blockade" or Tech.tool_problem(state.lit, spot.prop) != "":

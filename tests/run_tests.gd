@@ -1,6 +1,6 @@
 extends SceneTree
 ## 自动测试。运行：godot --headless --path . --script res://tests/run_tests.gd
-## 后面加 -- rules、-- world、-- art、-- ui、-- touch、-- tow、-- story、-- late、-- end、-- boss、-- climb 或 -- slope 只跑其中一组，几组可以同时运行。
+## 后面加 -- rules、-- world、-- art、-- ui、-- touch、-- mates、-- tow、-- story、-- late、-- end、-- boss、-- climb 或 -- slope 只跑其中一组，几组可以同时运行。
 
 const _GROUPS: Dictionary[String, String] = {
 	"rules": "res://tests/test_rules.gd",
@@ -8,6 +8,7 @@ const _GROUPS: Dictionary[String, String] = {
 	"art": "res://tests/test_art.gd",
 	"ui": "res://tests/test_ui.gd",
 	"touch": "res://tests/test_touch.gd",
+	"mates": "res://tests/test_mates.gd",
 	"tow": "res://tests/test_tow.gd",
 	"story": "res://tests/test_story.gd",
 	"late": "res://tests/test_late.gd",

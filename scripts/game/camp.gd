@@ -183,10 +183,10 @@ func _process(delta: float) -> void:
 
 
 ## 玩家走近时门自己打开，丧尸推不动。
-func swing_gates(player: Vector3) -> void:
+func swing_gates(player: Vector3, mate := Vector3.INF) -> void:
 	for panel in _panels:
 		if panel.gate and panel.model != null:
-			var near := _flat(car.transform * panel.at, player) < 1.9
+			var near := minf(_flat(car.transform * panel.at, player), _flat(car.transform * panel.at, mate)) < 1.9
 			panel.model.position.y = move_toward(panel.model.position.y, -_fence_height() - 0.1 if near else 0.0, 0.12)
 
 
@@ -251,6 +251,17 @@ func gap_near(point: Vector3, distance := 7.0) -> Variant:
 		if away < nearest and world.grid.is_free(at):
 			nearest = away
 			best = car.transform * (panel.at + panel.outward * (0.9 if inside else -0.9))
+	return best
+
+
+## 离这一点最近的门，没围护栏返回空。
+func gate_near(point: Vector3) -> Section:
+	if not is_fenced():
+		return null
+	var best: Section = null
+	for panel in _panels:
+		if panel.gate and (best == null or _flat(car.transform * panel.at, point) < _flat(car.transform * best.at, point)):
+			best = panel
 	return best
 
 

@@ -16,6 +16,7 @@ func run() -> void:
 	_test_materials()
 	_test_factory()
 	_test_rigs()
+	_test_crew()
 	_test_orders()
 	_test_upgrades()
 	_test_placement_rules()
@@ -1351,6 +1352,40 @@ func _test_factory() -> void:
 
 
 ## 锯木架和钻机：立在展开的营地里，只采车边真的树和矿，料直接进料堆。
+## 伙伴：一人一张床，每天吃一份，没得吃慢一半，热饭只管当天，存得下来。
+func _test_crew() -> void:
+	where = "伙伴："
+	var state := GameState.new()
+	state.build = _van()
+	var build := state.build
+	build.placed.clear()
+	_check(Crew.bed_problem(state) != "", "没有床不能上人")
+	for i in 2:
+		build.placed.append(Placement.new("bed", Vector3(i, 0, 1), 0.0))
+	_check(Crew.bed_problem(state) == "", "两张床能多住一个")
+	Crew.join(state, "xiaoman")
+	_check(Crew.bed_problem(state) != "", "第二个人还要一张床")
+	Crew.join(state, "dashan")
+	build.placed.append(Placement.new("kitchen", Vector3(0, 0, 2), 0.0))
+	state.supplies["food"] = 2
+	state.food = 40.0
+	var plain := state.max_health()
+	var lines: Array[String] = []
+	Crew.morning(state, lines)
+	_check(state.supplies["food"] == 0 and state.food == 40.0 + Crew.HOT_MEAL, "两人吃两份，热饭加饱食")
+	_check(state.hot_meal and state.max_health() == plain + Crew.HOT_HEALTH, "热饭加生命上限")
+	var fast := Crew.pace(state, "dashan")
+	Crew.morning(state, lines)
+	_check(not state.hot_meal and state.max_health() == plain and is_equal_approx(Crew.pace(state, "dashan"), fast * Crew.HUNGRY), "没得吃，热饭没有加成，干活慢一半")
+	Crew.knock_out(state, "dashan")
+	_check(Crew.is_resting(state, "dashan"), "被扑倒要歇着")
+	state.crew["dashan"]["load"] = {"wood": 12}
+	var back := GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict())))
+	_check(back.crew.size() == 2 and back.crew["dashan"]["load"]["wood"] == 12 and Crew.is_resting(back, "dashan") and back.crew["xiaoman"].get("hungry", false), "存得下来 %s" % back.crew)
+	state.clock.day += 1
+	_check(not Crew.is_resting(state, "dashan"), "第二天就好了")
+
+
 func _test_rigs() -> void:
 	var state := GameState.new()
 	state.build = _van()
