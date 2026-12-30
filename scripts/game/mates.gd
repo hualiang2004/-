@@ -30,6 +30,8 @@ const _ALARM := 9.0
 const _WARY := 4.5
 const _CELL := 0.16
 const _BODY := 0.2
+## 躺下时身子的高低，正好陷在被子里，只露出头。
+const _BED_HIGH := 0.52
 
 
 class One:
@@ -185,6 +187,9 @@ func _live(it: One, delta: float) -> void:
 	var plan := _place_for(it)
 	var key := str(plan)
 	if key != it.goal_key:
+		if it.way.is_empty() and it.goal.size() == 5 and it.goal[0] == it.storey:
+			# 从床上、椅子上下来，先站到旁边的空地上，别踩着床走。
+			it.at = it.goal[4]
 		it.goal_key = key
 		it.goal = plan
 		if not it.model.visible or plan[0] != it.storey or it.at == Vector3.ZERO:
@@ -215,8 +220,25 @@ func _live(it: One, delta: float) -> void:
 	var turn := Basis(Vector3.UP, it.facing)
 	if it.model.pose == ActorModel.Pose.LIE:
 		turn *= Basis(Vector3.RIGHT, PI * 0.5)
+	_tuck_in(it)
 	it.model.global_transform = car.frame(it.storey) * Transform3D(turn, car.room_origin(it.storey) + it.at)
 	it.model.animate(delta, speed)
+
+
+## 躺下就盖条毯子，盖到脖子，胳膊收在里面；起来就掀掉。
+func _tuck_in(it: One) -> void:
+	var lying := it.model.pose == ActorModel.Pose.LIE
+	var quilt: Node3D = it.model.get_node_or_null("Quilt")
+	if lying == (quilt != null):
+		return
+	if not lying:
+		quilt.free()
+		return
+	var neck := 1.32 if it.id == "dashan" else 1.06
+	quilt = Shapes.model([[Vector3(0, neck * 0.5 - 0.04, 0.05), Vector3(0.78, neck + 0.08, 0.50), Color(0.27, 0.38, 0.40), Shapes.SOFT],
+		[Vector3(0, neck - 0.06, 0.045), Vector3(0.80, 0.14, 0.52), Shapes.CREAM, Shapes.SOFT]])
+	quilt.name = "Quilt"
+	it.model.add_child(quilt)
 
 
 ## 这会儿该待在哪儿：[哪层, 位置, 朝哪边, 架势, 走到哪儿停下]，都是车厢坐标。
@@ -227,7 +249,7 @@ func _place_for(it: One) -> Array:
 		var bed := _bed_of(it.id)
 		if bed != null:
 			var pose := bed.pose()
-			return [bed.storey, pose * Vector3(0, 0.62, -0.86), pose.basis.get_euler().y, ActorModel.Pose.LIE, _beside(bed)]
+			return [bed.storey, pose * Vector3(0, _BED_HIGH, -0.80), pose.basis.get_euler().y, ActorModel.Pose.LIE, _beside(bed)]
 	if it.id == "xiaoman" and (hour < 9.0 or absf(hour - 12.0) < 1.2 or hour > 16.5) and not lying:
 		var stove := _first(["kitchen"])
 		if stove != null:

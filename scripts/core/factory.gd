@@ -20,7 +20,7 @@ const MACHINES: Dictionary[String, Dictionary] = {
 	"drill": {"seconds": 60.0, "digs": ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"], "burns": 1},
 }
 ## 锯木架和钻机够得着离车多远的，米。
-const DIG_REACH := 22.0
+const DIG_REACH := 50.0
 ## 那样材料装到几成就不挖了，留点地方给手采的。
 const DIG_STOP := 0.8
 ## 钻机给车留多少燃油。

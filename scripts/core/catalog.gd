@@ -158,11 +158,11 @@ static var TRACKS: Dictionary[String, Dictionary] = _priced_tracks({
 		{"note": "支上锅，搬两把椅子，回血更快", "heal": 4.0, "comfort": 5, "cost": {"wood": 40, "scrap": 24, "cloth": 16}, "tech": "kitchen"},
 	]},
 	"sawmill": {"name": "锯木架", "camp": true, "levels": [
-		{"note": "停车展开营地，自己放倒车边 22 米里的树，木头直接进料堆", "power": -1, "times": 1.0,
+		{"note": "停车展开营地，自己放倒车边 50 米里的树，木头直接进料堆", "power": -1, "times": 1.0,
 			"cost": {"steel": 10, "parts": 12, "scrap": 60}, "car": 4, "tech": "power", "also": "lathe"},
 	]},
 	"drill": {"name": "钻机", "camp": true, "levels": [
-		{"note": "停车展开营地，自己敲车边 22 米里的矿，每块烧 1 份燃油", "power": -1, "times": 1.0,
+		{"note": "停车展开营地，自己敲车边 50 米里的矿，每块烧 1 份燃油", "power": -1, "times": 1.0,
 			"cost": {"steel": 16, "parts": 18, "electronics": 6}, "car": 4, "tech": "power", "also": "lathe"},
 	]},
 })
