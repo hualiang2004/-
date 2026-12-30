@@ -10,7 +10,7 @@ const LINES: Dictionary[String, String] = {
 const ERAS: Array[String] = ["徒手", "铁器", "机械", "电力"]
 
 ## 造价乘几倍：先看 PRICES 里有没有点名，没有就按时代。下面写的是底数。调前期快慢只改这里。
-const PRICES: Dictionary[String, float] = {"cart": 3, "crowbar": 5, "wrench": 6}
+const PRICES: Dictionary[String, float] = {"cart": 3, "crowbar": 5, "wrench": 6, "power": 2}
 const ERA_PRICES: Array[float] = [2, 2.5, 3, 3]
 const CAR_PART_PRICE := 8.0
 

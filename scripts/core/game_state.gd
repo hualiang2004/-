@@ -1010,6 +1010,10 @@ func small_car() -> bool:
 	return build.car_level < 6
 
 
+## 换上消防车以后，后两波从几只开始涨。
+const _FIRE_FROM := 7
+
+
 ## 夜里有几波尸潮，每波几只。没有车的头几夜没有；骨架车的发动机声会引来一小波；
 ## 住进小屋以后每守一夜就更难。
 func night_waves() -> Array[int]:
@@ -1041,6 +1045,9 @@ func night_waves() -> Array[int]:
 	var spare := 5 - 2 * maxi(0, threat - Foes.KINDS.keys().max() - 1)
 	if threat > Foes.KINDS.keys().max() and spare > 0:
 		strength = maxi(mini(strength, 4), strength - spare)
+	if bigger > 0:
+		# 刚换上消防车那几夜也一只一只加，第一次就有一半机会守得住。
+		strength = mini(strength, maxi(_FIRE_FROM, threat - 3))
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
 	# 头一回守车，最后一波也少一只。
 	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]
