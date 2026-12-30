@@ -17,6 +17,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"can": {"models": ["can"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"xiaoman": {"models": ["xiaoman"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"dashan": {"models": ["dashan"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_blade": {"models": ["raider_blade"], "whole": true, "arms": "raid_machete", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_bow": {"models": ["raider_bow"], "whole": true, "arms": "raid_crossbow", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0, "skills": {"reload": "reload"}},
+	"raider_boss": {"models": ["raider_boss"], "whole": true, "arms": "raid_hammer", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
@@ -36,15 +39,15 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "raider_blade", "raider_bow", "raider_boss"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
 	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "halt": "", "carry": "", "beast": false,
-	"undead": false, "whole": false, "grasp": 1.0, "skills": {},
+	"undead": false, "whole": false, "grasp": 1.0, "skills": {}, "arms": "",
 }
 ## 普通丧尸共用的。skills 是带名字的招式各用哪个动作，没列的按 claws 来。
 const _UNDEAD := {
@@ -118,10 +121,14 @@ const _WEAPON_SCALE := 0.86
 
 ## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
 ## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED }
-const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED]
+## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE]
 
 var pose := Pose.NORMAL
+## COVER 时往哪边探身：-1 左，1 右，0 缩回去。探出去就端起弩瞄准。慢慢变才不会一下子跳过去。
+var lean := 0.0
+var _posed := Pose.NORMAL
 ## 扛着的木头或手里的锅铲，摆那几种架势时才有。
 var _prop: MeshInstance3D
 var _prop_for := Pose.NORMAL
@@ -233,6 +240,8 @@ func set_look(look: String) -> void:
 	_mesh.skeleton = NodePath("..")
 	_mesh.material_override = _paint(title)
 	_dress()
+	if _look["arms"] != "":
+		take_arms()
 	if title == "hero" and _sway == null:
 		_sway = BodySway.new(_skeleton)
 	elif _sway != null:
@@ -395,6 +404,23 @@ func hold_tool(title: String) -> void:
 	_armed = true
 
 
+## 掠夺者拿起自己那件家伙。
+func take_arms() -> void:
+	hold(null)
+	hand.add_child(Shapes.add_mesh(null, Sculpts.mesh(_look["arms"])))
+	_tool = RaiderActs.ARMS[_look["arms"]]
+	_swings = _tool["swings"]
+	_armed = true
+
+
+## 手里的家伙掉在地上，投降时先调它再换成 Pose.SURRENDER。
+func drop_arms() -> void:
+	RaiderActs.drop(self)
+	_tool = {}
+	_swings = _look["claws"]
+	_armed = false
+
+
 ## 脚踩着地没有。跳起来以后每帧报 false，落地报 true，腾空和落地的动作自己会接上。不报就一直算踩着。
 func stand(on_ground: bool) -> void:
 	if _sway != null:
@@ -471,13 +497,24 @@ func animate(delta: float, speed: float) -> void:
 	elif _sway != null:
 		_sway.rest()
 	_walk(delta)
+	if pose != _posed:
+		# 换架势也要有个过程。
+		if pose in _CHORES or _posed in _CHORES:
+			_hold_pose()
+		_posed = pose
 	if pose in _CHORES:
 		_do_chore()
-	if lively:
+	if not lively:
+		_ease_pose(delta)
+	else:
 		_leap()
 		_ease_pose(delta)
 	_raise(delta)
+	if pose == Pose.COVER:
+		RaiderActs.lean_out(self)
 	_strike(delta)
+	if _tool.has("muzzle"):
+		RaiderActs.lower_arms(self)
 	if _boss != null:
 		_boss.play(self, delta)
 	_react(delta)
@@ -492,7 +529,12 @@ func animate(delta: float, speed: float) -> void:
 		_boss.carry(self)
 	_place_prop()
 	_place_hand()
-	if _toil > 0.0 and not _tool.is_empty():
+	if _look["arms"] != "" and _tool.has("grip") and not pose in RaiderActs.FREE_HAND:
+		if not _swing.get("name", "") == "h_reload" or _swing_left <= 0.0:
+			_reach_tool(1.0)
+	elif pose == Pose.WHISTLE:
+		RaiderActs.blow(self)
+	elif _toil > 0.0 and not _tool.is_empty():
 		_reach_tool(smoothstep(0.0, 1.0, _toil))
 	_fade_flash(delta)
 
@@ -533,7 +575,7 @@ func _walk(delta: float) -> void:
 	var size := scale.y * (get_parent() as Node3D).scale.y if _look["undead"] and get_parent() is Node3D else 1.0
 	_stride = fposmod(_stride + delta * _speed / (length * size), 1.0)
 	if moving < 1.0:
-		_play("two" if _armed else _look["idle"], _clock)
+		_play(_tool.get("stance", "two") if _armed else _look["idle"], _clock)
 	if moving > 0.0:
 		if running < 1.0:
 			_play(walk["name"], _stride * walk["seconds"], moving)
@@ -617,7 +659,7 @@ func _busy() -> float:
 
 ## 举枪、丧尸伸手。只管上半身，腿照走。
 func _raise(delta: float) -> void:
-	var up := pose == Pose.AIM or pose == Pose.REACH
+	var up := pose == Pose.AIM or pose == Pose.REACH or pose == Pose.COVER and absf(lean) > 0.4
 	_raised = move_toward(_raised, 1.0 if up else 0.0, delta * 6.0)
 	if _raised <= 0.0 or _look["beast"] or pose in [Pose.SIT, Pose.LIE, Pose.PINNED]:
 		return
@@ -641,6 +683,9 @@ func _raise(delta: float) -> void:
 ## 伙伴干活、歇着和被压住的架势，盖在站和走的动作上面。绕 RIGHT 转正数是往前抬。
 func _do_chore() -> void:
 	var breath := sin(_clock * 1.6)
+	if pose in RaiderActs.POSES:
+		RaiderActs.pose(self, smoothstep(0.05, 0.7, _speed))
+		return
 	match pose:
 		Pose.REST:
 			for i in 2:
@@ -789,7 +834,14 @@ func _reach_tool(weight: float) -> void:
 	var half := to.dot(along_grip) / along_grip.length_squared()
 	var rest := (to.length_squared() - pow(reach + palm, 2.0)) / along_grip.length_squared()
 	to += along_grip * clampf(-half + sqrt(maxf(half * half - rest, 0.0)), 0.06 if _look["whole"] else 0.12, 1.0)
-	var far := clampf(to.length() - palm, 0.10, reach)
+	_stretch_arm(to, palm, weight)
+
+
+## 左胳膊伸到离肩膀 to 的地方，手心离手腕有 palm 那么远。
+func _stretch_arm(to: Vector3, palm: float, weight: float) -> void:
+	var upper := _skeleton.get_bone_rest(_FORE[0]).origin.length()
+	var fore := _skeleton.get_bone_rest(_HAND[0]).origin.length()
+	var far := clampf(to.length() - palm, 0.10, (upper + fore) * 0.985)
 	var aim := to.normalized()
 	var along := (upper * upper - fore * fore + far * far) / (2.0 * far)
 	var pole := Vector3(-0.8, -1.0, 0.25)
@@ -913,9 +965,12 @@ func _place_hand() -> void:
 	var grip := _grip()
 	var turn := grip.basis
 	hand.position = grip.origin
-	if pose == Pose.AIM and _swing_left <= 0.0:
+	if (pose == Pose.AIM or pose == Pose.COVER) and (_swing_left <= 0.0 or _swing["name"] == "h_shoot"):
 		# 不管胳膊怎么弯，枪口都朝正前方。
 		turn = turn.slerp(Basis(Vector3.UP, PI), smoothstep(0.0, 1.0, _raised))
+	elif _tool.has("muzzle") and (_swing_left <= 0.0 or _swing["name"] == "h_reload"):
+		# 端着弩没瞄准时，箭头斜着朝下。
+		turn = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, _tool["muzzle"])
 	# 主角和真人一样高，东西也按真的大小拿。
 	hand.basis = turn.scaled(Vector3.ONE * (1.0 if _look["whole"] else _WEAPON_SCALE))
 
