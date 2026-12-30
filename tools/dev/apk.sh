@@ -60,7 +60,11 @@ log=$(mktemp)
 rm -f "$out"
 timeout 600 "$GODOT" --headless --path . --export-release Android "$out" >"$log" 2>&1 || true
 [ -f "$out" ] || { cat "$log" >&2; exit 1; }
-rm -f "$out.idsig"
+# 贴图再压一遍，压完要重新签名。
+python3 tools/dev/slim_apk.py "$out" "$out.slim"
+apksigner sign --ks "$keystore" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
+	--ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD --out "$out" "$out.slim"
+rm -f "$out.idsig" "$out.slim"
 
 wrong() { echo "安装包不对：$1" >&2; exit 1; }
 badging=$(aapt2 dump badging "$out" 2>/dev/null)
