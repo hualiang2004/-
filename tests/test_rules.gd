@@ -163,7 +163,7 @@ func _test_bosses() -> void:
 	for id: String in ["captain", "croaker", "oiler"]:
 		Bosses.fell(loser, id)
 		tough.append(Bosses.health_scale(loser, "foreman"))
-	_check(tough == [1.0, 1.3, 1.6, 1.6] and Bosses.health_scale(loser, "zero") == 1.0, "打倒过两个首领，剩下的更经打，零号不变：%s" % [tough])
+	_check(tough == [1.0, 1.2, 1.4, 1.4] and Bosses.health_scale(loser, "zero") == 1.0, "打倒过两个首领，剩下的更经打，零号不变：%s" % [tough])
 
 	# 抗体：少两波，最后一波一只不少。
 	state.siege = true

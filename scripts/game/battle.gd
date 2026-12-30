@@ -667,7 +667,7 @@ func _splash(at: Vector3, reach: float, amount: float, bite: float, acid := fals
 			_hurt_player(amount * (0.5 if state.build.levels["lift"] >= 2 else 1.0), bite, true, false, by)
 	if car.distance_to(at) < reach * 0.6 and (is_night() or driving):
 		car_struck.emit(car.nearest_point(at) + Vector3.UP * 0.9, amount / 6.0)
-		hurt_car(amount, by)
+		hurt_car(amount * (Foes.info(by).get("car", 1.0) if by != "" else 1.0), by)
 
 
 ## 爆尸炸开，丧尸也会被炸到，可以拿来清场。

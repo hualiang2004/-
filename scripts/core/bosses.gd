@@ -86,7 +86,7 @@ const WEAK := 1.5
 ## 人拿枪打破绽另算。子弹一发发要花钱，边退边打的人得看得出效果。
 const WEAK_SHOT := 5.0
 ## 打倒过零个、一个、两个、三个以上首领，下一个的血是原定的几倍。
-const SEASONED: Array[float] = [1.0, 1.0, 1.3, 1.6]
+const SEASONED: Array[float] = [1.0, 1.0, 1.2, 1.4]
 ## 从正面打在盾上，只剩几成。
 const SHIELD := 0.1
 ## 打在零号背后的气罐上。

@@ -25,7 +25,7 @@ const ALL: Dictionary[String, Dictionary] = {
 		"crystal": {"white": 0.80, "blue": 0.15}},
 	"riot": {"name": "防暴尸", "health": 300.0, "speed": 1.7, "damage": 18.0, "bite": 10.0, "push": 0.3, "scale": 1.12, "car": 0.7, "armor": 10.0,
 		"crystal": {"white": 1.0, "blue": 0.30, "purple": 0.03}},
-	"fat": {"name": "胖子", "health": 460.0, "speed": 1.3, "damage": 24.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "car": 0.8, "skill": "slam",
+	"fat": {"name": "胖子", "health": 460.0, "speed": 1.3, "damage": 24.0, "bite": 16.0, "push": 0.25, "scale": 1.35, "car": 0.6, "skill": "slam",
 		"crystal": {"white": 1.0, "blue": 0.35, "purple": 0.04}},
 	"brute": {"name": "巨尸", "health": 2200.0, "speed": 1.6, "damage": 38.0, "bite": 20.0, "push": 0.05, "scale": 1.9, "armor": 6.0, "skill": "slam",
 		"crystal": {"blue": 1.0, "purple": 1.0, "gold": 0.35}},

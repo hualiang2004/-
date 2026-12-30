@@ -3,13 +3,13 @@ extends "res://tests/game_test.gd"
 
 const TIMES := Vector2(50.0, 300.0)
 
-## 去打的时候该是什么样：武器、防具、体质几级。
+## 去打的时候该是什么样：武器、防具、体质几级、武器强化几级。
 const _KIT := {
-	"captain": ["spear", ["cloth_coat", "pot_helmet"], 1],
-	"croaker": ["smg", ["tire_vest", "pot_helmet"], 2],
-	"alpha": ["hammer", ["tire_vest", "weld_mask"], 2],
-	"oiler": ["shotgun", ["tin_plate", "weld_mask"], 3],
-	"foreman": ["hammer", ["tin_plate", "riot_helmet"], 3],
+	"captain": ["scythe", ["tin_plate", "weld_mask"], 3, 4],
+	"croaker": ["mace", ["tire_vest", "pot_helmet"], 2, 2],
+	"alpha": ["mace", ["tire_vest", "weld_mask"], 3, 4],
+	"oiler": ["mace", ["tire_vest", "pot_helmet"], 2, 3],
+	"foreman": ["scythe", ["tin_plate", "weld_mask"], 3, 5],
 }
 
 var _dazes := 0
@@ -159,8 +159,7 @@ func _fight(id: String, smart: bool) -> Array:
 	state.tool = ""
 	var weapon := Gear.sample(kit[0])
 	# 主线走到那里，武器大致强化成这样。
-	weapon.quality = 4
-	weapon.level = 5
+	weapon.level = kit[3]
 	state.gain_weapon(weapon)
 	state.supplies["ammo"] = 600
 	state.supplies["medkit"] = 3

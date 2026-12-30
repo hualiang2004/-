@@ -33,6 +33,8 @@ const FORGE_PARTS := Vector2i(3, 6)
 ## 拆过的东西过几夜长回来：地里长的快，屋里的家具慢。
 const REGROW_NIGHTS := 3
 const RESTOCK_NIGHTS := 6
+## 夜里最凶到哪一档，看车几级：料攒得慢、多过了几夜，不会被越来越凶的尸潮甩在后面。换大车才接着变难。
+const THREAT_CAPS: Array[int] = [0, 2, 3, 5, 8, 99, 99]
 ## 头几夜没有尸潮，只有零星几只来敲门。
 const QUIET_NIGHTS := 4
 ## 睡得好第二天有精神，每一级多几成手速、多几点生命。
@@ -886,7 +888,8 @@ func finish_night(in_car := true) -> Array[String]:
 	nights += 1
 	beaten = 0
 	Quests.spend_night(self)
-	threat += int(build.is_home())
+	if build.is_home():
+		threat = maxi(threat, mini(threat + 1, THREAT_CAPS[build.car_level - 1]))
 	door = DOOR_HEALTH
 	vigor = home_rest(in_car)
 	if _regrow() > 0:
