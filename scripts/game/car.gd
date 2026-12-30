@@ -170,9 +170,10 @@ func lean(tilt: Vector2, wagon := -1) -> void:
 		tow.bodies[wagon].basis *= pose
 
 
-## 车里的灯暗到几成，1 是照常。
+## 车里的灯暗到几成，1 是照常。只有骨架的车没有车厢，也就没有灯。
 func dim_lights(share: float) -> void:
-	_cabin.dim = share
+	if is_instance_valid(_cabin):
+		_cabin.dim = share
 
 
 ## 正在搬动的几件先藏起来。
