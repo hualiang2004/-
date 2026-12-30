@@ -10,25 +10,8 @@ signal rebuilt
 const ENTER_DISTANCE := 2.0
 
 const _WALL := 0.08
-const _WINDOW := Vector2(0.95, 1.60) ## 窗台和窗顶离地多高
 const _FRAME_BOX := AABB(Vector3(-0.98, 0.10, -2.92), Vector3(1.96, 1.30, 5.30))
 const _SIDES: Array[float] = [-1.0, 1.0]
-## 没选花色时，墙和地板跟着内饰和地板的等级变。
-const _WALL_LOOKS: Array[Dictionary] = [
-	{"color": Color(0.58, 0.44, 0.31), "second": Color(0.30, 0.20, 0.13), "pattern": "planks"},
-	{"color": Color(0.78, 0.52, 0.28), "second": Color(0.42, 0.26, 0.14), "pattern": "planks"},
-	{"color": Shapes.CREAM, "second": Color(0.72, 0.62, 0.48), "pattern": "panels"},
-	{"color": Shapes.CREAM, "second": Color(0.72, 0.62, 0.48), "pattern": "panels"}]
-const _FLOOR_LOOKS: Array[Dictionary] = [
-	{"color": Color(0.50, 0.38, 0.28), "second": Color(0.24, 0.17, 0.12), "pattern": "planks"},
-	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"},
-	{"color": Shapes.DARK_WOOD, "second": Color(0.24, 0.15, 0.10), "pattern": "planks"}]
-## 手机一次能照亮一面墙的灯有限，只有前几盏真的发光，其余只是看着亮。
-const _LAMP_ENERGY := 0.55
-const _MAX_LIGHTS := 5
-const _LIGHT_COLORS: Array[Color] = [
-	Shapes.WARM_GLOW, Shapes.PINK_GLOW, Shapes.BLUE_GLOW, Shapes.FIRE_GLOW]
-
 ## 焊在车上的折叠营地。
 @onready var camp: Camp = $Camp
 
@@ -64,6 +47,8 @@ var _storey := 0
 var _leaning := Vector2.ZERO
 ## 骨架车没有壳，开车的人坐在外面看得见。
 var _driver: ActorModel
+## 现在这间屋子的样子：墙、灯和家具的光。
+var _cabin: Cabin
 
 
 func _init() -> void:
@@ -99,6 +84,7 @@ func rebuild(build: CarBuild, turret_gun: Weapon = null) -> void:
 
 func show_interior(inside: bool) -> void:
 	_inside = inside and _build.is_home()
+	Sounds.shut_in(_inside)
 	if not _build.is_home():
 		return
 	var in_wagon := inside and _storey >= CarBuild.WAGON
@@ -186,9 +172,7 @@ func lean(tilt: Vector2, wagon := -1) -> void:
 
 ## 车里的灯暗到几成，1 是照常。
 func dim_lights(share: float) -> void:
-	for model: Node3D in _furniture.values():
-		if model.has_node("Light"):
-			(model.get_node("Light") as OmniLight3D).light_energy = _LAMP_ENERGY * share
+	_cabin.dim = share
 
 
 ## 正在搬动的几件先藏起来。
@@ -329,11 +313,11 @@ func near_wheel(point: Vector3, toward: Vector3) -> bool:
 ## 开关灯以后只换这一件的模型。
 func refresh_item(index: int) -> void:
 	var old := _furniture[index]
-	var lights := _furniture.values().filter(func(model: Node3D) -> bool: return model != old and model.has_node("Light")).size()
-	var model := make_furniture(_build.placed[index], lights < _MAX_LIGHTS)
+	var model := make_furniture(_build.placed[index])
 	_interior.add_child(model)
 	_furniture[index] = model
 	old.queue_free()
+	_cabin.light_up()
 
 
 ## 站在 point 朝 toward 看，手边能用的是第几件，没有返回 -1。
@@ -728,9 +712,6 @@ func _build_interior() -> void:
 	var middle := (length + nose) * 0.5
 	var full := length - nose
 	var wide := half * 2.0 + _WALL * 2.0
-	var paper: Dictionary = Catalog.WALLPAPERS[_build.wallpaper] if _build.wallpaper > 0 else _WALL_LOOKS[_build.levels["walls"]]
-	var ground: Dictionary = Catalog.FLOORINGS[_build.flooring] if _build.flooring > 0 else _FLOOR_LOOKS[_build.levels["floor"]]
-	var trim: Color = paper["second"]
 
 	# 碰撞用五块整板，窗户只是看得穿。
 	var origin := room_origin()
@@ -746,173 +727,11 @@ func _build_interior() -> void:
 	for block: Array in blocks:
 		Shapes.add_blocker(room, block[0] + origin, block[1])
 
-	var floor_mesh := _add_surface(room, [[Vector3(0, -_WALL * 0.5, middle), Vector3(wide, _WALL, full)]], ground)
-	floor_mesh.name = "Floor"
-	var cockpit: Array = []
-	if _storey == 0:
-		_add_cockpit(cockpit, half, height, nose)
-	_add_ladder(cockpit, height)
-	if not cockpit.is_empty():
-		Shapes.add_mesh(room, Shapes.merge(cockpit, false)).position = origin
-
-	for wall: String in ["left", "right", "back", "front", "ceiling"]:
-		var node := Node3D.new()
-		node.name = wall.capitalize()
-		room.add_child(node)
-		_walls[wall] = node
-	_add_surface(_walls["ceiling"], [[Vector3(0, height + _WALL * 0.5, middle), Vector3(wide, _WALL, full)]],
-		{"color": paper["color"].lightened(0.25), "second": paper["color"], "pattern": "planks"})
-	_add_surface(_walls["back"], [[Vector3(0, height * 0.5, length + _WALL * 0.5), Vector3(wide, height, _WALL)]], paper)
-	Shapes.add_mesh(_walls["back"], Shapes.merge([
-		[Vector3(0, 0.05, length - 0.012), Vector3(half * 2, 0.10, 0.024), trim],
-		[Vector3(0, height - 0.03, length - 0.012), Vector3(half * 2, 0.06, 0.024), trim]], false)).position = origin
-	if in_wagon():
-		# 车厢的门在车尾，和外面看到的是同一扇。
-		Shapes.add_mesh(_walls["back"], Shapes.merge([
-			[Vector3(0, 0.92, length - 0.02), Vector3(0.84, 1.84, 0.03), trim],
-			[Vector3(0, 0.90, length - 0.04), Vector3(0.72, 1.76, 0.03), Shapes.WOOD],
-			[Vector3(0, 1.35, length - 0.06), Vector3(0.42, 0.46, 0.02), Shapes.GLASS],
-			[Vector3(0.28, 0.88, length - 0.08), Vector3(0.05, 0.05, 0.08), Shapes.YELLOW, Shapes.BALL]], false)).position = origin
-	if _storey == 0:
-		_add_surface(_walls["front"], [[Vector3(0, height - 0.09, nose + 0.02), Vector3(wide, 0.18, _WALL)]], paper)
-	else:
-		_build_front_window(half, height, nose, paper, trim)
-	for side in _SIDES:
-		_build_side(side, half, height, nose, length, paper, trim)
-	if _build.levels["walls"] >= 3:
-		_add_string_lights(half, height, length)
-
-	if _build.levels["floor"] >= 2:
-		var rug: Array = []
-		for layer: Array in [[0.0, Shapes.CLOTH], [0.10, Shapes.CREAM], [0.17, Shapes.CLOTH]]:
-			rug.append([Vector3(0, 0.003 + layer[0] * 0.02, length * 0.5), Vector3(0.62 - layer[0], 0.006, length - 0.5 - layer[0]), layer[1], Shapes.SLAB])
-		Shapes.add_mesh(room, Shapes.merge(rug, false)).position = origin
+	_cabin = Cabin.new(_build, _storey, nose, _ladder_at())
+	_cabin.position = origin
+	room.add_child(_cabin)
+	_walls = _cabin.walls
 	_build_furniture(room)
-
-
-## 一组方块铺上同一种花纹。
-func _add_surface(parent: Node3D, blocks: Array, look: Dictionary) -> MeshInstance3D:
-	var parts := blocks.map(func(block: Array) -> Array: return [block[0], block[1], Color.WHITE, Shapes.SLAB])
-	var part := Shapes.add_mesh(parent, Shapes.merge(parts, false))
-	part.material_override = Surfaces.material(look)
-	part.position = room_origin()
-	return part
-
-
-## 一面侧墙：窗与窗之间是整块的墙，好挂东西。
-func _build_side(side: float, half: float, height: float, nose: float, length: float, paper: Dictionary, trim: Color) -> void:
-	var node := _walls["left" if side < 0 else "right"]
-	var x := side * (half + _WALL * 0.5)
-	# 驾驶位一扇大窗，后面每隔一米半左右一扇小窗。
-	var windows: Array[Vector2] = [Vector2(nose + 0.42, -0.22)]
-	var count := maxi(1, roundi(length / 1.7))
-	for i in count:
-		var z := length * (i + 0.5) / count
-		windows.append(Vector2(z - 0.32, z + 0.32))
-	var blocks: Array = [
-		[Vector3(x, _WINDOW.x * 0.5, (nose + length) * 0.5), Vector3(_WALL, _WINDOW.x, length - nose)],
-		[Vector3(x, (_WINDOW.y + height) * 0.5, (nose + length) * 0.5), Vector3(_WALL, height - _WINDOW.y, length - nose)]]
-	var middle := (_WINDOW.x + _WINDOW.y) * 0.5
-	var tall := _WINDOW.y - _WINDOW.x
-	var frames: Array = []
-	var start := nose
-	for window in windows:
-		blocks.append([Vector3(x, middle, (start + window.x) * 0.5), Vector3(_WALL, tall, window.x - start)])
-		start = window.y
-		var center := (window.x + window.y) * 0.5
-		var wide := window.y - window.x
-		for y: float in [_WINDOW.x, _WINDOW.y]:
-			frames.append([Vector3(x, y, center), Vector3(_WALL + 0.03, 0.045, wide + 0.05), trim])
-		for z: float in [window.x, window.y]:
-			frames.append([Vector3(x, middle, z), Vector3(_WALL + 0.03, tall, 0.045), trim])
-		if window.x > 0.0:
-			frames.append([Vector3(x, middle, center), Vector3(0.03, tall, 0.03), trim])
-			if _build.levels["walls"] >= 2:
-				# 升级内饰送的小窗帘，收在窗户两边。
-				for z: float in [window.x + 0.04, window.y - 0.04]:
-					frames.append([Vector3(side * (half - 0.012), middle + 0.02, z), Vector3(0.03, tall + 0.08, 0.10), Shapes.CLOTH])
-	blocks.append([Vector3(x, middle, (start + length) * 0.5), Vector3(_WALL, tall, length - start)])
-	frames.append([Vector3(side * (half - 0.012), 0.05, length * 0.5), Vector3(0.024, 0.10, length), trim])
-	_add_surface(node, blocks, paper)
-	Shapes.add_mesh(node, Shapes.merge(frames, false)).position = room_origin()
-
-
-## 楼上前面是一堵带大窗的墙，能看到路。
-func _build_front_window(half: float, height: float, nose: float, paper: Dictionary, trim: Color) -> void:
-	var z := nose - _WALL * 0.5
-	var open := half * 0.62
-	var middle := (_WINDOW.x + _WINDOW.y) * 0.5
-	var tall := _WINDOW.y - _WINDOW.x
-	_add_surface(_walls["front"], [
-		[Vector3(0, _WINDOW.x * 0.5, z), Vector3(half * 2 + _WALL * 2, _WINDOW.x, _WALL)],
-		[Vector3(0, (_WINDOW.y + height) * 0.5, z), Vector3(half * 2 + _WALL * 2, height - _WINDOW.y, _WALL)],
-		[Vector3(-(open + half + _WALL) * 0.5, middle, z), Vector3(half + _WALL - open, tall, _WALL)],
-		[Vector3((open + half + _WALL) * 0.5, middle, z), Vector3(half + _WALL - open, tall, _WALL)]], paper)
-	var frames: Array = []
-	for y: float in [_WINDOW.x, _WINDOW.y]:
-		frames.append([Vector3(0, y, z), Vector3(open * 2 + 0.05, 0.045, _WALL + 0.03), trim])
-	for x: float in [-open, 0.0, open]:
-		frames.append([Vector3(x, middle, z), Vector3(0.045, tall, _WALL + 0.03), trim])
-	Shapes.add_mesh(_walls["front"], Shapes.merge(frames, false)).position = room_origin()
-
-
-## 靠右墙的梯子。能上楼就顶到天花板的洞口，能下楼就在地上开一个盖板。
-func _add_ladder(parts: Array, height: float) -> void:
-	if _build.storeys() == 1 or in_wagon():
-		return
-	var at := _ladder_at()
-	var goes_up := _storey < _build.storeys() - 1
-	var top := height if goes_up else 0.95
-	for z: float in [-0.20, 0.20]:
-		parts.append([at + Vector3(0, top * 0.5, z), Vector3(0.05, top, 0.05), Shapes.YELLOW])
-	for i in floori(top / 0.27):
-		parts.append([at + Vector3(0, 0.18 + i * 0.27, 0), Vector3(0.05, 0.04, 0.40), Shapes.STEEL])
-	if goes_up:
-		parts.append([at + Vector3(-0.22, height - 0.012, 0), Vector3(0.62, 0.02, 0.62), Shapes.BLACK, Shapes.SLAB])
-	if _storey > 0:
-		parts.append([at + Vector3(-0.22, 0.012, 0), Vector3(0.62, 0.02, 0.62), Shapes.DARK_STEEL, Shapes.SLAB])
-		parts.append([at + Vector3(-0.42, 0.03, 0), Vector3(0.05, 0.03, 0.18), Shapes.YELLOW])
-
-
-## 方向盘、驾驶座、仪表台和上面的小黄鸭。
-func _add_cockpit(solid: Array, half: float, height: float, nose: float) -> void:
-	var top := height * 0.40
-	solid.append([Vector3(0, top * 0.5, nose + 0.18), Vector3(half * 2, top, 0.36), Shapes.DARK_WOOD])
-	solid.append([Vector3(0, top + 0.02, nose + 0.20), Vector3(half * 2, 0.06, 0.46), Color(0.22, 0.17, 0.15), Shapes.ROUND])
-	# 手套箱、收音机和几个旋钮。
-	solid.append([Vector3(half * 0.5, top * 0.62, nose + 0.37), Vector3(half * 0.62, 0.20, 0.02), Shapes.WOOD])
-	solid.append([Vector3(half * 0.5, top * 0.68, nose + 0.385), Vector3(0.12, 0.025, 0.02), Shapes.STEEL])
-	solid.append([Vector3(0, top * 0.66, nose + 0.37), Vector3(0.24, 0.13, 0.03), Shapes.BLACK, Shapes.ROUND])
-	solid.append([Vector3(0, top * 0.70, nose + 0.388), Vector3(0.16, 0.035, 0.01), Shapes.WARM_GLOW])
-	for x: float in [-0.08, 0.08]:
-		solid.append([Vector3(x, top * 0.59, nose + 0.39), Vector3(0.035, 0.03, 0.035), Shapes.STEEL, Shapes.ROD, Vector3(90, 0, 0)])
-	var seat := -half * 0.52
-	solid.append([Vector3(seat, top + 0.07, nose + 0.34), Vector3(0.36, 0.14, 0.12), Shapes.BLACK, Shapes.ROUND])
-	solid.append([Vector3(seat, top + 0.08, nose + 0.395), Vector3(0.24, 0.06, 0.01), Shapes.WARM_GLOW])
-	var wheel := Vector3(seat, top + 0.02, nose + 0.48)
-	for i in 16:
-		var angle := TAU * i / 16.0
-		solid.append([wheel + Vector3(cos(angle) * 0.17, sin(angle) * 0.15, sin(angle) * -0.07), Vector3(0.05, 0.05, 0.05), Shapes.BLACK, Shapes.BALL])
-	solid.append([wheel, Vector3(0.09, 0.09, 0.05), Shapes.DARK_STEEL, Shapes.BALL])
-	solid.append([wheel, Vector3(0.32, 0.03, 0.03), Shapes.DARK_STEEL])
-	solid.append([Vector3(half * 0.4, top + 0.08, nose + 0.24), Vector3(0.10, 0.10, 0.10), Shapes.YELLOW, Shapes.BALL])
-	solid.append([Vector3(half * 0.4, top + 0.15, nose + 0.22), Vector3(0.07, 0.07, 0.07), Shapes.YELLOW, Shapes.BALL])
-	solid.append([Vector3(seat, 0.22, nose + 0.84), Vector3(half * 0.62, 0.24, 0.40), Shapes.DARK_WOOD])
-	solid.append([Vector3(seat, 0.36, nose + 0.84), Vector3(half * 0.56, 0.08, 0.38), Shapes.CLOTH])
-	solid.append([Vector3(seat, 0.66, nose + 1.05), Vector3(half * 0.56, 0.60, 0.09), Shapes.CLOTH, Shapes.BOX, Vector3(8, 0, 0)])
-	solid.append([Vector3(seat, 1.02, nose + 1.09), Vector3(half * 0.30, 0.14, 0.08), Shapes.CLOTH, Shapes.BOX, Vector3(8, 0, 0)])
-	if _build.body == "taxi":
-		# 挡风玻璃外面看得见车头盖。
-		solid.append([Vector3(0, 0.44, nose - 0.55), Vector3(half * 2.0, 0.14, 0.80), Catalog.PAINTS[_build.paint]["color"], Shapes.ROUND])
-
-
-func _add_string_lights(half: float, height: float, length: float) -> void:
-	for side in _SIDES:
-		var bulbs: Array = []
-		for i in floori(length / 0.3):
-			bulbs.append([Vector3(side * (half - 0.05), height - 0.08 - 0.05 * (i % 2), 0.2 + i * 0.3),
-				Vector3.ONE * 0.06, _LIGHT_COLORS[i % _LIGHT_COLORS.size()], Shapes.BALL])
-		Shapes.add_mesh(_walls["left" if side < 0 else "right"], Shapes.merge(bulbs, false)).position = room_origin()
 
 
 func _build_furniture(room: StaticBody3D) -> void:
@@ -920,13 +739,11 @@ func _build_furniture(room: StaticBody3D) -> void:
 	_moving.clear()
 	_junk = null
 	_junk_shown = ""
-	var lights := 0
 	for i in _build.placed.size():
 		var item := _build.placed[i]
 		if item.storey != _storey:
 			continue
-		var model := make_furniture(item, lights < _MAX_LIGHTS)
-		lights += 1 if model.has_node("Light") else 0
+		var model := make_furniture(item)
 		room.add_child(model)
 		_furniture[i] = model
 		if PartModels.MOVING.has(item.id):
@@ -940,24 +757,17 @@ func _build_furniture(room: StaticBody3D) -> void:
 
 
 ## 一件东西的模型，位置是车自己的坐标。关着的灯不亮。
-func make_furniture(item: Placement, lit := false) -> Node3D:
+func make_furniture(item: Placement) -> Node3D:
 	var is_lamp: bool = Catalog.FACILITIES[item.id].get("use") == "lamp"
-	var model := Shapes.model(PartModels.unlit(item.id) if is_lamp and item.off else PartModels.FACILITIES[item.id])
+	var parts: Array = PartModels.unlit(item.id) if is_lamp and item.off else PartModels.FACILITIES[item.id]
+	var model := Cabin.furniture(item.id, parts, is_lamp and item.off)
 	model.transform = Transform3D(Basis.IDENTITY, room_origin(item.storey)) * item.pose()
 	if PartModels.MOVING.has(item.id):
 		var part := Shapes.model(PartModels.MOVING[item.id]["parts"])
 		part.name = "Moving"
 		part.position = PartModels.MOVING[item.id]["at"]
 		model.add_child(part)
-	if is_lamp and not item.off and lit:
-		var glow := PartModels.glow_of(item.id)
-		var light := OmniLight3D.new()
-		light.name = "Light"
-		light.light_color = glow[1]
-		light.light_energy = _LAMP_ENERGY
-		light.omni_range = 2.6
-		light.position = glow[0] + Vector3(0.12, 0, 0)
-		model.add_child(light)
+	Cabin.dress(model)
 	return model
 
 
