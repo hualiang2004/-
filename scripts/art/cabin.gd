@@ -219,7 +219,7 @@ func _listen(delta: float, dusk: float) -> void:
 		return
 	_groan = randf_range(11.0, 26.0)
 	if dusk > 0.6:
-		Sounds.play_at("growl%d" % randi_range(1, 4), global_position + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(9.0, 22.0) + Vector3.UP, -3.0)
+		Sounds.play_at("growl%d" % randi_range(1, 4), global_position + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(9.0, 22.0) + Vector3.UP, -13.0)
 
 
 # ---- 搭车厢 ----
