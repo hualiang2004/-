@@ -175,7 +175,7 @@ func open(state: GameState, here: Vector3, heading: float, in_car: bool) -> void
 	visible = true
 	show_nav("map")
 	show_life(state)
-	set_nav_mark("tree", Tech.ready_count(state) > 0)
+	show_marks(state)
 	_quest.text = "现在的目标\n" + Quests.step(state)["text"]
 	_zoom = _USUAL
 	_zoom_goal = _USUAL

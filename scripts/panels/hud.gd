@@ -46,6 +46,8 @@ var _foe_bars: Array[Array] = []
 ## 指出谁在打车，和血条一起显示、一起隐藏。
 ## 打首领时的血条、飘字和碎片。
 var boss_feel := BossFeel.new()
+## 砍一下得到几个，在那样东西旁边蹦出来。
+var gains := GainFeel.new()
 
 var _toast: Label
 var _toast_left := 0.0
@@ -107,6 +109,8 @@ func _ready() -> void:
 	ui.handle_input = false
 	_root.add_child(ui)
 	# 盖在界面上面，不然会被顶上那片渐变压暗。
+	_root.add_child(gains)
+	gains.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(boss_feel)
 	boss_feel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	build_panel = BuildPanel.new(ui.build)
@@ -138,10 +142,11 @@ func _pages() -> Array[Page]:
 	return [factory_panel, forge_panel, bag_panel, map_panel, tech_panel]
 
 
-## 点了顶上的分页：先照常关掉这页，再打开那页。背包和属性是同一页，直接切。
+## 点了顶上的分页：先照常关掉这页，再打开那页。背包、装备和属性是同一页，直接切。
 func _go_page(id: String, from: Page) -> void:
-	if from == bag_panel and id in ["bag", "hero"]:
-		bag_panel.show_tab(BagPanel.Tab.HERO if id == "hero" else BagPanel.Tab.BAG)
+	var tab: int = {"bag": BagPanel.Tab.BAG, "gear": BagPanel.Tab.GEAR, "hero": BagPanel.Tab.HERO}.get(id, -1)
+	if from == bag_panel and tab >= 0:
+		bag_panel.show_tab(tab)
 		return
 	from.closed.emit()
 	# 离开合成炉要黑一下屏，等人回到原处再开下一页。
@@ -191,13 +196,11 @@ func _connect_ui() -> void:
 func _process(delta: float) -> void:
 	var page_open := _title.visible or key_page.visible or workshop_panel.visible or _pages().any(func(page: Page) -> bool: return page.visible)
 	ui.huds_visible = not page_open
-	if not page_open:
-		for page in _pages():
-			page.can_forge = ui.state.base_mode == UIStateManager.Mode.BUILD
 	var siting := ui.build.siting and build_panel.visible
 	_walking.visible = not (page_open or build_panel.visible and not siting or ui.state.mode == UIStateManager.Mode.MODAL_POPUP)
 	_bars_layer.visible = _walking.visible
 	boss_feel.visible = _walking.visible
+	gains.visible = _walking.visible
 	# 首领的血条占着顶上，提示往下让。
 	var low := 112.0 if boss_feel.bar.visible else 0.0
 	_alert.position.y = _ALERT_Y + low
@@ -327,7 +330,7 @@ func show_status(state: GameState, stats: String) -> void:
 	_feed.work = "分解" + str(Props.ALL[state.factory.jobs["grinder"]["item"]]["name"]) if working else ""
 	_feed.work_ratio = state.factory.progress("grinder") if working else 0.0
 
-	_can_upgrade = state.lit.has("train") and state.hero.can_upgrade_any()
+	_can_upgrade = state.lit.has("train") and state.hero.can_upgrade_any() or BagPanel.gear_news(state)
 	_any_ready = TechPanel.has_news(state)
 	_bag_text = "%d/%d" % [state.bag_used(), state.bag_size()]
 	_show_track(state)
@@ -342,7 +345,7 @@ func show_status(state: GameState, stats: String) -> void:
 	state.quick.refresh(state)
 	if state.quick.left_out and ui.explore.is_visible_in_tree():
 		state.quick.left_out = false
-		show_toast("快捷栏满了，新武器在背包里，点“拿在手上”就放进去")
+		show_toast("快捷栏满了，新武器在装备页，点“拿在手上”就放进去")
 	_quick_keys.assign(range(QuickBar.SIZE).map(func(i: int) -> String: return state.quick.key(state, i)))
 	var items := BagPanel.quick_items(state)
 	if ui.build.siting:
@@ -404,10 +407,10 @@ func show_cabin(use: String, up: String, down: String) -> void:
 		if pair[1] != "":
 			nearby.append(UiAction.make(pair[0], pair[1], TouchButton.Look.NORMAL))
 	var actions: Array[UiAction] = []
-	for row: Array in [["gun", "上炮台"], ["factory", "工坊"], ["weapon", "武器"],
+	for row: Array in [["gun", "上炮台"], ["factory", "工坊"], ["gear", "装备"],
 			["decorate", "装修"], ["build", "改造"], ["exit", "下车"], ["drive", "开车"]]:
 		actions.append(UiAction.make(row[0], row[1], TouchButton.Look.PRIMARY if row[0] == "drive" else TouchButton.Look.NORMAL))
-		actions[-1].glyph = row[0]
+		actions[-1].glyph = "weapon" if row[0] == "gear" else row[0]
 	ui.build.set_manage(actions, nearby)
 	ui.build.set_top(_corner_actions())
 	ui.data.car_distance = -1
@@ -505,12 +508,24 @@ func _corner_actions() -> Array[UiAction]:
 
 ## 做出来、捡到的东西在左边一行行冒出来，同一种会合并。
 func feed(id: String, amount: int) -> void:
-	var crystal := Hero.CRYSTALS.has(id)
-	var icon: Texture2D
+	_feed.add(id, _icon_of(id), _name_of(id), amount, Hero.CRYSTALS[id]["color"] if Hero.CRYSTALS.has(id) else UiTheme.TEXT)
+
+
+## 砍中一下得到的，在砍中的地方旁边蹦出来，每样叫一次。have 是现在一共有几个。
+func gain(at: Vector3, id: String, amount: int, have := -1) -> void:
+	gains.add(at, _icon_of(id), _name_of(id), amount, have)
+
+
+static func _name_of(id: String) -> String:
+	return Hero.CRYSTALS[id]["name"] if Hero.CRYSTALS.has(id) else Factory.title(id)
+
+
+static func _icon_of(id: String) -> Texture2D:
 	for kind: String in ["crystal", "material", "supply", "part"]:
-		if icon == null:
-			icon = Icons.icon("%s:%s" % [kind, id])
-	_feed.add(id, icon, Hero.CRYSTALS[id]["name"] if crystal else Factory.title(id), amount, Hero.CRYSTALS[id]["color"] if crystal else UiTheme.TEXT)
+		var icon := Icons.icon("%s:%s" % [kind, id])
+		if icon != null:
+			return icon
+	return null
 
 
 ## 砍中一下得到了什么，在被砍的东西旁边弹出来。at 是世界里的位置，have 是现在一共有几个。
