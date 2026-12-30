@@ -194,7 +194,7 @@ func _set_filter(kind: String) -> void:
 
 
 static func _fits(id: String, kind: String) -> bool:
-	return kind == _ALL or Tech.NODES[id]["line"] == kind
+	return Tech.is_open_now(id) and (kind == _ALL or Tech.NODES[id]["line"] == kind)
 
 
 # ---- 显示 ----

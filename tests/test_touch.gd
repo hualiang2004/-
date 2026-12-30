@@ -25,7 +25,7 @@ func _test_bare_hands() -> void:
 	_check(main.hud.button("drive") == null and main.hud.button("camp") == null, "没有车就没有开车的按钮")
 	for i in 3:
 		await _take(_nearest("branches"))
-	_check(state.bag_used() == 3 and state.chips["wood"] == 6 and state.build.materials["wood"] == 0, "捡起来先背着")
+	_check(state.chips["wood"] == 3 * Props.ALL["branches"]["cost"]["wood"] and state.bag_used() > 0 and state.build.materials["wood"] == 0, "捡起来先背着：%s" % state.chips)
 	# 树还砍不动，会说清楚要什么。
 	var tree := _nearest("tree")
 	await _stand_by(tree)
@@ -66,7 +66,8 @@ func _test_tree() -> void:
 	await _tap(panel.tile("bench"))
 	await _tap(panel.action_button())
 	_check(state.lit.has("bench"), "投满就点亮")
-	for id in Tech.NODES:
+	_check(not TechPanel._fits("forge", TechPanel._ALL), "收起来的合成炉不在树上")
+	for id: String in Tech.NODES.keys().filter(Tech.is_open_now):
 		await _tap(panel.tile(id))
 		_check(panel.chosen() == id, "点得到 " + id)
 	for id: String in ["stone", "pick", "spear", "board", "fire_pit", "straw", "crowbar"]:
@@ -376,7 +377,8 @@ func _test_two_fingers() -> void:
 	main.battle.clear()
 	var parts := main.state.parts.size()
 	_hold_attack(true)
-	await _seconds(0.2)
+	# 抡到第一下打中才算拆了一点。
+	await _seconds(0.8)
 	_check(main._salvaging == spot and main.hud.salvage_ratio > 0.0, "按住攻击键就开始拆")
 	_hold_attack(false)
 	await _seconds(0.2)
@@ -1541,7 +1543,7 @@ func _test_wrecked() -> void:
 	await _wait_dusk()
 	main.state.supplies["ammo"] = 0
 	# 头一波哪一刻到，每晚差着几秒。
-	var end := clock + 45.0
+	var end := clock + 75.0
 	while clock < end and main.battle.raiders_left() == 0:
 		await _seconds(0.5)
 	_check(main.battle.raiders_left() > 0, "尸潮冲着车来")

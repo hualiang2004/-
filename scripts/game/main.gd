@@ -7,7 +7,7 @@ const _FAINT_HEALTH := 40.0
 ## 昏倒耽误几个小时。
 const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
-const _SLEEP_SPEED := 10.0
+const _SLEEP_SPEED := 15.0
 ## 砍下来的材料飞出来时缩到图标模型的几成。
 const _CHUNK := 0.4
 ## 收招的时候点了一下攻击，记住这么久，收完就接着打。
@@ -1076,7 +1076,7 @@ func _have(kind: String, id: String) -> int:
 			return state.build.materials[id] + state.chips.get(id, 0)
 		"comps":
 			return state.parts.get(id, 0)
-	return state.supplies[id]
+	return floori(state.fuel) if id == "fuel" else state.supplies[id]
 
 
 ## 抡一下，打中的那一刻才有声音和火花，东西跟着晃一下。

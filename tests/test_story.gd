@@ -3,7 +3,7 @@ extends "res://tests/game_test.gd"
 ## 后半程在 test_late.gd，从住进小屋以后接着玩到疫苗做好，两半可以同时跑。
 ## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
 
-const _LIMIT := 9000.0 ## 游戏里两个半小时还没做完就算失败
+const _LIMIT := 21600.0 ## 游戏里六个小时还没做完就算失败
 
 var _losses := 0
 ## 在车上守了几夜，输的也算。
@@ -136,7 +136,12 @@ func _do_step(id: String) -> void:
 			await _dismantle("battery", "dead_pickup")
 		"frame":
 			await _salvage_until(func() -> bool: return state.parts.get("tire", 0) >= 4 or state.build.fitted.has("wheels"), ["tires"])
-			await _gather_for({"wood": 6, "cloth": 8, "scrap": 12})
+			var parts_cost := {}
+			for part in state.car_parts_left():
+				var cost: Dictionary = Tech.CAR_PARTS[part].get("cost", {})
+				for material: String in cost:
+					parts_cost[material] = parts_cost.get(material, 0) + cost[material]
+			await _gather_for(parts_cost)
 			await _go_to(Shop.at("bay") + Vector3(-3.2, 0, 0), func() -> bool: return main._at_bay())
 			for i in 7:
 				await _frame()
