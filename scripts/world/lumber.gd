@@ -22,7 +22,7 @@ func _init(plan: ZonePlan) -> void:
 func settle() -> void:
 	if WorldMap.cell(_plan.index) != WHERE:
 		return
-	_make_room()
+	_claim(Rect2(_SPACE.position + _AT, _SPACE.size), Vector2(30.0, -24.0))
 	_plan._plot = _pose(_AT, 0.0)
 	_ground_marks()
 	_mill(Vector2(-6.6, -3.2))
@@ -35,27 +35,6 @@ func settle() -> void:
 	_put("toolbox", Vector2(-10.6, -1.2), 90)
 	_put("branches", Vector2(6.8, 5.8), 20)
 	_plan._plot = Transform3D.IDENTITY
-
-
-## 占着地方的树和杂物挪到这一格别处，编号照旧；石头搬走，丧尸赶到外面去。
-func _make_room() -> void:
-	var area := Rect2(_SPACE.position + _AT, _SPACE.size)
-	_plan._clear.append(area)
-	_plan.walls = _plan.walls.filter(func(wall: ZonePlan.Block) -> bool:
-		return wall.shape != _S.BALL or not area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)))
-	for spot in _plan.spots:
-		if not spot.area().intersects(area):
-			continue
-		var at := Vector2.INF
-		for attempt in 6:
-			at = _plan._open_spot(maxf(spot.area().size.x, spot.area().size.y) * 0.5)
-			if at != Vector2.INF:
-				break
-		if at != Vector2.INF:
-			spot.position = Vector3(at.x, _plan.relief.at(at + Vector2(_plan.origin.x, _plan.origin.z)), at.y)
-	for foe in _plan.foes:
-		if area.grow(8.0).has_point(Vector2(foe.position.x, foe.position.z)):
-			foe.position = Vector3(_AT.x + 30.0, foe.position.y, _AT.y - 24.0)
 
 
 # ---- 地上 ----
@@ -121,40 +100,6 @@ func _mill(at: Vector2) -> void:
 		_part(Vector3(at.x + x, 3.08, at.y + 2.5), Vector3(0.52, 0.14, 0.52), _S.DARK_STEEL, _S.CONE)
 
 
-## 单坡的铁皮顶，前高后低：一张压一张，新旧不一，掀掉的那张用油布补着。
-func _tin_roof(at: Vector2, size: Vector2, base: float) -> void:
-	var roof := ZonePlan.Roof.new()
-	roof.pose = _plan._plot
-	roof.ceiling = base
-	roof.box = AABB(Vector3(at.x - size.x * 0.5, base - 0.1, at.y - size.y * 0.5), Vector3(size.x, 1.6, size.y))
-	var lean := atan2(0.9, size.y)
-	var turn := Basis(Vector3.RIGHT, -lean)
-	var middle := Vector3(at.x, base + 0.55, at.y)
-	var reach := size.y + 1.1
-	for x: float in [-0.5, -0.17, 0.17, 0.5]:
-		roof.parts.append([middle + Vector3(x * (size.x - 0.6), -0.10, 0), Vector3(0.14, 0.18, reach - 0.3), _S.DARK_WOOD, _S.SLAB, turn])
-	for z: float in [-1.0, 1.0]:
-		roof.parts.append([middle + turn * Vector3(0, -0.24, z * (size.y * 0.5 - 0.3)), Vector3(size.x, 0.20, 0.18), _S.DARK_WOOD, _S.SLAB, turn])
-	const SHEETS := 11
-	var wide := (size.x + 1.0) / SHEETS
-	for i in SHEETS:
-		var from := middle + Vector3((i - (SHEETS - 1) * 0.5) * wide, 0, 0)
-		if i == 7:
-			roof.parts.append([from + turn * Vector3(0, 0.05, 0.3), Vector3(wide * 1.5, 0.05, reach * 0.8), _S.BLUE.darkened(0.12), _S.SLAB, turn * Basis(Vector3.UP, 0.04)])
-			continue
-		var tone: Color = [_S.RUST, _S.STEEL.darkened(0.12), _S.RUST.darkened(0.12), _S.RUST.lightened(0.08), _S.STEEL.darkened(0.24)][i * 3 % 5]
-		var sheet := turn * Basis(Vector3.UP, _random.randf_range(-0.012, 0.012))
-		roof.parts.append([from + sheet * Vector3(0, 0.02 + 0.03 * (i % 2), _random.randf_range(-0.12, 0.12)), Vector3(wide + 0.08, 0.05, reach), tone, _S.SLAB, sheet])
-		for rib in 3:
-			roof.parts.append([from + sheet * Vector3((rib - 1) * wide * 0.33, 0.06 + 0.03 * (i % 2), 0), Vector3(0.08, 0.05, reach), tone.darkened(0.08), _S.SLAB, sheet])
-	_plan.roofs.append(roof)
-
-
-func _block_post(at: Vector2, tall: float) -> void:
-	_part(Vector3(at.x, tall * 0.5, at.y), Vector3(0.28, tall, 0.28), _S.DARK_WOOD, _S.ROD)
-	_wall(Vector3(at.x, tall * 0.5, at.y), Vector3(0.28, tall, 0.28), _S.DARK_WOOD, false)
-
-
 # ---- 吊架和原木 ----
 
 ## 三脚的木头吊架，钢绳上还挂着一根原木。比树高，在马路上就看得见。
@@ -184,13 +129,6 @@ func _log(at: Vector3, long: float, thick: float, turn: Vector3) -> void:
 	var shade := _random.randf_range(0.86, 1.14)
 	_part(at, Vector3(thick, long, thick), Color(_BARK.r * shade, _BARK.g * shade, _BARK.b * shade), _S.ROD, turn)
 	_part(at, Vector3(thick * 0.82, long + 0.05, thick * 0.82), _FRESH, _S.ROD, turn)
-
-
-## 从一点连到另一点的圆木。
-func _beam(from: Vector3, to: Vector3, thick: float, tone: Color) -> void:
-	var up := (to - from).normalized()
-	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-	_piece(Transform3D(Basis(side, up, side.cross(up)), (from + to) * 0.5), Vector3.ZERO, Vector3(thick, from.distance_to(to), thick), tone, Basis.IDENTITY, _S.ROD)
 
 
 # ---- 住的地方 ----

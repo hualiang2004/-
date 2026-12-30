@@ -248,6 +248,21 @@ class Pillar:
 		return result
 
 
+## 一套摆设：只管样子和挡路，能拆的东西照旧在 spots 里。
+class Dress:
+	var details: Array = []
+	var walls: Array[Block] = []
+
+
+## 同一块地方的两套摆设，flag 那件事办成了就从 before 换成 after。
+class Outfit:
+	var flag := ""
+	var before := Dress.new()
+	var after := Dress.new()
+	## 换过去以后就没有了的东西，编号。
+	var only_before: Array[int] = []
+
+
 class Foe:
 	var kind: String
 	var position: Vector3
@@ -296,6 +311,8 @@ var mines: Array[Vector3] = []
 var loose_ore: Array[Spot] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
+## 会换样子的地方，见 RaiderCamps。
+var outfits: Array[Outfit] = []
 
 var _random := RandomNumberGenerator.new()
 var _plot := Transform3D.IDENTITY
@@ -411,6 +428,7 @@ func _fill_wild() -> void:
 	Waymarks.new(self).settle()
 	Mines.new(self).settle()
 	Lumber.new(self).settle()
+	RaiderCamps.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -424,6 +442,12 @@ func _shift() -> void:
 		block.box.position += origin
 	for part: Array in details:
 		part[0] += origin
+	for outfit in outfits:
+		for dress: Dress in [outfit.before, outfit.after]:
+			for part: Array in dress.details:
+				part[0] += origin
+			for block in dress.walls:
+				block.box.position += origin
 	for inside in insides:
 		for part: Array in inside.parts:
 			part[0] += origin
