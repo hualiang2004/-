@@ -573,17 +573,25 @@ func _test_blood() -> void:
 
 ## 做过新内部的车厢：五面墙都在，好在布置时收起来；细家具不超出原来占的盒子，存档里摆好的不会撞上。
 func _test_cabin() -> void:
-	var build := CarBuild.new()
-	build.body = "van"
-	_check(Cabin.fits(build, 0) and not Cabin.fits(build, CarBuild.WAGON), "面包车底层用新的车厢")
-	var cabin := Cabin.new(build, -1.55)
-	var empty := cabin.walls.keys().filter(func(wall: String) -> bool: return cabin.walls[wall].get_child_count() == 0)
-	_check(cabin.walls.size() == 5 and empty.is_empty(), "五面墙都搭出来了：%s" % [empty])
-	var loose := cabin.find_children("*", "MeshInstance3D", true, false).filter(func(part: MeshInstance3D) -> bool: return part.layers != Cabin.LAYER)
-	_check(loose.is_empty(), "车里的东西都在车厢那一层")
-	cabin.free()
+	var bad: Array[String] = []
+	for level in range(2, Catalog.CAR_LEVELS.size() + 1):
+		var build := CarBuild.new()
+		build.stage = CarBuild.Stage.HOME
+		build.car_level = level
+		build.levels["trailer"] = 3
+		build._update_shell()
+		for storey in build.rooms():
+			var cabin := Cabin.new(build, storey, -1.0, Vector3(build.room(storey).end.x - 0.13, 0, -0.52))
+			var empty := cabin.walls.keys().filter(func(wall: String) -> bool: return cabin.walls[wall].get_child_count() == 0)
+			var loose := cabin.find_children("*", "MeshInstance3D", true, false).filter(func(part: MeshInstance3D) -> bool: return part.layers != Cabin.LAYER)
+			if cabin.walls.size() != 5 or not empty.is_empty() or not loose.is_empty():
+				bad.append("%d 级 %s 空的墙 %s 层不对的 %d 件" % [level, build.room_name(storey), empty, loose.size()])
+			cabin.free()
+	_check(bad.is_empty(), "每种车每一层五面墙都搭出来了，东西都在车厢那一层：%s" % [bad])
 	var wrong: Array[String] = []
 	for id in Catalog.FACILITIES:
-		if Sculpts.has("home_" + id) and not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
+		if not Sculpts.has("home_" + id):
+			wrong.append(id + " 没有细模型")
+		elif not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
 			wrong.append("%s %s %s" % [id, PartModels.bounds(id), Sculpts.mesh("home_" + id).get_aabb()])
 	_check(wrong.is_empty(), "细家具和原来占的地方一样大：%s" % [wrong])

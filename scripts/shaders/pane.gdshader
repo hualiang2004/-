@@ -8,6 +8,7 @@ uniform vec3 drop : source_color = vec3(0.86, 0.93, 0.66);
 uniform vec3 haze : source_color = vec3(0.80, 0.80, 0.72);
 uniform vec3 glow = vec3(0.0); // 映在玻璃上的灯光，线性
 uniform float sweep = 0.0; // 雨刷的角度，弧度，0 是朝正上
+uniform float reach = 1.0; // 雨刷有多长、隔多远，跟着车的半宽变
 uniform float wiped = 0.0; // 雨刷开着几成
 
 varying vec2 half_size;
@@ -46,7 +47,7 @@ void fragment() {
 	float keep = 1.0;
 	if (COLOR.r > 0.5 && wiped > 0.0) { // 雨刷扫过的扇形里水少，刚扫过的最干净
 		for (int i = 0; i < 2; i++) {
-			vec2 from = p - vec2(i == 0 ? -0.62 : 0.24, -half_size.y - 0.03);
+			vec2 from = (p - vec2((i == 0 ? -0.62 : 0.24) * reach, -half_size.y - 0.03)) / reach;
 			float away = length(from);
 			float angle = atan(from.x, from.y);
 			float inside = smoothstep(0.66, 0.62, away) * smoothstep(0.10, 0.16, away) * smoothstep(1.02, 0.96, abs(angle));

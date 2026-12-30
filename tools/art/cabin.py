@@ -142,6 +142,13 @@ def inner_door(m):
         for d in(-.36,.36): m.b((.10,.66,.022),(x+d,1.38,-.011),TEAL,bev=.008)
         for y in(.18,1.02,1.72): m.b((.05,.09,.028),(q*.86,y,-.014),BRASS,bev=.006)
     m.b((.05,1.84,.028),(0,.93,-.014),'paint:345c58',bev=.008); m.t([(.09,.98,-.02),(.09,1.0,-.05),(.09,.84,-.05),(.09,.82,-.02)],.011,BRASS,n=6); m.b((.32,.07,.022),(0,.72,-.032),IRON,bev=.008); m.b((.10,.10,.012),(-.12,.72,-.040),BRASS,bev=.004)
+def inner_door_one(m):
+    """车厢后墙上的单开门，宽 0.84、高 1.84，窗洞留空，和车厢外面那扇是同一扇。"""
+    m.b((.80,1.02,.022),(0,.55,-.011),TEAL,bev=.010); m.b((.60,.70,.010),(0,.55,-.024),'paint:4c807a',bev=.008); m.b((.80,.20,.022),(0,1.70,-.011),TEAL,bev=.008)
+    for q in(-1,1): m.b((.16,.54,.022),(q*.32,1.33,-.011),TEAL,bev=.008); m.b((.06,1.86,.030),(q*.43,.93,-.012),OAK,bev=.006)
+    m.b((.92,.06,.030),(0,1.86,-.012),OAK,bev=.006)
+    for y in(.22,1.02,1.70): m.b((.05,.09,.028),(-.40,y,-.016),BRASS,bev=.006)
+    m.c(.034,.05,(.30,.96,-.045),BRASS,rot=(PI/2,0,0),n=12); m.b((.07,.16,.012),(.30,.94,-.026),BRASS,bev=.004); m.b((.30,.06,.012),(-.04,.92,-.030),IRON,bev=.004)
 def inner_lamp(m):
     """车顶正中的圆吸顶灯，往下 7 厘米。"""
     m.c(.17,.025,(0,-.012,0),BRASS,n=16); m.c(.10,.045,(0,-.045,0),WARM,r2=.145,n=16,bev=.012); [m.t([(math.cos(a)*.15,-.02,math.sin(a)*.15),(math.cos(a)*.115,-.06,math.sin(a)*.115),(0,-.074,0)],.005,BRASS,n=4) for a in(0,PI/2,PI,PI*1.5)]
@@ -286,8 +293,12 @@ def home_tea(m):
     m.b((.22,.016,.32),(0,.008,0),OAK,bev=.006); m.o(.062,(0,.075,.06),SEA.replace('cloth','paint'),sc=(1,.92,1)); m.c(.028,.012,(0,.132,.06),SEA.replace('cloth','paint'),n=10); m.o(.010,(0,.145,.06),BRASS,n=1); m.t([(0,.075,.115),(0,.10,.145),(0,.118,.155)],[.014,.010,.008],SEA.replace('cloth','paint'),n=5); m.t([(0,.115,.012),(0,.12,-.018),(0,.06,-.022),(0,.05,.005)],.007,BRASS,n=4); m.mug((.055,.016,-.09),CREAM,.030); m.mug((-.05,.016,-.10),MUSTARD,.030)
 def home_books(m):
     for i,(mt,a,h) in enumerate((('paint:9c4a35',0,.036),('paint:3f6f6b',.2,.034),('paint:d9b46a',-.15,.038),('paint:5d6a48',.35,.026))): y=.018+i*.036; m.b((.17-i*.007,h*.8,.23-i*.01),(0,y,0),'paint:efe6cf',rot=(0,a,0),bev=0); [m.b((.175-i*.007,.005,.24-i*.01),(0,y+q*h*.44,0),mt,rot=(0,a,0),bev=0) for q in(-1,1)]; m.b((.006,h*.9,.24-i*.01),(-.0875*math.cos(a),y,.0875*math.sin(a)),mt,rot=(0,a,0),bev=0)
-if __name__=='__main__':
+HANG=('guitar','pendant','hanging_plant','painting','photos','shelf','long_rug','poster','clock','mirror','wall_lamp','dartboard','curtain','bunting','star_lights','lantern','chime','round_rug','bear_rug')
+def run(space):
+    """把 inner_ 和 home_ 开头的都导出来，命令行里写了名字就只导那几个。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    every={k:v for k,v in globals().items() if k.startswith(('inner_','home_'))}
+    every={k:v for k,v in space.items() if k.startswith(('inner_','home_')) and v.__module__==space['__name__']}
+    loose={'home_'+k for k in HANG}|{'inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft'}
     for n in sys.argv[2:] or every:
-        random.seed(1); m=Room(n); every[n](m); m.export(OUT+n+'.glb',rays=32,dist=.45,ground=n not in('home_guitar','home_pendant','home_hanging_plant','home_painting','home_photos','home_shelf','inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft','home_long_rug'),weigh=True)
+        random.seed(1); m=Room(n); every[n](m); m.export(OUT+n+'.glb',rays=32,dist=.45,ground=n not in loose,weigh=True)
+if __name__=='__main__': run(globals())
