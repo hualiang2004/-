@@ -69,7 +69,7 @@ static func thing(key: String) -> Texture2D:
 static func face(id: String) -> Texture2D:
 	if not _can_shoot():
 		return null
-	var look: String = id if ActorModel.LOOKS.has(id) else Bosses.ALL[id]["look"]
+	var look: String = id if ActorModel.LOOKS.has(id) else Bosses.info(id)["look"]
 	var beast: bool = ActorModel.LOOKS[look].get("beast", false)
 	return _booth._ask("face|" + look, SQUARE, Basis.from_euler(Vector3(-0.08, PI + (0.22 if beast else 0.45), 0)), ActorModel.portrait.bind(look), _BUST_BEAST if beast else _BUST)
 

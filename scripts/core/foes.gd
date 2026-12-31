@@ -70,7 +70,7 @@ const _BRUTE_FROM := 4
 static func info(kind: String) -> Dictionary:
 	if Raiders.KINDS.has(kind):
 		return Raiders.KINDS[kind]
-	return Bosses.ALL[kind] if Bosses.ALL.has(kind) else ALL[kind]
+	return ALL[kind] if ALL.has(kind) else Bosses.info(kind)
 
 
 ## 每守过一夜，后来的丧尸都更耐打一点。

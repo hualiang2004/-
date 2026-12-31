@@ -3,6 +3,8 @@ extends "res://tests/game_test.gd"
 ## 环境变量 FIGHTS 是正面硬打几遍，看胜率和时间，平时只打一遍。RAID=fight 只打架。
 
 var _alert_max := 0
+## 正面打从哪儿走进去。
+var _fight_from := Vector3(360, 0.05, -15)
 var _flanked := 0
 var _covers := 0
 
@@ -149,7 +151,7 @@ func _test_alarm() -> void:
 	for i in 60:
 		main.state.health = 100.0
 		await _seconds(0.1)
-		_check(hold.men.filter(func(man: Raider) -> bool: return man.role == Raider.Role.RUSH).size() <= Raiders.RUSHERS, "同时冲的不超过两个")
+		_check(hold.men.filter(func(man: Raider) -> bool: return man.role == Raider.Role.RUSH).size() <= Raiders.CAMPS["toll"]["rushers"], "同时冲的不超过两个")
 	# 弩箭：站着不动挨得着，横着走躲得开。
 	main.player.teleport(Vector3(330, 0.05, -80), 0.0, 0.0)
 	for i in 24:
@@ -286,7 +288,7 @@ func _test_fights() -> void:
 
 
 func _raid() -> Array:
-	await _arrive(Vector3(360, 0.05, -15), 90.0)
+	await _arrive(_fight_from, 90.0)
 	var hold := main.hold
 	var state := main.state
 	var start := clock

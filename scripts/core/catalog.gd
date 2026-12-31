@@ -21,7 +21,11 @@ const MATERIALS: Dictionary[String, String] = {
 	"electronics": "电子件",
 	"parts": "零件",
 	"steel": "钢材",
+	"herb": "药草",
+	"glow_cap": "荧光菌",
 }
+## 只在一个地方长的，手上没有就不占界面上的格子。
+const LOCAL: Array[String] = ["herb", "glow_cap"]
 
 ## 节奏快慢调这两张表：下面写的造价都是底数，乘上倍数才是玩家看到的，部件和大件不乘。
 ## 升到第几级车的倍数，头一个是骨架车；解锁树的倍数见 Tech.PRICES。
@@ -67,6 +71,8 @@ const FINDS: Dictionary[String, Dictionary] = {
 	"roof_kit": {"name": "整套屋架", "where": "在绿谷农场的谷仓里"},
 	"wreck_fire": {"name": "消防车壳", "where": "烂尾工地有一辆报废消防车，要电锯"},
 	"blast_plate": {"name": "防爆钢板", "where": "在生物研究所的仓库里"},
+	"ship_filter": {"name": "船用滤网", "where": "在毒雾沼泽搁浅的货轮里"},
+	"mire_nest": {"name": "净化塔的图纸", "where": "在沼泽巢穴的菌母身上"},
 }
 
 ## 车身。换车身时，家具照原样搬过去；车外的挂件和焊的部件拆下来，全额返还。
@@ -251,6 +257,8 @@ static var MOUNTS: Dictionary[String, Dictionary] = _priced_all({
 		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}, "car": 4},
 	"antenna": {"name": "天线", "note": "地图上看得见附近还没去过的地方", "fits": ["roof", "rear"],
 		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}, "car": 4},
+	"purifier": {"name": "净化塔", "note": "停着车，周围四十五米没有毒雾", "fits": ["roof"], "times": 1.0,
+		"power": -2, "cost": {"steel": 10, "electronics": 8, "glow_cap": 12}, "car": 5, "flag": "mire_nest"},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
 		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}, "car": 3},
 	"ram": {"name": "防撞刺", "note": "耐久 +30", "fits": ["nose"],
@@ -280,12 +288,16 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 		"comfort": 4, "cost": {"scrap": 22}},
 	"lamp": {"name": "落地灯", "use": "lamp", "note": "温馨度 +3",
 		"comfort": 3, "power": -1, "cost": {"glass": 6, "plastic": 4, "electronics": 4}},
+	"glow_lamp": {"name": "荧光灯", "use": "lamp", "note": "一罐活的荧光菌，不用电", "times": 1.0,
+		"comfort": 3, "cost": {"glow_cap": 3, "glass": 2}},
 	"kitchen": {"name": "小厨房", "use": "eat", "note": "温馨度 +6",
 		"comfort": 6, "power": -1, "cost": {"scrap": 21, "glass": 8, "parts": 8}, "tech": "kitchen"},
 	"fridge": {"name": "冰箱", "top": 1.40, "use": "eat", "note": "温馨度 +5",
 		"comfort": 5, "power": -1, "cost": {"scrap": 12, "plastic": 14, "electronics": 9, "parts": 6}, "tech": "kitchen"},
 	"water": {"name": "净水器", "note": "温馨度 +4",
 		"comfort": 4, "power": -1, "cost": {"glass": 10, "plastic": 10, "parts": 6}, "tech": "kitchen"},
+	"filter": {"name": "空气过滤器", "note": "毒雾进不来，待着还能退感染、补满面罩的罐子", "times": 1.0,
+		"power": -1, "cost": {"steel": 6, "plastic": 20}, "flag": "ship_filter"},
 	"planter": {"name": "种植箱", "note": "温馨度 +6",
 		"comfort": 6, "power": -1, "cost": {"wood": 18, "cloth": 5, "glass": 16}, "tech": "solar"},
 	"grinder": {"name": "分解机", "use": "factory", "note": "把后备箱里的垃圾分解成材料", "machine": true,

@@ -42,6 +42,17 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0, 0.70, 0), Vector3(0.04, 1.36, 0.04), Shapes.DARK_STEEL, Shapes.ROD],
 		[Vector3(0, 1.45, 0), Vector3(0.28, 0.26, 0.28), Shapes.WARM_GLOW, Shapes.CONE],
 	],
+	"filter": [
+		[Vector3(0, 0.45, 0), Vector3(0.40, 0.90, 0.46), Shapes.STEEL],
+		[Vector3(0.20, 0.55, 0), Vector3(0.24, 0.06, 0.24), Shapes.GOOD_GLOW, Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(-0.06, 1.10, 0), Vector3(0.22, 0.40, 0.22), Shapes.DARK_STEEL, Shapes.ROD],
+	],
+	"glow_lamp": [
+		[Vector3(0, 0.05, 0), Vector3(0.28, 0.10, 0.28), Shapes.DARK_WOOD, Shapes.ROD],
+		[Vector3(0, 0.22, 0), Vector3(0.05, 0.26, 0.05), Shapes.CREAM, Shapes.ROD],
+		[Vector3(0, 0.38, 0), Vector3(0.24, 0.16, 0.24), Shapes.SPORE_GLOW, Shapes.CONE],
+		[Vector3(0, 0.54, 0), Vector3(0.26, 0.10, 0.26), Shapes.DARK_STEEL, Shapes.ROD],
+	],
 	"kitchen": [
 		[Vector3(0, 0.42, 0), Vector3(0.46, 0.84, 0.96), Shapes.CREAM],
 		[Vector3(0, 0.86, 0), Vector3(0.48, 0.04, 0.98), Shapes.DARK_WOOD],
@@ -534,6 +545,9 @@ const MOUNTS: Dictionary[String, Array] = {
 		[Vector3(0, 0.15, 0), Vector3(1.50, 0.02, 0.04), Shapes.STEEL],
 		[Vector3(0, 0.15, 0), Vector3(0.04, 0.02, 0.98), Shapes.STEEL],
 		[Vector3(0, 0.05, 0), Vector3(0.80, 0.10, 0.40), Shapes.DARK_STEEL],
+	],
+	"purifier": [
+		[Vector3(0.0055, 0.55125, 0), Vector3(0.911, 1.1025, 0.8081), Color.WHITE, "mount_purifier"],
 	],
 	"wind": [
 		[Vector3(0, 0.55, 0), Vector3(0.08, 1.10, 0.08), Shapes.STEEL],

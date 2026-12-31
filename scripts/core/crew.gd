@@ -14,6 +14,11 @@ const ALL: Dictionary[String, Dictionary] = {
 		"day": "“这片林子还行。……嗯，走了。”",
 		"night": "“听见没有。……没事，有我。”",
 		"rain": "“这雨烂木头。等停了再去。”"}},
+	"baizhi": {"name": "白芷", "job": "每天早上用药草做血清", "lines": {
+		"day": "“手伸出来我看看。……嗯，还是热的，好事。”",
+		"night": "“睡吧。我听着你喘气呢，不对劲我叫你。”",
+		"rain": "“别把手伸出去接。这雨落在伤口上，三天都收不了口。”",
+		"mist": "“进雾之前先把罐子歇满。喘起来了就往回走，别逞强。”"}},
 }
 ## 一人一天吃几份，没得吃干活慢一半。
 const MEALS := 1
@@ -28,6 +33,10 @@ const HARVEST := 2
 const COLD_GUARD := 4
 ## 救大山要用掉的。
 const DASHAN_COST := {"medkit": 1}
+## 白芷每天早上用几份药草做一支血清，车上存够几支就停；她在车上，睡一觉多退多少感染。
+const SERUM_HERBS := 3
+const SERUM_KEEP := 3
+const NURSED := 20.0
 
 
 static func aboard(state: GameState, id: String) -> bool:
@@ -63,12 +72,15 @@ static func knock_out(state: GameState, id: String) -> void:
 	state.crew[id]["rest"] = state.clock.day + 1
 
 
-## 说一句话，看是白天、夜里还是在下酸雨。
-static func line(id: String, night: bool, rain: bool) -> String:
-	return ALL[id]["lines"]["night" if night else ("rain" if rain else "day")]
+## 说一句话，看是白天、夜里、在下酸雨，还是车停在沼泽里。
+static func line(id: String, night: bool, rain: bool, mire := false) -> String:
+	var lines: Dictionary = ALL[id]["lines"]
+	if mire and lines.has("mist") and not night and not rain:
+		return lines["mist"]
+	return lines["night" if night else ("rain" if rain else "day")]
 
 
-## 早上：小满先收菜，大家吃饭，再端上热饭。返回说给玩家听的几行。
+## 早上：小满先收菜，大家吃饭，再端上热饭；白芷吃饱了才做血清。返回说给玩家听的几行。
 static func morning(state: GameState, lines: Array[String]) -> void:
 	state.hot_meal = false
 	if state.crew.is_empty():
@@ -96,6 +108,10 @@ static func morning(state: GameState, lines: Array[String]) -> void:
 		var filling := HOT_MEAL if state.hot_meal else HOT_MEAL * HUNGRY
 		state.food = minf(100.0, state.food + filling)
 		lines.append("小满做了热饭，饱食 +%d%s" % [int(filling), "，今天生命上限 +%d" % int(HOT_HEALTH) if state.hot_meal else ""])
+	if state.crew.has("baizhi") and not state.crew["baizhi"].get("hungry", false) and state.supplies["serum"] < SERUM_KEEP and state.build.materials["herb"] >= SERUM_HERBS:
+		state.build.materials["herb"] -= SERUM_HERBS
+		state.supplies["serum"] += 1
+		lines.append("白芷用 %d 份药草做了一支血清" % SERUM_HERBS)
 
 
 # ---- 存档 ----

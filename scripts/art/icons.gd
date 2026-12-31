@@ -283,6 +283,8 @@ const _MATERIAL_ICONS: Dictionary[String, Array] = {
 		[Vector3(-0.22, 0.20, 0), Vector3(0.56, 0.42, 0.50), Shapes.ROCK, Shapes.BALL],
 		[Vector3(0.28, 0.16, 0.10), Vector3(0.44, 0.34, 0.40), Color(0.51, 0.47, 0.43), Shapes.BALL],
 		[Vector3(0.02, 0.46, 0.02), Vector3(0.40, 0.32, 0.38), Color(0.41, 0.38, 0.34), Shapes.BALL]],
+	"herb": [[Vector3(0, 0.42, 0), Vector3(1.036, 1.020, 0.955), Color.WHITE, "herb"]],
+	"glow_cap": [[Vector3(0.024, 0.266, -0.07), Vector3(0.957, 0.771, 0.763), Color.WHITE, "glow_cap_c"]],
 	"steel": [
 		[Vector3(0, 0.10, -0.20), Vector3(1.0, 0.18, 0.28), Shapes.STEEL],
 		[Vector3(0, 0.10, 0.20), Vector3(1.0, 0.18, 0.28), Shapes.STEEL],
@@ -337,6 +339,11 @@ const _SUPPLY_ICONS: Dictionary[String, Array] = {
 		[Vector3(0, 0.35, 0.20), Vector3(0.16, 0.44, 0.04), Shapes.RED],
 		[Vector3(0, 0.35, 0.20), Vector3(0.44, 0.16, 0.04), Shapes.RED],
 		[Vector3(0, 0.75, 0), Vector3(0.4, 0.12, 0.10), Shapes.DARK_STEEL]],
+	"herb_medkit": [
+		[Vector3(0, 0.30, 0), Vector3(0.9, 0.6, 0.4), Shapes.CREAM],
+		[Vector3(0, 0.30, 0.20), Vector3(0.14, 0.38, 0.04), Shapes.LEAF],
+		[Vector3(0, 0.30, 0.20), Vector3(0.38, 0.14, 0.04), Shapes.LEAF],
+		[Vector3(0, 0.55, 0), Vector3(0.62, 0.60, 0.56), Color.WHITE, "herb"]],
 	"serum": [
 		[Vector3(0, 0.45, 0), Vector3(0.34, 0.8, 0.34), Shapes.GOOD_GLOW, Shapes.ROD],
 		[Vector3(0, 0.90, 0), Vector3(0.38, 0.16, 0.38), Shapes.WHITE, Shapes.ROD],

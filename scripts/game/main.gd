@@ -3,7 +3,6 @@ extends Node3D
 ## 游戏入口：把 GameFlow 和 GameState 的变化翻译成画面切换，把按钮翻译成操作。
 
 const _FADE_SECONDS := 0.35
-const _FAINT_HEALTH := 40.0
 ## 昏倒耽误几个小时。
 const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
@@ -98,7 +97,12 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var hold := Stronghold.new()
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts")]
+## 离人最近的那座营地。
+var hold: Stronghold:
+	get:
+		return battle.hold
+var mask := MaskView.new()
 
 
 func _ready() -> void:
@@ -199,15 +203,18 @@ func _ready() -> void:
 	mates.battle = battle
 	add_child(mates)
 	battle.mate_out = mates.out_position
-	hold.car = car
-	hold.world = world
-	hold.battle = battle
-	hold.effects = effects
-	add_child(hold)
-	battle.hold = hold
-	hold.said.connect(hud.show_toast)
-	hold.fee_due.connect(_on_fee_due)
-	hold.cleared.connect(_on_hold_cleared)
+	battle.holds = holds
+	for each in holds:
+		each.car = car
+		each.world = world
+		each.battle = battle
+		each.effects = effects
+		add_child(each)
+		each.said.connect(hud.show_toast)
+		each.fee_due.connect(_on_fee_due)
+		each.cleared.connect(_on_hold_cleared.bind(each))
+	add_child(mask)
+	player.splashed.connect(func() -> void: battle.splash(player.position))
 	mates.said.connect(hud.show_toast)
 	mates.felled.connect(_on_mate_felled)
 	mates.brought.connect(_on_mate_brought)
@@ -219,7 +226,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates, hold]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -255,6 +262,7 @@ func _use_state(new_state: GameState) -> void:
 	battle.bring_back(state.wave_left)
 	dread.reset()
 	_show_dropped()
+	_show_relief()
 	_play_ambience()
 
 
@@ -325,12 +333,14 @@ func _process(delta: float) -> void:
 				battle.idle(delta)
 	_run_time(delta)
 	_look_around(delta)
+	_breathe(delta)
 	_run_factory(delta)
 	if not hud.is_blocking():
 		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
-		hold.tick(delta)
+		for each in holds:
+			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
@@ -403,6 +413,22 @@ func _look_around(delta: float) -> void:
 		state.flags["drove"] = true
 	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
 		state.flags["city_exit"] = true
+
+
+## 毒雾：吸进去、罐子用掉多少，听见什么、看见什么。打开面板时停下。
+func _breathe(delta: float) -> void:
+	var here := Vector2(_focus().x, _focus().z)
+	var clean := Miasma.PURIFIER in state.build.mounted.values() and not driver.active
+	Mire.cleared = Vector3(car.position.x, car.position.z, Miasma.CLEAR_REACH) if clean else Vector3.ZERO
+	var thick := Mire.poison(here)
+	var outside := flow.is_on_foot()
+	battle.sight_share = Miasma.sight_share(thick) if outside else 1.0
+	player.wade = Miasma.WADE if outside and Water.depth(here) > 0.0 and Mire.deck(here, WorldMap.index_at(_focus())) <= 0.0 else 1.0
+	if hud.is_blocking() or switching:
+		mask.tick(0.0, 0.0, 0.0, false, false)
+		return
+	var choking := Miasma.breathe(state, thick, not outside, delta)
+	mask.tick(delta, thick, Miasma.strain(state, thick), Miasma.has_mask_on(state) and outside, choking)
 
 
 ## 车停在坡上时，那一格刚摆出来或者换了车身，要重新踩稳。存档里也只记平的位置。
@@ -660,6 +686,9 @@ func _on_context() -> void:
 		return
 	if _near_dropped():
 		_pick_up_bag()
+		return
+	if _near_relief():
+		_open_relief()
 		return
 	if _hold_text() != "":
 		_use_hold()
@@ -1049,6 +1078,41 @@ func _pick_up_bag() -> void:
 	_save()
 
 
+# ---- 门口的箱子 ----
+
+## 下车点再往车尾一点，一出门就看得见，又不挡着上车。
+func _by_door() -> Vector3:
+	return world.grid.way_out(car.transform * Vector3(car.half_width() + 1.7, 0, 1.7))
+
+
+func _show_relief() -> void:
+	var old := get_node_or_null("Relief")
+	if old != null:
+		old.free()
+	if state.relief == Vector3.INF:
+		return
+	var box := Shapes.model(Props.ALL["gun_crate"]["parts"])
+	box.name = "Relief"
+	box.scale = Vector3.ONE * 0.55
+	box.material_overlay = Shapes.highlight()
+	add_child(box)
+	box.position = Vector3(state.relief.x, world.height(state.relief), state.relief.z)
+	box.rotation.y = car.rotation.y + 0.4
+
+
+func _near_relief() -> bool:
+	return state.relief != Vector3.INF and _flat_distance(player.position, state.relief) < 1.8
+
+
+## 还没见过林婶，就只有一张没署名的纸条。
+func _open_relief() -> void:
+	state.take_relief()
+	Sounds.play("open")
+	_show_relief()
+	hud.show_dialog("林婶留的箱子" if state.flags.has("met_lin") else "没署名的纸条",
+		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(GameState.RELIEF), [["收下", func() -> void: _save()]])
+
+
 # ---- 拆东西 ----
 
 ## 按着攻击键，跟前没有要打的丧尸，就砸身边的东西。砸到一半走开，进度留着。
@@ -1077,7 +1141,7 @@ func _salvage(delta: float) -> void:
 
 ## 砍中一下，掉下来的那几份马上飞进背包，旁边弹出得到了什么。最后一下连壳一起拆走。
 func _earn(spot: ZonePlan.Spot) -> void:
-	if spot.prop == "blast_drum":
+	if spot.prop in ["blast_drum", "gas_drum"]:
 		hold.light(spot.id)
 		_stop_salvage()
 		return
@@ -1319,9 +1383,9 @@ func _on_fee_due() -> void:
 			hold.refuse()], ["停在这儿", func() -> void: driver.route.clear()]])
 
 
-func _on_hold_cleared(loot: String) -> void:
+func _on_hold_cleared(loot: String, camp: Stronghold) -> void:
 	Sounds.play("win", -2.0)
-	hud.show_alert("收费站拿下来了")
+	hud.show_alert("%s拿下来了" % camp.info["name"])
 	hud.show_toast("搜出来%s\n笼子里还关着人" % loot)
 	_save()
 
@@ -1341,8 +1405,11 @@ func _use_hold() -> void:
 	if man != null:
 		hold.let_go(man)
 	elif hold.near_cage(player.position):
-		state.flags[Stronghold.ID + "_cage"] = true
+		state.flags[hold.id + "_cage"] = true
 		Sounds.play("open")
+		if hold.id == "stilts":
+			hud.show_dialog("笼子里的人", "“他们让我趟水去采药，采不够就不给饭……\n这台子结实，四面都是水，丧尸上不来。我去把走散的人找回来，往后这儿就是我们的家。\n药草和那种会发光的菌子，你有多的就拿来，我们会做血清。”", [["保重", func() -> void: _save()]])
+			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
 	else:
 		_open_trade()
@@ -1351,8 +1418,8 @@ func _use_hold() -> void:
 ## 据点每天换两样，另外有一趟捎东西的活。
 func _open_trade() -> void:
 	var options: Array = []
-	for index in Raiders.offers(state.clock.day):
-		var deal: Array = Raiders.TRADES[index]
+	for index in Raiders.offers(state.clock.day, hold.id):
+		var deal := Raiders.deal(index)
 		options.append(["%s换%s" % [Raiders.describe(deal[0]), Raiders.describe(deal[1])], func() -> void:
 			var short := Raiders.trade_problem(state, index)
 			if short != "":
@@ -1362,12 +1429,15 @@ func _open_trade() -> void:
 			Sounds.play("pickup")
 			hud.show_toast("换到%s" % Raiders.describe(deal[1]))
 			_save()])
-	if not state.flags.has("errand") and not state.flags.has("errand_done"):
+	if hold.id == "toll" and not state.flags.has("errand") and not state.flags.has("errand_done"):
 		options.append(["帮忙捎一箱罐头", func() -> void:
 			state.flags["errand"] = true
 			hud.show_toast("罐头装上车了，送去绿谷农场给林婶")
 			_save()])
 	options.append(["走了", func() -> void: pass])
+	if hold.id == "stilts":
+		hud.show_dialog("寨子里的人", "“上来坐，水边的鱼刚晾好。车停路边就行，夜里我们有人望着。\n今天能换这些，换完明天再来。”", options)
+		return
 	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
 
@@ -1507,8 +1577,13 @@ func _check_infection() -> void:
 
 
 ## 首领倒下：只说拿到了什么，马上存一次。
-func _on_boss_fell(_id: String, things: Array[String]) -> void:
+func _on_boss_fell(id: String, things: Array[String]) -> void:
 	Sounds.play("win", -4.0)
+	if id == "mire_mother":
+		world.refresh_landmarks()
+		hud.show_toast("菌母死了，巢穴的雾散了\n拿到了净化塔的图纸")
+		_save()
+		return
 	var short := Bosses.missing(state)
 	var left := "五份血样齐了，合成机能启动了" if short.is_empty() else "疫苗还差 %d 份血样" % short.size()
 	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)) + ("" if state.flags.has("synth") else "\n" + left))
@@ -1545,7 +1620,7 @@ func _on_player_down() -> void:
 		for i in 20:
 			# 分成小步走，天黑天亮都不会漏掉。
 			_skip_hours(_FAINT_HOURS / 20.0)
-		state.health = minf(_FAINT_HEALTH, state.max_health())
+		state.health = state.wake_health(final)
 		state.food = maxf(0.0, state.food - 15.0)
 		if home:
 			_sit_inside()
@@ -1662,10 +1737,11 @@ func _on_dawn() -> void:
 	if flow.state == GameFlow.State.IN_CAR:
 		battle.calm()
 	var lines := state.finish_night(not flow.is_on_foot())
-	if hold.is_cleared() and not state.flags.has("toll_news"):
+	if holds[0].is_cleared() and not state.flags.has("toll_news"):
 		state.flags["toll_news"] = true
 		lines.append("收音机里说：“收费站那帮人散了，路通了。”")
-	hold.move_in()
+	for each in holds:
+		each.move_in()
 	if fell:
 		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
 	shop.refresh()
@@ -1702,8 +1778,10 @@ func _on_car_wrecked() -> void:
 	_switch(func() -> void:
 		var retry := state.siege
 		var why := _why_lost(home)
-		var lost := state.wreck_car()
-		state.health = maxf(state.health, minf(_FAINT_HEALTH, state.max_health()))
+		var again := state.beaten > 0
+		var lost := state.wreck_car(_by_door() if home else Vector3.INF)
+		state.health = maxf(state.health, state.wake_health(retry))
+		_show_relief()
 		battle.end_night()
 		_play_ambience()
 		if home:
@@ -1712,7 +1790,7 @@ func _on_car_wrecked() -> void:
 			_step_outside()
 		battle.populate()
 		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s\n\n%s%s" % [why,
-			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
+			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else ("它们砸完就散了，东西都还在。" if again else "没什么值钱的可抢。")),
 			"\n合成机停了。" + _RETRY if retry else ""], [["继续", func() -> void: pass]])
 		_save())
 
@@ -1792,12 +1870,43 @@ func _use_landmark(id: String) -> void:
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+		"herbalist":
+			_talk_to_herbalist()
+		"ship_filter":
+			_take("ship_filter", "拆下船用滤网。在“改造”里做成空气过滤器，车里就进不来毒雾")
+		"doctor_box":
+			_take("doctor_box", "找到采药人的药箱，给船屋送回去")
 		"xiaoman":
 			_open_cold_store()
 		"logger":
 			_free_logger()
 		_:
 			_move_big(id)
+
+
+## 船屋里的采药人白芷：头一回见面送一个防毒面罩，再托人找药箱，找回来就跟着上车。
+func _talk_to_herbalist() -> void:
+	if not state.armor.has(Miasma.MASK):
+		state.armor[Miasma.MASK] = 0
+		Gear.wear(state, Miasma.MASK)
+		player.set_look(state)
+		Sounds.play("pickup")
+		hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。雾最浓的地方，罐子撑两分半，淡些就久些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
+		return
+	if not state.flags.has("doctor_box"):
+		hud.show_dialog("白芷", "“我叫白芷，以前在船上当医生。跑出来的时候药箱落在镇上诊所了，雾太浓，我一个人不敢回去。\n马路南边那条淹了的街，左手第一间。你要是顺路……”%s" % (
+			"" if state.flags.has("ship_filter") or state.build.has(Miasma.FILTER) else "\n\n“往西南还有条搁浅的货轮，机舱里那张滤网是好的，装到你车上，雾就进不来。”"), [["我去看看", func() -> void: _save()]])
+		return
+	var needs := Crew.bed_problem(state)
+	if needs != "":
+		hud.show_dialog("白芷", "“……是它。扣子还是我自己缝的。\n你车上还有没有空床？有的话，我跟你走，看病熬药都归我。”\n\n%s。" % needs, [["回头再来", func() -> void: _save()]])
+		return
+	hud.show_dialog("白芷", "“……是它。扣子还是我自己缝的。\n雾里长的东西，用对了都是药。你采，我来熬。”", [["一起走", func() -> void:
+		Crew.join(state, "baizhi")
+		Sounds.play("win", -4.0)
+		hud.show_toast("白芷上车了，每天早上用 %d 份药草做一支血清" % Crew.SERUM_HERBS)
+		world.refresh_landmarks()
+		_save()], ["再等等", func() -> void: pass]])
 
 
 ## 小满躲在加油站的冷库里，外面的打完才敢开门。
@@ -2293,6 +2402,8 @@ func _context_text() -> String:
 		return "起身"
 	if _near_dropped():
 		return "捡回背包"
+	if _near_relief():
+		return "打开箱子"
 	if _hold_text() != "":
 		return _hold_text()
 	var landmark := world.nearest_landmark(player.position)

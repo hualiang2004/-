@@ -15,6 +15,7 @@ func run() -> void:
 	await _test_cold_store()
 	await _test_logger()
 	await _test_cabin()
+	await _test_apart()
 	await _test_trips()
 	await _test_left_behind()
 	await _test_chased()
@@ -243,3 +244,21 @@ func _test_chased() -> void:
 	_check(it.mode == Mates.Mode.DOWN and Crew.is_resting(state, "dashan"), "被扑倒，歇到明天")
 	await _seconds(4.5)
 	_check(it.mode == Mates.Mode.INSIDE and state.crew.has("dashan"), "回到床上")
+
+
+## 三个人都没椅子坐时，也各站各的。
+func _test_apart() -> void:
+	where = "各站各的："
+	var state := main.state
+	Crew.join(state, "baizhi")
+	state.crew["dashan"]["rest"] = 99
+	state.build.placed = state.build.placed.filter(func(item: Placement) -> bool: return not item.id in ["chair", "sofa", "armchair"])
+	state.clock.hour = 10.0
+	await _seconds(10.0)
+	var ones: Array = state.crew.keys().map(func(id: String) -> Mates.One: return main.mates.one(id)).filter(func(it: Mates.One) -> bool: return it.mode == Mates.Mode.INSIDE and it.model.pose != ActorModel.Pose.LIE)
+	for i in ones.size():
+		for j in i:
+			_check(ones[i].storey != ones[j].storey or ones[i].at.distance_to(ones[j].at) > 0.4, "%s和%s没叠在一起：%.2f" % [ones[i].id, ones[j].id, ones[i].at.distance_to(ones[j].at)])
+	_check(ones.size() >= 2, "车里有 %d 个人站着" % ones.size())
+	state.crew.erase("baizhi")
+	state.crew["dashan"].erase("rest")

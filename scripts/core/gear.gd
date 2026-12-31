@@ -52,6 +52,8 @@ const ARMOR: Dictionary[String, Dictionary] = {
 		"parts": {"tire": 2}, "cost": {"cloth": 20}, "note": "轮胎皮剪成的背心，牙咬不穿"},
 	"weld_mask": {"name": "焊工面罩", "slot": "head", "level": 8, "damage": 0.08, "infection": 0.05, "acid": 0.5,
 		"cost": {"glass": 12, "plastic": 20, "cloth": 8}, "note": "挡住整张脸，酸液只剩一半"},
+	"gas_mask": {"name": "防毒面罩", "slot": "head", "level": 9, "damage": 0.04, "infection": 0.05,
+		"cost": {"plastic": 14, "glass": 6, "cloth": 6}, "note": "毒雾里靠它喘气。罐子离开雾自己会透干净"},
 	"tin_plate": {"name": "铁皮甲", "slot": "body", "level": 9, "damage": 0.24, "infection": 0.25,
 		"parts": {"sheet": 2}, "cost": {"cloth": 24}, "note": "前后两块铁皮，走起来叮当响"},
 	"riot_helmet": {"name": "防暴头盔", "slot": "head", "level": 11, "damage": 0.12, "infection": 0.10,

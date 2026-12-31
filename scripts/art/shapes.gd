@@ -70,9 +70,10 @@ const GOOD_GLOW := Color(0.35, 0.80, 0.40)
 const SOUR_GLOW := Color(1.00, 0.66, 0.08)
 const BAD_GLOW := Color(0.90, 0.25, 0.20)
 const EYE_GLOW := Color(1.00, 0.97, 0.85)
+const SPORE_GLOW := Color(0.30, 0.92, 0.74) ## 沼泽里的荧光菌
 
 const _GLOWING: Array[Color] = [
-	WARM_GLOW, FIRE_GLOW, PINK_GLOW, BLUE_GLOW, GOOD_GLOW, SOUR_GLOW, BAD_GLOW, EYE_GLOW]
+	WARM_GLOW, FIRE_GLOW, PINK_GLOW, BLUE_GLOW, GOOD_GLOW, SOUR_GLOW, BAD_GLOW, EYE_GLOW, SPORE_GLOW]
 
 const _ROUND := 14
 const _FAR := 1000.0 ## 没有直边的面，边缘距离写成很大

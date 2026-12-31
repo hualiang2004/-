@@ -30,6 +30,8 @@ const _ALARM := 9.0
 const _WARY := 4.5
 const _CELL := 0.16
 const _BODY := 0.2
+## 两个人至少站开多远。
+const _APART := 0.6
 ## 过不去时最多站着等几秒。
 const _STUCK := 20.0
 ## 躺下时身子的高低，正好陷在被子里，只露出头。
@@ -260,8 +262,17 @@ func _tuck_in(it: One) -> void:
 	it.model.add_child(quilt)
 
 
+## 别人站着的地方：[哪层, 位置]。
+var _kept: Array[Array] = []
+
+
 ## 这会儿该待在哪儿：[哪层, 位置, 朝哪边, 架势, 走到哪儿停下]，都是车厢坐标。
 func _place_for(it: One) -> Array:
+	# 排在前面的人站好的地方让开，两个人不叠在一起。
+	_kept.clear()
+	for other in _ones:
+		if other < it.id and _ones[other].mode == Mode.INSIDE and _ones[other].goal.size() == 5:
+			_kept.append([_ones[other].goal[0], _ones[other].goal[4]])
 	var hour := state.clock.hour
 	var lying := state.clock.is_night() or Crew.is_resting(state, it.id)
 	if lying:
@@ -274,6 +285,11 @@ func _place_for(it: One) -> Array:
 		if stove != null:
 			var spot := _beside(stove)
 			return [stove.storey, spot, _toward(spot, stove.at), ActorModel.Pose.COOK, spot]
+	if it.id == "baizhi" and not lying:
+		var bench := _first(["table", "desk"])
+		if bench != null:
+			var spot := _beside(bench)
+			return [bench.storey, spot, _toward(spot, bench.at), ActorModel.Pose.GRIND, spot]
 	var taken: Array[Placement] = []
 	for other in _ones:
 		if other < it.id and _ones[other].mode == Mode.INSIDE:
@@ -315,12 +331,12 @@ func _beside(item: Placement) -> Vector3:
 
 func _open_floor(storey: int, near: Vector3) -> Vector3:
 	_survey(storey)
-	var cell := _nearest_cell(near)
+	var cell := _nearest_cell(near, _kept.filter(func(spot: Array) -> bool: return spot[0] == storey))
 	var at := _grid.get_point_position(cell)
 	return Vector3(at.x, 0, at.y)
 
 
-func _nearest_cell(near: Vector3) -> Vector2i:
+func _nearest_cell(near: Vector3, kept: Array = []) -> Vector2i:
 	var region := _grid.region
 	var best := region.position
 	var nearest := INF
@@ -328,7 +344,10 @@ func _nearest_cell(near: Vector3) -> Vector2i:
 		for y in range(region.position.y, region.end.y):
 			var cell := Vector2i(x, y)
 			if not _grid.is_point_solid(cell):
-				var gap := _grid.get_point_position(cell).distance_squared_to(Vector2(near.x, near.z))
+				var at := _grid.get_point_position(cell)
+				var gap := at.distance_squared_to(Vector2(near.x, near.z))
+				if kept.any(func(spot: Array) -> bool: return at.distance_to(Vector2(spot[1].x, spot[1].z)) < _APART):
+					gap += 100.0
 				if gap < nearest:
 					nearest = gap
 					best = cell
@@ -401,7 +420,13 @@ func _try_go_out(it: One) -> void:
 	if state.build.materials["wood"] >= state.build.storage() * Factory.DIG_STOP or _threat(_door()) != null:
 		it.wait = 5.0
 		return
+	if Mire.poison(Vector2(car.position.x, car.position.z)) >= Miasma.MATE_FEAR:
+		it.wait = 10.0
+		return
 	var spot := state.factory.find_spot(state, ["tree", "pine"], REACH, _skip)
+	if spot != null and Mire.poison(Vector2(spot.position.x, spot.position.z)) >= Miasma.MATE_FEAR:
+		_skip[spot.id] = true
+		return
 	if spot == null or Tech.tool_problem(state.lit, spot.prop) != "":
 		it.wait = 10.0
 		return
@@ -666,4 +691,4 @@ func near(point: Vector3, toward: Vector3, inside: bool) -> String:
 
 
 func talk(id: String) -> void:
-	said.emit("%s：%s" % [Crew.ALL[id]["name"], Crew.line(id, state.clock.is_night(), _is_wet())])
+	said.emit("%s：%s" % [Crew.ALL[id]["name"], Crew.line(id, state.clock.is_night(), _is_wet(), WorldMap.land(WorldMap.index_at(car.position)) == Water.BOG)])

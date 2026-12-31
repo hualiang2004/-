@@ -128,9 +128,9 @@ const _WEAPON_SCALE := 0.86
 
 ## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
 ## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
-## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE }
-const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE]
+## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。GRIND 站在桌边捣药，左手托着石臼。
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND]
 
 var pose := Pose.NORMAL
 ## COVER 时往哪边探身：-1 左，1 右，0 缩回去。探出去就端起弩瞄准。慢慢变才不会一下子跳过去。
@@ -316,8 +316,9 @@ func _dress() -> void:
 ## 单独一件防具，不带骨架就是摆正的样子，图标和掉在地上的都用它。
 static func gear_mesh(id: String) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
-	piece.mesh = load("res://assets/people/gear_%s.res" % id)
-	piece.material_override = _paint("gear_" + id)
+	var title := "gear_" + id
+	piece.mesh = load("res://assets/people/%s.res" % title)
+	piece.material_override = _paint(title)
 	return piece
 
 
@@ -708,6 +709,11 @@ func _do_chore() -> void:
 			_bend_arm(1, 0.48 + 0.12 * sin(stir), 0.85 + 0.20 * cos(stir), 1.00 + 0.14 * cos(stir))
 			_turns[_SPINE] = Quaternion(Vector3.UP, 0.05 * sin(stir)) * _turns[_SPINE]
 			_turns[_HEAD] = Quaternion(Vector3.RIGHT, -0.30 + 0.03 * breath) * _turns[_HEAD]
+		Pose.GRIND:
+			var pound := absf(sin(_clock * 3.4))
+			_bend_arm(0, 0.42, 1.05, 1.25)
+			_bend_arm(1, 0.62 + 0.16 * pound, 1.05, 1.30 + 0.10 * pound)
+			_turns[_HEAD] = Quaternion(Vector3.RIGHT, -0.32 + 0.03 * breath) * _turns[_HEAD]
 		Pose.HAUL:
 			# 右肩扛着，右手往上扶住，身子往左让一点。
 			_bend_arm(1, 1.05, 0.62, 1.75)
@@ -754,12 +760,20 @@ func _place_prop() -> void:
 			_prop = null
 		if pose == Pose.HAUL or pose == Pose.COOK:
 			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_haul_log" if pose == Pose.HAUL else "yard_spatula"))
+		elif pose == Pose.GRIND:
+			_prop = Shapes.add_mesh(_skeleton, Shapes.model_mesh([[Vector3(0, 0.045, 0), Vector3(0.12, 0.09, 0.12), Shapes.STEEL, Shapes.ROD], [Vector3(0, 0.092, 0), Vector3(0.10, 0.01, 0.10), Shapes.LEAF, Shapes.ROD]]))
+			Shapes.add_mesh(_prop, Shapes.model_mesh([[Vector3(0, 0.12, 0), Vector3(0.035, 0.20, 0.035), Shapes.WOOD, Shapes.ROD]]))
 	if _prop == null:
 		return
 	if pose == Pose.HAUL:
 		var chest := _skeleton.get_bone_global_pose(_CHEST)
 		var shoulder := _skeleton.get_bone_global_pose(_ARM[1]).origin
 		_prop.transform = Transform3D(chest.basis * Basis(Vector3.RIGHT, 0.10), shoulder + chest.basis * Vector3(-0.03, 0.17, 0.02))
+	elif pose == Pose.GRIND:
+		var left := _skeleton.get_bone_global_pose(_HAND[0]).origin
+		var right := _skeleton.get_bone_global_pose(_HAND[1]).origin
+		_prop.position = (left + right) * Vector3(0.5, 0, 0.5) + Vector3(0, left.y + 0.01, -0.03)
+		(_prop.get_child(0) as Node3D).position.y = clampf(right.y - left.y - 0.2, 0.0, 0.1)
 	else:
 		_prop.transform = _grip()
 

@@ -170,7 +170,9 @@ func _take_tool(prop: String) -> void:
 
 
 ## 那样东西在另一排的话，点箭头翻过去。
+## 快捷栏隔 0.15 秒才更新一次，刚换了武器或者刚病重时它会自己翻到那一排，先等它翻完再看。
 func _reveal(key: String) -> void:
+	await _seconds(0.2)
 	var bar := main.hud.ui.explore.bar
 	if bar.slot(main.state.quick.find(main.state, key)) == null:
 		await _tap(bar.flip_button())

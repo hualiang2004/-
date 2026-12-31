@@ -17,6 +17,7 @@ func run() -> void:
 	_test_factory()
 	_test_rigs()
 	_test_crew()
+	_test_miasma()
 	_test_orders()
 	_test_upgrades()
 	_test_placement_rules()
@@ -225,6 +226,36 @@ func _test_night_kinds() -> void:
 	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
 
 
+## 连着输：头一夜照旧抢，第二夜起不抢，车剩八成，早上门口有一只箱子，一轮只有一次。
+func _test_losing_streak() -> void:
+	var state := GameState.new()
+	state.build.car_level = 3
+	var door := Vector3(4, 0, 6)
+	state.build.materials["scrap"] = 40
+	_check(state.wreck_car(door) == {"scrap": 10} and is_equal_approx(state.car_health, state.build.durability() * 0.6) and state.relief == Vector3.INF, "头一回输照旧被抢，车剩六成，没有箱子")
+	_check(state.wake_health() == 40.0, "头一回输，醒来四十生命")
+	_check(state.wreck_car(door).is_empty() and state.build.materials["scrap"] == 30 and is_equal_approx(state.car_health, state.build.durability() * 0.8), "第二回不抢了，车剩八成")
+	_check(state.relief == door and is_equal_approx(state.wake_health(), state.max_health() * 0.6) and state.wake_health(true) == 40.0, "门口有箱子，醒来有六成生命，守合成机的照旧")
+	state = GameState.from_dict(_through_json(state.to_dict()))
+	_check(state.relief == door, "没开的箱子读档后还在")
+	var ammo: int = state.supplies["ammo"]
+	var medkits: int = state.supplies["medkit"]
+	state.take_relief()
+	_check(state.supplies["ammo"] == ammo + 90 and state.supplies["medkit"] == medkits + 2, "箱子里有弹药和急救包")
+	state = GameState.from_dict(_through_json(state.to_dict()))
+	_check(state.relief == Vector3.INF, "开过的箱子读档后不会再来")
+	state.wreck_car(door)
+	state.wreck_car(door)
+	_check(state.relief == Vector3.INF, "接着再输也没有第二只")
+	state.finish_night()
+	state.wreck_car(door)
+	_check(state.relief == Vector3.INF, "守住以后重新算，输一回没有")
+	state.siege = true
+	_check(state.wreck_car(door).is_empty() and is_equal_approx(state.car_health, state.build.durability() * 0.6) and state.relief == Vector3.INF, "守合成机输了还是老样子")
+	state.wreck_car(door)
+	_check(state.relief == door, "守住以后又连输两回，还会有一只")
+
+
 ## 守输了说得出原因：谁砸的，最缺的一两样。
 func _test_guard_log() -> void:
 	var state := _settled()
@@ -311,6 +342,7 @@ func _test_foes() -> void:
 	_check(later[-1] > first[-1], "一夜比一夜多")
 	state.wreck_car()
 	_check(state.night_waves()[-1] < later[-1] and state.beaten == 1, "没守住的话，下一夜会少来一些")
+	_test_losing_streak()
 	state.siege = true
 	state.build.materials["scrap"] = 40
 	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")
@@ -484,7 +516,8 @@ func _test_tech() -> void:
 			if not Catalog.MATERIALS.has(material):
 				problems.append("材料有误 " + id)
 	for id in Catalog.FINDS:
-		if not WorldMap.LANDMARKS.has(id):
+		# 净化塔的图纸在菌母身上，不摆在地上。
+		if not WorldMap.LANDMARKS.has(id) and id != Bosses.SIDE["mire_mother"]["flag"]:
 			problems.append("大件不在地图上 " + id)
 	for id in Tech.CAR_PARTS:
 		if Car.frame_parts(id).is_empty():
@@ -848,7 +881,7 @@ func _test_gear() -> void:
 	state.is_zombie = false
 	Gear.take_off(state, "head")
 	Gear.take_off(state, "body")
-	_check(Gear.totals(state)["damage"] == 0.0 and state.armor.size() == 7, "脱下来还在包里")
+	_check(Gear.totals(state)["damage"] == 0.0 and state.armor.size() == Gear.ARMOR.size(), "脱下来还在包里")
 	Weapon.forging = true
 	# 没学会的种类炉子里出不来，只会变成短棍，也不是枪。
 	state = _settled()
@@ -1355,6 +1388,67 @@ func _test_factory() -> void:
 
 ## 锯木架和钻机：立在展开的营地里，只采车边真的树和矿，料直接进料堆。
 ## 伙伴：一人一张床，每天吃一份，没得吃慢一半，热饭只管当天，存得下来。
+func _test_miasma() -> void:
+	where = "毒雾："
+	var state := GameState.new()
+	state.build = _van()
+	state.supplies["serum"] = 1
+	var hold_breath := func(thick: float, in_car: bool, seconds: float) -> void:
+		for i in roundi(seconds * 10.0):
+			Miasma.breathe(state, thick, in_car, 0.1)
+	hold_breath.call(0.14, false, 60.0)
+	_check(state.infection == 0.0, "很淡的地方没事")
+	hold_breath.call(1.0, false, 50.0)
+	_check(is_equal_approx(state.infection, 50.0), "不戴面罩，最浓处一秒涨一点，现在 %.1f" % state.infection)
+	state.infection = 0.0
+	hold_breath.call(1.0, true, 40.0)
+	_check(is_equal_approx(state.infection, 10.0), "车里漏进来四分之一")
+	state.infection = 0.0
+	state.worn["body"] = "riot_suit"
+	state.armor["riot_suit"] = 3
+	hold_breath.call(1.0, false, 10.0)
+	_check(is_equal_approx(state.infection, 10.0), "护甲挡不住雾")
+	state.infection = 0.0
+	state.armor[Miasma.MASK] = 0
+	Gear.wear(state, Miasma.MASK)
+	hold_breath.call(1.0, false, Miasma.LAST * 0.95)
+	_check(state.infection == 0.0 and state.canister < 0.06 and Miasma.strain(state, 1.0) > 0.8, "戴着面罩最浓处撑得住近两分半，快空时喘得厉害")
+	var again := GameState.from_dict(_through_json(state.to_dict()))
+	_check(absf(again.canister - state.canister) < 0.001 and Miasma.has_mask_on(again), "罐子剩多少存得住")
+	hold_breath.call(1.0, false, 25.0)
+	_check(state.canister == 0.0 and state.infection > 8.0, "空了就和没戴一样")
+	hold_breath.call(0.0, false, Miasma.AIR_FILL * 0.5)
+	_check(absf(state.canister - 0.5) < 0.01, "离开雾 45 秒补满")
+	state.build.placed.append(Placement.new(Miasma.FILTER, Vector3(0, 0, 1), 0.0))
+	state.infection = 40.0
+	hold_breath.call(1.0, true, 10.0)
+	_check(is_equal_approx(state.canister, 1.0) and is_equal_approx(state.infection, 35.0), "装了过滤器的车里，雾里也能补罐子、退感染")
+	hold_breath.call(1.0, true, 60.0)
+	_check(is_equal_approx(state.infection, Miasma.CLEAN_TO), "退到 20 为止")
+	state.is_zombie = true
+	state.infection = 100.0
+	hold_breath.call(1.0, false, 5.0)
+	_check(state.infection == 100.0 and not Miasma.has_mask_on(state), "丧尸不怕雾")
+	_check(CarBuild.new().craft_problem(Miasma.FILTER) != "", "没有船用滤网造不了过滤器")
+	state.is_zombie = false
+	for id: String in {"herb": 3, "glass": 1}:
+		state.build.materials[id] = 5
+	state.supplies["medkit"] = 0
+	_check(state.make("herb_medkit") and state.supplies["medkit"] == 1 and state.build.materials["herb"] == 2, "三份药草做一个急救包")
+	var old := state.to_dict()
+	old.erase("canister")
+	(old["car"]["materials"] as Dictionary).erase("herb")
+	again = GameState.from_dict(_through_json(old))
+	_check(again.canister == 1.0 and again.build.materials["herb"] == 0, "老存档照样读得进来")
+	for lot in 3:
+		var tree := ZonePlan.Spot.new()
+		tree.prop = "fallen_trunk"
+		tree.id = 900000 + lot
+		_check(not state.flags.has("mire_road"), "三棵树没锯完，路不算通")
+		state.take_spot(tree)
+	_check(state.flags.has("mire_road") and state.taken[900000] == -1, "三棵都锯开，路就通了，不再长回来")
+
+
 func _test_crew() -> void:
 	where = "伙伴："
 	var state := GameState.new()
@@ -1386,6 +1480,20 @@ func _test_crew() -> void:
 	_check(back.crew.size() == 2 and back.crew["dashan"]["load"]["wood"] == 12 and Crew.is_resting(back, "dashan") and back.crew["xiaoman"].get("hungry", false), "存得下来 %s" % back.crew)
 	state.clock.day += 1
 	_check(not Crew.is_resting(state, "dashan"), "第二天就好了")
+	Crew.join(state, "baizhi")
+	state.supplies["food"] = 9
+	state.supplies["serum"] = 1
+	build.materials["herb"] = 10
+	for i in 3:
+		Crew.morning(state, lines)
+	_check(state.supplies["serum"] == Crew.SERUM_KEEP and build.materials["herb"] == 10 - 2 * Crew.SERUM_HERBS, "白芷一天一支血清，存够就停")
+	state.supplies["serum"] = 0
+	state.supplies["food"] = 0
+	Crew.morning(state, lines)
+	_check(state.supplies["serum"] == 0, "饿着不做血清")
+	state.infection = 60.0
+	state.finish_night()
+	_check(is_equal_approx(state.infection, 60.0 - 20.0 - Crew.NURSED), "她在车上，睡一觉多退感染：%.0f" % state.infection)
 
 
 func _test_rigs() -> void:

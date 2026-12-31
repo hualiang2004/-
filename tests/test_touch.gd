@@ -1609,6 +1609,28 @@ func _test_wrecked() -> void:
 	await _close_dialogs()
 	_check(not main.battle.is_night() and main.state.build.materials["scrap"] < scrap and main.state.part_count() == parts \
 		and main.state.build.welded.pieces.size() == 6 and main.state.nights == 0, "丢了一些材料，部件和车都在")
+	# 接着又输一夜：东西不再丢，门口多一只箱子，走过去开，开过就没了。
+	scrap = main.state.build.materials["scrap"]
+	await _wait_dusk()
+	main.state.car_health = 1.0
+	main.battle.car_bitten(main.battle._spawn("brute", main.car.position + Vector3(0, 0, 9)), 5.0)
+	await _until_ready()
+	why = main.hud.ui.event_popup.get_node("%Text").text
+	_check("东西都还在" in why and not "箱子" in why, "说清楚没再丢东西，也不提箱子：" + why)
+	await _close_dialogs()
+	_check(main.state.build.materials["scrap"] >= scrap and main.has_node("Relief"), "连输第二夜不丢材料，门口有箱子")
+	await _menu("exit")
+	main.battle.clear()
+	var gap := main._flat_distance(main.player.position, main.state.relief)
+	_check(gap < 6.0 and main._context_text() == "上车", "箱子就在门口，不挡着上车：%.1f 米，%s" % [gap, main._context_text()])
+	main.player.teleport(main.state.relief + Vector3(0.9, 0, 0), 0.0, 0.0)
+	await _seconds(0.2)
+	var ammo: int = main.state.supplies["ammo"]
+	await _tap(main.hud.button("context"))
+	_check(main.state.supplies["ammo"] == ammo + 90 and main.hud.is_dialog_open() and not main.has_node("Relief"), "打开箱子拿到弹药，箱子就没了")
+	await _close_dialogs()
+	main.state.beaten = 0
+	await _enter_car()
 	main.state.supplies["ammo"] = 200
 
 

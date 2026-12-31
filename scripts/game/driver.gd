@@ -122,6 +122,8 @@ func route_problem(to: Vector3) -> String:
 	var way := WorldMap.route(car.position, to)
 	if WorldMap.crosses_tunnel(way) and not _tunnel_open():
 		return "去那边要穿过采石岭隧道，先把堵路的废车切开"
+	if WorldMap.crosses(way, LateRoad.GATE) and not state.flags.has("mire_road"):
+		return "去沼泽的路上横着三棵大树，先用电锯锯开"
 	if way[0].distance_to(car.position) > ROAD_REACH:
 		return "先把车开到马路上，才能自动巡航"
 	if route_length(way) < 12.0:
@@ -426,7 +428,7 @@ func _touching(pose: Transform3D) -> Array[Dictionary]:
 func _is_blocked(pose: Transform3D) -> bool:
 	return _touching(pose).any(func(hit: Dictionary) -> bool:
 		var id := world.spot_of_shape(hit["collider"], hit["shape"])
-		return id < 0 or world.spot(id).prop in Props.HEAVY and not _has_ram())
+		return id < 0 or world.spot(id).prop in Props.ROOTED or world.spot(id).prop in Props.HEAVY and not _has_ram())
 
 
 ## 车放在这里会不会撞上东西。撞得开的顺手撞开。
@@ -453,6 +455,8 @@ func _can_smash(prop: String) -> bool:
 		if _gate_hits >= Raiders.GATE_HITS:
 			_gate_hits = 0
 			return true
+		return false
+	if prop in Props.ROOTED:
 		return false
 	if prop in Props.HEAVY:
 		return _has_ram() and absf(speed) > _RAM_SPEED

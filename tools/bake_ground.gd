@@ -4,9 +4,9 @@ extends SceneTree
 ## 先按全平的地把每一格摆好，看哪些地方必须是平的，再往剩下的地方加起伏、找土路怎么走。
 
 ## 每种地貌的平地起伏多高，没写的是平的。
-const _SWELL: Dictionary[String, float] = {"F": 4.4, "N": 4.2, "B": 3.6, "D": 3.2, "L": 2.6, "S": 3.8, "M": 2.2, "Q": 2.0, "X": 4.6, "R": 1.4, "J": 3.0}
+const _SWELL: Dictionary[String, float] = {"F": 4.4, "N": 4.2, "B": 3.6, "D": 3.2, "L": 2.6, "S": 3.8, "M": 2.2, "Q": 2.0, "X": 4.6, "R": 1.4, "J": 3.0, "W": 1.1}
 ## 草铺开多少，越大越满，中间露出的土越少。
-const _LUSH: Dictionary[String, float] = {"C": 0.75, "F": 1.15, "N": 1.2, "B": 1.1, "D": 0.24, "L": 1.25, "S": 0.9, "M": 0.32, "Q": 0.28, "X": 0.12, "R": 0.75, "J": Steppe.LUSH}
+const _LUSH: Dictionary[String, float] = {"C": 0.75, "F": 1.15, "N": 1.2, "B": 1.1, "D": 0.24, "L": 1.25, "S": 0.9, "M": 0.32, "Q": 0.28, "X": 0.12, "R": 0.75, "J": Steppe.LUSH, "W": 0.95}
 ## 离马路中线这么近的地方是平的，好停车、扎营；再往外多远起伏才长到头，每米最多抬多少。
 const _VERGE := 14.0
 const _RISE := 26.0
@@ -66,7 +66,7 @@ func _mark_flat() -> void:
 			var at := _corner + Vector2(x + 0.5, y + 0.5)
 			var index := WorldMap.index_at(Vector3(at.x, 0, at.y))
 			if WorldMap.land(index) == "C" or WorldMap.cell(index) in _FLAT or Steppe.rolls(index) or Water.depth(at) > -3.0 \
-					or x < 4 or y < 4 or x >= _wide - 4 or y >= _deep - 4 \
+					or WorldMap.beyond(at) > 0.0 or x < 4 or y < 4 or x >= _wide - 4 or y >= _deep - 4 \
 					or WorldMap.arms(index) != 0 and WorldMap.road_distance(Vector3(at.x, 0, at.y)) < _VERGE:
 				_level[y * _wide + x] = 0.0
 	for id in WorldMap.LANDMARKS:
@@ -110,7 +110,7 @@ func _mark_flat() -> void:
 				_stamp(_level, area)
 		for hill in plan.hills:
 			# 山脊和大山立在平地上。
-			if hill.kind == Hill.Kind.RIDGE or hill is Peak:
+			if hill.kind == Hill.Kind.RIDGE or hill is Peak or hill is Mire.Pad:
 				var reach := hill.reach()
 				for y in range(-ceili(reach), ceili(reach), 2):
 					for x in range(-ceili(reach), ceili(reach), 2):
@@ -178,7 +178,7 @@ func _blend(at: Vector2, table: Dictionary[String, float], soft: float) -> float
 	var low := grid.floor()
 	var share := Vector2(smoothstep(-soft, soft, (grid.x - low.x - 0.5) * WorldMap.CELL.x), smoothstep(-soft, soft, (grid.y - low.y - 0.5) * WorldMap.CELL.y))
 	var value := func(x: int, y: int) -> float:
-		var cell := (Vector2i(low) + Vector2i(x, y)).clamp(Vector2i.ZERO, Vector2i(WorldMap.COLUMNS - 1, WorldMap.ROWS - 1))
+		var cell := Vector2i(low) + Vector2i(x, y) + WorldMap.LOW
 		return table.get(WorldMap.land(WorldMap.index_of(cell)), 0.0)
 	return lerpf(lerpf(value.call(0, 0), value.call(1, 0), share.x), lerpf(value.call(0, 1), value.call(1, 1), share.x), share.y)
 
@@ -212,7 +212,7 @@ func _bed_hills(ups: PackedFloat32Array) -> void:
 	const SKIRT := 16.0
 	var hills: Array[Hill] = []
 	for plan in _plans:
-		hills.append_array(plan.hills.filter(func(hill: Hill) -> bool: return hill.kind != Hill.Kind.RIDGE and not hill is Peak and not hill is Steppe.Swell))
+		hills.append_array(plan.hills.filter(func(hill: Hill) -> bool: return hill.kind != Hill.Kind.RIDGE and not hill is Peak and not hill is Steppe.Swell and not hill is Mire.Pad))
 	var levels: Array[float] = []
 	for hill in hills:
 		var level := _read(ups, hill.middle)

@@ -43,7 +43,7 @@ func _ready() -> void:
 	_grid.turned.connect(_open_kind)
 	_empty = _text(_grid, 34, UiTheme.DIM, "后备箱空着。\n去外面搬点大件回来，分解机才有活干。")
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var count := Catalog.MATERIALS.size()
+	var count := _stored().size()
 	_store.custom_minimum_size = Vector2(PageGrid.WIDE, _LABEL + (PageGrid.WIDE + _GAP) / count - _GAP)
 	_store.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_store.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,6 +315,11 @@ func action_button(index: int) -> TouchButton:
 
 # ---- 画 ----
 
+## 仓库里排得下的材料，只在一个地方长的不排。
+static func _stored() -> Array:
+	return Catalog.MATERIALS.keys().filter(func(id: String) -> bool: return not id in Catalog.LOCAL)
+
+
 ## 仓库里的材料，一样一格，满了那格的边是橙的，左上角是一分钟做出多少。
 func _draw_store() -> void:
 	if _state == null:
@@ -322,7 +327,7 @@ func _draw_store() -> void:
 	var room := _state.build.storage()
 	UiTheme.draw_text(_store, Vector2(0, _LABEL - 14.0), "仓库", 30, UiTheme.TEXT)
 	UiTheme.draw_text(_store, Vector2(0, _LABEL - 14.0), "每样最多存 %d" % room, 27, UiTheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT, PageGrid.WIDE)
-	var ids := Catalog.MATERIALS.keys()
+	var ids := _stored()
 	var side := (PageGrid.WIDE + _GAP) / ids.size() - _GAP
 	for i in ids.size():
 		var amount := _state.build.materials[ids[i]]

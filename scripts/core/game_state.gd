@@ -52,12 +52,16 @@ const SIEGE_DANGER := 2
 const SLOW_FROM := 6
 const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
+## 连输两夜以后，门口箱子里有什么。
+const RELIEF: Dictionary[String, int] = {"ammo": 90, "medkit": 2}
+const FAINT_HEALTH := 40.0
 const START := Vector3(17.6, 0, -5.0)
 
 ## 不用拼装就能做的补给。
 const RECIPES: Dictionary[String, Dictionary] = {
 	"ammo": {"name": "弹药 ×20", "note": "枪和车上的炮台都要用", "gives": 20, "cost": {"scrap": 5, "parts": 1}},
 	"medkit": {"name": "急救包", "note": "恢复 50 点生命，感染 -15", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
+	"herb_medkit": {"name": "草药急救包", "note": "药草捣烂敷上，和急救包一样用", "gives": 1, "as": "medkit", "cost": {"herb": 3, "glass": 1}},
 	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
 		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
 	"fuel": {"name": "土制燃油 ×10", "note": "车跑一公里用 9 份", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
@@ -73,6 +77,8 @@ var bag: Array[String] = []
 ## 边砍边装进背包的散料：材料 -> 几个。chip_load 是这些木头石头占几格，砍完一棵占一格。
 var chips: Dictionary[String, int] = {}
 var chip_load := 0.0
+## 防毒面罩的罐子还剩几成，见 Miasma。
+var canister := 1.0
 ## 车停在哪儿、朝哪边。开局是车棚底下那个空位。
 var car_pose := bay_pose()
 ## 车走过的路，挂着的车厢沿着它走。
@@ -113,6 +119,8 @@ var fence: Dictionary[int, float] = {}
 
 ## 昏倒时背包掉在哪儿：{"at": [x, z], "bag": [...], "chips": {...}, "load": 占几格}，没有是空的。
 var dropped: Dictionary = {}
+## 连着输了两夜，有人留在车门口的箱子在哪，没有就是 INF。
+var relief := Vector3.INF
 ## 踏进过的格子，地图上才看得见。
 var seen: Dictionary[int, bool] = {}
 ## 玩家在地图上标的目的地，没有是 INF。
@@ -527,7 +535,12 @@ func bag_problem(prop: String) -> String:
 
 ## 拆走一件，记下哪一夜以后长回来。
 func take_spot(spot: ZonePlan.Spot) -> void:
-	var gone := spot.hidden != "" or spot.fixed or spot.prop == "blockade"
+	var gone := spot.hidden != "" or spot.fixed or spot.prop in ["blockade", "fallen_trunk"]
+	if spot.prop == "fallen_trunk":
+		# 三棵都锯开，车才进得了沼泽。
+		var left := ["mire_log1", "mire_log2", "mire_road"].filter(func(flag: String) -> bool: return not flags.has(flag))
+		if not left.is_empty():
+			flags[left[0]] = true
 	if spot.prop == "blockade":
 		# 两辆都切开，隧道才算通。
 		flags["tunnel" if flags.has("tunnel_half") else "tunnel_half"] = true
@@ -792,7 +805,7 @@ func make(id: String) -> bool:
 		car_health = minf(build.durability(), car_health + gives)
 		mend_fence(FENCE_MEND)
 	else:
-		gain_supplies({id: gives})
+		gain_supplies({RECIPES[id].get("as", id): gives})
 	return true
 
 
@@ -915,8 +928,9 @@ func finish_night(in_car := true) -> Array[String]:
 		infection = maxf(0.0, infection - 15.0)
 		lines.append("在床上歇了一夜，感染 -15")
 	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
-		infection = maxf(0.0, infection - 20.0)
-		lines.append("好好休息，感染 -20")
+		var better := 20.0 + (Crew.NURSED if crew.has("baizhi") else 0.0)
+		infection = maxf(0.0, infection - better)
+		lines.append("%s，感染 -%d" % ["白芷守了你一夜" if crew.has("baizhi") else "好好休息", int(better)])
 	if vigor > 0:
 		lines.append("在“%s”里醒来精神很好：手快 %d%%，生命上限 +%d" % [Catalog.HOME_LEVELS[vigor]["name"], roundi(vigor * VIGOR_SPEED * 100), int(vigor * VIGOR_HEALTH)])
 	if not fence.is_empty():
@@ -934,22 +948,37 @@ func home_rest(in_car: bool) -> int:
 
 
 ## 车被拆烂了：丧尸抢走四分之一的材料，钢材除外，天亮了才散。返回丢了什么。
-## 守合成机输了不抢东西，车也留得住大半，免得越输越没法再来。
-func wreck_car() -> Dictionary:
+## 守合成机输了不抢东西。平时连着输，从第二夜起也不再抢，车剩得多一些，免得越输越没法再来。
+## door 是车门口，刚好连输两夜的早上那里多一只箱子，一轮连输只有一次。
+func wreck_car(door := Vector3.INF) -> Dictionary:
 	var lost := {}
-	for material in build.materials if not siege else {}:
+	var again := beaten > 0 and not siege
+	for material in build.materials if not siege and not again else {}:
 		# 钢材太沉，它们搬不动；不然林婶给的那几块被抢走，还没有熔炉的人就卡住了。
 		var amount := build.materials[material] / 4 if material != "steel" else 0
 		if amount > 0:
 			lost[material] = amount
 			build.materials[material] -= amount
-	car_health = build.durability() * 0.6
+	car_health = build.durability() * (0.8 if again else 0.6)
+	if beaten == 1 and again and door != Vector3.INF:
+		relief = door
 	if siege:
 		lose_siege()
 	else:
 		beaten = mini(beaten + 1, 3)
 	clock.skip_to_dawn()
 	return lost
+
+
+## 打开车门口那只箱子。
+func take_relief() -> void:
+	gain_supplies(RELIEF)
+	relief = Vector3.INF
+
+
+## 倒下以后醒来，至少有多少生命。连着输了两夜就多缓一缓，守合成机的那一夜照旧。
+func wake_health(after_siege := false) -> float:
+	return max_health() * 0.6 if beaten >= 2 and not after_siege else minf(FAINT_HEALTH, max_health())
 
 
 ## 合成机停了：车烂了、人倒下了，或者走开了。下一个夜晚才会重新响起来。
@@ -1076,7 +1105,7 @@ func to_dict() -> Dictionary:
 		"equipped": equipped, "tool": tool, "turret": turret_weapon,
 		"health": health, "food": food, "infection": infection, "zombie": is_zombie,
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
-		"factory": factory.to_dict(), "bag": bag, "chips": chips, "chip_load": chip_load, "cut": cut, "saved_at": Time.get_unix_time_from_system(),
+		"factory": factory.to_dict(), "bag": bag, "chips": chips, "chip_load": chip_load, "canister": canister, "cut": cut, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
@@ -1084,7 +1113,7 @@ func to_dict() -> Dictionary:
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence, "crew": crew, "hot_meal": hot_meal,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
-		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
+		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "relief": [relief.x, relief.z] if relief != Vector3.INF else [], "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
 	}
@@ -1110,6 +1139,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		if Props.ALL.has(str(prop)):
 			state.bag.append(str(prop))
 	state.chips.assign(_materials(data.get("chips")))
+	state.canister = clampf(float(data.get("canister", 1.0)), 0.0, 1.0)
 	state.chip_load = clampf(float(data.get("chip_load", 0.0)), 0.0, state.bag_size()) if not state.chips.is_empty() else 0.0
 	var at := _list(data, "car_at")
 	if at.size() == 3:
@@ -1189,6 +1219,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.dropped = {"at": [float(bag_left["at"][0]), float(bag_left["at"][1])],
 			"bag": bag_left["bag"].filter(func(prop: Variant) -> bool: return Props.ALL.has(str(prop))),
 			"chips": _materials(bag_left.get("chips")), "load": maxf(0.0, float(bag_left.get("load", 0.0)))}
+	var left := _list(data, "relief")
+	if left.size() == 2:
+		state.relief = Vector3(float(left[0]), 0, float(left[1]))
 	state.saved_at = float(data.get("saved_at", 0.0))
 	state.step = Quests.load_step(data.get("step"), state.flags)
 	state.nights = maxi(0, int(data.get("nights", 0)))
@@ -1237,6 +1270,7 @@ func _move_to_new_map() -> void:
 	cut.clear()
 	pin = Vector3.INF
 	foot = Vector3.INF if build.is_home() else START
+	relief = Vector3.INF
 	wave_left.clear()
 	if not dropped.is_empty():
 		var lost := WorldMap.route(Vector3(dropped["at"][0], 0, dropped["at"][1]), START)[0]
