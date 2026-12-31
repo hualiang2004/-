@@ -704,7 +704,7 @@ const _EDGE := 0.02
 
 
 ## 只看位置。skip 里的编号当作不存在，搬动时把自己和上面摆的东西放进去。
-func place_problem(id: String, at: Vector3, turn: float, skip := {}, storey := 0) -> String:
+func place_problem(id: String, at: Vector3, turn: float, skip := {}, storey := 0, slack := Placement.SLACK) -> String:
 	var item := Placement.new(id, at, turn, storey)
 	if not storey in rooms():
 		return "还没有这一层"
@@ -725,7 +725,7 @@ func place_problem(id: String, at: Vector3, turn: float, skip := {}, storey := 0
 			if absf(at.y) > _EDGE:
 				return "要放在地上"
 	for i in placed.size():
-		if not skip.has(i) and placed[i].overlaps(item):
+		if not skip.has(i) and placed[i].overlaps(item, slack):
 			return "和%s撞上了" % Catalog.FACILITIES[placed[i].id]["name"]
 	return ""
 
@@ -804,7 +804,8 @@ func move(index: int, at: Vector3, turn: float) -> bool:
 	var target := Placement.new(item.id, at, turn)
 	var change := target.pose() * item.pose().affine_inverse()
 	for i in riders(index):
-		placed[i].at = change * placed[i].at
+		# 和搬之前核对时一样精确到毫米，不然刚好挨着的会差一点点变成撞上。
+		placed[i].at = (change * placed[i].at).snappedf(0.001)
 		placed[i].turn = fposmod(placed[i].turn + turn - item.turn, 360.0)
 	item.at = target.at
 	item.turn = fposmod(turn, 360.0)
@@ -851,7 +852,8 @@ func remove(index: int) -> bool:
 ## 推荐一个放得下的位置，找不到就放在车厢中间，交给玩家自己挪。
 func suggest(id: String, storey := 0) -> Placement:
 	for spot in _candidates(id, storey):
-		if place_problem(spot.id, spot.at, spot.turn, {}, storey) == "":
+		# 推荐的地方不挤到头，不然夹在中间的收音机走不到跟前。
+		if place_problem(spot.id, spot.at, spot.turn, {}, storey, 0.0299) == "":
 			spot.storey = storey
 			return spot
 	var space := room(storey)
