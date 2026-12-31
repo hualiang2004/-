@@ -23,6 +23,7 @@ func run() -> void:
 	if only in ["", "fight"]:
 		await _test_fights()
 	if only in ["", "rules"]:
+		await _test_left_behind()
 		await _test_settled()
 	_stop_game()
 
@@ -355,6 +356,38 @@ func _go_round(man: Raider, me: Vector3) -> bool:
 
 
 # ---- 清掉以后 ----
+
+## 打到坑外老远，坑里剩下的离人太远被收走了：走回来他还在，倒过的不回来，照样能清掉。
+func _test_left_behind() -> void:
+	where = "引到远处打："
+	await _arrive(_at(-14, -40, 0.9))
+	var hold := _pit()
+	hold.rally()
+	main.player.teleport(_at(-14, -82), 0.0, 0.0)
+	var last: Raider = null
+	for man in hold.men:
+		if last == null or man.position.z > last.position.z:
+			last = man
+	var number := last.number
+	last.position = _at(-2.0, 14.0, 2.6)
+	last.set_process(false)
+	last.role = Raider.Role.GUARD
+	last.awake = false
+	last.post.origin = last.position
+	await _seconds(1.5)
+	_check(not hold.men.any(func(man: Raider) -> bool: return man.number == number), "离人九十多米的被收走了")
+	for man: Raider in hold.men.duplicate():
+		main.battle.damage(man, 99999.0, Vector3.ZERO, false, true)
+	await _seconds(1.0)
+	_check(hold.men.is_empty() and not hold.is_cleared(), "场上没人了，还差一个没倒")
+	main.player.teleport(_at(-14, -50), 0.0, 0.0)
+	await _seconds(0.5)
+	_check(hold.men.size() == 1 and hold.men[0].number == number, "走回来只剩他一个，现在 %d 个" % hold.men.size())
+	for man: Raider in hold.men.duplicate():
+		main.battle.damage(man, 99999.0, Vector3.ZERO, false, true)
+	await _seconds(0.5)
+	_check(hold.is_cleared(), "他倒下就算清掉")
+
 
 func _test_settled() -> void:
 	where = "清掉以后："
