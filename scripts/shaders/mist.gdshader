@@ -5,6 +5,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 tone : source_color = vec3(0.68, 0.74, 0.42);
+// 净化塔清掉的一圈，见 Mire.cleared。
+uniform vec3 cleared = vec3(0.0);
 uniform vec3 haze : source_color = vec3(0.66, 0.70, 0.52);
 
 varying float lot;
@@ -20,6 +22,7 @@ void vertex() {
 	float off = length(out_way.xz);
 	vec2 way = out_way.xz / max(off, 0.01);
 	share = smoothstep(9.0, 26.0, off) * (1.0 - smoothstep(210.0, 270.0, off));
+	share *= mix(1.0, smoothstep(cleared.z, cleared.z + 14.0, distance(at.xz, cleared.xy)), step(0.1, cleared.z));
 	far_away = clamp(off / 260.0, 0.0, 1.0);
 	// 看不见的收成一个点，不用一层层画。
 	vec3 side = vec3(-way.y, 0.0, way.x) * size.x * step(0.01, share);

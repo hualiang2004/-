@@ -257,7 +257,7 @@ static var MOUNTS: Dictionary[String, Dictionary] = _priced_all({
 		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}, "car": 4},
 	"antenna": {"name": "天线", "note": "地图上看得见附近还没去过的地方", "fits": ["roof", "rear"],
 		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}, "car": 4},
-	"purifier": {"name": "净化塔", "note": "停着车，周围十八米没有毒雾", "fits": ["roof"], "times": 1.0,
+	"purifier": {"name": "净化塔", "note": "停着车，周围四十五米没有毒雾", "fits": ["roof"], "times": 1.0,
 		"power": -2, "cost": {"steel": 10, "electronics": 8, "glow_cap": 12}, "car": 5, "flag": "mire_nest"},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
 		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}, "car": 3},

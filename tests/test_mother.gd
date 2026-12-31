@@ -214,7 +214,7 @@ func _steer(mother: MireMother, smart: bool) -> void:
 		var react: float = mother._moves[mother._windup]["wind"] - mother._windup_left if mother._windup != "" else 0.0
 		if react > _react or mother._windup == "burrow" and not mother._fresh:
 			var aim := (me - mother._aim) * Vector3(1, 0, 1)
-			if mother._windup == "sweep" and out.length() < 6.8:
+			if mother._windup == "sweep" and out.length() < 5.8:
 				_hold_attack(false)
 				# 往外退，撞着泥柱就从旁边绕。
 				var clear := out.normalized()
@@ -289,12 +289,17 @@ func _test_after() -> void:
 	main.world.refresh_landmarks()
 	main.battle.clear()
 	var town := Vector2(-360, 150)
+	var ship := Vector2(-596, 264)
+	var road := Vector3(WorldMap.nearest_on_road(Vector3(ship.x, 0, ship.y), WorldMap.index_at(Vector3(ship.x, 0, ship.y))))
 	await _park_at(Vector3(town.x, 0, town.y))
 	await _seconds(0.2)
 	_check(Mire.poison(town) > 0.5, "小镇路口有雾")
 	state.build.mounted["roof1"] = Miasma.PURIFIER
 	await _seconds(0.2)
-	_check(Mire.poison(town) == 0.0 and Mire.poison(town + Vector2(14, 0)) == 0.0 and Mire.poison(town + Vector2(0, 24)) > 0.4, "停下来，车周围十几米没有雾，远处还有")
+	_check(Mire.poison(town) == 0.0, "停下来，车周围没有雾")
+	await _park_at(road)
+	await _seconds(0.2)
+	_check(Mire.poison(ship) < Miasma.FAINT and Mire.poison(Vector2(-630, 264)) > Miasma.FAINT, "停在路边，货轮这头没有雾，船那头还有：%.2f %.2f" % [Mire.poison(ship), Mire.poison(Vector2(-630, 264))])
 	state.build.mounted.erase("roof1")
 	await _seconds(0.2)
-	_check(Mire.poison(town) > 0.5, "拆掉就又漫回来")
+	_check(Mire.poison(ship) > 0.5, "拆掉就又漫回来")

@@ -190,7 +190,7 @@ static func poison(at: Vector2) -> float:
 	for puff in puffs:
 		best = maxf(best, 1.0 - smoothstep(puff.z * 0.8, puff.z, at.distance_to(Vector2(puff.x, puff.y))))
 	if cleared.z > 0.0:
-		best *= smoothstep(cleared.z * 0.85, cleared.z + 3.0, at.distance_to(Vector2(cleared.x, cleared.y)))
+		best *= smoothstep(cleared.z * 0.9, cleared.z + 3.0, at.distance_to(Vector2(cleared.x, cleared.y)))
 	return best
 
 

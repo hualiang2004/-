@@ -6,6 +6,7 @@ const _PUFFS := 30
 const _SIGHT := 280.0
 
 static var _paint: ShaderMaterial
+var _cleared := Vector3.ZERO
 
 
 static func paint() -> ShaderMaterial:
@@ -28,6 +29,10 @@ func _process(delta: float) -> void:
 		var part := get_child(index) as Node3D
 		part.scale.y = move_toward(part.scale.y, 0.01 if Mire.nest_clear else 1.0, delta / 6.0)
 		part.visible = part.scale.y > 0.02
+	if _cleared != Mire.cleared:
+		# 净化塔一开，雾往外退；关了又合上。
+		_cleared = _cleared.move_toward(Mire.cleared, delta * 20.0) if _cleared.z > 0.0 and Mire.cleared.z > 0.0 else Vector3(Mire.cleared.x, Mire.cleared.y, 0.1) if Mire.cleared.z > 0.0 else Vector3.ZERO
+		paint().set_shader_parameter("cleared", _cleared)
 
 
 func _ready() -> void:

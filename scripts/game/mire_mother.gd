@@ -2,9 +2,9 @@ class_name MireMother
 extends Boss
 ## 沼泽巢穴的菌母：长在原地不会走，人走远了就歇着长血。三个菌囊都破了才打得疼。数值在 Bosses.SIDE。
 
-## 钻出来的那一下打多宽，扫一圈多远。
+## 钻出来的那一下打多宽，扫一圈多远。泥柱在六米一圈，扫得比它短，往后退不会被柱子卡在里面。
 const _ROOT_REACH := 1.5
-const _SWEEP := 6.0
+const _SWEEP := 5.0
 
 ## 还软着几秒：刚破了一个菌囊。
 var soft := 0.0

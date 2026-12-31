@@ -43,10 +43,10 @@ const ALL: Dictionary[String, Dictionary] = {
 ## 不进主线的首领：不掉血样，不算在“打倒过几个”里，打没打赢只看 flag 这面旗子。
 ## 菌母长在沼泽巢穴正中，不会走。它的四招在 scripts/game/mire_mother.gd，near、far 从它身子边上算起。look 和 act 是借来的，等专门的模型。
 const SIDE: Dictionary[String, Dictionary] = {
-	"mire_mother": {"name": "菌母", "look": "croaker", "health": 11500.0, "speed": 0.0, "damage": 44.0, "bite": 8.0, "scale": 2.5, "guns": 0.15, "turn": 1.4, "flag": Mire.NEST_FLAG,
+	"mire_mother": {"name": "菌母", "look": "croaker", "health": 14000.0, "speed": 0.0, "damage": 44.0, "bite": 8.0, "scale": 2.5, "guns": 0.15, "turn": 1.4, "flag": Mire.NEST_FLAG,
 		"leaves": {"crystals": {"blue": 6, "purple": 1}},
-		"moves": {"sweep": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.5, "act": "slam", "open": 2.0},
-			"burrow": {"wind": 0.9, "power": 0.8, "near": 4.5, "far": 16.5, "act": "slam", "more": [0, 0, 2], "next": 0.7},
+		"moves": {"sweep": {"wind": 1.0, "power": 1.0, "near": 0.0, "far": 3.5, "act": "slam", "open": 2.0},
+			"burrow": {"wind": 0.9, "power": 0.8, "near": 3.5, "far": 16.5, "act": "slam", "more": [0, 0, 2], "next": 0.7},
 			"spore": {"wind": 1.0, "power": 0.5, "near": 6.5, "far": 18.5, "act": "spit"},
 			"call": {"wind": 1.5, "power": 0.0, "act": "slam"}}},
 	"mire_sac": {"name": "菌囊", "look": "walker", "health": 1500.0, "speed": 0.0, "damage": 0.0, "bite": 0.0, "scale": 1.0, "push": 0.0},
