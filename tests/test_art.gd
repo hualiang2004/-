@@ -33,6 +33,8 @@ func run() -> void:
 	_test_mine_raiders()
 	_test_timber_traps()
 	_test_hive()
+	_test_extractor()
+	_test_corpse_load()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -830,6 +832,67 @@ func _test_hive() -> void:
 		one.free()
 	_check(faces[1] < -0.45 and faces[2] < -0.3, "睡着的脸朝着地：%s" % [faces])
 	_check(low[1] > 0.9 and low[2] < 0.8, "一个站着打盹，一个蹲着：%s" % [low])
+
+
+## 三级提取器一样大，大口都在同一处；油面跟着 fill 涨，砸进一具会敞开口。
+func _test_extractor() -> void:
+	for level in [1, 2, 3]:
+		var one := Extractor.new(level)
+		var body: AABB = (one.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		_check(body.size.x <= Extractor.SIZE.x + 0.45 and body.size.z <= Extractor.SIZE.z + 0.35 and absf(body.position.y) < 0.05, "%d 级提取器占地 %s" % [level, body])
+		_check(ResourceLoader.exists("res://assets/sounds/%s.wav" % Extractor.SOUNDS[level - 1]), "%d 级有榨油声" % level)
+		_check(Extractor.parts(level).size() >= 3, "%d 级的零件齐全，蓝光预览用" % level)
+		var oil: MeshInstance3D = one._oil
+		_check(not oil.visible, "没油时看不见油")
+		one.fill = 0.4
+		one.working = true
+		for i in 120:
+			one._process(1.0 / 30.0)
+		var some := oil.scale.y
+		_check(oil.visible and one._open < 0.01, "榨的时候口是合上的，油看得见")
+		one.fill = 1.0
+		one.gulp()
+		for i in 15:
+			one._process(1.0 / 30.0)
+		_check(one._open > 0.99, "丢进来一具，口又敞开")
+		for i in 90:
+			one._process(1.0 / 30.0)
+		_check(oil.scale.y > some * 2.0, "油越多油面越高")
+		one.free()
+
+
+## 扛起、走、丢、放下：尸体跟着肩膀走，脚不拖地，丢完就收走。
+func _test_corpse_load() -> void:
+	for look: String in ["walker", "fat", "wolf"]:
+		var hero := ActorModel.new("hero")
+		var dead := ActorModel.new(look)
+		tree.root.add_child(hero)
+		tree.root.add_child(dead)
+		dead.position = Vector3(0.1, 0, -0.75)
+		dead.lie_down(0, Vector3.UP)
+		var run := func(seconds: float, speed: float) -> void:
+			for i in roundi(seconds * 60.0):
+				hero._skip = 0
+				hero.animate(1.0 / 60.0, speed)
+		run.call(0.3, 0.0)
+		var hips := func() -> Vector3: return dead.skeleton().global_transform * dead.skeleton().get_bone_global_pose(0).origin
+		_check((hips.call() as Vector3).y < 0.5, "%s 趴在地上，胯高 %.2f" % [look, (hips.call() as Vector3).y])
+		hero.take_up(dead)
+		run.call(CorpseLoad.LIFT_SECONDS + 0.1, 0.0)
+		_check(hero.is_loaded() and (hips.call() as Vector3).y > 1.0, "%s 扛到了肩上，胯高 %.2f" % [look, (hips.call() as Vector3).y])
+		run.call(1.0, 3.2)
+		var feet: float = dead.skeleton().global_transform.origin.y
+		for bone in dead.skeleton().get_bone_count():
+			feet = minf(feet + 9.0 if bone == 0 else feet, (dead.skeleton().global_transform * dead.skeleton().get_bone_global_pose(bone).origin).y)
+		_check(feet > 0.12, "扛着 %s 走不拖地，最低 %.2f" % [look, feet])
+		if look == "wolf":
+			_check(hero.put_down() == dead and not hero.is_loaded(), "放得下来")
+		else:
+			hero.toss_into(Vector3(0, 1, -1))
+			run.call(1.6, 0.0)
+			_check(not hero.is_loaded() and not dead.visible, "%s 丢进口子就看不见了" % look)
+		hero.free()
+		dead.free()
 
 
 ## 据点有活派时的样子：门口的灯亮，住户朝车招手。

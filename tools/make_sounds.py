@@ -141,6 +141,50 @@ def main():
     hide = smooth(smooth(noise(0.30), 60), 60) * decay(0.30, 15) * 3.0
     save("heart", smooth(place(0.95, [(0, drum), (0, hide), (0.11, smooth(drum, 40) * 0.30), (0.21, smooth(drum, 60) * 0.14)]), 14), 0.9)
 
+    # 生物燃油提取器的榨油声，都能首尾相接循环放。一级四秒一轮：石头坠着压杆分五顿往下走，每顿吱嘎一声，到底油咕噜噜淌一阵，再抬起来；五顿的时刻和 extractor.gd 的 _press 对得上。
+    def creak(seconds, low, high):
+        """干木头咬着铁轴：一粒一粒卡住又滑开，越走越密，再过几个木头的共鸣"""
+        n = int(RATE * seconds)
+        beat = np.cumsum(np.linspace(low, high, n) * (1 + 0.25 * smooth(noise(seconds)[:n], 400) * 20)) / RATE
+        grain = (np.diff(np.floor(beat), prepend=0) > 0) * rng.uniform(0.5, 1, n)
+        out = np.zeros(n)
+        for f, q, g in [(310, 60, 1.0), (640, 80, 0.8), (1130, 110, 0.55), (1850, 160, 0.3)]:
+            out += g * np.convolve(grain, np.sin(2 * np.pi * f * t(0.06)) * np.exp(-t(0.06) * q))[:n]
+        return out * np.sin(np.pi * np.linspace(0, 1, n) ** 0.7) ** 0.8
+
+    def glug(seconds, count):
+        """油往桶里淌：一串音高往上挑的小气泡"""
+        parts = []
+        for i in range(count):
+            f = rng.uniform(170, 330)
+            parts.append((rng.uniform(0, seconds - 0.14), tone(0.12, f, f * 1.7) * np.sin(np.pi * t(0.12) / 0.12) ** 2 * rng.uniform(0.4, 1)))
+        return place(seconds, parts)
+
+    def ring(total, parts):
+        """放得比一轮长的尾巴绕回开头，循环没有接缝"""
+        long = place(total * 2, parts)
+        n = int(total * RATE)
+        return long[:n] + long[n:2 * n]
+
+    knock = lambda: tone(0.16, 190, 95) * decay(0.16, 26) + smooth(noise(0.16), 10) * decay(0.16, 40)
+    strokes = [(i * 0.496, creak(0.30, 46 - i * 4, 82 - i * 5) * 0.8) for i in range(5)] + [(i * 0.496 + 0.22, knock() * 0.45) for i in range(5)]
+    save("press1", ring(4.0, strokes + [(1.9, glug(1.3, 11) * 0.5), (2.88, creak(0.95, 60, 30) * 0.5), (3.86, clank(0.3, 240, 16) * 0.5)]), 0.6)
+    # 二级三秒一轮：电动机嗡嗡带着皮带轮，螺杆拧下去越压越沉，松开时咔嗒一下。所有嗡声都是整数圈，接得上。
+    time = t(3.0)
+    load = np.interp(time, [0, 1.65, 1.98, 3.0], [0, 1, 1, 0])
+    hum = sum(np.sin(2 * np.pi * 50 * k * time + load * 1.2 * k) / k ** 1.1 for k in (1, 2, 3, 4, 6, 9)) * (0.55 + 0.45 * load)
+    belt = [(i / 3 + 0.02, smooth(noise(0.07), 5) * decay(0.07, 50) * 0.5) for i in range(9)]
+    save("press2", hum * 0.42 + ring(3.0, belt + [(1.55, creak(0.4, 90, 60) * 0.35), (1.7, glug(1.1, 13) * 0.45), (1.98, clank(0.3, 420, 18) * 0.5)]), 0.5)
+    # 三级平顺：低低的电机声、两只活塞一秒两三下地喘气、油在管子里匀匀地流。活塞周期照 extractor.gd 的 8 弧度每秒，三个来回正好一轮。
+    cycle = 2 * np.pi / 8
+    span = cycle * 3
+    time = np.arange(int(RATE * span)) / RATE
+    hum = sum(np.sin(2 * np.pi * round(74 * span) / span * k * time) / k ** 1.5 for k in (1, 2, 3, 5))
+    puffs = [(i * cycle / 2 + 0.05, (smooth(noise(0.24), 3) - smooth(noise(0.24), 14)) * np.sin(np.pi * t(0.24) / 0.24) ** 2 * (0.6 if i % 2 else 0.8)) for i in range(6)]
+    save("press3", hum * 0.4 + ring(span, puffs + [(i * cycle / 2, tone(0.12, 130, 80) * decay(0.12, 30) * 0.5) for i in range(6)] + [(0.2, glug(span - 0.3, 16) * 0.28)])[:len(time)], 0.45)
+    # 一具砸进桶里：先是闷的一声，铁皮跟着嗡一下，再咕噜两口。
+    save("gulp", place(1.2, [(0, tone(0.3, 130, 55) * decay(0.3, 12) * 1.5), (0, smooth(noise(0.25), 14) * decay(0.25, 18) * 1.6), (0.02, clank(0.8, 118, 6) * 0.5), (0.35, glug(0.8, 9) * 0.6)]), 0.75)
+
 
 if __name__ == "__main__":
     main()
