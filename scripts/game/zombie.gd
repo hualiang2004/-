@@ -7,6 +7,8 @@ const _SIGHT := 9.5
 const _KEEP_OFF := 8.0
 const _GIVE_UP := 28.0
 const _ATTACK_SECONDS := 1.0
+## 被震开的滑出去以后每秒慢下来多少。
+const _SLOWING := 14.0
 ## 抬手到咬下来有多久，来得及退开。
 const _WINDUP := 0.34
 
@@ -39,6 +41,8 @@ var _path := PackedVector2Array()
 var _next_path := 0.0
 var _cooldown := 0.0
 var _push := Vector3.ZERO
+## 被震开的速度，见 throw_back。
+var _toss := Vector3.ZERO
 var _wander := Vector3.ZERO
 var _wander_left := 0.0
 var _groan_left := randf_range(2.0, 14.0)
@@ -107,6 +111,10 @@ func tick(delta: float) -> void:
 	var before := position
 	if _push.length_squared() > 0.01:
 		_step(_push * delta)
+	if _toss != Vector3.ZERO:
+		var slower := _toss.move_toward(Vector3.ZERO, delta * _SLOWING)
+		_step((_toss + slower) * 0.5 * delta)
+		_toss = slower
 	if stunned > 0.0:
 		stunned -= delta
 		_land()
@@ -425,6 +433,14 @@ func shove(direction: Vector3, power: float) -> void:
 			_windup = ""
 			_cooldown = maxf(_cooldown, 0.5)
 		_poise = Foes.POISE_NIGHT if _battle.is_night() else Foes.POISE_DAY
+
+
+## 被震开：直直退出去 meters 米，再晕着站一会儿，手上的招式也断了。
+func throw_back(way: Vector3, meters: float, seconds: float) -> void:
+	_land()
+	_toss = Vector3(way.x, 0, way.z).normalized() * sqrt(2.0 * _SLOWING * meters)
+	_model.knock(_toss)
+	daze(seconds)
 
 
 func flash(color: Color) -> void:

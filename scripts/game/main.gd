@@ -103,6 +103,7 @@ var hold: Stronghold:
 	get:
 		return battle.hold
 var mask := MaskView.new()
+var caster := Caster.new(self)
 
 
 func _ready() -> void:
@@ -246,6 +247,7 @@ func _use_state(new_state: GameState) -> void:
 	car.camp.forget_ground()
 	state.scout = world.standing_spots
 	player.surface = world.height
+	player.crowd = battle.slide_past
 	var inside := state.foot == Vector3.INF
 	world.start(state, car.position if inside else state.foot)
 	shop.reset()
@@ -332,6 +334,8 @@ func _process(delta: float) -> void:
 			else:
 				battle.idle(delta)
 	_run_time(delta)
+	if _is_time_running():
+		caster.tick(delta)
 	_look_around(delta)
 	_breathe(delta)
 	_run_factory(delta)
@@ -534,6 +538,10 @@ func _on_action(id: String) -> void:
 		"serum":
 			if _use(state.use_serum(), "血清起效了，感染清除", "现在不用打血清"):
 				player.set_look(state)
+		_ when id.begins_with("skill:"):
+			if caster.use(id.get_slice(":", 1)):
+				# 冷却尽快记进存档，关掉重开也还在。
+				_save_left = minf(_save_left, 1.0)
 		_ when id.begins_with("slot:"):
 			_use_slot(state.quick.key(state, int(id.get_slice(":", 1))))
 		_ when id.begins_with("tool:") or id.begins_with("weapon:"):
@@ -581,6 +589,11 @@ func _use_slot(key: String) -> void:
 				hud.show_toast("先从炮台上下来")
 			else:
 				place_kit(key.trim_prefix("kit:"))
+
+
+## 这个技能现在用不了的原因，能用是空的。
+func skill_problem(id: String) -> String:
+	return caster.problem(id)
 
 
 func _open_bag(tab: BagPanel.Tab) -> void:
@@ -969,6 +982,7 @@ func _announce_hero() -> void:
 		for step in range(_hero_level + 1, level + 1):
 			for id in Gear.learns(step):
 				names.append(Gear.name_of(id))
+			names.append_array(Skills.learns(step))
 		Sounds.play("win", -8.0)
 		hud.show_alert("人物 %d 级" % level)
 		hud.show_toast("学会了：%s" % "、".join(names))
@@ -1609,6 +1623,7 @@ func _on_player_down() -> void:
 	Sounds.play("lose")
 	_switch(func() -> void:
 		player.get_up()
+		caster.stop()
 		var lost := state.is_loaded()
 		if lost:
 			# 包留在倒下的地方，自己回去捡。
