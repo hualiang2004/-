@@ -31,6 +31,7 @@ func run() -> void:
 	_test_raiders()
 	_test_job_signs()
 	_test_mine_raiders()
+	_test_timber_traps()
 	_test_hive()
 	_test_moods()
 	_test_blood()
@@ -670,7 +671,7 @@ func _test_undead() -> void:
 
 ## 掠夺者一出来手里就有家伙，投降时掉在地上，手里空了。
 func _test_raiders() -> void:
-	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield"]:
+	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_logger"]:
 		var model := ActorModel.new(look)
 		tree.root.add_child(model)
 		_check(model._armed and model.hand.get_child_count() == 1, "%s 手里没有家伙" % look)
@@ -785,6 +786,16 @@ func _test_mine_raiders() -> void:
 	_check(lowest < 0.45, "石头拳头砸到离地 %.2f 米" % lowest)
 	boss.free()
 
+
+## 木料堆的机关：捕兽夹平放在地上、一米宽，夹上以后立起来；滚木垛和单根原木的大小、原点照玩法约好的。
+func _test_timber_traps() -> void:
+	var open := Sculpts.mesh("yard_bear_trap").get_aabb()
+	var shut := Sculpts.mesh("yard_bear_trap_b").get_aabb()
+	_check(absf(open.size.x - 1.05) < 0.15 and open.end.y < 0.3 and absf(open.position.y) < 0.03 and shut.end.y > open.end.y + 0.15, "捕兽夹张开 %s，夹上 %s" % [open, shut])
+	var rack := Sculpts.mesh("yard_log_rack").get_aabb()
+	_check(absf(rack.size.x - 5.0) < 0.15 and absf(rack.end.y - 1.8) < 0.1 and absf(rack.size.z - 2.0) < 0.35 and absf(rack.position.y) < 0.03, "滚木垛 %s" % rack)
+	var one := Sculpts.mesh("yard_log_loose").get_aabb()
+	_check(absf(one.size.x - 5.0) < 0.15 and one.get_center().length() < 0.1, "单根原木的原点在圆心：%s" % one)
 
 ## 巢穴的心会跳，血少跳得急，打破就停；睡着的丧尸低着头，蹲着的矮一截。
 func _test_hive() -> void:

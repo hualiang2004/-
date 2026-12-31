@@ -26,6 +26,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"raider_boss": {"models": ["raider_boss"], "whole": true, "arms": "raid_hammer", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"raider_shield": {"models": ["raider_shield"], "whole": true, "arms": "raid_door", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"raider_miner": {"models": ["raider_miner"], "whole": true, "claws": ["pound", "backhand"], "skills": {"pound": "pound", "backhand": "backhand"}, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_logger": {"models": ["raider_logger"], "whole": true, "arms": "raid_saw", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
@@ -50,9 +51,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "raider_logger"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "washer", "scrubber", "wiper", "mire_mother"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "raider_logger", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "washer", "scrubber", "wiper", "mire_mother"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero", "mire_mother"]
 const _DEFAULT := {
