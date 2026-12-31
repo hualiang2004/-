@@ -36,6 +36,10 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"riot": {"models": ["riot"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["chop", "z_swipe"], "grasp": 0.45, "reach": Vector2(0.45, 1.30)},
 	"fat": {"models": ["fat"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_grab", "z_swipe"], "stoop": -0.24, "grasp": 0.0, "tuck": -0.10},
 	"brute": {"models": ["brute"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_swipe", "z_swipe_m"], "stoop": 0.06, "grasp": 0.0, "tuck": -0.12},
+	# 洗车房巢穴里的三种：洗车工、滚刷人、擦车工。
+	"washer": {"models": ["washer"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.16, "grasp": 0.55, "reach": Vector2(1.10, 0.20)},
+	"scrubber": {"models": ["scrubber"], "whole": true, "undead": true, "walk": ["z_plod", "z_charge"], "claws": ["z_swipe", "z_swipe_m"], "stoop": 0.10, "grasp": 0.1, "tuck": -0.16},
+	"wiper": {"models": ["wiper"], "whole": true, "undead": true, "walk": ["z_chase", "z_sprint"], "shift": Vector2(1.4, 2.6), "claws": ["z_swipe", "z_swipe_m"], "tilt": 0.12, "grasp": 0.15, "reach": Vector2(0.55, 0.40)},
 	"wolf": {"models": ["wolf"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
 	"captain": {"models": ["captain"], "walk": ["shamble", "stomp"], "claws": ["bash"], "stoop": 0.10, "tuck": 0.08, "reach": Vector2(0.55, 1.60)},
 	"croaker": {"models": ["croaker"], "walk": ["shamble", "stomp"], "claws": ["slash", "claw"], "stoop": 0.22, "tilt": 0.08, "reach": Vector2(1.90, 1.50)},
@@ -48,7 +52,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 ## 活人，夜里不用多勾那层冷光。
 const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "washer", "scrubber", "wiper", "mire_mother"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero", "mire_mother"]
 const _DEFAULT := {
@@ -213,6 +217,7 @@ static var _own: Dictionary[String, bool] = {}
 static var _skins: Dictionary[String, Skin] = {}
 static var _paints: Dictionary[String, ShaderMaterial] = {}
 static var _edge := Vector3.ZERO
+static var _sunlit := 1.0
 static var _night := 0.0
 ## 换下几块以后的网格，按谁换下了哪几块存着。
 static var _bare: Dictionary[String, ArrayMesh] = {}
@@ -300,8 +305,18 @@ static func show_light(edge: Color, night := 0.0) -> void:
 		_light(title)
 
 
+## 日头和天光照得到几成。人在窗户糊死的黑屋子里时 SkyLight 调低它，不然丧尸在暗处自己发亮；手电照常。每帧叫也不费事。
+static func show_sun(share: float) -> void:
+	if is_equal_approx(share, _sunlit):
+		return
+	_sunlit = share
+	for title in _paints:
+		_light(title)
+
+
 static func _light(title: String) -> void:
-	_paints[title].set_shader_parameter("edge", _edge)
+	_paints[title].set_shader_parameter("edge", _edge * _sunlit)
+	_paints[title].set_shader_parameter("sunlit", _sunlit)
 	_paints[title].set_shader_parameter("moon", 0.0 if title in _ALIVE or title.begins_with("gear_") else _night)
 
 
