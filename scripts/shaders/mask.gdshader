@@ -10,6 +10,8 @@ void fragment() {
 	vec2 at = (UV - 0.5) * 2.0;
 	float edge = length(at * vec2(0.86, 0.94));
 	float cloud = texture(grain, UV * vec2(2.2, 1.2)).r - 0.5;
-	float from = mix(1.25, 0.62, strain) - breath * 0.10 * strain;
-	COLOR = vec4(tone.rgb, smoothstep(from, from + 0.62, edge + cloud * 0.35) * mix(0.55, 0.85, strain) * tone.a);
+	float fine = texture(grain, UV * vec2(9.0, 5.0)).r - 0.5;
+	float from = mix(1.20, 0.50, strain) - breath * 0.12 * strain;
+	float frost = smoothstep(from, from + 0.55, edge + cloud * 0.45 + fine * 0.12) * mix(0.6, 0.95, strain);
+	COLOR = vec4(tone.rgb * (0.94 + fine * 0.2), frost * tone.a);
 }

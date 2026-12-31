@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -227,6 +227,38 @@ func _raid_cage() -> void:
 		main.state.flags["toll_down%d" % i] = true
 	_look_at(cage * Vector3(0.6, 0.05, 4.6), cage.origin)
 	await _game._seconds(1.0)
+
+
+## 站在货轮边的浓雾里：戴着面罩、罐子剩 left 成，或者没戴、已经吸了一阵。
+func _mire(left: float, masked: bool) -> void:
+	await _mire_at(Vector3(-588, 0.05, 236), Vector3(-592, 0, 264))
+	var state: GameState = _game.main.state
+	if masked:
+		state.armor[Miasma.MASK] = 0
+		Gear.wear(state, Miasma.MASK)
+	else:
+		state.infection = 40.0
+	_game.main.player.set_look(state)
+	state.canister = left
+	await _game._seconds(3.0)
+
+
+func _mire_doctor() -> void:
+	await _mire_at(Vector3(-404.2, 0.7, 126.6), Vector3(-404.0, 0, 122.0))
+
+
+func _mire_at(at: Vector3, to: Vector3) -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	main.state.clock.hour = 10.0
+	await _game._park_at(WorldMap.nearest_on_road(at, WorldMap.index_at(at)))
+	main._step_outside()
+	main.flow.state = GameFlow.State.EXPLORING
+	await _game._until_ready()
+	main.battle.clear()
+	_look_at(Vector3(at.x, main.world.height(at) + 0.05, at.z), to)
+	await _game._seconds(1.0)
+	main.battle.clear()
 
 
 func _look_at(from: Vector3, to: Vector3) -> void:

@@ -3,8 +3,8 @@ extends CanvasLayer
 ## 人在毒雾里的感觉：戴着面罩时听得见自己喘气，罐子快空了越喘越急、镜片边上起雾；没戴面罩就咳。不写字，不加条。
 
 const _SHADER := preload("res://scripts/shaders/mask.gdshader")
-const _FOGGED := Color(0.80, 0.86, 0.78)
-const _SICKLY := Color(0.52, 0.60, 0.22)
+const _FOGGED := Color(0.90, 0.95, 0.93)
+const _SICKLY := Color(0.24, 0.30, 0.06)
 
 var _glass := ColorRect.new()
 var _paint := ShaderMaterial.new()
@@ -28,7 +28,7 @@ func _ready() -> void:
 	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_glass.visible = false
 	add_child(_glass)
-	_glass.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 ## thick 是这儿的雾多浓，strain 是罐子空到什么地步，choking 是正往肺里吸。

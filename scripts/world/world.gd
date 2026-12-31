@@ -116,7 +116,7 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(0, 0.95, 0.34), Vector3(0.60, 0.16, 0.60), Shapes.WHITE, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0.95, 0.42), Vector3(0.10, 0.52, 0.04), Shapes.DARK_STEEL], [Vector3(0, 0.95, 0.42), Vector3(0.52, 0.10, 0.04), Shapes.DARK_STEEL],
 		[Vector3(0, 1.72, 0), Vector3(0.30, 0.50, 0.30), Shapes.RUST, Shapes.ROD], [Vector3(0.36, 0.40, 0.36), Vector3(0.10, 0.10, 0.02), Shapes.GOOD_GLOW]]},
-	"herbalist": {"action": "和采药人说话", "look": "baizhi"},
+	"herbalist": {"action": "和采药人说话", "look": "baizhi", "yaw": 180.0},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -1060,6 +1060,8 @@ func _add_landmark(cell: Cell, id: String, done: bool) -> void:
 	var place := Node3D.new()
 	cell.body.add_child(place)
 	place.position = cell.plan.landmarks[id]
+	# 站在木台上的，抬到台面上。
+	place.position.y = maxf(place.position.y, Mire.deck(Vector2(place.position.x, place.position.z), cell.plan.index))
 	place.set_meta("done", done)
 	cell.landmarks[id] = place
 	if ZonePlan.BIG.has(id):

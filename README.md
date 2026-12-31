@@ -90,6 +90,7 @@
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星，炮台哑火时冒烟垂头 |
 | `scripts/core/raiders.gd`、`scripts/game/raider.gd`、`scripts/game/stronghold.gd` | 掠夺者的数值和过路费；一个人怎么打；整座营地怎么配合 |
+| `scripts/core/miasma.gd`、`scripts/game/mask_view.gd` | 毒雾涨多少感染、面罩的罐子和过滤器；在雾里喘气、镜片起雾 |
 | `scripts/core/bosses.gd`、`scripts/game/boss.gd` | 首领的数值和掉落；首领的招式和破绽，**调首领难度改前一个** |
 | `scripts/panels/` | 背包、改造、工坊、地图、成长这些整屏页面，还有触摸 |
 | `scripts/game/driver.gd` | 开车的手感、碰撞和沿路自动巡航 |
@@ -120,7 +121,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- climb` 或 `-- slope` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- climb` 或 `-- slope` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
@@ -130,6 +131,7 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 - `story` 让机器人从家里醒来玩到开着小屋守住第一波尸潮，`late` 从住进小屋玩到换面包车，`end` 从隧道玩到结局（环境变量 `STORY_SEED` 换一局），并打印每一步花的时间和受的伤，调难度时看它。
 - `mates` 看小满和大山怎么上车、睡觉，让大山出门砍几趟树（环境变量 `TRIPS` 是几趟）。
 - `raiders` 看收费站的岗哨、过路费、投降和据点，再正面打一遍（环境变量 `FIGHTS` 是几遍，`RAID=fight` 只打架，`SEED` 换一种开局）。
+- `mire` 走一遍毒雾沼泽：大树挡路、没戴面罩撑多久、戴着去货轮来回罐子剩几成（环境变量 `MIRE=trip` 这样只跑一段，名字见文件里的 `_test_`）。
 - `boss` 让一个会躲的和一个硬拼的机器人各打一遍五个首领，打印打了多久、挨了几下（环境变量 `BOSS` 只打一个）。
 
 ## 素材许可
