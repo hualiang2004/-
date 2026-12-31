@@ -923,8 +923,9 @@ func finish_night(in_car := true) -> Array[String]:
 		infection = maxf(0.0, infection - 15.0)
 		lines.append("在床上歇了一夜，感染 -15")
 	if in_car and not is_zombie and infection > 0.0 and _has("bed"):
-		infection = maxf(0.0, infection - 20.0)
-		lines.append("好好休息，感染 -20")
+		var better := 20.0 + (Crew.NURSED if crew.has("baizhi") else 0.0)
+		infection = maxf(0.0, infection - better)
+		lines.append("%s，感染 -%d" % ["白芷守了你一夜" if crew.has("baizhi") else "好好休息", int(better)])
 	if vigor > 0:
 		lines.append("在“%s”里醒来精神很好：手快 %d%%，生命上限 +%d" % [Catalog.HOME_LEVELS[vigor]["name"], roundi(vigor * VIGOR_SPEED * 100), int(vigor * VIGOR_HEALTH)])
 	if not fence.is_empty():

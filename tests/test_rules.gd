@@ -1448,6 +1448,20 @@ func _test_crew() -> void:
 	_check(back.crew.size() == 2 and back.crew["dashan"]["load"]["wood"] == 12 and Crew.is_resting(back, "dashan") and back.crew["xiaoman"].get("hungry", false), "存得下来 %s" % back.crew)
 	state.clock.day += 1
 	_check(not Crew.is_resting(state, "dashan"), "第二天就好了")
+	Crew.join(state, "baizhi")
+	state.supplies["food"] = 9
+	state.supplies["serum"] = 1
+	build.materials["herb"] = 10
+	for i in 3:
+		Crew.morning(state, lines)
+	_check(state.supplies["serum"] == Crew.SERUM_KEEP and build.materials["herb"] == 10 - 2 * Crew.SERUM_HERBS, "白芷一天一支血清，存够就停")
+	state.supplies["serum"] = 0
+	state.supplies["food"] = 0
+	Crew.morning(state, lines)
+	_check(state.supplies["serum"] == 0, "饿着不做血清")
+	state.infection = 60.0
+	state.finish_night()
+	_check(is_equal_approx(state.infection, 60.0 - 20.0 - Crew.NURSED), "她在车上，睡一觉多退感染：%.0f" % state.infection)
 
 
 func _test_rigs() -> void:

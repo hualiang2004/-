@@ -104,7 +104,7 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(0.05, 0.98, 0.52), Vector3(1.04, 1.84, 0.06), Shapes.STEEL], [Vector3(0.44, 1.00, 0.58), Vector3(0.07, 0.42, 0.07), Shapes.DARK_STEEL],
 		[Vector3(-0.42, 1.55, 0.56), Vector3(0.10, 0.10, 0.10), Shapes.RUST], [Vector3(-0.42, 0.45, 0.56), Vector3(0.10, 0.10, 0.10), Shapes.RUST],
 		[Vector3(0.10, 1.62, 0.56), Vector3(0.34, 0.20, 0.02), Shapes.BLUE_GLOW]]},
-	# 沼泽里的两样，各只有一个：泡水小镇诊所里采药人的药箱、货轮里的船用滤网。拿走后设同名的旗子。规则没接上之前也先不给按钮。
+	# 沼泽里的两样，各只有一个：泡水小镇诊所里采药人的药箱、货轮里的船用滤网。拿走后设同名的旗子。
 	"doctor_box": {"action": "拿起药箱", "parts": [
 		[Vector3(0, 0.36, 0), Vector3(0.62, 0.72, 0.46), Shapes.WOOD, Shapes.BOX],
 		[Vector3(0, 0.90, 0), Vector3(0.56, 0.36, 0.30), Shapes.WHITE, Shapes.BOX], [Vector3(0, 1.12, 0), Vector3(0.24, 0.05, 0.06), Shapes.DARK_WOOD],
@@ -955,7 +955,7 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			# 听过以后不再抢床边的按钮。
-			if id == "radio" and _state.flags.has("radio") or id in ["logger_trunk", "doctor_box"]:
+			if id == "radio" and _state.flags.has("radio") or id in ["logger_trunk"]:
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):
@@ -1041,6 +1041,8 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has(id)
 		"xiaoman":
 			return not _state.crew.has("xiaoman")
+		"herbalist":
+			return not _state.crew.has("baizhi")
 		"can":
 			return not _state.flags.has("can_joined")
 		"logger":

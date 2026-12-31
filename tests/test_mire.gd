@@ -23,6 +23,7 @@ func run() -> void:
 	await _test_choke()
 	await _test_herbalist()
 	await _test_trip()
+	await _test_doctor()
 	await _test_gather()
 	await _test_hidden()
 	await _test_lurkers()
@@ -173,6 +174,46 @@ func _test_trip() -> void:
 	state.build.mounted["roof1"] = "solar"
 	state.build.car_level = 5
 	_check(state.build.craft_problem(Miasma.FILTER) == "", "回来就能做过滤器：%s" % state.build.craft_problem(Miasma.FILTER))
+
+
+## 从诊所拿回药箱，有空床她才上车；白天在桌边捣药，夜里睡床。
+func _test_doctor() -> void:
+	where = "白芷："
+	var state := main.state
+	state.armor[Miasma.MASK] = 0
+	Gear.wear(state, Miasma.MASK)
+	var box := WorldMap.LANDMARKS["doctor_box"]
+	await _land(Vector3(-392, 0, 170))
+	await _seconds(1.0)
+	_least = 1.0
+	var there := await _walk(box, 1.4, 150.0)
+	_check(main.world.nearest_landmark(main.player.position) == "doctor_box", "走得到药箱跟前，停在 %s" % main.player.position)
+	main._use_landmark("doctor_box")
+	await _seconds(0.3)
+	_check(state.flags.has("doctor_box") and main.world.nearest_landmark(main.player.position) != "doctor_box", "药箱拿走了")
+	print("  从路边到药箱 %.0f 秒，罐子剩 %d%%" % [there, _least * 100])
+	await _land(_HERBALIST + Vector3(0, 0, 1.4))
+	state.build.car_level = 5
+	state.build.placed = state.build.placed.filter(func(item: Placement) -> bool: return item.id != "bed")
+	main._use_landmark("herbalist")
+	await _seconds(0.3)
+	await _dialog()
+	_check(not state.crew.has("baizhi"), "没有空床不上车")
+	for id: String in ["bed", "bed", "table"]:
+		var spot := state.build.suggest_anywhere(id)
+		state.build.found[id] = 1
+		state.build.place(id, spot.at, spot.turn, spot.storey)
+	main.car.rebuild(state.build)
+	main._use_landmark("herbalist")
+	await _seconds(0.3)
+	await _dialog()
+	_check(state.crew.has("baizhi") and main.world.nearest_landmark(main.player.position) != "herbalist", "白芷上车，船屋里没人了")
+	await _seconds(0.3)
+	var it := main.mates.one("baizhi")
+	_check(it != null and main.mates._place_for(it)[3] == ActorModel.Pose.GRIND, "白天在桌边捣药")
+	state.clock.hour = 23.0
+	_check(main.mates._place_for(it)[3] == ActorModel.Pose.LIE, "夜里睡床")
+	state.clock.hour = 9.0
 
 
 func _test_gather() -> void:

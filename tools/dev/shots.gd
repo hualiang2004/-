@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_lurk": _mire_lurk,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "mates_doctor": _mates_doctor, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_lurk": _mire_lurk,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -131,7 +131,7 @@ func _crew() -> void:
 	await _game._settle()
 	var main: Node = _game.main
 	main.state.build.grow_to(5)
-	for id: String in ["kitchen", "bed", "bed", "bed", "chair", "sofa", "lamp"]:
+	for id: String in ["kitchen", "bed", "bed", "bed", "bed", "table", "chair", "sofa", "lamp"]:
 		var spot: Placement = main.state.build.suggest_anywhere(id)
 		main.state.build.found[id] = 1
 		main.state.build.place(id, spot.at, spot.turn, spot.storey)
@@ -141,6 +141,22 @@ func _crew() -> void:
 	await _game._park_at(WorldMap.origin(WorldMap.zone_index(5)) + Vector3(0, 0, 30))
 	main.state.clock.hour = 10.0
 	main.battle.clear()
+
+
+## 白芷白天在桌边捣药。
+func _mates_doctor() -> void:
+	await _crew()
+	var main: Node = _game.main
+	main.state.crew.erase("xiaoman")
+	main.state.crew.erase("dashan")
+	main.state.build.placed = main.state.build.placed.filter(func(item: Placement) -> bool: return item.id in ["table", "kitchen", "lamp"])
+	main.car.rebuild(main.state.build)
+	await _game._seconds(6.0)
+	var it: Mates.One = main.mates.one("baizhi")
+	var frame: Transform3D = main.car.frame(it.storey)
+	var toward: Vector3 = frame.basis * Basis(Vector3.UP, it.facing) * Vector3(0.9, 0, -0.35).normalized()
+	main.player.teleport(it.model.global_position + toward * 1.0, rad_to_deg(atan2(toward.x, toward.z)), -12.0)
+	await _game._seconds(0.5)
 
 
 func _mates_out() -> void:

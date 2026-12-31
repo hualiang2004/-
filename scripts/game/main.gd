@@ -1814,6 +1814,8 @@ func _use_landmark(id: String) -> void:
 			_talk_to_herbalist()
 		"ship_filter":
 			_take("ship_filter", "拆下船用滤网。在“改造”里做成空气过滤器，车里就进不来毒雾")
+		"doctor_box":
+			_take("doctor_box", "找到采药人的药箱，给船屋送回去")
 		"xiaoman":
 			_open_cold_store()
 		"logger":
@@ -1822,17 +1824,29 @@ func _use_landmark(id: String) -> void:
 			_move_big(id)
 
 
-## 船屋里的采药人，头一回见面送一个防毒面罩。
+## 船屋里的采药人白芷：头一回见面送一个防毒面罩，再托人找药箱，找回来就跟着上车。
 func _talk_to_herbalist() -> void:
-	if state.armor.has(Miasma.MASK):
-		hud.show_dialog("采药人", "“%s”" % ("罐子不用换。走到没雾的地方歇一会儿，它自己就透干净了。" if state.flags.has("ship_filter") or state.build.has(Miasma.FILTER) \
-			else "往西南走，有条搁浅的货轮，机舱里那张滤网还是好的。装到你车上，雾就进不来。"), [["谢谢", func() -> void: pass]])
+	if not state.armor.has(Miasma.MASK):
+		state.armor[Miasma.MASK] = 0
+		Gear.wear(state, Miasma.MASK)
+		player.set_look(state)
+		Sounds.play("pickup")
+		hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。雾最浓的地方，罐子撑两分半，淡些就久些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
 		return
-	state.armor[Miasma.MASK] = 0
-	Gear.wear(state, Miasma.MASK)
-	player.set_look(state)
-	Sounds.play("pickup")
-	hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。雾最浓的地方，罐子撑两分半，淡些就久些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
+	if not state.flags.has("doctor_box"):
+		hud.show_dialog("白芷", "“我叫白芷，以前在船上当医生。跑出来的时候药箱落在镇上诊所了，雾太浓，我一个人不敢回去。\n马路南边那条淹了的街，左手第一间。你要是顺路……”%s" % (
+			"" if state.flags.has("ship_filter") or state.build.has(Miasma.FILTER) else "\n\n“往西南还有条搁浅的货轮，机舱里那张滤网是好的，装到你车上，雾就进不来。”"), [["我去看看", func() -> void: _save()]])
+		return
+	var needs := Crew.bed_problem(state)
+	if needs != "":
+		hud.show_dialog("白芷", "“……是它。扣子还是我自己缝的。\n你车上还有没有空床？有的话，我跟你走，看病熬药都归我。”\n\n%s。" % needs, [["回头再来", func() -> void: _save()]])
+		return
+	hud.show_dialog("白芷", "“……是它。扣子还是我自己缝的。\n雾里长的东西，用对了都是药。你采，我来熬。”", [["一起走", func() -> void:
+		Crew.join(state, "baizhi")
+		Sounds.play("win", -4.0)
+		hud.show_toast("白芷上车了，每天早上用 %d 份药草做一支血清" % Crew.SERUM_HERBS)
+		world.refresh_landmarks()
+		_save()], ["再等等", func() -> void: pass]])
 
 
 ## 小满躲在加油站的冷库里，外面的打完才敢开门。
