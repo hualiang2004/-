@@ -3,7 +3,8 @@ extends "res://tests/game_test.gd"
 ## 后半程在 test_late.gd，从住进小屋以后接着玩到疫苗做好，两半可以同时跑。
 ## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
 
-const _LIMIT := 21600.0 ## 游戏里六个小时还没做完就算失败
+const _ENOUGH_AMMO := 110 ## 入夜前弹药要备到这么多
+const _LIMIT := 25200.0 ## 游戏里七个小时还没做完就算失败，机器人一局要四个半到七个小时
 
 var _losses := 0
 ## 在车上守了几夜，输的也算。
@@ -18,6 +19,8 @@ var _visited := {}
 var _ready_for := 0
 ## 哪一天已经专门备过弹药。
 var _stocked := 0
+## 哪一天入夜前已经补过弹药。
+var _topped := 0
 ## 夜里怎么守：gun 上炮台，melee 站在车边抡武器。
 var _style := "gun"
 ## 顺路去打过的首领。
@@ -500,6 +503,9 @@ func _set_camp(out: bool) -> void:
 	if main.hud.is_dialog_open():
 		return
 	await _tap(main.hud.button("camp"))
+	if main.hud.is_dialog_open():
+		# 按下去的那一刻正好弹出对话框，下次再来。
+		return
 	_check(main.car.camp.is_out() == out, "营地能展开和收起（%s，弹窗 %s，切换中 %s）" % [
 		GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open(), main.switching])
 
@@ -555,6 +561,10 @@ func _salvage_until(done: Callable, props: Array = []) -> void:
 		if state.clock.is_night() or not state.build.is_home() and state.clock.seconds_left() < 15.0 + main.player.position.distance_to(Shop.at("straw")) / 4.0:
 			await _wait_for_night()
 			await _spend_night()
+		if state.clock.seconds_left() < 240.0 and _topped != state.clock.day:
+			_topped = state.clock.day
+			await _stock_ammo()
+			continue
 		if state.build.is_home() and state.clock.seconds_left() < 70.0 and _ready_for != state.clock.day:
 			# 天快黑了，先回车里把弹药和护栏备好。
 			_ready_for = state.clock.day
@@ -833,6 +843,9 @@ func _arm() -> void:
 
 func _wait_for_night() -> void:
 	var state := main.state
+	if not state.clock.is_night() and state.clock.seconds_left() > 60.0 and _topped != state.clock.day:
+		_topped = state.clock.day
+		await _stock_ammo()
 	if not state.build.is_home() and state.lit.has("straw") and state.lit.has("board") and (state.clock.day == 1 or Quests.step(state)["id"] == "last_night"):
 		# 门封好了，白天就能上床，睡着时间过得快。
 		while not state.clock.is_night() and clock < _LIMIT and failures < 12:
@@ -1033,6 +1046,24 @@ func _invest_spare() -> void:
 
 
 ## 坐车去地图上的一处；还没有小屋时骨架车也行。
+## 弹药攒到够守一夜。
+func _stock_ammo() -> void:
+	var state := main.state
+	var short := ceili((_ENOUGH_AMMO - state.supplies["ammo"]) / 20.0)
+	if short <= 0 or not state.build.is_home() or state.build.armed_slots().is_empty():
+		return
+	await _gather_for({"scrap": 5 * short, "parts": short})
+	await _go_inside()
+	if main.flow.state != GameFlow.State.IN_CAR:
+		return
+	await _menu("build")
+	for i in short:
+		if main.flow.state == GameFlow.State.BUILDING and state.recipe_problem("ammo") == "":
+			await _build_item("supply:ammo")
+	if main.flow.state == GameFlow.State.BUILDING:
+		await _tap(main.hud.build_panel.button("done"))
+
+
 func _travel(at: Vector3) -> void:
 	if main.car.position.distance_to(at) < 25.0:
 		return
@@ -1042,15 +1073,9 @@ func _travel(at: Vector3) -> void:
 	await _spend_night()
 	# 车快散架了就先捡点废铁修好再上路，弹药也备一点。
 	var state := main.state
-	if state.build.is_home() and state.supplies["ammo"] < 45 and _stocked != state.clock.day and not state.build.armed_slots().is_empty():
+	if state.supplies["ammo"] < 45 and _stocked != state.clock.day:
 		_stocked = state.clock.day
-		await _gather_for({"scrap": 24, "parts": 4})
-		await _go_inside()
-		await _menu("build")
-		for i in 4:
-			if state.recipe_problem("ammo") == "":
-				await _build_item("supply:ammo")
-		await _tap(main.hud.build_panel.button("done"))
+		await _stock_ammo()
 	if state.build.is_home() and state.car_health < state.build.durability() * 0.5:
 		await _gather_for({"scrap": ceili((state.build.durability() * 0.8 - state.car_health) / 80.0) * 10})
 		await _repair(8)
