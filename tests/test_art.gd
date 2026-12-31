@@ -670,7 +670,7 @@ func _test_undead() -> void:
 
 ## 掠夺者一出来手里就有家伙，投降时掉在地上，手里空了。
 func _test_raiders() -> void:
-	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield"]:
+	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_logger"]:
 		var model := ActorModel.new(look)
 		tree.root.add_child(model)
 		_check(model._armed and model.hand.get_child_count() == 1, "%s 手里没有家伙" % look)

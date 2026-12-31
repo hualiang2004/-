@@ -137,7 +137,7 @@ class Man:
             for i,f in enumerate(['index','middle','ring','pinky']):
                 for k,a in((1,38+4*i),(2,52),(3,30)): turn(f'{f}_0{k}_{e}',0,a*q*c,0)
             turn(f'thumb_01_{e}',0,14*q*c,-14*q*c); turn(f'thumb_02_{e}',0,10*q*c,-26*q*c)
-        bpy.context.view_layer.update(); jo=lambda b:G(rig.matrix_world@rig.pose.bones[b].head)
+        bpy.context.view_layer.update(); jo=lambda b:G(rig.matrix_world@rig.pose.bones[b].head+s.lift.get(b,Vector()))
         BN=[['hips','','pelvis'],['spine','waist','spine_02'],['chest','spine','spine_03'],['head','neck','Head']]; SD=(('_L','l'),('_R','r')); FIN=(('thumb','thumb'),('index','index'),('grip','middle'))
         for d,e in SD: BN+=[['arm'+d,'clav'+d,'upperarm_'+e],['fore'+d,'arm'+d,'lowerarm_'+e],['hand'+d,'fore'+d,'hand_'+e],['leg'+d,'hips','thigh_'+e],['shin'+d,'leg'+d,'calf_'+e],['foot'+d,'shin'+d,'foot_'+e]]
         BN+=[['waist','hips','spine_01'],['neck','chest','neck_01']]+[['clav'+d,'chest','clavicle_'+e] for d,e in SD]
@@ -189,7 +189,7 @@ class Man:
         ix=D(~hit,return_distances=False,return_indices=True); img=img[ix[0],ix[1]]
         os.makedirs(WORK+'/crew',exist_ok=True); Image.fromarray((np.clip(img,0,1)*255).round().astype('u1')).save(f'{WORK}/crew/{name}.png'); json.dump(dict(p=P,n=N,t=[[1,0,0,1]]*len(P),uv=U,b=B,w=W_,i=I,parts=lumps,bones=bones),open(f'{WORK}/crew/{name}.json','w'))
         print(name,'面',len(I)//3,'高',round(max(p[1] for p in P),3),{m:c[6][2:] for m,c in cell.items()})
-    curl=.35; wrap=(); big=1.
+    curl=.35; wrap=(); big=1.; lift={} # lift：哪根骨头的关节挪多远
 mix=lambda c,h,m:c*(1-m[...,None])+(rgb(h) if isinstance(h,str) else h)*m[...,None]
 lum=lambda c:c@np.array([.3,.59,.11])
 def rot(s,c,P,n,M,J,skin='8fa588',shade='4c5a4c',blood=.5,seed=1,eyes='f2e27a',eyebig=1.):
