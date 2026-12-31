@@ -355,6 +355,10 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 		"comfort": 1, "cost": {"wood": 4, "cloth": 3}},
 	"photos": {"name": "照片墙", "decor": true, "on": "wall", "note": "一路上认识的人",
 		"comfort": 1, "cost": {"wood": 3, "glass": 2}},
+	# 据点的人送的纪念品：只能办完事得到，不藏在物件里，也不能造。
+	"boy_drawing": {"name": "少年的画", "decor": true, "on": "wall", "note": "收费站的少年画的", "comfort": 2, "found": true, "gift": true},
+	"boss_keys": {"name": "头目的车钥匙", "decor": true, "on": "wall", "note": "每一把都是一辆车", "comfort": 2, "found": true, "gift": true},
+	"lin_cushion": {"name": "林婶的坐垫", "decor": true, "on": "small", "note": "旧衣服拼的，坐着软和", "comfort": 2, "found": true, "gift": true},
 	"clock": {"name": "挂钟", "decor": true, "on": "wall", "note": "还走得准",
 		"comfort": 1, "cost": {"wood": 3, "parts": 1}},
 	"mirror": {"name": "镜子", "decor": true, "on": "wall", "note": "车厢看着更大",

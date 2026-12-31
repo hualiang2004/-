@@ -84,6 +84,9 @@ facility:cat_bed
 facility:poster
 facility:painting
 facility:photos
+facility:boy_drawing
+facility:boss_keys
+facility:lin_cushion
 facility:clock
 facility:mirror
 facility:shelf
