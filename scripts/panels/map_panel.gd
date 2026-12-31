@@ -176,7 +176,7 @@ func open(state: GameState, here: Vector3, heading: float, in_car: bool) -> void
 	show_nav("map")
 	show_life(state)
 	show_marks(state)
-	_quest.text = "现在的目标\n" + Quests.step(state)["text"]
+	_quest.text = "现在的目标\n" + "\n".join([Quests.step(state)["text"], state.jobs.line()].filter(func(line: String) -> bool: return line != ""))
 	_zoom = _USUAL
 	_zoom_goal = _USUAL
 	_look_at(here if state.pin == Vector3.INF else state.pin, true)
@@ -209,6 +209,13 @@ func choose(at: Vector3) -> void:
 			text += "\n" + ("这一带的大家伙已经倒下了" if Bosses.is_down(_state, id) else "这一带有个难对付的大家伙" + ("，疫苗用得上它的" + Bosses.title("blood:" + id) if Bosses.ALL.has(id) else ""))
 	if target != null and _flat(target, at) < 60.0:
 		text += "\n任务目标在这附近"
+	for camp in _camps():
+		if _flat(JobSites.gate(camp), at) < 60.0:
+			_title_line.text = Raiders.CAMPS[camp]["name"]
+			text += "\n住着自己人" + ("，有人想找你帮忙" if _state.jobs.offer(_state, camp) != "" else "")
+	var errand: Variant = _state.jobs.target()
+	if errand != null and _flat(errand, at) < 60.0:
+		text += "\n接下的活要来这里"
 	_words.text = text
 	var same := _state.pin != Vector3.INF and _flat(at, _state.pin) < 1.0
 	_go.visible = _in_car
@@ -240,6 +247,15 @@ static func _finds(index: int) -> String:
 
 func _bosses() -> Array[String]:
 	return Bosses.known(_state)
+
+
+## 清掉以后住上了自己人的营地。没住上人的不标。
+func _camps() -> Array[String]:
+	var result: Array[String] = []
+	for camp: String in ["toll", "stilts"]:
+		if _state.flags.has(camp + "_home"):
+			result.append(camp)
+	return result
 
 
 func _press_pin() -> void:
@@ -373,6 +389,16 @@ func _draw_map() -> void:
 		_mark("home" if index == WorldMap.home_index() else "camp", _spot_of(index), _GLOW)
 	for id in _bosses():
 		_mark("confirm" if Bosses.is_down(_state, id) else "boss", Bosses.place(id), UiTheme.DIM if Bosses.is_down(_state, id) else Color("ffe14a"))
+	var errand: Variant = _state.jobs.target()
+	for camp in _camps():
+		var gate := JobSites.gate(camp)
+		UiTheme.draw_text(_canvas, to_map(gate) + Vector2(-200, 62), Raiders.CAMPS[camp]["name"], 30, _SAND, HORIZONTAL_ALIGNMENT_CENTER, 400, 9)
+		# 活就在这座营地时只画活，两个图标不叠在一起。
+		if errand != null and _flat(errand, gate) < 1.0:
+			continue
+		_mark(camp, gate, _GLOW)
+		if _state.jobs.offer(_state, camp) != "":
+			_draw_dot(to_map(gate) + Vector2(26, -24))
 	if _car != Vector3.INF:
 		_mark("car", _car, UiTheme.LIT)
 	if not _state.dropped.is_empty():
@@ -380,6 +406,8 @@ func _draw_map() -> void:
 	var target: Variant = Quests.target(_state)
 	if target != null:
 		_mark("place", target, UiTheme.ACCENT)
+	if errand != null:
+		_mark("job", errand, UiTheme.LIT)
 	if _state.pin != Vector3.INF:
 		_mark("place", _state.pin, UiTheme.GOOD)
 	_draw_arrow(to_map(_here), -_heading)
@@ -393,6 +421,12 @@ func _mark(glyph: String, at: Vector3, ink: Color) -> void:
 	_draw_glow(middle, 52.0, ink)
 	UiGlyph.paint(_canvas, glyph, Rect2(middle - Vector2.ONE * 25.0, Vector2.ONE * 50.0), Color(0.01, 0.03, 0.07, 0.85))
 	UiGlyph.paint(_canvas, glyph, Rect2(middle - Vector2.ONE * 21.0, Vector2.ONE * 42.0), ink.lightened(0.35))
+
+
+## 图标右上角的黄色小菱形，和菜单上“有新东西”的一样：这座营地有活等着人接。
+func _draw_dot(middle: Vector2) -> void:
+	for pair: Array in [[16.0, UiTheme.INK], [11.0, UiTheme.ACCENT]]:
+		_canvas.draw_colored_polygon(TouchButton.diamond(middle, pair[0]), pair[1])
 
 
 func _draw_glow(middle: Vector2, radius: float, ink: Color) -> void:

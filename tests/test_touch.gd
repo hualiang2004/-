@@ -251,6 +251,7 @@ func _test_map() -> void:
 	_check(panel.places().size() >= 1 and panel.places().all(func(index: int) -> bool: return state.seen.has(index)), "图上只写去过的地方：%d 处" % panel.places().size())
 	await _tap_at(panel.screen_point(MapPanel._spot_of(panel.places()[0])))
 	_check(WorldMap.index_at(panel._chosen) == panel.places()[0] and panel.title() == WorldMap.title(panel.places()[0]), "点一下图标就选中那里")
+	_try_camps(panel, state)
 	var goal := WorldMap.origin(WorldMap.zone_index(0)) + Vector3(0, 0, -20)
 	var before := panel.screen_point(goal)
 	await _swipe(before + Vector2(0, 200), before + Vector2(150, 200))
@@ -277,6 +278,24 @@ func _test_map() -> void:
 	_check(state.pin == Vector3.INF, "走到了标记就消掉")
 	main.player.teleport(Shop.at("bay") + Vector3(-4.0, 0.05, 0), -90.0, 0.0)
 	await _seconds(1.5)
+
+
+## 清掉的营地住上人才标在图上，有活时写着，接了活写要去哪。
+func _try_camps(panel: MapPanel, state: GameState) -> void:
+	var gate := JobSites.gate("toll")
+	panel.choose(gate)
+	_check(panel._camps().is_empty() and panel.title() != "收费站", "收费站没清掉，图上不提")
+	state.flags["toll_home"] = true
+	state.jobs._ready_day["toll"] = state.clock.day
+	panel.choose(gate)
+	_check(panel._camps() == ["toll"] and panel.title() == "收费站" and panel._words.text.contains("找你帮忙"), "有活：" + panel._words.text)
+	state.jobs.take(state, "raid")
+	panel.choose(gate)
+	_check(not panel._words.text.contains("找你帮忙") and panel._words.text.contains("接下的活"), "接了活：" + panel._words.text)
+	state.jobs = Jobs.new()
+	state.flags.erase("toll_home")
+	state.flags.erase(Jobs.flag("raid"))
+	panel.choose(Vector3.INF)
 
 
 ## 在车棚里把七样部件一样样装上去。
