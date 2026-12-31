@@ -139,12 +139,14 @@ func _machine_tiles() -> Array[TileGrid.Tile]:
 	var tiles: Array[TileGrid.Tile] = []
 	for id in Factory.MACHINES:
 		var built := _state.factory.owns(id)
-		var tile := _tile("facility:" + id, Catalog.FACILITIES[id]["name"], "%d 级" % _state.factory.levels[id] if built else "")
+		var tile := _tile("facility:" + id, Factory.info(id)["name"], "%d 级" % _state.factory.levels[id] if built else "")
 		tile.bright = built
+		if Factory.is_rig(id):
+			tile.icon = "track:" + id
 		if built:
 			tile.tag = "停着" if _state.factory.paused.has(id) else ("可升" if _state.factory.upgrade_problem(id) == "" else "")
 		else:
-			tile.tag = "可摆" if _state.build.found.has(id) else ("可造" if _state.build.craft_problem(id) == "" else "")
+			tile.tag = "可摆" if _state.factory.kit(id) != "" else ("可造" if _state.factory.craft_problem(id) == "" else "")
 		tiles.append(tile)
 	return tiles
 
@@ -192,6 +194,8 @@ func _show_detail() -> void:
 	match _kind_of(_chosen):
 		"machine":
 			offers = _show_machine(id)
+			if Factory.is_rig(id):
+				picture = "track:" + id
 		"order":
 			picture = ""
 			var order := _state.factory.orders[int(id)]
@@ -213,16 +217,15 @@ func _show_detail() -> void:
 
 func _show_machine(id: String) -> Array:
 	var factory := _state.factory
-	var build := _state.build
-	var title: String = Catalog.FACILITIES[id]["name"]
+	var title: String = Factory.info(id)["name"]
 	if not factory.owns(id):
-		var found := build.found.has(id)
-		var problem := "" if found else build.craft_problem(id)
+		var found := factory.kit(id) != ""
+		var problem := "" if found else factory.craft_problem(id)
 		_card.show_head("在背包里" if found else "还没造", title, recipe_text(id))
 		if found:
 			_card.show_text("造好了，还没摆出来。", _HINT)
 		else:
-			_card.show_needs("造一台要用", needs_of(_state, Catalog.FACILITIES[id]))
+			_card.show_needs("造一台要用", needs_of(_state, Factory.info(id)))
 			# 缺料在格子里已经标红，不用再说一遍。
 			if not problem.begins_with("还缺"):
 				_card.show_text(problem, _HINT)
@@ -236,7 +239,7 @@ func _show_machine(id: String) -> Array:
 	if id == "grinder":
 		rows.append(["比手拆多得", "%d%%" % roundi((Factory.YIELD_BASE + Factory.YIELD_STEP * (level - 1) - 1.0) * 100.0), "" if top else "+%d" % roundi(Factory.YIELD_STEP * 100.0)])
 	else:
-		rows.append(["做一份", "%.1f 秒" % (Factory.MACHINES[id]["seconds"] / factory.speed(id))])
+		rows.append(["采一件" if Factory.is_rig(id) else "做一份", "%.1f 秒" % (Factory.MACHINES[id]["seconds"] / factory.speed(id))])
 	_card.show_rows(rows)
 	var stalled := factory.stall(id, _state) if paused or not factory.jobs.has(id) else ""
 	if stalled != "":
@@ -291,7 +294,7 @@ func _show_junk(prop: String) -> Array:
 static func recipe_text(id: String) -> String:
 	var info := Factory.MACHINES[id]
 	if not info.has("takes"):
-		return Catalog.FACILITIES[id]["note"]
+		return Factory.info(id)["note"]
 	return "%s 做成 %s" % [Factory.describe(info["takes"]), Factory.describe(info["gives"])]
 
 

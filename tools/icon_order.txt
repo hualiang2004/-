@@ -27,6 +27,8 @@ track:lift
 track:posts
 track:beacon
 track:campfire
+track:sawmill
+track:drill
 mount:turret
 mount:scatter
 mount:flamer
@@ -277,6 +279,8 @@ junk:barrel
 junk:pallet
 junk:gun_crate
 junk:potatoes
+junk:camp_gate
+junk:blast_drum
 junk:fence
 junk:scarecrow
 junk:farm_tools

@@ -381,7 +381,10 @@ func next_level(track: String) -> Dictionary:
 
 func upgrade_problem(track: String) -> String:
 	var next := next_level(track)
-	return "已满级" if next.is_empty() else _build_problem(next, "track:" + track)
+	if next.is_empty():
+		return "已满级"
+	var problem := _build_problem(next, "track:" + track)
+	return _power_problem(next) if problem == "" and next.get("power", 0) < 0 else problem
 
 
 func upgrade(track: String) -> bool:
@@ -1083,9 +1086,9 @@ func _build_problem(info: Dictionary, project := "") -> String:
 		return _needs_car(info["car"])
 	if info.has("flag") and not flags.has(info["flag"]):
 		return "还缺%s：%s" % [Catalog.FINDS[info["flag"]]["name"], Catalog.FINDS[info["flag"]]["where"]]
-	var needed: String = info.get("tech", "")
-	if needed != "" and not lit.has(needed):
-		return "先在“成长”里点亮“%s”" % Tech.title(needed)
+	for key: String in ["tech", "also"]:
+		if info.has(key) and not lit.has(info[key]):
+			return "先在“成长”里点亮“%s”" % Tech.title(info[key])
 	if info.get("project", false):
 		var left := project_left(project, info)
 		return "" if left.is_empty() else "还差" + Catalog.describe(left)

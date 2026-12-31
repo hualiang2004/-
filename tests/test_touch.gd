@@ -587,7 +587,7 @@ func _test_arrange_camp() -> void:
 	await _tap(panel.button("confirm"))
 	_check(build.camp.has("fence") and mode._siting == "", "围好了")
 	# 每一样都照推荐的位置放一遍，互相不打架。
-	for track: String in ["posts", "lift", "beacon", "spikes"]:
+	for track: String in ["posts", "lift", "beacon", "spikes", "sawmill", "drill"]:
 		for i in 3:
 			state.gift()
 		_check(await _build_item("track:" + track) and build.camp.has(CampPlan.pieces(track, 1)[0]), "推荐的位置放得下" + Catalog.TRACKS[track]["name"])
@@ -610,7 +610,7 @@ func _site_on_screen(at: Vector3) -> Vector2:
 
 func _clear_camp() -> void:
 	var build := main.state.build
-	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
+	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes", "sawmill", "drill"]:
 		for id in CampPlan.pieces(track, build.levels[track]):
 			build.take_camp(id)
 		build.levels[track] = 0
@@ -945,13 +945,35 @@ func _test_gunner() -> void:
 	main.battle.clear()
 
 
+## 锯木架自己放倒一棵真的树：锯片转、树没了、木头进料堆。
+func _test_sawmill() -> void:
+	var state := main.state
+	var trees := main.world.standing_spots().filter(func(spot: ZonePlan.Spot) -> bool: return spot.prop in ["tree", "pine"] and not spot.fixed)
+	trees.sort_custom(func(a: ZonePlan.Spot, b: ZonePlan.Spot) -> bool: return a.position.distance_to(main.car.position) < b.position.distance_to(main.car.position))
+	var pose := state.car_pose
+	state.car_pose.origin = trees[0].position + Vector3(9, 0, 0)
+	state.build.materials["wood"] = 0
+	state.factory.levels["sawmill"] = 8
+	state.factory._resting.clear()
+	var blade: Node3D = main.car.camp.rig("sawmill").get_node("Moving")
+	var before := blade.basis
+	for i in 20:
+		await _seconds(0.5)
+		if state.build.materials["wood"] > 0:
+			break
+	_check(state.build.materials["wood"] >= 6 and state.taken.has(trees[0].id) and not main.world.has_spot(trees[0].id), "锯木架放倒一棵树：木头 %d，%s" % [state.build.materials["wood"], state.factory.stall("sawmill", state)])
+	_check(not blade.basis.is_equal_approx(before), "锯片在转")
+	state.factory.levels["sawmill"] = 1
+	state.car_pose = pose
+
+
 ## 一键展开营地：护栏挡得住丧尸，啃得开口子，高台上咬不着，开车自动收。
 func _test_camp() -> void:
 	var state := main.state
 	var camp := main.car.camp
 	_check(main.hud.button("camp") == null, "没造营地时没有按钮")
 	await _menu("build")
-	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes"]:
+	for track: String in ["fence", "lift", "posts", "campfire", "beacon", "spikes", "sawmill", "drill"]:
 		for i in 2:
 			state.gift()
 		_check(await _build_item("track:" + track), "能造" + Catalog.TRACKS[track]["name"])
@@ -1026,6 +1048,7 @@ func _test_camp() -> void:
 	_check(not camp.is_out() and main.world.grid.is_free(main.car.to_global(Vector3(0, 0, camp.area().position.y))), "一键收起，路又通了")
 	await _tap(main.hud.button("camp"))
 	_check(camp.is_out(), "又展开")
+	await _test_sawmill()
 	main.player.teleport(main.car.exit_spots()[0], 0.0, 0.0)
 	await _seconds(0.2)
 	await _tap(main.hud.button("drive"))
