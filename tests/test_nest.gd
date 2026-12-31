@@ -322,6 +322,15 @@ func _raid_nest(way: String) -> String:
 	var downed := 0
 	var awake_at_fight := -1
 	if sneaking:
+		await _clear_front()
+		# 进门随手把门关上，外头晃荡的跟不进来。
+		await _step_to(_here(0.0, 1.5), true)
+		await _step_to(_here(1.1, -1.0), true)
+		_push_stick(Vector3.ZERO)
+		await _seconds(0.2)
+		if main._hold_text() == "关门":
+			main._use_hold()
+			await _seconds(0.8)
 		if way == "sneak":
 			downed = await _pick_off()
 		else:
@@ -330,8 +339,15 @@ func _raid_nest(way: String) -> String:
 				main._use_hold()
 				await _seconds(NestRules.POUR_SECONDS + 0.1)
 				var stops := Nests.points("wash", "path")
-				for i in range(stops.size() - 1, -1, -1):
+				for i in range(stops.size() - 1, 0, -1):
 					await _step_to(stops[i].origin, true)
+				await _step_to(_here(1.1, -1.0), true)
+				_push_stick(Vector3.ZERO)
+				await _seconds(0.2)
+				if main._hold_text() == "开门":
+					main._use_hold()
+					await _seconds(0.8)
+				await _step_to(_here(0.0, 1.2), true)
 				await _step_to(_here(1.3, 1.0), true)
 				_push_stick(Vector3.ZERO)
 				await _seconds(0.2)
@@ -355,6 +371,20 @@ func _raid_nest(way: String) -> String:
 			return "输，%.0f 秒，悄悄放倒 %d 只，巢穴剩 %.0f" % [clock - start, downed, lair._health]
 		await _battle_step()
 	return "没打完，巢穴剩 %.0f" % lair._health
+
+
+## 门口晃荡的先收拾了，屋里听不见。
+func _clear_front() -> void:
+	var from := clock
+	while clock - from < 60.0 and main.state.health > 0.0:
+		await _frame()
+		var foe := _closest_awake(12.0)
+		if foe == null or not foe.hunting:
+			if foe == null or _flat(foe.position) > 9.0:
+				break
+		_fight_slow(foe)
+	_hold_attack(false)
+	_push_stick(Vector3.ZERO)
 
 
 ## 点着火以后在门外撑一会儿，来一只打一只。

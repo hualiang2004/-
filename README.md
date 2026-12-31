@@ -130,7 +130,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- quarry`、`-- ambush`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope`、`-- grade`、`-- yard`、`-- timber` 或 `-- wash` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- quarry`、`-- ambush`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope`、`-- grade`、`-- yard`、`-- timber`、`-- wash` 或 `-- nest` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
@@ -138,6 +138,7 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 - `touch` 用模拟手指把每个界面点一遍。
 - `tow` 测车厢：拐弯、倒车、自动行驶、卸下再挂、住进去、过夜。
 - `story` 让机器人从家里醒来玩到开着小屋守住第一波尸潮，`late` 从住进小屋玩到换面包车，`end` 从隧道玩到结局（环境变量 `STORY_SEED` 换一局），并打印每一步花的时间和受的伤，调难度时看它。
+- `nest` 试洗车房的巢穴：慢慢走不醒、跑和手电和枪声会醒、大门、吐丧尸、倒油点火、打掉以后（环境变量 `NEST` 是 rules、front、sneak 或 oil，`FIGHTS` 是几遍，`REACT` 是反应慢几秒）。
 - `mates` 看小满和大山怎么上车、睡觉，让大山出门砍几趟树（环境变量 `TRIPS` 是几趟）。
 - `jobs` 看据点派的活：规则、每一步存档、找少年、送病人、守大门（环境变量 `JOB=boy`、`patient` 或 `raid` 只跑一件，`FIGHTS` 是每件几遍）。
 - `quarry` 看占矿的营地：钻机声盖不盖得住、柴油机骗人、矿石斗、盾牌手，斜梯、坡道和正面各走一遍（环境变量 `QUARRY=rules`、`sneak`、`drive` 或 `fight` 只跑一样，`FIGHTS` 是几遍，`REACT` 是机器人反应慢几秒）。
