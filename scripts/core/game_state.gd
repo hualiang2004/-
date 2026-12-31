@@ -72,6 +72,8 @@ var build := CarBuild.new()
 var factory := Factory.new(build)
 var hero := Hero.new()
 var skills := Skills.new()
+## 据点派的活。
+var jobs := Jobs.new()
 var clock := DayClock.new()
 ## 背在身上的垃圾，物件编号。
 var bag: Array[String] = []
@@ -1115,7 +1117,7 @@ func to_dict() -> Dictionary:
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
-		"salvaged": salvaged, "hero": hero.to_dict(), "skills": skills.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
+		"salvaged": salvaged, "hero": hero.to_dict(), "skills": skills.to_dict(), "jobs": jobs.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence, "crew": crew, "hot_meal": hot_meal,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "relief": [relief.x, relief.z] if relief != Vector3.INF else [], "door": door, "vigor": vigor, "threat": threat,
@@ -1182,6 +1184,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
 	state.hero.load_dict(data.get("hero"))
 	state.skills.load_dict(data.get("skills"))
+	state.jobs.load_dict(data.get("jobs"))
 	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
 	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
 	state.waves_done = maxi(0, int(data.get("waves", 0)))

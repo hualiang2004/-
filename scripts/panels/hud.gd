@@ -15,6 +15,8 @@ const _TOAST_SECONDS := 3.6
 ## 感染到这么多就提醒打血清。
 const _SICK := 70.0
 const _TOAST_Y := 268.0
+## 左边“捡到什么”那几行平时多高，上面的任务长了会往下让。
+const _FEED_Y := 420.0
 const _ALERT_Y := 158.0
 ## 自动巡航时点了加速、刹车，车速是平常的几倍。
 const _FAST := 1.6
@@ -206,6 +208,9 @@ func _process(delta: float) -> void:
 	var low := 112.0 if boss_feel.bar.visible else 0.0
 	_alert.position.y = _ALERT_Y + low
 	_toast.position.y = _TOAST_Y + low
+	for hud: HudBase in [ui.cruise, ui.explore, ui.build]:
+		if hud.is_visible_in_tree():
+			_feed.position.y = lerpf(_feed.position.y, maxf(_FEED_Y, hud.top.left_bottom() + 10.0), 1.0 - exp(-14.0 * delta))
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
@@ -617,7 +622,7 @@ func is_dialog_open() -> bool:
 ## 左边的产出、中间的提示。
 func _build_notes() -> void:
 	_safe.add_child(_feed)
-	_feed.position = Vector2(0, 420)
+	_feed.position = Vector2(0, _FEED_Y)
 	_feed.size = Vector2(340, 360)
 	_toast = _add_center_text(_TOAST_Y, 34)
 	_alert = _add_center_text(_ALERT_Y, 58)

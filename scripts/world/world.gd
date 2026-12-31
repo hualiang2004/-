@@ -143,6 +143,8 @@ class Cell:
 	var worn_blockers: Array[Array] = []
 	## 敲完的矿剩下的一地碎块。
 	var chippings: Dictionary[int, MeshInstance3D] = {}
+	## 那一套摆设里没有的东西，天亮也不长回来。
+	var hidden: Dictionary[int, bool] = {}
 
 
 ## 别的线程算出来的一格，摆完就丢掉。
@@ -883,7 +885,7 @@ func soft_spots_under(pose: Transform3D, box: AABB) -> Array[int]:
 func refresh_spots(busy: Array[Rect2]) -> void:
 	for cell: Cell in _cells.values():
 		for spot in cell.plan.spots:
-			if not cell.models.has(spot.id) and not _state.taken.has(spot.id):
+			if not cell.models.has(spot.id) and not _state.taken.has(spot.id) and not cell.hidden.has(spot.id):
 				if busy.any(func(area: Rect2) -> bool: return area.intersects(spot.area())):
 					_state.take_spot(spot)
 				else:
@@ -1009,9 +1011,12 @@ func _dress_up(cell: Cell, which: int) -> void:
 	for wall in dress.walls:
 		cell.worn_blockers[which].append(Shapes.add_blocker(cell.body, wall.box.get_center(), wall.box.size))
 	_block_dress(cell, dress, 1)
-	if now == 1:
-		for id in outfit.only_before:
+	for id in outfit.only_before + outfit.only_after:
+		if (now == 1) == (id in outfit.only_before):
+			cell.hidden[id] = true
 			_clear_spot(cell, cell.plan.spot(id))
+		elif cell.hidden.erase(id) and not _state.taken.has(id):
+			_add_spot(cell, cell.plan.spot(id), true)
 
 
 func _block_dress(cell: Cell, dress: ZonePlan.Dress, change: int) -> void:

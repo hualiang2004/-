@@ -19,6 +19,10 @@ const CREWS: Dictionary[String, Array] = {
 	# 前七个在外面，后五个在大屋里睡觉。
 	"stilts": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "guard", 3], ["raider_bow", "bow", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0],
 		["raider_blade", "asleep", 0], ["raider_blade", "asleep", 1], ["raider_blade", "asleep", 2], ["raider_bow", "asleep", 3], ["raider_bow", "asleep", 4]],
+	# 下面两拨是据点派的活里的，见 Jobs。来抢的人后面多写一个 "chief" 的是领头的。
+	"block": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_bow", "bow", 0]],
+	"raid": [["raider_blade", "first", 0], ["raider_blade", "first", 1], ["raider_bow", "first", 2],
+		["raider_blade", "second", 0], ["raider_blade", "second", 1], ["raider_bow", "second", 2], ["raider_blade", "second", 3, "chief"]],
 }
 ## 各座营地不一样的：叫什么、血和伤害是收费站的几倍、同时冲几个、跑出多远算跑掉、据点能护住多远的车、站位和零碎离头目最远多少、清掉给什么。
 const CAMPS: Dictionary[String, Dictionary] = {
@@ -26,10 +30,12 @@ const CAMPS: Dictionary[String, Dictionary] = {
 		"loot": {"materials": {"steel": 15, "parts": 10}, "supplies": {"ammo": 30, "medkit": 2, "fuel": 20}, "plan": "toll_bow"}},
 	"stilts": {"name": "木台寨子", "health": 1.25, "damage": 1.15, "rushers": 3, "give_up": 70.0, "shelter": 135.0, "wide": 48.0,
 		"loot": {"materials": {"steel": 25, "parts": 18, "herb": 10}, "supplies": {"ammo": 50, "fuel": 30}}},
+	"block": {"name": "路障", "health": 1.0, "damage": 1.0, "rushers": 2, "give_up": 48.0, "shelter": 0.0, "wide": 24.0},
+	"raid": {"name": "来抢的人", "drum": 240.0, "health": 1.3, "damage": 1.15, "rushers": 1, "give_up": 70.0, "shelter": 0.0, "wide": 40.0},
 }
 
 ## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
-const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4], "stilts": [0, 1, 2, 3, 4]}
+const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4], "stilts": [0, 1, 2, 3, 4], "block": [], "raid": []}
 
 # ---- 看见和听见 ----
 
@@ -161,9 +167,9 @@ static func deal(index: int) -> Array:
 
 
 ## 今天换哪几样，同一天看几次都一样。
-static func offers(day: int, camp := "toll") -> Array[int]:
+static func offers(day: int, camp := "toll", count := OFFERS) -> Array[int]:
 	var result: Array[int] = []
-	for i in OFFERS:
+	for i in count:
 		result.append((day * OFFERS + i + (1 if camp == "stilts" else 0)) % TRADES.size())
 	if camp == "stilts":
 		result[0] = TRADES.size()

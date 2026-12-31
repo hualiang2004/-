@@ -99,7 +99,8 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts")]
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid")]
+var errands := Errands.new()
 ## 离人最近的那座营地。
 var hold: Stronghold:
 	get:
@@ -216,6 +217,12 @@ func _ready() -> void:
 		each.said.connect(hud.show_toast)
 		each.fee_due.connect(_on_fee_due)
 		each.cleared.connect(_on_hold_cleared.bind(each))
+	add_child(errands)
+	errands.setup(car, world, battle, effects, mates, [holds[2], holds[3]] as Array[Posse])
+	errands.said.connect(hud.show_toast)
+	errands.failed.connect(func(title: String, why: String) -> void:
+		Sounds.play("lose", -4.0)
+		_tell(title, why))
 	add_child(mask)
 	player.splashed.connect(func() -> void: battle.splash(player.position))
 	mates.said.connect(hud.show_toast)
@@ -229,7 +236,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -345,6 +352,7 @@ func _process(delta: float) -> void:
 		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
+		errands.tick(delta)
 		for each in holds:
 			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
@@ -1407,6 +1415,13 @@ func _on_hold_cleared(loot: String, camp: Stronghold) -> void:
 	_save()
 
 
+## 弹一个窗说件事，正有别的窗开着就等它关了再说。
+func _tell(title: String, text: String) -> void:
+	while hud.is_dialog_open() or switching:
+		await get_tree().process_frame
+	hud.show_dialog(title, text, [["知道了", func() -> void: _save()]])
+
+
 func _hold_text() -> String:
 	if not player.is_outside() or player.is_resting():
 		return ""
@@ -1414,7 +1429,11 @@ func _hold_text() -> String:
 		return "放他走"
 	if hold.near_cage(player.position):
 		return "打开笼子"
-	return "换东西" if hold.near_folk(player.position) else ""
+	if errands.near_boy(player.position):
+		return "带他回去"
+	if not hold.near_folk(player.position):
+		return ""
+	return "说话" if not errands.talk(hold.id).is_empty() else "换东西"
 
 
 func _use_hold() -> void:
@@ -1428,14 +1447,27 @@ func _use_hold() -> void:
 			hud.show_dialog("笼子里的人", "“他们让我趟水去采药，采不够就不给饭……\n这台子结实，四面都是水，丧尸上不来。我去把走散的人找回来，往后这儿就是我们的家。\n药草和那种会发光的菌子，你有多的就拿来，我们会做血清。”", [["保重", func() -> void: _save()]])
 			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
+	elif errands.near_boy(player.position):
+		errands.call_boy()
+		_save()
 	else:
-		_open_trade()
+		var gift := state.jobs.gift(state, hold.id)
+		if gift > 0:
+			hud.show_toast("“油给你留着呢。”　燃油 +%d" % gift)
+		var topic := errands.talk(hold.id)
+		if topic.is_empty():
+			_open_trade()
+			return
+		var options: Array = topic[2].map(func(choice: Array) -> Array: return [choice[0], func() -> void:
+			choice[1].call()
+			_save()])
+		hud.show_dialog(topic[0], topic[1], options + [["换东西", func() -> void: _open_trade.call_deferred()], ["走了", func() -> void: pass]])
 
 
 ## 据点每天换两样，另外有一趟捎东西的活。
 func _open_trade() -> void:
 	var options: Array = []
-	for index in Raiders.offers(state.clock.day, hold.id):
+	for index in Raiders.offers(state.clock.day, hold.id, state.jobs.trades(hold.id)):
 		var deal := Raiders.deal(index)
 		options.append(["%s换%s" % [Raiders.describe(deal[0]), Raiders.describe(deal[1])], func() -> void:
 			var short := Raiders.trade_problem(state, index)
@@ -1617,6 +1649,7 @@ func _on_player_down() -> void:
 		# 守合成机的人倒下了，这一夜就不算数。
 		state.lose_siege()
 	Bosses.lose_to(state, battle.rival())
+	errands.player_fell()
 	var by := "最后是%s把你放倒的。" % Foes.info(battle.floored_by)["name"] if battle.floored_by != "" else ""
 	if Bosses.TIPS.has(battle.floored_by):
 		by += "\n%s\n" % Bosses.TIPS[battle.floored_by]
@@ -2018,6 +2051,12 @@ func _take(flag: String, text: String) -> void:
 
 
 func _talk_to_lin() -> void:
+	var topic := errands.at_lin()
+	if not topic.is_empty():
+		hud.show_dialog("林婶", topic[0], topic[1].map(func(choice: Array) -> Array: return [choice[0], func() -> void:
+			choice[1].call()
+			_save()]))
+		return
 	if state.flags.has("errand"):
 		state.flags.erase("errand")
 		state.flags["errand_done"] = true
@@ -2211,7 +2250,7 @@ func _use_text() -> String:
 	if player.is_resting():
 		return "起身"
 	if _near_mate() != "":
-		return "和%s说话" % Crew.ALL[_near_mate()]["name"]
+		return "和%s说话" % mates.title(_near_mate())
 	var index := _reachable_item()
 	if index < 0:
 		return "坐下" if _by_wheel() else ""
