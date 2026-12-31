@@ -127,6 +127,15 @@ def main():
     # 蹚水的一步。
     save("splash", place(0.45, [(0, smooth(noise(0.35), 5) * decay(0.35, 11)), (0.09, smooth(noise(0.3), 12) * decay(0.3, 9) * 1.3)]), 0.5)
 
+    # 主角急闪：鞋底一蹬，风声从耳边扫过去，最后蹭着地刹住。震开用上面的 stomp。
+    rush = (smooth(noise(0.34), 4) - smooth(noise(0.34), 24)) * np.sin(np.pi * np.linspace(0, 1, int(RATE * 0.34)) ** 0.6) ** 2
+    scrape = (smooth(noise(0.24), 3) - smooth(noise(0.24), 12)) * decay(0.24, 13) * np.minimum(t(0.24) * 60, 1)
+    save("dash", place(0.62, [(0, smooth(noise(0.10), 12) * decay(0.10, 38) * 2.0), (0.01, rush * 1.1), (0.27, scrape * 1.2)]), 0.55)
+    # 硬撑：憋住一口气，吼出来，底下两下心跳。
+    roar = groan(0.62, 105, 185) * np.minimum(t(0.62) * 14, 1)
+    beat = lambda: tone(0.16, 78, 44) * decay(0.16, 16)
+    save("brace", place(1.25, [(0, puff(0.30, 4) * 0.8), (0.31, roar * 1.5), (0.36, (smooth(noise(0.5), 5) - smooth(noise(0.5), 30)) * decay(0.5, 6) * 0.7), (0.30, beat() * 1.2), (0.78, beat()), (0.98, beat() * 0.7)]), 0.75)
+
 
 if __name__ == "__main__":
     main()
