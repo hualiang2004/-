@@ -128,7 +128,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope` 或 `-- grade` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope`、`-- grade`、`-- yard` 或 `-- timber` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
