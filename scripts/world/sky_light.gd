@@ -6,6 +6,7 @@ extends WorldEnvironment
 
 ## 屋里的环境光是外面的几倍。
 const _INDOOR_AMBIENT := 1.45
+const _DARK_AMBIENT := 0.22 ## 窗户全糊死的屋里
 ## 尸潮的红天压过来、散开要多少秒。
 const _HORDE_SECONDS := 6.0
 ## 走进另一种地方，几秒里把天色换过去。
@@ -27,6 +28,7 @@ var high_quality := true:
 
 ## 人在屋里：眼睛适应了暗处，环境光提亮一些。
 var indoors := false
+var dark := false ## 屋里没有光
 ## 正在守车：天边发红，火星乱飞。
 var horde := false
 ## 第几天，决定下不下酸雨。
@@ -45,6 +47,7 @@ var _shown_hour := -1.0
 var _shown_horde := 0.0
 var _ambient := 0.5
 var _adapted := 1.0
+var _roofed := 0.0
 var _dim := 1.0
 var _horde := 0.0
 var _look := {}
@@ -106,7 +109,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_adapted = move_toward(_adapted, _INDOOR_AMBIENT if indoors else 1.0, delta * 0.8)
+	_adapted = move_toward(_adapted, (_DARK_AMBIENT if dark else _INDOOR_AMBIENT) if indoors else 1.0, delta * 0.8)
+	_roofed = move_toward(_roofed, 1.0 if indoors else 0.0, delta * 1.8)
 	environment.ambient_light_energy = _ambient * _adapted
 	_horde = move_toward(_horde, 1.0 if horde or forced == "horde" else 0.0, delta / _HORDE_SECONDS)
 	_moved = minf(1.0, _moved + delta / _MOVE_SECONDS)
@@ -116,7 +120,7 @@ func _process(delta: float) -> void:
 	if _look.is_empty():
 		return
 	# 屋里不积沙，也不下雨。
-	(Shapes.material("solid") as ShaderMaterial).set_shader_parameter("dust_share", 0.35 * (_INDOOR_AMBIENT - _adapted) / (_INDOOR_AMBIENT - 1.0))
+	(Shapes.material("solid") as ShaderMaterial).set_shader_parameter("dust_share", 0.35 * (1.0 - _roofed))
 	_weather.share = 0.0 if indoors else _look["air"] * (1.0 if high_quality else 0.5)
 	if car == null or not car.is_inside_tree():
 		return

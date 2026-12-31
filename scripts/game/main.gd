@@ -397,6 +397,7 @@ func _look_around(delta: float) -> void:
 	sky.day = state.clock.day
 	sky.horde = _is_under_siege() and state.clock.is_night()
 	sky.indoors = player.shelter != null and player.shelter.closed
+	sky.dark = sky.indoors and player.shelter.dark
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, Lands.of(index)["row"], car.position)
 	_look_left -= delta
