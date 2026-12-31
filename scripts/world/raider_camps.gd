@@ -50,6 +50,30 @@ const ALL: Dictionary[String, Dictionary] = {
 			"rope": [[2.0, 5.2, -13.0, 0]],
 			"bucket": [[2.0, 0.0, -7.8, 0]],
 		}},
+	# 木料堆。原点在路南边的空地正中，南边是滚木的坡，见 Timber；摆设在 TimberSights。
+	"timber": {"cell": Vector2i(4, 1), "at": Vector2(6, 19), "home": "timber_home",
+		"points": {
+			# 七个人全躲在木料垛后面，脸朝火堆。
+			"guard": [[-3.4, 0.0, 7.7, 180], [3.4, 0.0, 7.7, 180], [-7.0, 0.0, 7.7, 180]],
+			"bow": [[-16.0, 0.0, 5.2, 180], [17.6, 0.0, 5.2, 180], [7.0, 0.0, 7.7, 180]],
+			"boss": [[14.8, 0.0, 5.2, 180]],
+			"cover": [[-5.2, 0.0, 1.0, 0], [5.4, 0.0, 0.4, 0], [-5.0, 0.0, -9.6, 0], [5.0, 0.0, -10.2, 0], [15.6, 0.0, -9.6, 0],
+				[-5.2, 0.0, 7.8, 180], [5.2, 0.0, 7.8, 180], [-5.2, 6.0, 30.0, 180], [5.2, 6.0, 30.0, 180]],
+			"flank": [[-15.4, 6.0, 29.0, 180], [15.4, 6.0, 29.0, 180], [-20.0, 0.0, 6.0, 90]],
+			# 从马路进来的口子，从后山绕上来的口子。
+			"gap": [[0.0, 0.0, -14.0, 0], [-13.8, 6.0, 31.0, 180]],
+			"gate": [[0.0, 0.0, -12.6, 180]],
+			"cage": [[15.6, 0.0, -3.4, 0]],
+			"loot": [[4.0, 0.0, -3.4, 180]],
+			"resident": [[4.2, 0.0, 2.4, 180], [-13.2, 0.0, 1.0, 0], [6.4, 0.0, -4.4, 180]],
+			"wander": [[-40.0, 0.0, -6.0, 0], [-38.0, 0.0, 36.0, 0], [38.0, 0.0, 34.0, 0], [28.0, 0.0, -34.0, 0], [-10.0, 0.0, -44.0, 0], [8.0, 0.0, -62.0, 0]],
+			"fire": [[0.0, 0.0, -2.4, 0]],
+			"trap": [[-2.2, 0.0, 2.6, 0], [2.4, 0.0, 3.0, 40], [-9.4, 0.0, -0.6, 20], [9.8, 0.0, -1.6, 70], [-13.4, 0.0, -9.6, 0], [1.2, 0.0, -7.4, 30]],
+			# 滚木：垛子、砍绳子的地方、滚到哪儿停。
+			"roll": [[-10.4, 6.0, 28.0, 180], [0.0, 6.0, 28.0, 180], [10.4, 6.0, 28.0, 180]],
+			"rope": [[-10.4, 6.0, 31.0, 180], [0.0, 6.0, 31.0, 180], [10.4, 6.0, 31.0, 180]],
+			"stop": [[-10.4, 0.0, -9.0, 180], [0.0, 0.0, -9.0, 180], [10.4, 0.0, -9.0, 180]],
+		}},
 }
 const _CLAY := Color(0.62, 0.10, 0.08) ## 手印和布条的红
 ## 围栏的铁皮：多半是锈的，偶尔一张是从车上拆的、刷过漆的。
@@ -58,6 +82,10 @@ static var _sheets: Array[Color] = [_S.RUST, _S.RUST.darkened(0.14), _S.RUST.dar
 static var _tarp := _S.INTERIOR.darkened(0.28)
 const _FLAG := Color(0.13, 0.12, 0.13)
 const _CHEER := Color(0.95, 0.72, 0.18) ## 据点的黄布条
+
+
+## 有高低的营地：原点离这一格中心多远。
+var _middle := Vector2.ZERO
 
 
 func _init(plan: ZonePlan) -> void:
@@ -576,3 +604,29 @@ func _stall(at: Vector2) -> void:
 	for i in 3:
 		_part(Vector3(at.x + 0.7, 0.98, at.y + 0.9 + i * 0.3), Vector3(0.24, 0.12, 0.24), _S.STEEL.darkened(0.1 * i), _S.ROD)
 	_wall(Vector3(at.x + 0.7, 0.5, at.y), Vector3(0.9, 1.0, 3.2), _S.WOOD, false)
+
+
+# ---- 有高低的营地 ----
+
+## 接下来的东西摆在离地 up 米的那一层，坐标还是从 _middle 算。
+func _level(up: float, yaw := 0.0, at := Vector2.ZERO) -> void:
+	_plan._plot = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(_middle.x + at.x, up, _middle.y + at.y))
+
+
+## 掩体：站位前面一步远，照站位写的朝向摆。kinds 0 是沙袋，1 是木箱，2 是轮胎，-1 是那儿本来就有东西挡着。
+func _covers(id: String, kinds: Array[int]) -> void:
+	for i in ALL[id]["points"]["cover"].size():
+		if kinds[i] < 0:
+			continue
+		var spot: Array = ALL[id]["points"]["cover"][i]
+		var face := Vector2(sin(deg_to_rad(spot[3])), cos(deg_to_rad(spot[3])))
+		var at := Vector2(spot[0], spot[2]) + face * 1.15
+		var sideways := absf(face.x) > 0.5
+		_level(spot[1])
+		if kinds[i] == 1 and sideways:
+			_crates(at, 6.0 * (i % 3 - 1))
+		elif kinds[i] == 2:
+			_tire_wall(at, 90.0 if sideways else 0.0)
+		else:
+			_sandbags(at, 90.0 if sideways else 0.0)
+	_level(0.0)

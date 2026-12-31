@@ -7,6 +7,8 @@ const _S := preload("res://scripts/art/shapes.gd")
 
 const _BONE := Color(0.86, 0.82, 0.70)
 const _SOOT := Color(0.12, 0.10, 0.09)
+const _FRESH := Color(0.86, 0.66, 0.40) ## 刚锯开的木头
+const _TIMBER := Color(0.42, 0.287, 0.168) ## 木头色调暗三成
 ## 印子离地多高，刚好盖过人行道和水泥地面。
 const _MARK := 0.05
 
@@ -278,3 +280,10 @@ func _beam(from: Vector3, to: Vector3, thick: float, tone: Color) -> void:
 	var up := (to - from).normalized()
 	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
 	_piece(Transform3D(Basis(side, up, side.cross(up)), (from + to) * 0.5), Vector3.ZERO, Vector3(thick, from.distance_to(to), thick), tone, Basis.IDENTITY, _S.ROD)
+
+
+## 一根原木，两头是新茬。
+func _log(at: Vector3, long: float, thick: float, turn: Vector3) -> void:
+	var shade := _random.randf_range(0.86, 1.14)
+	_part(at, Vector3(thick, long, thick), Color(_TIMBER.r * shade, _TIMBER.g * shade, _TIMBER.b * shade), _S.ROD, turn)
+	_part(at, Vector3(thick * 0.82, long + 0.05, thick * 0.82), _FRESH, _S.ROD, turn)

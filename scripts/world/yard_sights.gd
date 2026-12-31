@@ -17,6 +17,7 @@ func settle() -> void:
 		return
 	var here := Vector2(_plan.origin.x, _plan.origin.z)
 	var middle := Yard.MIDDLE - here
+	_middle = middle
 	var pit := Rect2(Yard.pit().position - here, Yard.pit().size)
 	var drive := Rect2(middle + Vector2(Yard.RAMP.x - 1.0, -48.0), Vector2(12.0, 28.0))
 	# 坑里原来的丧尸赶到外头，隔开站。
@@ -47,12 +48,6 @@ func settle() -> void:
 	_plan._plot = Transform3D.IDENTITY
 
 
-## 接下来的东西摆在离地 up 米的那一层，坐标还是从坑中间算。
-func _level(up: float, yaw := 0.0, at := Vector2.ZERO) -> void:
-	var middle := Yard.MIDDLE - Vector2(_plan.origin.x, _plan.origin.z)
-	_plan._plot = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(middle.x + at.x, up, middle.y + at.y))
-
-
 # ---- 两套里都有的 ----
 
 func _both(outfit: ZonePlan.Outfit) -> void:
@@ -65,7 +60,7 @@ func _both(outfit: ZonePlan.Outfit) -> void:
 	_level(0.0, 180.0, Vector2(8.6, 10.6))
 	_big_tent(Vector2.ZERO)
 	_level(0.0)
-	_covers()
+	_covers("yard", [0, 1, 2, 0, 1, 2, 0, 0, 1, 0, 2])
 	_rig()
 	_crane()
 	_put("gun_crate", Vector2(10.2, 11.6), -90)
@@ -165,24 +160,6 @@ func _props_against_walls() -> void:
 			var way := Vector2.from_angle(i * 2.4) * sqrt(i) * 0.42
 			var size := _random.randf_range(0.35, 0.85) * (1.0 - i * 0.05)
 			_part(Vector3(heap[0] + way.x, size * 0.28, heap[2] + way.y), Vector3(size * 1.2, size, size), _S.ROCK.darkened(_random.randf_range(0.0, 0.2)), ["rock_a", "rock_b", "rock_c"][i % 3], Vector3(0, i * 50.0, 0))
-	_level(0.0)
-
-
-## 掩体：站位前面一步远，照站位写的朝向摆。
-func _covers() -> void:
-	var kinds: Array[int] = [0, 1, 2, 0, 1, 2, 0, 0, 1, 0, 2]
-	for i in ALL["yard"]["points"]["cover"].size():
-		var spot: Array = ALL["yard"]["points"]["cover"][i]
-		var face := Vector2(sin(deg_to_rad(spot[3])), cos(deg_to_rad(spot[3])))
-		var at := Vector2(spot[0], spot[2]) + face * 1.15
-		var sideways := absf(face.x) > 0.5
-		_level(spot[1])
-		if kinds[i] == 1 and sideways:
-			_crates(at, 6.0 * (i % 3 - 1))
-		elif kinds[i] == 2:
-			_tire_wall(at, 90.0 if sideways else 0.0)
-		else:
-			_sandbags(at, 90.0 if sideways else 0.0)
 	_level(0.0)
 
 

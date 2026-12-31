@@ -10,8 +10,6 @@ const _AT := Vector2(24.0, -14.0)
 const _SPACE := Rect2(-12.5, -7.5, 25.0, 15.5)
 
 const _CANVAS := Color(0.72, 0.50, 0.26)
-const _FRESH := Color(0.86, 0.66, 0.40) ## 刚锯开的木头
-const _BARK := Color(0.42, 0.287, 0.168) ## 木头色调暗三成
 const _DUST := Color(0.80, 0.63, 0.40)
 
 
@@ -70,7 +68,7 @@ func _mill(at: Vector2) -> void:
 		_part(Vector3(bench.x, 0.74, bench.y + z), Vector3(6.4, 0.14, 0.14), _S.STEEL.darkened(0.25))
 	for i in 5:
 		_part(Vector3(bench.x - 2.8 + i * 1.4, 0.35, bench.y), Vector3(0.16, 0.70, 1.05), _S.DARK_WOOD)
-	_part(Vector3(bench.x - 1.4, 1.10, bench.y), Vector3(0.58, 3.2, 0.58), _BARK, _S.ROD, Vector3(0, 0, 90))
+	_part(Vector3(bench.x - 1.4, 1.10, bench.y), Vector3(0.58, 3.2, 0.58), _TIMBER, _S.ROD, Vector3(0, 0, 90))
 	for x: float in [-3.02, 0.22]:
 		_part(Vector3(bench.x + x, 1.10, bench.y), Vector3(0.50, 0.04, 0.50), _FRESH, _S.ROD, Vector3(0, 0, 90))
 	_model("yard_saw_blade", _pose(bench + Vector2(0.5, 0), 90.0).translated(Vector3(0, 1.04, 0)).scaled_local(Vector3.ONE * 2.3))
@@ -125,13 +123,6 @@ func _derrick(at: Vector2) -> void:
 	_wall(Vector3(at.x, 0.75, at.y - 0.9), Vector3(5.0, 1.5, 2.3), _S.WOOD, false)
 
 
-## 一根原木，两头是新茬。
-func _log(at: Vector3, long: float, thick: float, turn: Vector3) -> void:
-	var shade := _random.randf_range(0.86, 1.14)
-	_part(at, Vector3(thick, long, thick), Color(_BARK.r * shade, _BARK.g * shade, _BARK.b * shade), _S.ROD, turn)
-	_part(at, Vector3(thick * 0.82, long + 0.05, thick * 0.82), _FRESH, _S.ROD, turn)
-
-
 # ---- 住的地方 ----
 
 ## 帆布搭的人字帐篷，门口一堆火、两截当凳子的木头，绳上晾着衣服。
@@ -154,7 +145,7 @@ func _camp(at: Vector2) -> void:
 		_part(Vector3(fire.x, 0.14, fire.y), Vector3(0.11, 0.70, 0.11), _SOOT.lightened(0.05), _S.ROD, Vector3(90, i * 60.0, 0))
 	_part(Vector3(fire.x, 0.17, fire.y), Vector3(0.22, 0.12, 0.22), _S.FIRE_GLOW, _S.CONE)
 	for stool: Vector2 in [Vector2(-1.35, 0.3), Vector2(1.3, 0.5)]:
-		_part(Vector3(fire.x + stool.x, 0.22, fire.y + stool.y), Vector3(0.52, 0.44, 0.52), _BARK, _S.ROD)
+		_part(Vector3(fire.x + stool.x, 0.22, fire.y + stool.y), Vector3(0.52, 0.44, 0.52), _TIMBER, _S.ROD)
 		_part(Vector3(fire.x + stool.x, 0.45, fire.y + stool.y), Vector3(0.44, 0.03, 0.44), _FRESH, _S.ROD)
 	# 晾衣绳从帐篷拉到旁边的杆子。
 	var pole := Vector3(at.x + 2.4, 0, at.y + 1.6)
