@@ -647,7 +647,7 @@ func blow(drum: int) -> void:
 		return
 	var at := world.spot(drum).position
 	world.remove_spot(drum)
-	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE)
+	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE, info.get("drum", Raiders.DRUM_DAMAGE))
 	battle.noise(at, 40.0)
 	for other in _spots("blast_drum"):
 		if world.spot(other).position.distance_to(at) < Raiders.DRUM_REACH:

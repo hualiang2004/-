@@ -87,7 +87,7 @@ func _test_job_rules() -> void:
 	_check(state.jobs.trades("toll") == Raiders.OFFERS + 1 and state.jobs.helpers("toll") == 2, "好处一直在")
 	var fuel := state.fuel
 	_check(state.jobs.gift(state, "toll") == 15 and state.jobs.gift(_again(state), "toll") == 0 and state.fuel == fuel + 15, "燃油一天领一次，读档不能再领")
-	for pair: Array in [[60.0, 1.0], [61.0, 0.5], [150.0, 0.5], [151.0, 0.0]]:
+	for pair: Array in [[30.0, 1.0], [31.0, 0.5], [90.0, 0.5], [91.0, 0.0]]:
 		state.jobs.now = "patient"
 		state.jobs.hurt = pair[0]
 		_check(state.jobs.pay_share() == pair[1], "掉 %d 血给 %.1f 份" % pair)
@@ -297,15 +297,15 @@ func _carry(round: int) -> String:
 	main.driver.set_route(Vector3(3, 0, -330))
 	var block := main.holds[2]
 	if way == 2:
-		# 路障前头三十多米往东下马路，从野地里兜一圈，到路口再上来。
+		# 走那条土路，到路口再上来。
 		var bent := PackedVector3Array()
 		var turned := false
 		for point in main.driver.route:
-			if point.z < -350.0 and not turned:
+			if point.z < JobSites.TRACK[0].y and not turned:
 				turned = true
-				for spot: Vector2 in [Vector2(360, -362), Vector2(375, -373), Vector2(396, -382), Vector2(408, -392), Vector2(415, -418), Vector2(415, -434), Vector2(405, -445), Vector2(380, -450)]:
+				for spot in JobSites.TRACK:
 					bent.append(Vector3(spot.x, 0, spot.y))
-			if point.z > -350.0 or point.x < 357.0:
+			if point.z > JobSites.TRACK[0].y or point.x < 357.0:
 				bent.append(point)
 		main.driver.route = bent
 	var start := clock
@@ -344,6 +344,7 @@ func _carry(round: int) -> String:
 			await _seconds(2.0)
 	_check(way == 0 or spotted == (way == 1), "路障的人%s" % ("动手了" if way == 1 else "没看见绕过去的车"))
 	_check(state.jobs.now == "patient", "人还在车上")
+	_check(way != 2 or state.jobs.hurt <= Jobs.CARRY_FULL, "绕土路拿得到全份：掉 %.0f" % state.jobs.hurt)
 	var took := clock - start
 	var hurt := state.jobs.hurt
 	await _park_at(Vector3(3, 0, -330))
@@ -352,7 +353,7 @@ func _carry(round: int) -> String:
 	if topic.size() == 2:
 		topic[1][0][1].call()
 	_check(state.jobs.is_done("patient") and state.build.found.has("lin_cushion"), "交给林婶了")
-	return "%s，开了 %.0f 秒，车掉 %.0f，报酬 %s" % [["下车打", "冲过去", "绕过去"][way], took, hurt, "全份" if hurt <= 60.0 else "一半" if hurt <= 150.0 else "只有垫子"]
+	return "%s，开了 %.0f 秒，车掉 %.0f，报酬 %s" % [["下车打", "冲过去", "绕过去"][way], took, hurt, "全份" if hurt <= Jobs.CARRY_FULL else "一半" if hurt <= Jobs.CARRY_HALF else "只有垫子"]
 
 
 func _clear_out(hold: Stronghold) -> String:
@@ -378,7 +379,10 @@ func _hold_gate(_round: int) -> String:
 	var state := main.state
 	_check(state.jobs.step == "ready", "先准备")
 	var raid := main.holds[3]
-	_check(raid._spots("blast_drum").size() == 2, "搬出来两只油桶")
+	var drums := raid._spots("blast_drum").map(func(drum: int) -> Vector3: return main.world.spot(drum).position)
+	_check(drums.size() == 2 and drums[0].distance_to(drums[1]) > Raiders.DRUM_REACH, "搬出来两只油桶，不会一起炸")
+	for drum: Vector3 in drums:
+		_check(JobSites.points("raid", "door").filter(func(pose: Transform3D) -> bool: return pose.origin.distance_to(drum) < Raiders.DRUM_REACH).size() == 2, "一只够得着两个砸门的位置")
 	await _park_at(Vector3(361.6, 0, 8))
 	main._step_outside()
 	main.flow.state = GameFlow.State.EXPLORING

@@ -15,6 +15,7 @@ func run() -> void:
 	_test_lumber()
 	_test_camps()
 	_test_job_sites()
+	_test_track()
 	_test_mire()
 	_test_interiors()
 
@@ -471,6 +472,28 @@ func _test_lumber() -> void:
 ## 接了据点的活才摆出来的。
 func _is_for_job(plan: ZonePlan, id: int) -> bool:
 	return plan.outfits.any(func(outfit: ZonePlan.Outfit) -> bool: return id in outfit.only_after)
+
+
+## 绕开路障的土路：六米宽里没有树和石头，离路障够远，坡也不陡。
+func _test_track() -> void:
+	var line: Array = Staging._curve(JobSites.TRACK)
+	var block := JobSites.points("block", "boss")[0].origin
+	var plans: Array = [Vector2i(5, 3), Vector2i(5, 2)].map(func(cell: Vector2i) -> ZonePlan: return ZonePlan.new(WorldMap.index_of(cell)))
+	var last := 0.0
+	for i in line.size():
+		var at: Vector2 = line[i]
+		var here := Vector3(at.x, 0, at.y)
+		_check(here.distance_to(block) > 40.0, "土路 %s 离路障 %.0f 米" % [at, here.distance_to(block)])
+		var high := 0.0
+		for plan: ZonePlan in plans:
+			if WorldMap.index_at(here) == plan.index:
+				high = plan.height(here)
+			if WorldMap.local_road_distance(plan._arms, at - Vector2(plan.origin.x, plan.origin.z)) < 8.0:
+				continue
+			_check(not plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return spot.area().grow(JobSites.TRACK_WIDE * 0.5 - 0.3).has_point(at)), "土路 %s 上没有东西" % at)
+			_check(not plan.walls.any(func(wall: ZonePlan.Block) -> bool: return Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z).grow(2.6).has_point(at)), "土路 %s 上没有石头" % at)
+		_check(i == 0 or absf(high - last) < 0.45, "土路 %s 不陡：%.2f" % [at, high - last])
+		last = high
 
 
 ## 派活用的地方：平时不摆，摆出来以后每个站位都站得下，从马路走得到。

@@ -34,8 +34,8 @@ const BOY_HEARD := 50.0
 # ---- 送病人 ----
 
 ## 从接上人到交给林婶，车一共掉多少血以内给全份、给一半。
-const CARRY_FULL := 60.0
-const CARRY_HALF := 150.0
+const CARRY_FULL := 30.0
+const CARRY_HALF := 90.0
 ## 接人、交人时车要停在多近。
 const CAR_NEAR := 45.0
 ## 路障的人看得见开过来的车，多远。

@@ -1046,15 +1046,15 @@ func raider_near(at: Vector3, reach: float) -> Raider:
 	return best
 
 
-## 油桶炸了，近处不分敌我。
-func blow_up(at: Vector3, reach: float, amount: float) -> void:
+## 油桶炸了，近处不分敌我。to_foes 是对敌人的伤害，不写就和对自己的一样。
+func blow_up(at: Vector3, reach: float, amount: float, to_foes := amount) -> void:
 	Sounds.play_at("shotgun", at, 8.0)
 	effects.flash(at + Vector3.UP * 0.6, 2.4)
 	effects.ring(at, reach, Shapes.FIRE_GLOW)
 	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 16, 0.2)
 	for foe: Zombie in foes.duplicate():
 		if foe.alive and foe.position.distance_to(at) < reach + foe.radius:
-			damage(foe, amount, foe.position - at + Vector3(0.01, 0, 0))
+			damage(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
 	if player.is_outside() and not driving and player.position.distance_to(at) < reach:
 		_hurt_player(amount, 0.0)
 	if car.distance_to(at) < reach:

@@ -38,6 +38,13 @@ const SPOTS: Dictionary[String, Dictionary] = {
 	},
 }
 
+## 绕开路障的土路，世界坐标：路障前头七十米往东下马路，过了路口再上来，离路障一直有四十米以上。一直都在。
+const TRACK: Array[Vector2] = [Vector2(360, -336), Vector2(370, -344), Vector2(384, -352), Vector2(398, -366), Vector2(407, -384), Vector2(411, -404),
+	Vector2(411, -424), Vector2(403, -438), Vector2(388, -447), Vector2(366, -450)]
+const TRACK_WIDE := 6.0
+## 瞭望架朝马路那一面的两排树：离架子多远、从多少度种到多少度（正对马路是 0，往南是正）、隔几米一棵、什么树。
+const SCREEN: Array[Array] = [[9.0, -56.0, 72.0, 2.6, "pine"], [12.2, -54.0, 74.0, 2.9, "tree"]]
+
 ## 有活时招手的人站在哪儿，脸朝马路。灯立在旁边。
 static var WAVERS: Dictionary[String, Transform3D] = {
 	"toll": Transform3D(Basis(Vector3.UP, PI * 0.5), RaiderCamps.points("toll", "gate")[0].origin + Vector3(1.3, 0, 8.6)),
@@ -66,6 +73,7 @@ static func gate(camp: String) -> Vector3:
 
 
 func settle() -> void:
+	_track()
 	for id in SITES:
 		var site := SITES[id]
 		if WorldMap.cell(_plan.index) != site["cell"]:
@@ -82,6 +90,7 @@ func settle() -> void:
 				for kind: String in ["pack", "shoe"]:
 					var spot: Array = SPOTS["boy"][kind][0]
 					_plan.trodden.append(Vector3(site["at"].x + spot[0], site["at"].y + spot[2], 1.8))
+				_screen()
 				first = _plan.spots.size()
 				_dress(outfit.after, _boy)
 			"patient":
@@ -93,6 +102,45 @@ func settle() -> void:
 		for i in range(first, _plan.spots.size()):
 			outfit.only_after.append(_plan.spots[i].id)
 		_plan._plot = Transform3D.IDENTITY
+
+
+## 把架子挡起来，在马路上看不见台上的人，要走进树林里。树一直都在，那儿本来就有一棵的不再种。
+func _screen() -> void:
+	for row: Array in SCREEN:
+		var step := rad_to_deg(row[3] / row[0])
+		var turn: float = row[1]
+		while turn <= row[2]:
+			var at: Vector2 = Vector2.from_angle(deg_to_rad(turn)) * float(row[0])
+			var here := at + Vector2(_plan._plot.origin.x, _plan._plot.origin.z)
+			if not _plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return Vector2(spot.position.x, spot.position.z).distance_to(here) < 1.6):
+				_put(row[4], at, turn * 7.0)
+			turn += step
+
+
+## 土路经过这一格的一段：树和石头挪开，草踩秃，压出两道车辙。
+func _track() -> void:
+	var here: Array = _curve(TRACK).map(func(at: Vector2) -> Vector2: return at - Vector2(_plan.origin.x, _plan.origin.z)) \
+		.filter(func(at: Vector2) -> bool: return absf(at.x) < WorldMap.CELL.x * 0.5 + 1.0 and absf(at.y) < WorldMap.CELL.y * 0.5 + 1.0)
+	if here.size() < 2:
+		return
+	var areas: Array[Rect2] = []
+	for i in range(0, here.size(), 4):
+		areas.append(Rect2(here[i] - Vector2.ONE * (TRACK_WIDE * 0.5 + 0.8), Vector2.ONE * (TRACK_WIDE + 1.6)))
+	# 先全部划出来，挪开的东西才不会落到路的另一段上。
+	_plan._clear.append_array(areas)
+	for area in areas:
+		_claim(area, Vector2(-24.0, 0.0))
+	for i in range(0, here.size(), 2):
+		_plan.trodden.append(Vector3(here[i].x, here[i].y, TRACK_WIDE * 0.5))
+	for lane: Array in [[0.0, TRACK_WIDE, _deep(0.10, 0.75)], [-1.0, 0.7, _deep(0.34, 0.8)], [1.0, 0.7, _deep(0.34, 0.8)]]:
+		var line := PackedVector3Array()
+		var up := PackedVector3Array()
+		for i in here.size():
+			var way: Vector2 = here[mini(i + 1, here.size() - 1)] - here[maxi(i - 1, 0)]
+			var at: Vector2 = here[i] + way.normalized().orthogonal() * float(lane[0])
+			line.append(Vector3(at.x, _plan.relief.at(at + Vector2(_plan.origin.x, _plan.origin.z)) + _MARK, at.y))
+			up.append(Vector3.UP)
+		_plan.marks.append(Marks.Mark.new(line, up, lane[1], lane[2]))
 
 
 ## 猎人搭的瞭望架，梯子断了，台上一只铁桶。背包和鞋都朝着架子的方向倒着。
@@ -146,5 +194,6 @@ func _raid() -> void:
 	_tire_wall(Vector2(6.6, 15.2), 0.0)
 	for z: float in [-16.2, 18.2]:
 		_tire_wall(Vector2(-6.0, z), 0.0)
-	for z: float in [-5.4, 5.6]:
-		_put("blast_drum", Vector2(-6.0, z))
+	# 就在门前，一只够得着两个砸门的位置；两只隔开三米多，炸了一只不会带着另一只。
+	for z: float in [-1.6, 1.6]:
+		_put("blast_drum", Vector2(-4.2, z))

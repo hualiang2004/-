@@ -31,7 +31,7 @@ const CAMPS: Dictionary[String, Dictionary] = {
 	"stilts": {"name": "木台寨子", "health": 1.25, "damage": 1.15, "rushers": 3, "give_up": 70.0, "shelter": 135.0, "wide": 48.0,
 		"loot": {"materials": {"steel": 25, "parts": 18, "herb": 10}, "supplies": {"ammo": 50, "fuel": 30}}},
 	"block": {"name": "路障", "health": 1.0, "damage": 1.0, "rushers": 2, "give_up": 48.0, "shelter": 0.0, "wide": 24.0},
-	"raid": {"name": "来抢的人", "health": 1.3, "damage": 1.15, "rushers": 1, "give_up": 70.0, "shelter": 0.0, "wide": 40.0},
+	"raid": {"name": "来抢的人", "drum": 240.0, "health": 1.3, "damage": 1.15, "rushers": 1, "give_up": 70.0, "shelter": 0.0, "wide": 40.0},
 }
 
 ## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
