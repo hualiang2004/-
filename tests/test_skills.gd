@@ -41,7 +41,7 @@ func _test_numbers() -> void:
 	state.skills.tick(3.0)
 	var again := GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict())))
 	_check(is_equal_approx(again.skills.left("stomp"), 37.0) and is_equal_approx(again.skills.bracing, 5.0) and again.skills.problem(again, "stomp") != "", "冷却和硬撑都存进存档")
-	_check(GameState.from_dict({"skills": {"left": {"dash": 9999, "x": 3}, "bracing": "坏的"}}).skills.left("dash") == 12.0, "存档里写坏了也不会一直用不了")
+	_check(GameState.from_dict({"skills": {"left": {"dash": 9999, "x": 3}, "bracing": "坏的"}}).skills.left("dash") == Skills.ALL["dash"]["wait"], "存档里写坏了也不会一直用不了")
 	again.finish_night(true)
 	_check(again.skills.left("stomp") == 0.0 and again.skills.left("brace") == 0.0, "在车里睡过一夜全部恢复")
 	state.infection = 80.0
@@ -111,7 +111,7 @@ func _test_dash() -> void:
 		var gone := main.player.position - from
 		_check(absf(_flat(main.player.position, from) - 3.6) < 0.15 and gone.normalized().dot(wanted) > 0.98, "往 %s 冲了 %.2f 米" % [wanted, _flat(main.player.position, from)])
 		_check(half > 2.0, "前快后慢，半程已经 %.2f 米" % half)
-		_check(not _use("dash") or main.state.skills.left("dash") < 11.6, "十二秒里不能再用")
+		_check(not _use("dash") or main.state.skills.left("dash") < Skills.ALL["dash"]["wait"] - 0.4, "冷却时不能再用")
 	await _reset()
 	var foe := _dummy("walker", Vector3(0, 0, -1.2))
 	foe.stunned = 9.0

@@ -84,7 +84,7 @@ func tick(delta: float) -> void:
 				_land_stomp()
 			else:
 				state.skills.brace(state)
-				_main.effects.number(_main.player.position + Vector3.UP * 2.0, "感染 +%d" % int(Skills.ALL["brace"]["infection"]), Shapes.GOOD_GLOW)
+				_main.effects.number(_main.player.position + Vector3.UP * 2.0, "感染 +%d" % int(Skills.ALL["brace"]["infection"]), Shapes.BAD_GLOW)
 	_main.player.pace = state.skills.pace()
 	# 最后一秒绿光慢慢暗下去。
 	_main.player.model.rage(clampf(state.skills.bracing, 0.0, 1.0))

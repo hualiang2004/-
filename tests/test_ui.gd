@@ -465,7 +465,7 @@ func _try_skills(game: RefCounted) -> void:
 	await game._seconds(1.5)
 	await game._tap(hud.button("skill:dash"))
 	await _frames()
-	_check(state.skills.left("dash") > 0.0 and hud.button("skill:dash")._count == "12", "急闪也按得出来：%s" % hud.button("skill:dash")._count)
+	_check(state.skills.left("dash") > 0.0 and hud.button("skill:dash")._count == str(int(Skills.ALL["dash"]["wait"])), "急闪也按得出来：%s" % hud.button("skill:dash")._count)
 	state.is_zombie = true
 	await _frames()
 	_check(not hud.button("skill:dash").is_visible_in_tree(), "变成丧尸就没有技能键")

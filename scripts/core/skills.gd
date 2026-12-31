@@ -4,11 +4,11 @@ extends RefCounted
 ## 数值全在 ALL 里。太强就加长 wait，不要加伤害。
 
 ## level 几级学会，wait 冷却几秒。
-## 急闪：move 秒里冲出 reach 米，蹚水只有 wade 米。
+## 急闪：move 秒里冲出 reach 米，蹚水只有 wade 米。冷却短到 20 秒，会躲的人打首领就太容易赢，别再减。
 ## 震开：at 秒脚落地，之前站着不动，整个动作 act 秒；reach 米里的退开 push 米、晕 daze 秒，大块头只停 heavy 秒，响声传 noise 米。
 ## 硬撑：at 秒起效，管 seconds 秒；受伤乘 hurt，走路乘 pace，近战出手快 haste；感染涨 infection，到了 sick 不能用；过后 tired 秒走路乘 slow。
 const ALL: Dictionary[String, Dictionary] = {
-	"dash": {"name": "急闪", "level": 4, "wait": 12.0, "move": 0.4, "reach": 3.6, "wade": 2.0},
+	"dash": {"name": "急闪", "level": 4, "wait": 25.0, "move": 0.4, "reach": 3.6, "wade": 2.0},
 	"stomp": {"name": "震开", "level": 8, "wait": 40.0, "at": 0.3, "act": 0.8, "reach": 3.0, "push": 4.0, "daze": 1.5, "heavy": 0.5, "noise": 15.0},
 	"brace": {"name": "硬撑", "level": 11, "wait": 300.0, "at": 0.35, "act": 0.9, "seconds": 8.0, "hurt": 0.5, "pace": 1.15, "haste": 0.2,
 		"infection": 15.0, "sick": 80.0, "tired": 5.0, "slow": 0.85},
