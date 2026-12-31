@@ -1051,6 +1051,8 @@ func flash(color: Color) -> void:
 ## 倒地，然后沉进地里。近处的人按真物理摔，狗、首领和远处的放倒地动作。
 func fall_down() -> void:
 	set_process(false)
+	# 倒下以后不再每帧算动作，最后那一下的白光得自己灭。
+	create_tween().tween_callback(_set_overlay.bind(null)).set_delay(0.12)
 	var tween := create_tween()
 	if _boss == null and not _look["beast"] and _rest_frames() == 0 and Ragdoll.fits(_skeleton):
 		# 最后那一下没打退，也顺着往后倒。
