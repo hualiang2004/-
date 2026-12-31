@@ -99,8 +99,9 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid")]
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid"), Quarry.new()]
 var errands := Errands.new()
+var wayside := Wayside.new()
 ## 离人最近的那座营地。
 var hold: Stronghold:
 	get:
@@ -223,6 +224,11 @@ func _ready() -> void:
 	errands.failed.connect(func(title: String, why: String) -> void:
 		Sounds.play("lose", -4.0)
 		_tell(title, why))
+	add_child(wayside)
+	wayside.setup(car, world, battle, effects, sky, player, driver)
+	wayside.goal = _target_position
+	wayside.said.connect(hud.show_toast)
+	wayside.gained.connect(_on_wayside_gained)
 	add_child(mask)
 	player.splashed.connect(func() -> void: battle.splash(player.position))
 	mates.said.connect(hud.show_toast)
@@ -236,7 +242,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands, wayside]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -353,6 +359,7 @@ func _process(delta: float) -> void:
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
 		errands.tick(delta)
+		wayside.tick(delta)
 		for each in holds:
 			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
@@ -1416,6 +1423,16 @@ func _on_hold_cleared(loot: String, camp: Stronghold) -> void:
 	_save()
 
 
+## 路上的事给的东西：弹出来几样，飞到人身上。
+func _on_wayside_gained(at: Vector3, materials: Dictionary, supplies: Dictionary) -> void:
+	for id: String in materials:
+		hud.gain(at, id, materials[id], _have("materials", id))
+	for id: String in supplies:
+		hud.gain(at, id, supplies[id], _have("supplies", id))
+	Sounds.play("pickup")
+	_save()
+
+
 ## 弹一个窗说件事，正有别的窗开着就等它关了再说。
 func _tell(title: String, text: String) -> void:
 	while hud.is_dialog_open() or switching:
@@ -1430,8 +1447,12 @@ func _hold_text() -> String:
 		return "放他走"
 	if hold.near_cage(player.position):
 		return "打开笼子"
+	if hold.handy(player.position) != "":
+		return hold.handy(player.position)
 	if errands.near_boy(player.position):
 		return "带他回去"
+	if wayside.near_crate(player.position) >= 0:
+		return "撬箱子"
 	if not hold.near_folk(player.position):
 		return ""
 	return "说话" if not errands.talk(hold.id).is_empty() else "换东西"
@@ -1447,10 +1468,17 @@ func _use_hold() -> void:
 		if hold.id == "stilts":
 			hud.show_dialog("笼子里的人", "“他们让我趟水去采药，采不够就不给饭……\n这台子结实，四面都是水，丧尸上不来。我去把走散的人找回来，往后这儿就是我们的家。\n药草和那种会发光的菌子，你有多的就拿来，我们会做血清。”", [["保重", func() -> void: _save()]])
 			return
+		if hold.id == "yard":
+			hud.show_dialog("笼子里的人", "“他们让我背矿石，一天两百斤，背不动就挨打……\n钻机停了，耳朵里还在嗡嗡响。底下塌着的石头后头还有矿，我知道在哪儿。\n我去把跑散的矿工找回来，往后这儿我们自己挖。”", [["保重", func() -> void: _save()]])
+			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
+	elif hold.handy(player.position) != "":
+		hold.use(player.position)
 	elif errands.near_boy(player.position):
 		errands.call_boy()
 		_save()
+	elif wayside.near_crate(player.position) >= 0:
+		wayside.pry(wayside.near_crate(player.position))
 	else:
 		var gift := state.jobs.gift(state, hold.id)
 		if gift > 0:
@@ -1487,6 +1515,9 @@ func _open_trade() -> void:
 	options.append(["走了", func() -> void: pass])
 	if hold.id == "stilts":
 		hud.show_dialog("寨子里的人", "“上来坐，水边的鱼刚晾好。车停路边就行，夜里我们有人望着。\n今天能换这些，换完明天再来。”", options)
+		return
+	if hold.id == "yard":
+		hud.show_dialog("矿上的人", "“坑里露出来的矿你随便敲，过几天又能敲出来。\n石头我们收，铜炼好了给你做成零件。今天能换这些，换完明天再来。”", options)
 		return
 	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
@@ -1714,7 +1745,7 @@ func _run_time(delta: float) -> void:
 		_car_before_sleep = state.car_health
 	_door_before_sleep = state.door
 	_health_before_sleep = state.health
-	match state.pass_time(delta * (_SLEEP_SPEED if asleep and _slept > 1.0 or _is_idling() else 1.0)):
+	match state.pass_time(0.0 if wayside.holds_clock() else delta * (_SLEEP_SPEED if asleep and _slept > 1.0 or _is_idling() else 1.0)):
 		"dusk":
 			_on_dusk()
 		"dawn":

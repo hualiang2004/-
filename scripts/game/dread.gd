@@ -59,8 +59,8 @@ var _eyes := MultiMeshInstance3D.new()
 var _pairs: Array[Dictionary] = []
 var _eyes_shown := 0.0
 var _random := RandomNumberGenerator.new()
-var _smoke := _plume(Color(0.20, 0.19, 0.18, 0.55), 26, 3.0, 1.1)
-var _sparks := _plume(Color(2.4, 0.9, 0.2), 14, 0.9, 0.07)
+var _smoke := plume(Color(0.20, 0.19, 0.18, 0.55), 26, 3.0, 1.1)
+var _sparks := plume(Color(2.4, 0.9, 0.2), 14, 0.9, 0.07)
 var _groan_left := 0.0
 var _stomp_left := 0.0
 ## 正冒烟的炮台。
@@ -291,7 +291,7 @@ func _run_jams(delta: float) -> void:
 			if _jams.has(slot):
 				continue
 			Sounds.play_at("clank", head.global_position, 0.0, 0.2)
-			var smoke := _plume(Color(0.62, 0.50, 0.22, 0.6), 14, 1.3, 0.55)
+			var smoke := plume(Color(0.62, 0.50, 0.22, 0.6), 14, 1.3, 0.55)
 			add_child(smoke)
 			smoke.global_position = head.global_position + Vector3.UP * 0.3
 			smoke.emitting = true
@@ -364,7 +364,7 @@ func _run_wound(delta: float) -> void:
 
 
 ## 一股往上飘的烟或者火星。
-static func _plume(color: Color, amount: int, seconds: float, size: float) -> CPUParticles3D:
+static func plume(color: Color, amount: int, seconds: float, size: float) -> CPUParticles3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color.WHITE)
 	fade.set_color(1, Color(1, 1, 1, 0))

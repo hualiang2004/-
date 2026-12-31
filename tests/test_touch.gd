@@ -2008,8 +2008,20 @@ func _test_jump() -> void:
 			_check(over == wall[3], "%s跳 %.1f 米高、%.1f 米厚的%s" % ["跑着" if running else "站着", wall[0], wall[1], "翻得过" if wall[3] else "翻不过"])
 			_check(not me._is_blocked(me.position + Vector3.UP * 0.02) and absf(me.position.y - spot.y) < 0.2, "落在空地上，没卡住")
 		block.free()
-	# 坡上的篱笆，上坡下坡都翻得过。
+	# 被挤到树干上贴着站了一会儿，照样走得开。
 	body.collision_layer = 1
+	for deep: float in [0.0, 0.002, 0.01]:
+		var post := Shapes.add_blocker(body, spot + Vector3(-0.2514, 1.5, 0.5493 - deep), Vector3(0.5, 3, 0.5))
+		for way: Vector3 in [Vector3.FORWARD, Vector3.LEFT, Vector3.RIGHT]:
+			me.teleport(spot, 0.0, -10.0)
+			await _seconds(0.3)
+			var stood := me.position
+			_push_stick(way)
+			await _seconds(0.5)
+			_push_stick(Vector3.ZERO)
+			_check(me.position.distance_to(stood) > 1.0, "贴着树干也走得开：%.2f 米" % me.position.distance_to(stood))
+		post.free()
+	# 坡上的篱笆，上坡下坡都翻得过。
 	var slope := _gentle_slope()
 	_check(slope != Vector3.INF, "找得到一片缓坡")
 	if slope != Vector3.INF:

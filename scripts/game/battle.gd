@@ -100,6 +100,10 @@ var hold: Stronghold:
 		return Stronghold.closest(holds, focus()) if not holds.is_empty() else null
 ## 掠夺者和丧尸自己打起来了，倒下的不算玩家的，也不掉东西。
 var brawling := false
+## 过路的大群听见动静了。
+var startled := false
+## 熄了灯躲着，自动的炮台也先别响。
+var hush := false
 
 var state: GameState
 ## 玩家正在开车，丧尸会朝车跑过来。
@@ -130,6 +134,8 @@ var _swing := 0
 var _ammo_debt := 0.0
 ## 这一下是玩家亲手打的，不是炮台和队友。
 var _mine := false
+## 这一下是车撞的或者炸的，盾牌挡不住。
+var smashing := false
 ## 正在算玩家打出去的子弹。
 var shooting := false
 ## 地上还没干的酸水和火：[在哪里, 多大, 还剩几秒, 每秒伤多少, 是不是酸]。
@@ -190,7 +196,7 @@ func focus() -> Vector3:
 func _roam(closest: float) -> void:
 	var here := focus()
 	for foe: Zombie in foes.duplicate():
-		if foe.position.distance_to(here) > _ROAM_FAR and not foe.raider:
+		if foe.position.distance_to(here) > _ROAM_FAR and not foe.raider and not foe.is_marching():
 			_remove(foe)
 	for cell in world.cells():
 		var origin := cell.plan.origin
@@ -255,7 +261,7 @@ func calm() -> void:
 		if foe is Boss:
 			continue
 		foe.hunting = false
-		if car.distance_to(foe.position) < 12.0:
+		if car.distance_to(foe.position) < 12.0 and not foe.is_marching():
 			foe.position = foe.home
 	_send_away(8.0)
 
@@ -263,7 +269,7 @@ func calm() -> void:
 ## 离车不到几米的都散掉。
 func _send_away(distance: float) -> void:
 	for foe: Zombie in foes.duplicate():
-		if car.distance_to(foe.position) < distance and not foe is Boss:
+		if car.distance_to(foe.position) < distance and not foe is Boss and not foe.is_marching():
 			_remove(foe)
 
 
@@ -278,7 +284,7 @@ func run_over(speed: float) -> int:
 			(foe as Boss).rammed(absf(speed))
 			hurt_car(2.0)
 		elif absf(speed) > 3.0:
-			damage(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
+			smash(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
 			Sounds.play("hit", -2.0)
 			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
 			killed += int(not foe.alive)
@@ -293,6 +299,23 @@ func run_over(speed: float) -> int:
 func ambush() -> void:
 	for i in _AMBUSH:
 		_chaser(TAU * (i + _random.randf_range(-0.3, 0.3)) / _AMBUSH, _AMBUSH_DISTANCE)
+
+
+## 动静引来的几只，从 distance 米外冲过来，挑人看不见的地方出来。runners 是里头几成跑者，fat 是几只胖子。
+func call_in(count: int, distance: float, runners: float, fat := 0) -> void:
+	var turn := _random.randf() * TAU
+	for i in count:
+		for attempt in 12:
+			var at := focus() + _way(turn + TAU * (i + attempt * 0.4) / maxi(count, 3)) * distance * (1.0 - attempt * 0.02)
+			if world.grid.is_free(at) and (attempt > 8 or not _in_view(at)) and world.grid.path(at, focus()).size() > 3:
+				_spawn("fat" if i < fat else ("runner" if _random.randf() < runners else "walker"), at).alert()
+				break
+
+
+func _in_view(at: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var up := Vector3.UP * (world.height(at) + 1.2)
+	return camera != null and camera.is_position_in_frustum(at + up) and can_see(camera.global_position, at + up)
 
 
 ## 车上拉着大件，一路哐哐响，隔一会儿就有几只从前面两边冲出来。
@@ -418,7 +441,11 @@ func noise(at: Vector3, distance: float) -> void:
 		return
 	for foe in foes:
 		if foe.position.distance_to(at) < distance:
-			foe.alert()
+			if foe.is_marching():
+				# 赶路的大群一起被惊动，追上来几只由 Wayside 定。
+				startled = true
+			else:
+				foe.alert()
 
 
 ## 蹚水的哗啦声：丧尸会过来，掠夺者只是转头看。慢慢蹚的话掠夺者离得很近才听见。
@@ -608,6 +635,13 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 		effects.ember(foe.position + Vector3.UP * 0.5)
 	if foe.health <= 0.0:
 		_kill(foe)
+
+
+## 车撞、爆炸、重东西砸下来。
+func smash(foe: Zombie, amount: float, push: Vector3) -> void:
+	smashing = true
+	damage(foe, amount, push)
+	smashing = false
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
@@ -1054,7 +1088,7 @@ func blow_up(at: Vector3, reach: float, amount: float, to_foes := amount) -> voi
 	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 16, 0.2)
 	for foe: Zombie in foes.duplicate():
 		if foe.alive and foe.position.distance_to(at) < reach + foe.radius:
-			damage(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
+			smash(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
 	if player.is_outside() and not driving and player.position.distance_to(at) < reach:
 		_hurt_player(amount, 0.0)
 	if car.distance_to(at) < reach:
@@ -1113,7 +1147,7 @@ func _run_turrets(delta: float) -> void:
 			_turret_look[slot] = 0.25
 			target = _gun_target(slot, head)
 			_turret_target[slot] = target
-		if target == null:
+		if target == null or hush:
 			continue
 		var aim := target.chest() - head.global_position
 		_turn_head(head, aim, delta * 9.0)
@@ -1165,7 +1199,7 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 
 ## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
 static func is_dozing(foe: Zombie) -> bool:
-	return (foe is Boss and not foe.raider or foe is Raider or foe is MireSac) and not foe.hunting
+	return (foe is Boss and not foe.raider or foe is Raider or foe is MireSac or foe.is_marching()) and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。
