@@ -37,17 +37,17 @@ def yard_bear_trap_b(m):
     trap(m,True)
 def timber(m,at,seed,spikes=True,r=.315,L=5.0,turn=0.):
     """一根五米长的原木：皮掉了几条，两头露年轮，喷着橙色记号，树节上插着削尖的钢筋。"""
-    rr=random.Random(seed); X,Y,Z=at; n=11; h=L/2; bk=BARKS[seed%3]; P=lambda x,a,k:(x,Y+math.cos(a+turn)*k,Z+math.sin(a+turn)*k)
+    rr=random.Random(seed); X,Y,Z=at; n=11 if spikes else 10; h=L/2; bk=BARKS[seed%3]; P=lambda x,a,k:(x,Y+math.cos(a+turn)*k,Z+math.sin(a+turn)*k)
     m.t([(X-h,Y,Z),(X-h*.96,Y,Z),(X-h*.3,Y+.004,Z),(X+h*.35,Y,Z+.004),(X+h*.96,Y,Z),(X+h,Y,Z)],[r*.93,r,r*1.01,r*.985,r,r*.93],bk,n=n)
     for e in(-1,1):
-        for i,(k,mt) in enumerate(((.90,CUT),(.66,HONEY),(.57,CUT),(.30,HONEY),(.20,CUT))): x=X+e*(h+.003+.004*i); m.t([(x-e*.006,Y,Z),(x,Y,Z)],r*k,mt,n=n)
+        for i,(k,mt) in enumerate(((.90,CUT),(.64,HONEY),(.55,CUT),(.28,HONEY))[:4 if spikes else 3]): x=X+e*(h+.003+.004*i); m.t([(x-e*.006,Y,Z),(x,Y,Z)],r*k,mt,n=n if i==0 else 8)
         if (seed+e)%3: # 橙色的叉
             for a in(.785,-.785): m.b((.006,.42,.055),(X+e*(h+.024),Y,Z),BLAZE,rot=(a+turn,0,0),bev=0)
         else: # 裂纹
             for a in(.4,2.3,4.1): p=P(X+e*(h+.024),a,r*.82); m.t([(X+e*(h+.024),Y,Z),p],[.004,.012],INK,n=3)
-    for i in range(3): # 剥掉皮的白木条
+    for i in range(3 if spikes else 2): # 剥掉皮的白木条
         a,x0,l=rr.uniform(0,2*PI),rr.uniform(-1.9,.9),rr.uniform(.5,1.1); m.t([P(X+x0,a,r*.935),P(X+x0+l*.5,a+.05,r*.955),P(X+x0+l,a,r*.935)],[.010,.060,.010],HONEY if i else CUT,n=5)
-    for i in range(3): # 砍断的枝杈
+    for i in range(3 if spikes else 1): # 砍断的枝杈
         a,x0=rr.uniform(0,2*PI),rr.uniform(-2.,2.); m.t([P(X+x0,a,r*.9),P(X+x0+.03,a,r*1.10)],[.060,.045],bk,n=6); m.t([P(X+x0+.029,a,r*1.08),P(X+x0+.032,a,r*1.115)],.036,CUT,n=6)
     if spikes:
         for i in range(8): a,x0=i*2.4+turn,-1.75+.5*i; m.t([P(X+x0,a,r*.9),P(X+x0+.01,a,r*1.18),P(X+x0+.02,a,r*1.62)],[.030,.023,.001],RUSTY,n=5)
@@ -65,7 +65,7 @@ def yard_log_rack(m):
         R=.355; a0=(-dz,.325); a1=(dz,.325); a2=(0,.325+2*dy); pts=[]
         for (z,y),lo,hi in((a0,PI*1.0,PI*.835-.0),(a2,PI*.835,PI*.165),(a1,PI*.165,0.)):
             for i in range(5): t=lo+(hi-lo)*i/4; pts.append((y+math.sin(t)*R,z+math.cos(t)*R))
-        for j,o in enumerate((-.05,.0,.05)): m.t([(x+o+.012*math.sin(i*2+j),y,z) for i,(y,z) in enumerate([(.03,-dz-.36)]+pts+[(.03,dz+.36)])],.034,ROPE if j%2 else ROPED,n=5)
+        for j,o in enumerate((-.032,.032)): m.t([(x+o+.012*math.sin(i*2+j),y,z) for i,(y,z) in enumerate([(.03,-dz-.36)]+pts+[(.03,dz+.36)])],.040,ROPE if j%2 else ROPED,n=4)
         # 绳结和红布条，在前面齐胸高。
         y,z=1.02,-.755; m.t([(x-.10,y,z),(x-.02,y+.03,z-.05),(x+.06,y-.01,z-.05),(x+.11,y+.02,z)],[.035,.062,.062,.035],ROPE,n=6)
         for o in(-.06,.05): m.t([(x+o,y-.03,z-.03),(x+o*1.8,y-.18,z-.12),(x+o*2.2,y-.36,z-.13)],[.030,.055,.008],CLOTH,n=4)
