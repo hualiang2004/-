@@ -184,6 +184,7 @@ plan:riot_maul
 plan:fang_gloves
 plan:oil_thrower
 plan:zero_arc
+plan:toll_bow
 stat:body
 stat:power
 stat:aim

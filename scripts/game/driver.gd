@@ -70,6 +70,10 @@ var _backed := 0
 var _backed_at := 0.0
 var _camera := Camera3D.new()
 var _shape := BoxShape3D.new()
+## 营地大门撞了几下，隔多久才算下一下。
+const _GATE_SPEED := 3.0
+var _gate_hits := 0
+var _gate_left := 0.0
 
 
 func _ready() -> void:
@@ -265,6 +269,7 @@ func _rolled(pose: Transform3D, distance: float) -> Transform3D:
 
 func tick(delta: float) -> void:
 	_bump_left -= delta
+	_gate_left -= delta
 	_told_left -= delta
 	if is_auto():
 		var wanted := _follow_route(delta)
@@ -438,6 +443,17 @@ func _fits(pose: Transform3D) -> bool:
 
 
 func _can_smash(prop: String) -> bool:
+	if prop == "camp_gate" and not _has_ram() and absf(speed) > _GATE_SPEED:
+		# 没装防撞刺，要多撞几下。
+		if _gate_left <= 0.0:
+			_gate_left = 0.8
+			_gate_hits += 1
+			battle.hurt_car(Raiders.GATE_HURT)
+			battle.noise(car.position, 30.0)
+		if _gate_hits >= Raiders.GATE_HITS:
+			_gate_hits = 0
+			return true
+		return false
 	if prop in Props.HEAVY:
 		return _has_ram() and absf(speed) > _RAM_SPEED
 	# 顶住小东西不动了，慢慢也能碾过去，免得一起步就被车边的油桶卡死。

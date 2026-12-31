@@ -38,6 +38,8 @@ const PLANS: Dictionary[String, Dictionary] = {
 		"parts": {"burner": 1, "pipe": 1, "gas_can": 1}, "cost": {"plastic": 20}},
 	"zero_arc": {"name": "零号电弧枪", "kind": "arc", "quality": 4, "perks": ["zap", "blast", "seeker"], "note": "零号背上的线圈还在响",
 		"parts": {"coil": 1, "pipe": 2}, "cost": {"electronics": 40, "glass": 20}},
+	"toll_bow": {"name": "弹簧弩", "kind": "rifle", "quality": 2, "perks": ["pierce"], "note": "钢板弹簧做的弓，射出去没声音",
+		"parts": {"nailer": 1, "pipe": 1, "sheet": 1}, "cost": {"steel": 6, "wood": 20}},
 }
 
 ## 防具，头和身体各穿一件，不会坏。damage 少受几成伤    infection 少染几成    acid 酸液再打几折

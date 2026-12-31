@@ -221,9 +221,9 @@ func _plant(turns: Array[Quaternion], i: int, root: Vector3, ankle: Vector3, sol
 	var bent := hip + to * along + side * sqrt(maxf(thigh.length_squared() - along * along, 0.0))
 	upper = Quaternion((upper * thigh).normalized(), (bent - hip).normalized()) * upper
 	lower = Quaternion((lower * calf).normalized(), (hip + to * far - bent).normalized()) * lower
-	turns[_LEG[i]] = turns[_LEG[i]].slerp(turns[_HIPS].inverse() * upper, weight)
-	turns[_SHIN[i]] = turns[_SHIN[i]].slerp(upper.inverse() * lower, weight)
-	turns[_FOOT[i]] = turns[_FOOT[i]].slerp(lower.inverse() * sole, weight)
+	turns[_LEG[i]] = turns[_LEG[i]].normalized().slerp((turns[_HIPS].inverse() * upper).normalized(), weight)
+	turns[_SHIN[i]] = turns[_SHIN[i]].normalized().slerp((upper.inverse() * lower).normalized(), weight)
+	turns[_FOOT[i]] = turns[_FOOT[i]].normalized().slerp((lower.inverse() * sole).normalized(), weight)
 
 
 ## 两只脚底下的地面比人站的地方高多少、朝哪边斜。

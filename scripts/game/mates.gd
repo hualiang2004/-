@@ -30,6 +30,8 @@ const _ALARM := 9.0
 const _WARY := 4.5
 const _CELL := 0.16
 const _BODY := 0.2
+## 过不去时最多站着等几秒。
+const _STUCK := 20.0
 ## 躺下时身子的高低，正好陷在被子里，只露出头。
 const _BED_HIGH := 0.52
 
@@ -45,6 +47,8 @@ class One:
 	var way := PackedVector2Array()
 	var goal: Array = []
 	var goal_key := ""
+	## 家具挡着走不过去，等了多久。
+	var stuck := 0.0
 	## 在外面：还要走的几段 [到哪儿, 是不是直着走]。
 	var legs: Array[Array] = []
 	var path := PackedVector2Array()
@@ -192,6 +196,7 @@ func _live(it: One, delta: float) -> void:
 			it.at = it.goal[4]
 		it.goal_key = key
 		it.goal = plan
+		it.stuck = 0.0
 		if not it.model.visible or plan[0] != it.storey or it.at == Vector3.ZERO:
 			it.storey = plan[0]
 			it.at = plan[1]
@@ -211,6 +216,8 @@ func _live(it: One, delta: float) -> void:
 		if next.distance_to(it.way[0]) < 0.03:
 			it.way.remove_at(0)
 		it.model.pose = ActorModel.Pose.NORMAL
+	elif _cannot_pass(it, delta):
+		it.model.pose = ActorModel.Pose.NORMAL
 	else:
 		it.at = it.goal[1]
 		it.facing = it.goal[2]
@@ -223,6 +230,18 @@ func _live(it: One, delta: float) -> void:
 	_tuck_in(it)
 	it.model.global_transform = car.frame(it.storey) * Transform3D(turn, car.room_origin(it.storey) + it.at)
 	it.model.animate(delta, speed)
+
+
+## 家具把过道堵死了，走到头还够不着。先站着，等人没看这边，或者等久了，再换过去，免得当着面一下子挪走。
+func _cannot_pass(it: One, delta: float) -> bool:
+	if not it.model.visible or it.at.distance_to(it.goal[1]) < 0.1 or it.at.distance_to(it.goal[4]) < 0.5:
+		return false
+	it.stuck += delta
+	var camera := get_viewport().get_camera_3d()
+	var from := car.frame(it.storey) * (car.room_origin(it.storey) + it.at)
+	var to := car.frame(it.storey) * (car.room_origin(it.storey) + (it.goal[1] as Vector3))
+	return it.stuck < _STUCK and [from, to].any(func(at: Vector3) -> bool:
+		return camera.is_position_in_frustum(at + Vector3.UP * 0.3) or camera.is_position_in_frustum(at + Vector3.UP * 1.4))
 
 
 ## 躺下就盖条毯子，盖到脖子，胳膊收在里面；起来就掀掉。

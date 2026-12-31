@@ -1,0 +1,188 @@
+class_name Raiders
+extends RefCounted
+## 掠夺者：三种人的本事、哨兵看多远听多远、过路费、清掉营地给什么、据点做什么买卖。不碰画面，想调难度只改这个文件。
+## 人站哪儿、掩体在哪儿归地图，见 RaiderCamps；怎么打见 Raider，整座营地怎么配合见 Stronghold。
+
+## windup 出手前摆    pause 打完隔多久再打    reach 够多远    foe 打丧尸时重几倍    crystal 掉晶体的机会，种类见 Hero
+const KINDS: Dictionary[String, Dictionary] = {
+	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 360.0, "speed": 3.0, "damage": 14.0, "windup": 0.65, "pause": 1.6, "reach": 1.35,
+		"bite": 0.0, "push": 0.6, "scale": 1.12, "car": 0.5, "foe": 2.2, "crystal": {"white": 0.8, "blue": 0.2}},
+	"raider_bow": {"name": "弩手", "look": "raider_bow", "health": 220.0, "speed": 2.6, "damage": 12.0, "windup": 0.9, "pause": 3.0, "reach": 26.0,
+		"bite": 0.0, "push": 0.9, "scale": 1.10, "car": 0.6, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
+	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 1800.0, "speed": 2.8, "damage": 21.0, "windup": 0.9, "pause": 2.0, "reach": 1.6,
+		"bite": 0.0, "push": 0.25, "scale": 1.36, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}},
+}
+
+## 谁站哪儿：[种类, 站位名, 第几个]。站位见 RaiderCamps。
+const CREWS: Dictionary[String, Array] = {
+	"toll": [["raider_bow", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "loot", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0]],
+}
+
+## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
+const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4]}
+
+# ---- 看见和听见 ----
+
+## 正前方看多远、左右各多少度；慢慢走、站着不动只在这么近才看得见。
+const SIGHT := 18.0
+const SIGHT_SLOW := 9.0
+const HALF_VIEW := 50.0
+## 走多快以下算慢慢走。
+const SLOW := 2.5
+## 跑动的脚步声多远听得见，听见了只是转过来看；这么近就直接知道有人。
+const EARS := 25.0
+const EARS_CLOSE := 5.0
+## 看见以后多久才喊出声。
+const NOTICE := 0.8
+## 喊一嗓子叫得醒多远的人，头目吹哨叫得醒所有人。
+const SHOUT := 14.0
+## 打起来以后隔多久再喊一嗓子，附近还站着的听见就来。
+const SHOUT_AGAIN := 4.0
+const WHISTLE_SECONDS := 2.0
+const WHISTLE_REST := 14.0
+## 背后偷袭一下放倒，头目皮厚，只掉这么多成血，还会把附近的人喊起来。
+const BOSS_STAB := 0.4
+## 正面要砍这么多下才破得了防，破了以后露空几秒。
+const BLOCKS := 3
+const OPEN_SECONDS := 1.2
+const BLOCKED := 0.15
+## 同时冲上来最多几个。
+const RUSHERS := 2
+## 拿刀的血少于几成，退到掩体后面缠绷带，几秒缠好，回几成血。每人一次，追上去打断就白缠。
+const PATCH_AT := 0.4
+const PATCH_SECONDS := 5.0
+const PATCH_HEAL := 0.4
+const PATCH_SPEED := 1.6
+## 车从跟前冲过去时，弩手站着不动连着射：射得到多远，歇多久再射。
+const PASS_REACH := 36.0
+const PASS_REST := 0.8
+## 迎面撞上来的箭扎得深几倍。
+const PASS_HARD := 2.3
+## 弩手离人多近就换地方。
+const TOO_CLOSE := 6.0
+## 换过一次以后至少待这么久。
+const STAY_SECONDS := 5.0
+## 头目倒下后，血少于几成的扔下武器；多久没人理就自己跑。
+const YIELD_AT := 0.3
+const YIELD_SECONDS := 10.0
+## 跑出营地多远、多久就不打了，回去的人伤也好了。
+const GIVE_UP := 48.0
+const GIVE_UP_SECONDS := 8.0
+
+# ---- 油桶和大门 ----
+
+const DRUM_REACH := 3.0
+const DRUM_DAMAGE := 120.0
+const DRUM_FUSE := 1.0
+## 没装防撞刺要撞几下才撞开，每下掉多少血。
+const GATE_HITS := 3
+const GATE_HURT := 14.0
+
+# ---- 过路费和清掉以后 ----
+
+const FEE := {"fuel": 10, "food": 2}
+const LOOT := {"materials": {"steel": 15, "parts": 10}, "supplies": {"ammo": 30, "medkit": 2, "fuel": 20}, "plan": "toll_bow"}
+## 离开多远再回来，或者睡过一觉，就有人住进来了。
+const MOVE_IN := 150.0
+## 停在据点多近，夜里没有零散的丧尸摸过来。
+const SHELTER := 40.0
+## 据点每天换的：给什么、拿什么。
+const TRADES: Array[Array] = [
+	[{"wood": 30}, {"parts": 4}], [{"food": 2}, {"ammo": 24}], [{"medkit": 1}, {"parts": 6, "steel": 2}],
+	[{"cloth": 16}, {"ammo": 16}], [{"stone": 30}, {"steel": 3}], [{"food": 3}, {"electronics": 4}],
+]
+const OFFERS := 2
+## 帮忙给林婶捎一箱罐头。
+const ERRAND_PAY := {"materials": {"steel": 8, "electronics": 8}, "supplies": {"medkit": 1, "fuel": 10}}
+
+
+static func is_raider(kind: String) -> bool:
+	return KINDS.has(kind)
+
+
+## 站在 from 朝 facing 看，多远以内看得见 speed 这么快的人。看不见返回 false，隔没隔墙另外算。
+static func notices(from: Vector3, facing: Vector3, target: Vector3, speed: float) -> bool:
+	var way := (target - from) * Vector3(1, 0, 1)
+	var far := way.length()
+	if far > (SIGHT_SLOW if speed < SLOW else SIGHT):
+		return false
+	return far < 1.2 or rad_to_deg((facing * Vector3(1, 0, 1)).angle_to(way)) < HALF_VIEW
+
+
+## 交不起差什么，交得起返回空。
+static func fee_problem(state: GameState) -> String:
+	if state.fuel < FEE["fuel"]:
+		return "燃油不够"
+	return "食物不够" if state.supplies["food"] < FEE["food"] else ""
+
+
+static func pay_fee(state: GameState) -> void:
+	state.fuel -= FEE["fuel"]
+	state.supplies["food"] -= FEE["food"]
+
+
+## 营地清掉了，返回拿到什么。
+static func clear(state: GameState, camp: String) -> String:
+	state.flags[camp + "_clear"] = true
+	for i in CREWS[camp].size():
+		state.flags.erase("%s_down%d" % [camp, i])
+	state.build.gain(LOOT["materials"])
+	state.gain_supplies(LOOT["supplies"])
+	state.plans[LOOT["plan"]] = true
+	return "%s，%s，%s的图纸" % [Catalog.describe(LOOT["materials"]), GameState.describe_supplies(LOOT["supplies"]), Gear.PLANS[LOOT["plan"]]["name"]]
+
+
+# ---- 据点的买卖 ----
+
+## 今天换哪几样，同一天看几次都一样。
+static func offers(day: int) -> Array[int]:
+	var result: Array[int] = []
+	for i in OFFERS:
+		result.append((day * OFFERS + i) % TRADES.size())
+	return result
+
+
+static func traded(state: GameState, index: int) -> bool:
+	return state.flags.has("trade%d_%d" % [state.clock.day, index])
+
+
+static func _have(state: GameState, id: String) -> int:
+	return state.supplies[id] if state.supplies.has(id) else state.build.materials[id]
+
+
+static func title(id: String) -> String:
+	return Props.SUPPLIES[id] if Props.SUPPLIES.has(id) else Catalog.MATERIALS[id]
+
+
+static func describe(amounts: Dictionary) -> String:
+	return "、".join(amounts.keys().map(func(id: String) -> String: return "%d %s" % [amounts[id], title(id)]))
+
+
+static func trade_problem(state: GameState, index: int) -> String:
+	if traded(state, index):
+		return "今天换过了"
+	for id: String in TRADES[index][0]:
+		if _have(state, id) < TRADES[index][0][id]:
+			return "%s不够" % title(id)
+	return ""
+
+
+static func trade(state: GameState, index: int) -> void:
+	for key: String in state.flags.keys():
+		if key.begins_with("trade") and not key.begins_with("trade%d_" % state.clock.day):
+			state.flags.erase(key)
+	state.flags["trade%d_%d" % [state.clock.day, index]] = true
+	for id: String in TRADES[index][0]:
+		if state.supplies.has(id):
+			state.supplies[id] -= TRADES[index][0][id]
+		else:
+			state.build.materials[id] -= TRADES[index][0][id]
+	_give(state, TRADES[index][1])
+
+
+static func _give(state: GameState, amounts: Dictionary) -> void:
+	for id: String in amounts:
+		if state.supplies.has(id):
+			state.supplies[id] += amounts[id]
+		else:
+			state.build.gain({id: amounts[id]})

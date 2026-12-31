@@ -22,3 +22,5 @@
 | rain（外面的雨） | [Rain (loopable)](https://opengameart.org/content/rain-loopable) | Ylmir |
 | roof（雨打铁皮车顶） | [Rain in the Gutter Loop](https://opengameart.org/content/rain-gutter-loop) | Ogrebane |
 | fire（炉火） | [Fireplace Sound loop](https://opengameart.org/content/fireplace-sound-loop) | PagDev |
+
+whistle（掠夺者头目的哨子）是自己合成的，没有用别人的录音。
