@@ -243,8 +243,10 @@ func _steer(mother: MireMother, smart: bool) -> void:
 				if Vector2(each.x, each.y).distance_to(Vector2(me.x, me.z)) < Vector2(hole.x, hole.y).distance_to(Vector2(me.x, me.z)):
 					hole = each
 			_hold_attack(false)
-			var way := Vector3(hole.x - me.x, 0, hole.y - me.z)
-			_push_stick(way if way.length() > 2.0 else Vector3.ZERO)
+			if Vector2(hole.x - me.x, hole.y - me.z).length() < 2.0:
+				_push_stick(Vector3.ZERO)
+			else:
+				_walk(me, Vector3(hole.x, 0, hole.y))
 			return
 	var way := (target.position - me) * Vector3(1, 0, 1)
 	var reach := main.state.weapon().reach() + target.radius
@@ -252,8 +254,13 @@ func _steer(mother: MireMother, smart: bool) -> void:
 	if way.length() < reach - 0.3:
 		_push_stick(Vector3.ZERO)
 		return
-	var path := main.world.grid.path(me, target.position)
-	var next := path[mini(2, path.size() - 1)] if not path.is_empty() else Vector2(target.position.x, target.position.z)
+	_walk(me, target.position)
+
+
+## 绕开柱子往那儿走。
+func _walk(me: Vector3, to: Vector3) -> void:
+	var path := main.world.grid.path(me, to)
+	var next := path[mini(2, path.size() - 1)] if not path.is_empty() else Vector2(to.x, to.z)
 	_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
 
 
