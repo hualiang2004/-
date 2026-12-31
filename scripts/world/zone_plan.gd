@@ -134,6 +134,8 @@ const BIG: Dictionary[String, Dictionary] = {
 	"blast_plate": {"model": "blast_plate", "size": Vector3(3.1, 2.1, 1.4), "yaw": 90.0},
 	"cooler_pad": {"size": Vector3(2.6, 0.2, 2.2), "yaw": 180.0, "after": "cooler"},
 	"gen_pad": {"size": Vector3(2.6, 0.2, 3.4), "yaw": 0.0, "after": "big_gen"},
+	# 压住大山的树干。拿电锯锯开后断成两截，样子写在 World.LANDMARKS 里。
+	"logger_trunk": {"size": Vector3(5.0, 0.9, 0.6), "yaw": 0.0, "after": ""},
 }
 
 ## 一件能拆的东西。
@@ -246,6 +248,21 @@ class Pillar:
 		return result
 
 
+## 一套摆设：只管样子和挡路，能拆的东西照旧在 spots 里。
+class Dress:
+	var details: Array = []
+	var walls: Array[Block] = []
+
+
+## 同一块地方的两套摆设，flag 那件事办成了就从 before 换成 after。
+class Outfit:
+	var flag := ""
+	var before := Dress.new()
+	var after := Dress.new()
+	## 换过去以后就没有了的东西，编号。
+	var only_before: Array[int] = []
+
+
 class Foe:
 	var kind: String
 	var position: Vector3
@@ -294,6 +311,8 @@ var mines: Array[Vector3] = []
 var loose_ore: Array[Spot] = []
 ## 任务地点。
 var landmarks: Dictionary[String, Vector3] = {}
+## 会换样子的地方，见 RaiderCamps。
+var outfits: Array[Outfit] = []
 
 var _random := RandomNumberGenerator.new()
 var _plot := Transform3D.IDENTITY
@@ -408,6 +427,8 @@ func _fill_wild() -> void:
 	Slopes.new(self).settle()
 	Waymarks.new(self).settle()
 	Mines.new(self).settle()
+	Lumber.new(self).settle()
+	RaiderCamps.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -421,6 +442,12 @@ func _shift() -> void:
 		block.box.position += origin
 	for part: Array in details:
 		part[0] += origin
+	for outfit in outfits:
+		for dress: Dress in [outfit.before, outfit.after]:
+			for part: Array in dress.details:
+				part[0] += origin
+			for block in dress.walls:
+				block.box.position += origin
 	for inside in insides:
 		for part: Array in inside.parts:
 			part[0] += origin
@@ -826,6 +853,7 @@ func _fill_wild_plot(kind: String) -> void:
 			_put("vending", 3.0, -10.2)
 			if zone >= 0:
 				_mark("plan_van", -1.2, -12.2)
+				_mark("xiaoman", -1.4, -15.7)
 			_put("tires", 5.6, -13.0)
 			_put("barrel", 7.0, -12.0)
 			_put("sedan", 6.0, -8.4, 176)

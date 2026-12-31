@@ -382,7 +382,7 @@ func _track_offer(track: String) -> BuildPanel.Offer:
 	var offer := BuildPanel.Offer.new()
 	offer.title = "%s  %d / %d 级" % [info["name"], state.build.levels[track], info["levels"].size()]
 	if next.is_empty():
-		offer.note = "已经满级"
+		offer.note = "在“工坊”里看它干活、升级" if Rigs.SIZES.has(track) else "已经满级"
 		if Catalog.is_camp(track):
 			_offer_camp(offer, track)
 		return offer

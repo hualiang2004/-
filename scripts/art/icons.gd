@@ -146,6 +146,8 @@ static func parts_of(key: String) -> Array:
 			return Props.ALL[id]["parts"]
 	if id == "trailer":
 		return parts_of("wagon:cart")
+	if Rigs.SIZES.has(id):
+		return Rigs.parts(id)
 	return _CAMP_ICONS[id] if _CAMP_ICONS.has(id) else _TRACK_ICONS[id]
 
 

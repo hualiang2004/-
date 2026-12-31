@@ -75,6 +75,7 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"engine": Vector3(1.6, 0, 96.0),
 	"battery": Vector3(-1.6, 0, 104.0),
 	"plan_van": Vector3(379.2, 0, 108.8),
+	"xiaoman": Vector3(382.7, 0, 108.6),
 	"cooler": Vector3(-22.3, 0, -281.0),
 	"roof_kit": Vector3(-20.8, 0, -257.0),
 	"old_trailer": Vector3(-12.5, 0, -264.0),
@@ -83,6 +84,8 @@ const LANDMARKS: Dictionary[String, Vector3] = {
 	"cooler_pad": Vector3(733.5, 0, -609.2),
 	"gen_pad": Vector3(739.5, 0, -609.2),
 	"blast_plate": Vector3(703.6, 0, -565.0),
+	"logger": Vector3(385.6, 0, -161.48),
+	"logger_trunk": Vector3(385.6, 0, -160.8),
 }
 
 ## 六个首领守在哪里，中间那块空地的中心。怎么摆见 Lairs；零号没有地盘，最后一夜从研究所南边的路上过来。

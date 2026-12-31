@@ -486,7 +486,9 @@ func _stay_alive() -> bool:
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
 		await _reveal("supply:medkit")
-		await _menu("medkit")
+		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+		if not state.is_zombie:
+			await _menu("medkit")
 	if state.food < 40.0 and state.supplies["food"] > 0:
 		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
@@ -739,8 +741,8 @@ func _use_factory() -> void:
 	var panel := main.hud.factory_panel
 	for id: String in Factory.MACHINES:
 		if not factory.owns(id):
-			if main.state.build.found.has(id) or main.state.build.craft_problem(id) == "":
-				if not main.state.build.found.has(id):
+			if factory.kit(id) != "" or factory.craft_problem(id) == "":
+				if factory.kit(id) == "":
 					await _tap(panel.machine_tile(id))
 					await _tap(panel.action_button(0))
 				# 做好了在背包里，再点一下就是拿去车里摆。
@@ -748,7 +750,7 @@ func _use_factory() -> void:
 				await _tap(panel.action_button(0))
 				await _until_ready()
 				if main.build_mode.is_open():
-					var good := main.build_mode._held_problem() == ""
+					var good := (main.build_mode._site_problem() if main.build_mode._siting != "" else main.build_mode._held_problem()) == ""
 					await _tap(main.hud.build_panel.button("confirm" if good else "cancel"))
 					await _tap(main.hud.build_panel.button("done"))
 					await _until_ready()
@@ -1156,7 +1158,9 @@ func _duel(id: String) -> bool:
 			break
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
 			await _reveal("supply:medkit")
-			await _menu("medkit")
+			# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+			if not state.is_zombie:
+				await _menu("medkit")
 		var boss: Boss = null
 		for foe in main.battle.foes:
 			if foe.kind == id and foe.alive:
@@ -1207,7 +1211,9 @@ func _rest_up() -> void:
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
 		await _go_outside()
 		await _reveal("supply:medkit")
-		await _menu("medkit")
+		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
+		if not state.is_zombie:
+			await _menu("medkit")
 
 
 func _cure() -> void:

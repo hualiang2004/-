@@ -154,6 +154,16 @@ func _think(delta: float) -> void:
 	var sees_car := raids_car or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
 		and car_gap < (_GIVE_UP if hunting else sight + 4.0)
 	if not sees_player and not sees_car:
+		# 人和车都够不着，就去追在外面砍树的伙伴。
+		var mate: Vector3 = _battle.mate_out.call() if _battle.mate_out.is_valid() else Vector3.INF
+		if mate != Vector3.INF and _flat(mate) < _SIGHT and not _battle.camp.separates(position, mate):
+			if not hunting:
+				_notice()
+			if _flat(mate) > radius + 0.6:
+				_walk_to(mate, _flat(mate), delta)
+			else:
+				_face(mate, delta)
+			return
 		hunting = false
 		_stroll(delta)
 		return

@@ -85,6 +85,25 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 	"blast_plate": {"action": "搬走防爆钢板", "big": true},
 	"cooler_pad": {"action": "接上冷却机", "big": true},
 	"gen_pad": {"action": "接上发电机", "big": true},
+	# 压着大山的树干，自己不能动手，跟大山说话才锯。done 是锯开以后的两截。
+	"logger_trunk": {"action": "", "big": true, "parts": [
+		[Vector3(0, 0.55, 0), Vector3(0.62, 5.0, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(0, 0.55, 0), Vector3(0.50, 5.04, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(-1.4, 0.98, 0.1), Vector3(0.12, 0.5, 0.12), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(20, 0, 14)],
+		[Vector3(1.2, 0.95, -0.1), Vector3(0.10, 0.4, 0.10), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(-24, 0, -10)]],
+		"done": [
+		[Vector3(-1.75, 0.31, 0.5), Vector3(0.62, 2.0, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, 24, 90)],
+		[Vector3(-1.75, 0.31, 0.5), Vector3(0.50, 2.04, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, 24, 90)],
+		[Vector3(1.75, 0.31, 0.3), Vector3(0.62, 2.2, 0.62), Color(0.42, 0.287, 0.168), Shapes.ROD, Vector3(0, -16, 90)],
+		[Vector3(1.75, 0.31, 0.3), Vector3(0.50, 2.24, 0.50), Color(0.86, 0.66, 0.40), Shapes.ROD, Vector3(0, -16, 90)]]},
+	# 大山坐在地上，腿压在树干底下，面朝南。救人的规则没接上之前先不给按钮，见 nearest_landmark。
+	"logger": {"action": "和大山说话", "look": "dashan", "pose": ActorModel.Pose.PINNED, "yaw": 180.0},
+	# 荒野公路加油站后屋的冷库，小满躲在里面。
+	"xiaoman": {"action": "打开冷库", "parts": [
+		[Vector3(0, 1.05, -0.05), Vector3(1.50, 2.10, 1.10), Shapes.WHITE], [Vector3(0, 2.18, -0.05), Vector3(1.20, 0.26, 0.80), Shapes.DARK_STEEL],
+		[Vector3(0.05, 0.98, 0.52), Vector3(1.04, 1.84, 0.06), Shapes.STEEL], [Vector3(0.44, 1.00, 0.58), Vector3(0.07, 0.42, 0.07), Shapes.DARK_STEEL],
+		[Vector3(-0.42, 1.55, 0.56), Vector3(0.10, 0.10, 0.10), Shapes.RUST], [Vector3(-0.42, 0.45, 0.56), Vector3(0.10, 0.10, 0.10), Shapes.RUST],
+		[Vector3(0.10, 1.62, 0.56), Vector3(0.34, 0.20, 0.02), Shapes.BLUE_GLOW]]},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -102,6 +121,13 @@ class Cell:
 	var cards: Dictionary[int, Array] = {}
 	var roofs: Array[MeshInstance3D] = []
 	var landmarks: Dictionary[String, Node3D] = {}
+	## 等在原地的人，会喘气、会动。
+	var people: Dictionary[String, ActorModel] = {}
+	## 每处会换样子的地方：四个模型，见 Draft.outfits。
+	var outfits: Array[Array] = []
+	## 现在摆的是第几套，和它挡路的方块。
+	var worn: Array[int] = []
+	var worn_blockers: Array[Array] = []
 	## 敲完的矿剩下的一地碎块。
 	var chippings: Dictionary[int, MeshInstance3D] = {}
 
@@ -116,6 +142,8 @@ class Draft:
 	var walls: ArrayMesh
 	var flat: ArrayMesh
 	var trims: Array[ArrayMesh] = []
+	## 会换样子的地方，每处四个网格：前一套的大件、零碎，后一套的大件、零碎。
+	var outfits: Array[Array] = []
 	var facades: ArrayMesh
 	var windows: Array[MultiMesh] = []
 	var hills: ArrayMesh
@@ -215,6 +243,9 @@ func _process(delta: float) -> void:
 		_look_around()
 	_build_some()
 	_hide_roofs()
+	for cell: Cell in _cells.values():
+		for person: ActorModel in cell.people.values():
+			person.animate(delta, 0.0)
 
 
 func is_loaded(index: int) -> bool:
@@ -304,22 +335,17 @@ static func _prepare(draft: Draft) -> void:
 			# 墙脚压一条深色，和地面分得开。
 			walls.append([Vector3(box.get_center().x, ground + 0.08, box.get_center().z),
 				Vector3(box.size.x + 0.05, 0.16, box.size.z + 0.05), wall.color.darkened(0.45), Shapes.SLAB])
-	# 窗框、电线这些细条不投影，走远了也不画，省下的面数留给近处。
 	var trims: Array = []
-	for part in plan.details:
-		var size: Vector3 = part[1]
-		var thick := size.x + size.y + size.z - size[size.max_axis_index()] - size[size.min_axis_index()]
-		# 薄片和高处的倒角小得看不见，直接用直角的。
-		if size[size.min_axis_index()] < 0.14 or part[0].y > 3.4:
-			if part.size() == 3:
-				part.append(Shapes.SLAB)
-			elif part[3] is int and part[3] == Shapes.BOX:
-				part[3] = Shapes.SLAB
-		# 补上去的铁皮、沙袋这些贴着墙，不投影也看不出来；棚屋和水箱站在楼顶，要投影。
-		if part.size() > 3 and part[3] is String and part[3].begins_with("scrap_") and part[3] not in ["scrap_hut", "scrap_tank"]:
-			trims.append(part)
-			continue
-		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
+	_sort_parts(plan.details, walls, trims)
+	for outfit in plan.outfits:
+		var looks: Array[ArrayMesh] = []
+		for dress: ZonePlan.Dress in [outfit.before, outfit.after]:
+			var big: Array = []
+			var small: Array = []
+			_sort_parts(dress.details, big, small)
+			looks.append(Shapes.merge(big, false))
+			looks.append(Shapes.merge(small, false))
+		draft.outfits.append(looks)
 	if not walls.is_empty():
 		draft.walls = Shapes.merge(walls, false)
 	# 城里的零碎多，一格分成四块，远处和身后的那几块就不用画。
@@ -392,6 +418,25 @@ static func _prepare(draft: Draft) -> void:
 		draft.woods[title] = [Landscape.far_woods(title, places), woods[title][1]]
 	if draft.with_grass:
 		draft.grass = Landscape.grow_grass(draft.index, _bare_ground(plan), plan.relief.at if plan.relief != null else plan.lift)
+
+
+## 零件分两拨：大的进 walls，投影子；小的进 trims，不投。
+static func _sort_parts(details: Array, walls: Array, trims: Array) -> void:
+	# 窗框、电线这些细条不投影，走远了也不画，省下的面数留给近处。
+	for part: Array in details:
+		var size: Vector3 = part[1]
+		var thick := size.x + size.y + size.z - size[size.max_axis_index()] - size[size.min_axis_index()]
+		# 薄片和高处的倒角小得看不见，直接用直角的。
+		if size[size.min_axis_index()] < 0.14 or part[0].y > 3.4:
+			if part.size() == 3:
+				part.append(Shapes.SLAB)
+			elif part[3] is int and part[3] == Shapes.BOX:
+				part[3] = Shapes.SLAB
+		# 补上去的铁皮、沙袋这些贴着墙，不投影也看不出来；棚屋和水箱站在楼顶，要投影。
+		if part.size() > 3 and part[3] is String and part[3].begins_with("scrap_") and part[3] not in ["scrap_hut", "scrap_tank"]:
+			trims.append(part)
+			continue
+		(trims if thick < _THIN or size[size.max_axis_index()] < 0.5 else walls).append(part)
 
 
 ## 一格里的石柱合成一个网格，用地面的材质。
@@ -506,6 +551,16 @@ func _assemble(draft: Draft, budget: float) -> void:
 			var trims := Shapes.add_mesh(fresh.body, mesh)
 			trims.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			trims.visibility_range_end = _TRIM_DISTANCE if draft.trims.size() == 1 else _QUARTER_DISTANCE
+		for looks in draft.outfits:
+			var models: Array[MeshInstance3D] = []
+			for i in 4:
+				models.append(Shapes.add_mesh(fresh.body, looks[i]))
+				if i % 2 == 1:
+					models[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					models[i].visibility_range_end = _QUARTER_DISTANCE
+			fresh.outfits.append(models)
+			fresh.worn.append(-1)
+			fresh.worn_blockers.append([])
 		if draft.flat != null:
 			Shapes.add_mesh(fresh.body, draft.flat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in plan.roofs.size():
@@ -694,6 +749,15 @@ func remove_spot(id: int) -> void:
 	_state.take_spot(spot)
 	if not cell.models.has(id):
 		return
+	_clear_spot(cell, spot)
+	_leave_chippings(cell, spot)
+
+
+## 只把模型和挡路的收走，不算玩家拆的。
+func _clear_spot(cell: Cell, spot: ZonePlan.Spot) -> void:
+	var id := spot.id
+	if not cell.models.has(id):
+		return
 	if Props.TRUNKS.get(spot.prop, 0.0) == 0.2:
 		_fell(cell.models[id])
 	else:
@@ -703,7 +767,6 @@ func remove_spot(id: int) -> void:
 		cell.colliders[id].queue_free()
 		cell.colliders.erase(id)
 	_forget_spot(cell, spot)
-	_leave_chippings(cell, spot)
 
 
 ## 矿敲到一半裂开。
@@ -875,7 +938,7 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			# 听过以后不再抢床边的按钮。
-			if id == "radio" and _state.flags.has("radio"):
+			if id == "radio" and _state.flags.has("radio") or id == "logger_trunk":
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):
@@ -891,9 +954,11 @@ func nearest_landmark(from: Vector3) -> String:
 	return best
 
 
-## 按任务进度决定哪些地点还在。
+## 按任务进度决定哪些地点还在，掠夺者的营地该是哪一套摆设。
 func refresh_landmarks() -> void:
 	for cell: Cell in _cells.values():
+		for i in cell.outfits.size():
+			_dress_up(cell, i)
 		for id in cell.plan.landmarks:
 			var wanted := LANDMARKS.has(id) and _landmark_wanted(id)
 			var done := ZonePlan.BIG.has(id) and _state.flags.has(id)
@@ -901,6 +966,34 @@ func refresh_landmarks() -> void:
 				_remove_landmark(cell, id)
 			if wanted and not cell.landmarks.has(id):
 				_add_landmark(cell, id, done)
+
+
+## 换成该有的那套摆设：模型、挡路的方块和寻路一起换。
+func _dress_up(cell: Cell, which: int) -> void:
+	var outfit := cell.plan.outfits[which]
+	var now := 1 if _state.flags.has(outfit.flag) else 0
+	if cell.worn[which] == now:
+		return
+	if cell.worn[which] >= 0:
+		_block_dress(cell, outfit.before if cell.worn[which] == 0 else outfit.after, -1)
+	for blocker: Node in cell.worn_blockers[which]:
+		blocker.queue_free()
+	cell.worn_blockers[which].clear()
+	cell.worn[which] = now
+	for i in 4:
+		cell.outfits[which][i].visible = i / 2 == now
+	var dress := outfit.after if now == 1 else outfit.before
+	for wall in dress.walls:
+		cell.worn_blockers[which].append(Shapes.add_blocker(cell.body, wall.box.get_center(), wall.box.size))
+	_block_dress(cell, dress, 1)
+	if now == 1:
+		for id in outfit.only_before:
+			_clear_spot(cell, cell.plan.spot(id))
+
+
+func _block_dress(cell: Cell, dress: ZonePlan.Dress, change: int) -> void:
+	for wall in dress.walls:
+		cell.patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), change, grid.moving())
 
 
 ## 合成机旁边那架子上的试管，打倒一个首领亮一支。
@@ -928,8 +1021,12 @@ func _landmark_wanted(id: String) -> bool:
 			return not _state.flags.has("filter")
 		"plan_van", "plan_fire", "plan_tesla", "roof_kit", "old_trailer", "cooler", "wreck_fire", "big_gen", "blast_plate":
 			return not _state.flags.has(id)
+		"xiaoman":
+			return not _state.crew.has("xiaoman")
 		"can":
 			return not _state.flags.has("can_joined")
+		"logger":
+			return not _state.flags.has("logger_joined")
 	# 大件搬走以后有的留下光架子，装机的地方换成装好的样子。
 	return not ZonePlan.BIG.has(id) or not _state.flags.has(id) or ZonePlan.BIG[id].has("after")
 
@@ -952,12 +1049,17 @@ func _add_landmark(cell: Cell, id: String, done: bool) -> void:
 		return
 	if info.has("look"):
 		var person := ActorModel.new(info["look"])
+		# 一进场就摆姿势，所以要先定好。
+		if info.has("pose"):
+			person.pose = info["pose"]
 		place.add_child(person)
-		person.animate(0.0, 0.0)
+		cell.people[id] = person
 	else:
 		place.add_child(Shapes.model(info["parts"]))
 	# 面朝马路。
 	place.rotation.y = PI * 0.5 * (-1.0 if place.position.x > cell.plan.origin.x else 1.0) + (PI if info.has("look") else 0.0)
+	if info.has("yaw"):
+		place.rotation.y = deg_to_rad(info["yaw"])
 	var size := Vector3(0.6, 1.6, 0.6) if info.has("look") else Vector3(1.2, 1.6, 1.2)
 	_block_landmark(cell, place, size)
 	if id == "synth":
@@ -970,6 +1072,11 @@ func _add_big(cell: Cell, id: String, place: Node3D, done: bool) -> void:
 	var size: Vector3 = info["size"]
 	place.rotation.y = deg_to_rad(info["yaw"])
 	var parts: Array = []
+	if LANDMARKS[id].has("parts"):
+		place.add_child(Shapes.model(LANDMARKS[id]["done" if done else "parts"]))
+		if not done:
+			_block_landmark(cell, place, size)
+		return
 	if not info.has("model"):
 		# 水泥底座，四角有螺栓，边上刷着黄线。
 		parts.append([Vector3(0, 0.09, 0), size * Vector3(1, 0.8, 1), Shapes.CONCRETE])
@@ -997,10 +1104,12 @@ func _block_landmark(cell: Cell, place: Node3D, size: Vector3) -> void:
 
 func _remove_landmark(cell: Cell, id: String) -> void:
 	var place := cell.landmarks[id]
-	(place.get_meta("blocker") as Node).queue_free()
-	cell.patch.block(place.get_meta("foot"), -1, grid.moving())
+	if place.has_meta("blocker"):
+		(place.get_meta("blocker") as Node).queue_free()
+		cell.patch.block(place.get_meta("foot"), -1, grid.moving())
 	place.queue_free()
 	cell.landmarks.erase(id)
+	cell.people.erase(id)
 
 
 # ---- 房顶和边界 ----
