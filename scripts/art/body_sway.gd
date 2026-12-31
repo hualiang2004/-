@@ -91,6 +91,13 @@ func shove(push: Vector3) -> void:
 	_swing.speed += Vector3(push.z, 0, -push.x) * 0.6
 
 
+## 急闪这种一下子窜出去的动作自己带着前倾后仰，惯性别再叠一遍。头发和背包照甩。
+func hush() -> void:
+	for spring: Spring in [_lean, _torso, _swing]:
+		spring.at *= 0.5
+		spring.speed = Vector3.ZERO
+
+
 ## 每帧先看人是怎么动的。actor 是站在地上的那个节点。
 func watch(actor: Node3D, delta: float) -> void:
 	delta = clampf(delta, 0.001, 0.05)

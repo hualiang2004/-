@@ -79,4 +79,5 @@ if __name__=='__main__':
     # 掠夺者的：端弩站着、伸手拦人、举刀挡、上弦、放箭、蹲在掩体后、蹲着挪、逃跑、把哨子塞进嘴里。
     put('h_ready',[take(A,'Pistol_Idle_Loop')],True); put('h_stop',[take(A,'Spell_Simple_Idle_Loop')],True); put('h_block',[take(B,'Sword_Block')]); put('h_reload',[take(A,'Pistol_Reload')],False,.5); strike('h_shoot',(A,'Pistol_Shoot'),at=.12)
     put('h_crouch',[take(A,'Crouch_Idle_Loop')],True); gait('h_sneak','Crouch_Fwd_Loop'); gait('h_flee','Sprint_Loop'); put('h_puff',[take(B,'Consume')])
+    sys.modules['moves']=sys.modules['__main__']; import skills; skills.make() # 急闪、震开、硬撑
     json.dump(out,open(WORK+'/bake/moves_hero.json','w'))

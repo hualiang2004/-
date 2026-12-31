@@ -9,6 +9,13 @@ uniform float moon = 0.0;
 const vec3 SHADE = vec3(0.46, 0.38, 0.42);
 const float SOFT = 0.62;
 
+#ifdef RAGE
+// 主角硬撑时从身子里透出来的绿光亮几成。veins 是画好的图：红是血管，绿是离心口多远，蓝是眼睛。
+uniform sampler2D veins : filter_linear_mipmap;
+uniform float rage = 0.0;
+const vec3 GREEN = vec3(0.20, 1.0, 0.07);
+#endif
+
 #ifdef BOSS
 // 首领才有的：发光的地方有多亮；身上破了多少，0 是完好，1 是到处是伤；挡住镜头时变稀，1 是完整的。
 uniform float glow = 1.0;
@@ -56,6 +63,17 @@ void fragment() {
 	EMISSION = edge * (0.22 * c.rgb + 0.8 * smoothstep(0.40, 0.95, rim) * above * (0.05 + c.rgb));
 	// 贴图透明度在七成半上下的地方自己发亮：丧尸的眼睛、火星。
 	EMISSION += c.rgb * 0.9 * shine;
+#ifdef RAGE
+	if (rage > 0.0) {
+		vec4 vein = texture(veins, UV);
+		// 心跳：两下一组，从心口往手和脸上推。
+		float beat = fract(TIME * 1.15 - vein.g * 0.55);
+		float pulse = 0.45 + 0.75 * (exp(-beat * 7.0) + 0.6 * exp(-abs(beat - 0.28) * 14.0));
+		ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.55, 0.80, 0.50), rage * min(1.0, vein.r * 1.6));
+		EMISSION += GREEN * rage * (vein.r * vein.r * 1.9 * pulse + vein.b * 3.0);
+		EMISSION += GREEN * rage * 0.16 * smoothstep(0.55, 1.0, rim) * (0.7 + 0.3 * pulse);
+	}
+#endif
 	EMISSION += vec3(0.42, 0.62, 0.66) * moon * (0.42 * smoothstep(0.30, 0.95, rim) * above + 0.20 * c.rgb);
 }
 
