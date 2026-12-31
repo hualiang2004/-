@@ -200,7 +200,7 @@ func _fill() -> void:
 
 func _listen(delta: float) -> void:
 	var at := player.position
-	if _was != Vector3.INF and delta > 0.0:
+	if _was != Vector3.INF and delta > 0.0 and at.distance_to(_was) < 1.5:
 		pace = lerpf(pace, minf(8.0, Vector2(at.x - _was.x, at.z - _was.z).length() / delta), minf(1.0, delta * 6.0))
 	_was = at
 	if not player.is_outside() or battle.driving:
@@ -211,11 +211,23 @@ func _listen(delta: float) -> void:
 			continue
 		var away := one.position.distance_to(at)
 		if away < NestRules.EARS and pace > NestRules.LOUD_PACE and not state.is_zombie:
-			one.alert()
+			_rouse_room(one)
 			continue
 		var face := one.position + Vector3.UP * (1.45 if one.kind != "huddle" else 0.9) - one.basis.z * 0.25
 		one.shine(delta, away < NestRules.LIGHT_REACH and (-one.basis.z).dot((at - one.position).normalized()) > 0.1 \
 			and player.shines_on(face) and battle.can_see(player.position + Vector3.UP * 1.35, face))
+
+
+## 跑步吵起来一只，它一叫，同一间屋子的全醒。
+func _rouse_room(caller: Sleeper) -> void:
+	for i in sleepers:
+		if _room(sleepers[i].home) == _room(caller.home):
+			sleepers[i].alert()
+
+
+## 第几间，从大门数。
+func _room(at: Vector3) -> int:
+	return floori(-(Nests.pose(id).affine_inverse() * at).z / Nests.ROOM)
 
 
 ## 枪声这种传得远的，隔着墙也全吵醒。
@@ -276,7 +288,7 @@ func _spit_out(kind: String, side: float) -> void:
 ## 没人在跟前，慢慢长回去。
 func _heal(delta: float) -> void:
 	var most: float = Foes.NEST["health"]
-	if _health >= most or state == null or is_quiet():
+	if _health >= most or state == null or is_quiet() or burning > 0.0:
 		return
 	_health = minf(most, _health + most * delta / NestRules.HEAL_SECONDS)
 	_halved = _halved and _health < most * 0.5
@@ -390,6 +402,12 @@ func _burn(delta: float) -> void:
 	if _burn_beat <= 0.0:
 		_burn_beat = 0.5
 		_scorch()
+	# 火烧到巢穴脚下才疼，从那时起匀着烧掉六成。
+	if heart != null and _flames.size() == _oil.size():
+		heart.scorched = true
+		battle.damage(heart, heart.max_health * NestRules.BURN_SHARE * delta / (NestRules.BURN_SECONDS - (_oil.size() - 1) * _SPREAD), Vector3.ZERO, true)
+		if heart != null:
+			heart.scorched = false
 	if burning <= 0.0:
 		_put_out()
 
@@ -400,13 +418,6 @@ func _scorch() -> void:
 			foe.burning = maxf(foe.burning, NestRules.FIRE_STICKS)
 	if player.is_outside() and not battle.driving and not player.is_airborne() and _is_in_fire(player.position, 0.0):
 		battle.player_hurt(NestRules.FIRE_HURTS * 0.5)
-	# 火烧到巢穴脚下才疼。
-	if heart != null and _flames.size() == _oil.size():
-		var spread := _oil.size() * _SPREAD
-		heart.scorched = true
-		battle.damage(heart, heart.max_health * NestRules.BURN_SHARE * 0.5 / (NestRules.BURN_SECONDS - spread), Vector3.ZERO, true)
-		if is_instance_valid(heart):
-			heart.scorched = false
 
 
 func _is_in_fire(at: Vector3, room: float) -> bool:

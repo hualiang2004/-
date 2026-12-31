@@ -30,8 +30,10 @@ const ALL: Dictionary[String, Dictionary] = {
 ## 心跳传多远、清静的地方有多大。
 const HEARD := 25.0
 const QUIET := 60.0
+## 洗车房一间多深。
+const ROOM := 9.0
 
-## 已经打掉的巢穴在哪儿，World.refresh_landmarks 记下来。
+## 已经打掉的巢穴在哪儿，World 换样子的时候记下来。
 static var calm: Array[Vector3] = []
 
 ## 菌脉这会儿画活的还是死的。
@@ -46,6 +48,13 @@ func _init(plan: ZonePlan) -> void:
 static func pose(id: String) -> Transform3D:
 	var info := ALL[id]
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(info["yaw"])), WorldMap.origin(WorldMap.index_of(info["cell"])) + Vector3(info["at"].x, 0, info["at"].y))
+
+
+static func remember(flags: Dictionary[String, bool]) -> void:
+	calm.clear()
+	for id in ALL:
+		if flags.has(ALL[id]["quiet"]):
+			calm.append(points(id, "nest")[0].origin)
 
 
 ## 打掉的巢穴四周不再长丧尸，夜里也没有零散的摸过来。

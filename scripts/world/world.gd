@@ -246,10 +246,7 @@ func start(state: GameState, at: Vector3) -> void:
 	grid = WalkGrid.new()
 	_highlighted = -1
 	_state = state
-	Nests.calm.clear()
-	for id in Nests.ALL:
-		if _state.flags.has(Nests.ALL[id]["quiet"]):
-			Nests.calm.append(Nests.points(id, "nest")[0].origin)
+	Nests.remember(state.flags)
 	for id in _crows:
 		_crows[id].start(state.flags.has(Nests.ALL[id]["quiet"]))
 	watch = at
@@ -992,6 +989,7 @@ func refresh_landmarks() -> void:
 		if _state.flags.has(Bosses.SAC_FLAG + str(i)):
 			var sac := MireSights.nest("sacs")[i].origin
 			Mire.holes.append(Vector3(sac.x, sac.z, 7.0))
+	Nests.remember(_state.flags)
 	for id in _crows:
 		_crows[id].gone = _state.flags.has(Nests.ALL[id]["quiet"])
 	for cell: Cell in _cells.values():

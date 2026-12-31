@@ -4,7 +4,7 @@ extends Nests
 ## 坐标从门槛中间算，+Z 朝门外（东），+X 朝北，往里是 -Z。
 
 const _HALF := 4.8
-const _BAY := 9.0
+const _BAY := ROOM
 const _TALL := 3.6
 const _TIN := 1.35 ## 拱顶比墙高多少
 const DOOR := Vector2(1.8, 2.5)
