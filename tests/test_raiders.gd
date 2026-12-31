@@ -15,6 +15,7 @@ func run() -> void:
 		await _test_sneak()
 		await _test_alarm()
 		await _test_fee()
+		await _test_cruise()
 		await _test_gate_and_drum()
 		await _test_brawl()
 	await _test_fights()
@@ -112,7 +113,7 @@ func _test_sneak() -> void:
 
 func _test_alarm() -> void:
 	where = "喊人："
-	await _arrive(Vector3(360, 0.05, -15), 90.0)
+	await _arrive(Vector3(358.5, 0.05, -3.8), 90.0)
 	var hold := main.hold
 	for i in 40:
 		await _seconds(0.1)
@@ -133,13 +134,14 @@ func _test_alarm() -> void:
 	_check(boss._windup != "whistle", "打断就叫不成")
 	hold.rally()
 	_check(not hold.has_sleepers(), "吹响了全营地都来")
-	main.state.health = 9999.0
 	for i in 60:
+		main.state.health = 100.0
 		await _seconds(0.1)
 		_check(hold.men.filter(func(man: Raider) -> bool: return man.role == Raider.Role.RUSH).size() <= Raiders.RUSHERS, "同时冲的不超过两个")
 	# 弩箭：站着不动挨得着，横着走躲得开。
 	main.player.teleport(Vector3(330, 0.05, -80), 0.0, 0.0)
 	for i in 24:
+		main.state.health = 100.0
 		await _seconds(0.5)
 		if not hold.alarmed:
 			break
@@ -181,6 +183,32 @@ func _test_fee() -> void:
 	for i in 10:
 		await _seconds(0.5)
 	_check(main.state.car_health < health, "车挨了箭：%.0f" % (health - main.state.car_health))
+
+
+## 自动开车路过：停下要钱，交了自己接着开；不交也能冲过去。
+func _test_cruise() -> void:
+	where = "自动开过收费站："
+	for pay: bool in [true, false]:
+		await _arrive(Vector3(360, 0.05, 78))
+		main.state.fuel = 60
+		main.state.supplies["food"] = 5
+		await _park_at(Vector3(362.2, 0, 75))
+		main._start_driving()
+		await _until_ready()
+		main.driver.set_route(Vector3(362, 0, -90))
+		var asked := false
+		var start := clock
+		while clock - start < 90.0 and main.car.position.z > -60.0:
+			await _frame()
+			main.state.health = 100.0
+			if main.hud.is_dialog_open():
+				asked = true
+				await _seconds(0.3)
+				await _dialog(0 if pay else 1)
+		_check(asked, "拦下来了")
+		_check(main.car.position.z <= -60.0, "%s以后开得过去，停在 %s" % ["交钱" if pay else "冲关", main.car.position])
+		_check(main.hold.alarmed != pay or main.hold.men.is_empty(), "交了钱不打，冲关才打")
+		print("  %s，%.0f 秒，车体 %d/%d" % ["交钱" if pay else "冲关", clock - start, main.state.car_health, main.state.build.durability()])
 
 
 func _test_gate_and_drum() -> void:
@@ -232,7 +260,7 @@ func _test_fights() -> void:
 	var rounds := int(OS.get_environment("FIGHTS")) if OS.has_environment("FIGHTS") else 1
 	var won := 0
 	for i in rounds:
-		seed(100 + i)
+		seed(100 + i + int(OS.get_environment("SEED")))
 		where = "正面打第 %d 遍：" % (i + 1)
 		_covers = 0
 		_flanked = 0

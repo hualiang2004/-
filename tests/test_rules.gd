@@ -105,7 +105,9 @@ func _test_bosses() -> void:
 		var got := Bosses.fell(state, id)
 		_check(got[0] == "blood:" + id and got.size() >= 2 and got.all(func(thing: String) -> bool: return Bosses.title(thing) != ""), "%s掉血样和别的：%s" % [info["name"], got.map(Bosses.title)])
 		_check(Bosses.fell(state, id).is_empty(), "只给一次")
-	_check(state.gems.size() == 6 and state.plans.size() == Gear.PLANS.size() and state.antibody == 0, "六颗晶体、四张图纸，不再掉抗体")
+	_check(state.gems.size() == 6 and state.plans.size() == Gear.PLANS.size() - 1 and state.antibody == 0, "六颗晶体、四张图纸，不再掉抗体")
+	Raiders.clear(state, "toll")
+	_check(state.plans.size() == Gear.PLANS.size(), "弹簧弩的图纸是清掉收费站给的")
 	state.antibody = 2
 	_check(Bosses.waiting(state).is_empty(), "打过的不再等人")
 

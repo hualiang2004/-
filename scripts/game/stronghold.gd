@@ -125,11 +125,14 @@ func tick(delta: float) -> void:
 	_run_fuses(delta)
 	var far := _here().distance_to(center())
 	_show_folk(far, delta)
+	for i in range(men.size() - 1, -1, -1):
+		# 换存档、昏倒时人已经收走了，这里还记着。
+		if not is_instance_valid(men[i]) or not men[i].alive or not men[i] in battle.foes:
+			men.remove_at(i)
 	if is_cleared():
 		if not is_home() and far > Raiders.MOVE_IN:
 			move_in()
 		return
-	men = men.filter(func(man: Raider) -> bool: return is_instance_valid(man) and man.alive and man in battle.foes)
 	if far > _LEAVE:
 		_send_off()
 		return
