@@ -6,10 +6,11 @@ const ARMS: Dictionary[String, Dictionary] = {
 	"raid_machete": {"swings": ["slash", "chop"]},
 	"raid_crossbow": {"swings": ["shoot"], "grip": Vector3(0, 0.0, 0.26), "stance": "ready", "muzzle": 0.55},
 	"raid_hammer": {"swings": ["chop", "reap"], "grip": Vector3(0, 0, -0.22), "stance": "breathe"},
+	"raid_saw": {"swings": ["chop", "reap"], "grip": Vector3(0, 0, -0.26), "stance": "breathe"},
 	"raid_door": {"swings": ["shove"]},
 }
 ## 站在主角旁边该有多大，生成的人把模型的 scale 设成这个。头目比主角高出一大截。
-const SIZES: Dictionary[String, float] = {"raider_blade": 1.12, "raider_bow": 1.10, "raider_boss": 1.36, "raider_shield": 1.14, "raider_miner": 1.38}
+const SIZES: Dictionary[String, float] = {"raider_blade": 1.12, "raider_bow": 1.10, "raider_boss": 1.36, "raider_shield": 1.14, "raider_miner": 1.38, "raider_logger": 1.30}
 const POSES: Array[ActorModel.Pose] = [
 	ActorModel.Pose.STOP, ActorModel.Pose.BLOCK, ActorModel.Pose.COVER, ActorModel.Pose.WHISTLE, ActorModel.Pose.SURRENDER, ActorModel.Pose.FLEE,
 ]
