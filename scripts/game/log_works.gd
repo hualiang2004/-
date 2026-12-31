@@ -4,7 +4,6 @@ extends Node3D
 ## 只管样子和声音，压着谁由 LogYard 管。
 
 const COUNT := 6
-const _LONG := 5.0
 const _THICK := 0.64
 ## 后面一根比前面一根晚走多少（占全程的几成），停下来隔多远。
 const _GAP := 0.05
@@ -31,9 +30,7 @@ func _init(world: World, from: Vector3, to: Vector3) -> void:
 	front = from.z
 	back = from.z
 	for i in COUNT:
-		var one := Shapes.model([[Vector3.ZERO, Vector3(_THICK, _LONG, _THICK), Shapes.WOOD.darkened(0.05 * (i % 3)), Shapes.ROD, Vector3(0, 0, 90)],
-			[Vector3.ZERO, Vector3(_THICK * 0.82, _LONG + 0.04, _THICK * 0.82), Shapes.WOOD.lightened(0.25), Shapes.ROD, Vector3(0, 0, 90)]])
-		add_child(one)
+		var one := Shapes.add_mesh(self, Sculpts.mesh("yard_log_loose"))
 		_logs.append(one)
 		_aside.append(randf_range(-0.8, 0.8))
 	_place()

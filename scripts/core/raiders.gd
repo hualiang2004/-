@@ -17,8 +17,8 @@ const KINDS: Dictionary[String, Dictionary] = {
 	"raider_miner": {"name": "矿上的头目", "look": "raider_miner", "health": 1600.0, "speed": 2.6, "damage": 22.0, "windup": 0.95, "pause": 1.9, "reach": 1.9,
 		"bite": 0.0, "push": 0.2, "scale": 1.36, "car": 0.9, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}, "chief": true},
 	# 躲在垛子后面等人走进来，吹一声哨七个人一起出来。
-	"raider_logger": {"name": "木料堆的头目", "look": "raider_boss", "health": 1500.0, "speed": 2.9, "damage": 20.0, "windup": 0.9, "pause": 2.0, "reach": 1.7,
-		"bite": 0.0, "push": 0.25, "scale": 1.36, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}, "chief": true},
+	"raider_logger": {"name": "木料堆的头目", "look": "raider_logger", "health": 1500.0, "speed": 2.9, "damage": 20.0, "windup": 0.9, "pause": 2.0, "reach": 1.7,
+		"bite": 0.0, "push": 0.25, "scale": 1.30, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}, "chief": true},
 }
 
 ## 谁站哪儿：[种类, 站位名, 第几个]。站位见 RaiderCamps。

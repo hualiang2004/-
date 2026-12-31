@@ -40,7 +40,7 @@ func settle() -> void:
 		_put("bear_trap", Vector2(trap[0], trap[2]), trap[3])
 	_level(Timber.TOP)
 	for x in Timber.LANES:
-		_put("log_rack", Vector2(x, 28.0))
+		_put("log_rack", Vector2(x, 28.0), 180)
 	_level(0.0)
 	for i in range(first, _plan.spots.size()):
 		outfit.only_before.append(_plan.spots[i].id)

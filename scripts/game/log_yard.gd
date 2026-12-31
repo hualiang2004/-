@@ -150,10 +150,7 @@ func _snap(trap: int) -> void:
 	var at := spot.position
 	world.remove_spot(trap)
 	_traps.erase(trap)
-	var jaws := Shapes.model([[Vector3(0, 0.05, 0), Vector3(1.10, 0.05, 0.08), Shapes.DARK_STEEL],
-		[Vector3(0, 0.26, 0.05), Vector3(0.80, 0.42, 0.05), Shapes.STEEL, Shapes.SLAB, Vector3(-10, 0, 0)],
-		[Vector3(0, 0.26, -0.05), Vector3(0.80, 0.42, 0.05), Shapes.STEEL.darkened(0.15), Shapes.SLAB, Vector3(10, 0, 0)]])
-	add_child(jaws)
+	var jaws := Shapes.add_mesh(self, Sculpts.mesh("yard_bear_trap_b"))
 	jaws.position = Vector3(at.x, world.height(at), at.z)
 	jaws.rotation_degrees.y = spot.yaw
 	_shut.append(jaws)

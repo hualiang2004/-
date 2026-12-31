@@ -320,26 +320,10 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0, 0.50, 0), Vector3(0.625, 0.15, 0.625), _S.YELLOW, _S.ROD], [Vector3(0, 0.50, 0), Vector3(0.632, 0.05, 0.632), _S.BLACK, _S.ROD]]},
 	# 张着口平放在地上，踩中就夹住，见 LogYard。站在旁边能拆掉。
 	"bear_trap": {"name": "捕兽夹", "noise": 3, "cost": {"scrap": 4}, "comps": [], "walk": true,
-		"parts": [[Vector3(0, 0.05, 0), Vector3(0.34, 0.05, 0.34), _S.RUST, _S.ROD], [Vector3(0, 0.04, 0), Vector3(1.10, 0.05, 0.08), _S.DARK_STEEL],
-			[Vector3(0.412, 0.07, 0.082), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 78.8, 0)], [Vector3(0.412, 0.15, 0.082), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE],
-			[Vector3(0.349, 0.07, 0.233), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 56.2, 0)], [Vector3(0.233, 0.07, 0.349), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 33.8, 0)],
-			[Vector3(0.233, 0.15, 0.349), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE], [Vector3(0.082, 0.07, 0.412), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 11.2, 0)],
-			[Vector3(-0.082, 0.07, 0.412), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 348.8, 0)], [Vector3(-0.082, 0.15, 0.412), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE],
-			[Vector3(-0.233, 0.07, 0.349), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 326.2, 0)], [Vector3(-0.349, 0.07, 0.233), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 303.8, 0)],
-			[Vector3(-0.349, 0.15, 0.233), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE], [Vector3(-0.412, 0.07, 0.082), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 281.2, 0)],
-			[Vector3(-0.412, 0.07, -0.082), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 258.8, 0)], [Vector3(-0.412, 0.15, -0.082), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE],
-			[Vector3(-0.349, 0.07, -0.233), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 236.2, 0)], [Vector3(-0.233, 0.07, -0.349), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 213.8, 0)],
-			[Vector3(-0.233, 0.15, -0.349), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE], [Vector3(-0.082, 0.07, -0.412), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 191.2, 0)],
-			[Vector3(0.082, 0.07, -0.412), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 168.8, 0)], [Vector3(0.082, 0.15, -0.412), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE],
-			[Vector3(0.233, 0.07, -0.349), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 146.2, 0)], [Vector3(0.349, 0.07, -0.233), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 123.8, 0)],
-			[Vector3(0.349, 0.15, -0.233), Vector3(0.07, 0.17, 0.07), Color(0.700, 0.723, 0.738), _S.CONE], [Vector3(0.412, 0.07, -0.082), Vector3(0.18, 0.06, 0.05), _S.STEEL, _S.SLAB, Vector3(0, 101.2, 0)]]},
-	# 坡顶上拿绳子勒着的一垛原木，砍断绳子就滚下去，见 LogYard。
+		"parts": [[Vector3(0.042, 0.132, 0.024), Vector3(1.141, 0.266, 0.958), Color.WHITE, "yard_bear_trap"]]},
+	# 坡顶上拿绳子勒着的一垛原木，砍断绳子就滚下去，见 LogYard。绳结在 -Z 那一面。
 	"log_rack": {"name": "滚木垛", "noise": 9, "cost": {"wood": 6}, "comps": [],
-		"parts": [[Vector3(0, 0.42, -0.66), Vector3(0.64, 5.0, 0.64), Color(0.600, 0.410, 0.240), _S.ROD, Vector3(0, 0, 90)], [Vector3(0, 0.42, 0.00), Vector3(0.64, 5.0, 0.64), Color(0.570, 0.389, 0.228), _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(0, 0.42, 0.66), Vector3(0.64, 5.0, 0.64), Color(0.540, 0.369, 0.216), _S.ROD, Vector3(0, 0, 90)], [Vector3(0, 0.98, -0.33), Vector3(0.64, 5.0, 0.64), Color(0.570, 0.389, 0.228), _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(0, 0.98, 0.33), Vector3(0.64, 5.0, 0.64), Color(0.540, 0.369, 0.216), _S.ROD, Vector3(0, 0, 90)], [Vector3(0, 1.54, 0.00), Vector3(0.64, 5.0, 0.64), Color(0.540, 0.369, 0.216), _S.ROD, Vector3(0, 0, 90)],
-			[Vector3(-1.4, 1.35, -0.62), Vector3(0.06, 1.5, 0.06), _S.CREAM, _S.ROD, Vector3(38, 0, 0)], [Vector3(-1.4, 1.35, 0.62), Vector3(0.06, 1.5, 0.06), _S.CREAM, _S.ROD, Vector3(-38, 0, 0)],
-			[Vector3(1.4, 1.35, -0.62), Vector3(0.06, 1.5, 0.06), _S.CREAM, _S.ROD, Vector3(38, 0, 0)], [Vector3(1.4, 1.35, 0.62), Vector3(0.06, 1.5, 0.06), _S.CREAM, _S.ROD, Vector3(-38, 0, 0)]]},
+		"parts": [[Vector3(0, 0.921, 0.001), Vector3(5.072, 1.859, 2.115), Color.WHITE, "yard_log_rack"]]},
 	# ---- 沼泽 ----
 	# 打破了往外冒毒雾，见 Stronghold.vent。
 	"gas_drum": {"name": "毒气桶", "noise": 9, "cost": {"scrap": 3}, "comps": [],
