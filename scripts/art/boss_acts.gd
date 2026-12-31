@@ -371,7 +371,7 @@ func carry(actor: ActorModel) -> void:
 func anchor(bones: Skeleton3D, title: String) -> Vector3:
 	match title:
 		"mouth":
-			if _kind in ["croaker", "mire_mother"]:
+			if _kind == "croaker":
 				return bones.get_bone_global_pose(bones.find_bone("sac")).origin
 			return bones.get_bone_global_pose(ActorModel._HEAD) * Vector3(0, 0.10, -0.16)
 		"back":

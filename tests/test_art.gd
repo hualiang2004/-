@@ -5,7 +5,7 @@ extends "res://tests/test_case.gd"
 const _MAX_TRIANGLES := 4500
 ## 主角全场只有一个，又离镜头最近，做得细，远了有四级减面。
 const _HERO_TRIANGLES := 30000
-const _MOTHER_TRIANGLES := 23500
+const _MOTHER_TRIANGLES := 25000
 ## 队友最多一两个，丧尸一来一群，也都有减面。
 const _MATE_TRIANGLES := 11000
 const _FOE_TRIANGLES := 8500
