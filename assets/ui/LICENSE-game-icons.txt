@@ -28,6 +28,7 @@ hp.svg  hearts
 hull.svg  checked-shield
 hunger.svg  hot-meal
 infection.svg  biohazard
+job.svg  shaking-hands
 jump.svg  jump-across（去掉了脚下的两个方块）
 light.svg  flashlight
 lock.svg  padlock
@@ -35,7 +36,9 @@ map.svg  treasure-map
 medkit.svg  first-aid-kit
 part.svg  auto-repair
 perk.svg  bleeding-heart
+stilts.svg  hut
 stomp.svg  boot-stomp
 swap.svg  cycle
+toll.svg  barrier
 vest.svg  leather-vest
 weapon.svg  crossed-swords

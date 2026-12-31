@@ -216,7 +216,9 @@ func _homely() -> void:
 	_wall(Vector3(0.0, 1.4, 3.9), Vector3(0.24, 2.8, 0.24), _S.DARK_WOOD, false)
 	for to: Vector3 in [Vector3(-10.5, 3.2, -2.4), Vector3(4.4, 4.4, -13.0), Vector3(-4.4, 4.4, -13.0), Vector3(13.0, 2.9, -1.6)]:
 		_lights(Vector3(0.0, 4.3, 3.9), to)
-	_stall(Vector2(5.2, 2.4))
+	_level(0.0, 180.0, Vector2(10.6, 2.4))
+	_stall(Vector2.ZERO)
+	_level(0.0)
 	_cabin(Vector2(15.6, -3.8))
 	# 锯好的板子一摞摞码在锯木棚前面，等着人来拿。
 	for stack: Vector2 in [Vector2(-9.0, 0.4), Vector2(-9.0, 2.0), Vector2(-11.0, 1.2)]:

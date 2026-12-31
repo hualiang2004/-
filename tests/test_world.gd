@@ -15,6 +15,9 @@ func run() -> void:
 	_test_lumber()
 	_test_camps()
 	_test_yard()
+	_test_timber()
+	_test_job_sites()
+	_test_track()
 	_test_mire()
 	_test_interiors()
 
@@ -391,8 +394,8 @@ func _test_ground() -> void:
 	for index in WorldMap.count():
 		var plan := ZonePlan.new(index)
 		var low := 0.0
-		# 矿坑的地是另外挖的，不照底图的起伏。
-		if Yard.touches(index):
+		# 矿坑和木料堆的地是另外整的，不照底图的起伏。
+		if Yard.touches(index) or Timber.touches(index):
 			continue
 		for block in plan.decor + plan.walls.filter(func(wall: ZonePlan.Block) -> bool: return wall.shape != Shapes.BALL):
 			var at := Vector2(block.box.get_center().x, block.box.get_center().z)
@@ -473,6 +476,64 @@ func _test_lumber() -> void:
 		_check(not trunk.has_point(Vector2(man.x + side.x, man.z + side.z)) and not path.is_empty() and path[-1].distance_to(Vector2(man.x, man.z + side.z)) < 0.8, "从马路走得到大山%s面" % ("前" if side.z > 0.0 else "后"))
 
 
+## 接了据点的活才摆出来的。
+func _is_for_job(plan: ZonePlan, id: int) -> bool:
+	return plan.outfits.any(func(outfit: ZonePlan.Outfit) -> bool: return id in outfit.only_after)
+
+
+## 绕开路障的土路：六米宽里没有树和石头，离路障够远，坡也不陡。
+func _test_track() -> void:
+	var line: Array = Staging._curve(JobSites.TRACK)
+	var block := JobSites.points("block", "boss")[0].origin
+	var plans: Array = [Vector2i(5, 3), Vector2i(5, 2)].map(func(cell: Vector2i) -> ZonePlan: return ZonePlan.new(WorldMap.index_of(cell)))
+	var last := 0.0
+	for i in line.size():
+		var at: Vector2 = line[i]
+		var here := Vector3(at.x, 0, at.y)
+		_check(here.distance_to(block) > 40.0, "土路 %s 离路障 %.0f 米" % [at, here.distance_to(block)])
+		var high := 0.0
+		for plan: ZonePlan in plans:
+			if WorldMap.index_at(here) == plan.index:
+				high = plan.height(here)
+			if WorldMap.local_road_distance(plan._arms, at - Vector2(plan.origin.x, plan.origin.z)) < 8.0:
+				continue
+			_check(not plan.spots.any(func(spot: ZonePlan.Spot) -> bool: return spot.area().grow(JobSites.TRACK_WIDE * 0.5 - 0.3).has_point(at)), "土路 %s 上没有东西" % at)
+			_check(not plan.walls.any(func(wall: ZonePlan.Block) -> bool: return Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z).grow(2.6).has_point(at)), "土路 %s 上没有石头" % at)
+		_check(i == 0 or absf(high - last) < 0.45, "土路 %s 不陡：%.2f" % [at, high - last])
+		last = high
+
+
+## 派活用的地方：平时不摆，摆出来以后每个站位都站得下，从马路走得到。
+func _test_job_sites() -> void:
+	for id in JobSites.SITES:
+		var plan := ZonePlan.new(WorldMap.index_of(JobSites.SITES[id]["cell"]))
+		var mine := plan.outfits.filter(func(outfit: ZonePlan.Outfit) -> bool: return outfit.flag == Jobs.flag(id))
+		_check(mine.size() == 1, "%s有一套摆设" % id)
+		var crew := "block" if id == "patient" else id
+		var middle: Vector3 = JobSites.points(crew, "perch" if id == "boy" else "boss")[0].origin
+		for boss in WorldMap.LAIRS:
+			_check(WorldMap.LAIRS[boss].distance_to(middle) > 60.0, "%s离%s的地盘 %.0f 米" % [id, boss, WorldMap.LAIRS[boss].distance_to(middle)])
+		var grid := WalkGrid.new()
+		var patch := WalkGrid.Patch.new(plan.index)
+		plan.obstruct(patch)
+		for spot in plan.spots:
+			var gone := plan.outfits.any(func(outfit: ZonePlan.Outfit) -> bool: return spot.id in outfit.only_before or outfit != mine[0] and spot.id in outfit.only_after)
+			if not Props.ALL[spot.prop].get("walk", false) and not gone:
+				patch.block(spot.foot(), 1)
+		for outfit in plan.outfits:
+			var dress: ZonePlan.Dress = outfit.after if outfit == mine[0] or not outfit.flag.begins_with("job_") else outfit.before
+			for wall in dress.walls:
+				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+		grid.add_patch(plan.index, patch)
+		for kind: String in JobSites.SPOTS[crew]:
+			for pose in JobSites.points(crew, kind):
+				var at := pose.origin
+				if at.y > 1.0 or kind in ["wander", "pack", "shoe"] or crew == "raid" and kind == "boss" or WorldMap.index_at(at) != plan.index:
+					continue
+				var path := grid.path(WorldMap.nearest_on_road(at, plan.index), at)
+				_check(grid.is_free(at) and (path.is_empty() or path[-1].distance_to(Vector2(at.x, at.z)) < 0.9), "%s的 %s 站得下、走得到 %s" % [id, kind, at])
+
+
 ## 掠夺者的营地：离首领远，每个站位都空着、互相走得通，两套摆设都一样；东边半条路一直空着，车过得去。
 func _test_camps() -> void:
 	for id in RaiderCamps.ALL:
@@ -483,7 +544,7 @@ func _test_camps() -> void:
 			_check(WorldMap.LAIRS[boss].distance_to(middle) > 100.0, "%s离%s的地盘 %.0f 米" % [id, boss, WorldMap.LAIRS[boss].distance_to(middle)])
 		var gate := RaiderCamps.points(id, "gate")[0].origin
 		_check(RaiderCamps.points(id, "cover").size() >= 8, "%s有 %d 个掩体" % [id, RaiderCamps.points(id, "cover").size()])
-		_check(plan.outfits.size() == 1 and plan.outfits[0].only_before.size() == 5, "%s的大门和四只油桶都摆下了" % id)
+		_check(plan.outfits[0].only_before.size() == {"toll": 5, "yard": 5, "timber": 2}[id], "%s的大门和油桶都摆下了" % id)
 		for dress: ZonePlan.Dress in [plan.outfits[0].before, plan.outfits[0].after]:
 			var home: bool = dress == plan.outfits[0].after
 			var name: String = "%s%s" % [id, "（据点）" if home else ""]
@@ -491,7 +552,7 @@ func _test_camps() -> void:
 			var patch := WalkGrid.Patch.new(plan.index)
 			plan.obstruct(patch)
 			for spot in plan.spots:
-				if not Props.ALL[spot.prop].get("walk", false) and spot.id not in (plan.outfits[0].only_before if home else plan.outfits[0].only_after):
+				if not Props.ALL[spot.prop].get("walk", false) and not (home and spot.id in plan.outfits[0].only_before) and not (_is_for_job(plan, spot.id) and not (home and spot.id in plan.outfits[0].only_after)):
 					patch.block(spot.foot(), 1)
 			for wall in dress.walls:
 				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
@@ -514,10 +575,7 @@ func _test_camps() -> void:
 ## 占矿的营地：站位的高低和地面对得上，坡道车下得去，台阶只能从坡道和斜梯上，清掉以后六处矿才露出来。
 func _test_yard() -> void:
 	var plan := ZonePlan.new(WorldMap.index_of(RaiderCamps.ALL["yard"]["cell"]))
-	for kind: String in RaiderCamps.ALL["yard"]["points"]:
-		if kind != "wander":
-			for pose in RaiderCamps.points("yard", kind):
-				_check(absf(pose.origin.y - plan.height(pose.origin)) < 0.12, "矿坑的 %s 站在地上：%.1f，地面 %.1f" % [kind, pose.origin.y, plan.height(pose.origin)])
+	_check_heights("yard", plan)
 	var steep := 0.0
 	for x: float in [-1.5, 0.0, 1.5]:
 		for z in range(-46, 6):
@@ -541,6 +599,53 @@ func _test_yard() -> void:
 		_check(absf(spot.position.y - plan.height(spot.position)) < 0.05, "露出来的 %s 站在地上" % spot.prop)
 		_check(not plan.outfits[0].after.walls.any(func(wall: ZonePlan.Block) -> bool: return Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z).intersects(spot.foot())), "露出来的 %s 没被挡住" % spot.prop)
 	_check(veins == {"vein_copper": 3, "vein_sulfur": 3}, "清掉以后露出三处铜、三处硫磺：%s" % veins)
+
+
+func _check_heights(id: String, plan: ZonePlan) -> void:
+	for kind: String in RaiderCamps.ALL[id]["points"]:
+		if kind != "wander":
+			for pose in RaiderCamps.points(id, kind):
+				_check(absf(pose.origin.y - plan.height(pose.origin)) < 0.12, "%s的 %s 站在地上：%.1f，地面 %.1f" % [id, kind, pose.origin.y, plan.height(pose.origin)])
+
+
+## 木料堆：站在马路上看不见藏着的七个人，站在坡顶看得见；三道滚木的线上没有东西挡着，中间一道挨着火堆；后山走得上去。
+func _test_timber() -> void:
+	var plan := ZonePlan.new(WorldMap.index_of(RaiderCamps.ALL["timber"]["cell"]))
+	_check_heights("timber", plan)
+	var walls := plan.walls + plan.outfits[0].before.walls
+	var middle := Vector3(Timber.MIDDLE.x, 0, Timber.MIDDLE.y)
+	var hidden: Array[Transform3D] = []
+	for kind: String in ["guard", "bow", "boss"]:
+		hidden.append_array(RaiderCamps.points("timber", kind))
+	_check(hidden.size() == 7, "藏着 %d 个人" % hidden.size())
+	for man in hidden:
+		var seen := 0
+		for x in range(-24, 25, 4):
+			var eye := middle + Vector3(x, 1.6, -19.0)
+			if not walls.any(func(wall: ZonePlan.Block) -> bool: return wall.box.intersects_segment(eye, man.origin + Vector3.UP * 1.5) != null):
+				seen += 1
+		_check(seen <= 3, "马路上 13 处里有 %d 处看得见 %s 的人" % [seen, man.origin - middle])
+		var top := 0
+		for rope: Transform3D in RaiderCamps.points("timber", "flank").slice(0, 2) + RaiderCamps.points("timber", "cover").slice(7):
+			var eye := rope.origin + Vector3(0, 1.6, -2.0)
+			if not walls.any(func(wall: ZonePlan.Block) -> bool: return wall.box.intersects_segment(eye, man.origin + Vector3.UP * 1.3) != null):
+				top += 1
+		_check(top >= 2, "坡顶 4 处里有 %d 处看得见 %s 的人的后背" % [top, man.origin - middle])
+	for i in 3:
+		var from := RaiderCamps.points("timber", "roll")[i].origin
+		var to := RaiderCamps.points("timber", "stop")[i].origin
+		var lane := Rect2(from.x - 2.3, 5.0 + middle.z, 4.6, 21.0)
+		for wall in walls:
+			_check(not lane.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)) or wall.box.position.y > 5.0, "第 %d 道滚木让 %s 挡住了" % [i + 1, wall.box])
+		for spot in plan.spots:
+			_check(not lane.intersects(spot.area()), "第 %d 道滚木让 %s 挡住了" % [i + 1, spot.prop])
+		_check(from.y - to.y > 5.5, "滚木从 %.1f 米高的地方下来" % (from.y - to.y))
+		_check(hidden.any(func(man: Transform3D) -> bool: return absf(man.origin.x - from.x) < 3.6 and man.origin.z > middle.z + 5.0), "第 %d 道滚木压得到藏着的人" % (i + 1))
+	var fire := RaiderCamps.points("timber", "fire")[0].origin
+	_check(absf(RaiderCamps.points("timber", "roll")[1].origin.x - fire.x) < 2.0, "中间那道滚木经过火堆")
+	var open := plan.relief.open_from(Timber.MIDDLE)
+	for at: Vector2 in [Vector2(0, 30), Vector2(-13, 31), Vector2(-32, 14), Vector2(-17, 44)]:
+		_check(open.has(plan.relief.slot(Timber.MIDDLE + at)), "后山 %s 走得到" % at)
 
 
 ## 沼泽：老格子的编号不变，毒雾伤不到马路上的车，栈道和木台上站得住人，寨子里的站位都走得到。

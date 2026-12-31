@@ -436,6 +436,7 @@ func _fill_wild() -> void:
 	Lumber.new(self).settle()
 	RaiderCamps.new(self).settle()
 	LateRoad.new(self).settle()
+	JobSites.new(self).settle()
 	Grade.new(self).settle()
 	YardSights.new(self).settle()
 	TimberSights.new(self).settle()

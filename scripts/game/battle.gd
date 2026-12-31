@@ -3,6 +3,8 @@ extends Node3D
 ## 所有打斗：玩家出手、丧尸、炮台、队友和夜里的尸潮。
 
 signal player_down
+## 白天车被打得只剩一口气。夜里就是被拆烂了，见上面那个。
+signal car_gutted
 signal car_destroyed
 ## 车在 at 这一侧挨了一下，strength 平常是 1。
 signal car_struck(at: Vector3, strength: float)
@@ -73,6 +75,14 @@ const _CHASE_SECONDS := 6.0
 const _CHASE_DISTANCE := 34.0
 const _CHASE_LIMIT := 10
 
+
+## 车边帮着开枪的一个人。share 是火力，阿灿是 1。
+class Hand:
+	var model: ActorModel
+	var share := 1.0
+	var left := 0.0
+
+
 @export var player: Player
 @export var car: Car
 @export var world: World
@@ -135,8 +145,8 @@ var _turret_look: Dictionary[String, float] = {}
 var _turret_target: Dictionary[String, Variant] = {}
 var _spike_left := 0.0
 var _chase_left := 0.0
-var _mate: ActorModel
-var _mate_left := 0.0
+## 站在车边帮着开枪的人。
+var _hands: Array[Hand] = []
 
 
 func is_night() -> bool:
@@ -311,6 +321,8 @@ func _chaser(angle: float, distance: float) -> void:
 func hurt_car(amount: float, by := "") -> void:
 	amount *= 1.0 - state.build.soak()
 	state.car_health -= amount
+	if state.jobs.now == "patient":
+		state.jobs.hurt += amount
 	if is_night():
 		state.guard.hit(by, amount)
 	if state.car_health > 0.0:
@@ -320,6 +332,7 @@ func hurt_car(amount: float, by := "") -> void:
 		car_destroyed.emit()
 	else:
 		state.car_health = 1.0
+		car_gutted.emit()
 
 
 ## 天黑了，或者夜里才到这个地方。skip_missed 为真时已经过去的几波不补。
@@ -333,12 +346,8 @@ func start_night(skip_missed := true) -> void:
 	while skip_missed and state.waves_done < _waves.size() - (2 if state.siege else 1) and state.clock.night_progress() > _wave_time(state.waves_done) + 0.1:
 		state.waves_done += 1
 	_trickle_left = 2.0
-	if state.flags.has("can_joined") and _mate == null:
-		_mate = ActorModel.new("can")
-		_mate.pose = ActorModel.Pose.AIM
-		add_child(_mate)
-		_mate.position = car.to_global(Vector3(-car.half_width() - 1.2, 0, 1.0))
-		_mate.hold(Weapon.of(["nailer", "pipe"]))
+	if state.flags.has("can_joined") and _hands.is_empty():
+		_call_hand("can", Vector3(-car.half_width() - 1.2, 0, 1.0), 1.0)
 
 
 ## 天亮了：尸潮散去，剩下的不再盯着车。
@@ -369,9 +378,28 @@ func fell_zero() -> bool:
 
 
 func _send_mate_home() -> void:
-	if _mate != null:
-		_mate.queue_free()
-		_mate = null
+	for hand in _hands:
+		hand.model.queue_free()
+	_hands.clear()
+
+
+func _call_hand(look: String, at: Vector3, share: float) -> void:
+	var hand := Hand.new()
+	hand.model = ActorModel.new(look)
+	hand.share = share
+	hand.model.pose = ActorModel.Pose.AIM
+	add_child(hand.model)
+	hand.model.position = car.to_global(at)
+	hand.model.hold(Weapon.of(["nailer", "pipe"]))
+	_hands.append(hand)
+
+
+## 车停在据点旁边过夜，住户出来两个帮着打。规则见 Jobs.helpers。
+func _call_neighbours() -> void:
+	if hold == null or not state.build.is_home() or driving or _hands.any(func(hand: Hand) -> bool: return hand.share < 1.0) or not hold.shelters(car.position):
+		return
+	for i in state.jobs.helpers(hold.id):
+		_call_hand(["folk_woman", "folk_old"][i % 2], Vector3(car.half_width() + 1.2, 0, 2.2 - i * 3.0), Jobs.HELPER_SHARE)
 
 
 ## 正在和首领打：它盯上了人，离得也不远。这时别拿弹窗打断。
@@ -1018,15 +1046,15 @@ func raider_near(at: Vector3, reach: float) -> Raider:
 	return best
 
 
-## 油桶炸了，近处不分敌我。
-func blow_up(at: Vector3, reach: float, amount: float) -> void:
+## 油桶炸了，近处不分敌我。to_foes 是对敌人的伤害，不写就和对自己的一样。
+func blow_up(at: Vector3, reach: float, amount: float, to_foes := amount) -> void:
 	Sounds.play_at("shotgun", at, 8.0)
 	effects.flash(at + Vector3.UP * 0.6, 2.4)
 	effects.ring(at, reach, Shapes.FIRE_GLOW)
 	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 16, 0.2)
 	for foe: Zombie in foes.duplicate():
 		if foe.alive and foe.position.distance_to(at) < reach + foe.radius:
-			damage(foe, amount, foe.position - at + Vector3(0.01, 0, 0))
+			damage(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
 	if player.is_outside() and not driving and player.position.distance_to(at) < reach:
 		_hurt_player(amount, 0.0)
 	if car.distance_to(at) < reach:
@@ -1267,20 +1295,20 @@ func door_bitten(foe: Zombie, amount: float) -> void:
 
 
 func _run_mate(delta: float) -> void:
-	if _mate == null:
-		return
-	_mate.animate(delta, 0.0)
-	_mate_left -= delta
-	var target := nearest(_mate.position, 16.0, true)
-	if target == null or is_dozing(target):
-		return
-	var aim := target.position - _mate.position
-	_mate.rotation.y = lerp_angle(_mate.rotation.y, atan2(-aim.x, -aim.z), minf(1.0, delta * 8.0))
-	if _mate_left <= 0.0:
-		_mate_left = 0.5
-		effects.tracer(_mate.position + Vector3.UP * 0.9, target.chest(), Shapes.WARM_GLOW)
-		Sounds.play("nail", -14.0)
-		damage(target, 9.0, aim.normalized())
+	for hand in _hands:
+		var model := hand.model
+		model.animate(delta, 0.0)
+		hand.left -= delta
+		var target := nearest(model.position, 16.0, true)
+		if target == null or is_dozing(target):
+			continue
+		var aim := target.position - model.position
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-aim.x, -aim.z), minf(1.0, delta * 8.0))
+		if hand.left <= 0.0:
+			hand.left = 0.5
+			effects.tracer(model.position + Vector3.UP * 0.9, target.chest(), Shapes.WARM_GLOW)
+			Sounds.play("nail", -14.0)
+			damage(target, 9.0 * hand.share, aim.normalized())
 
 
 # ---- 夜里 ----
@@ -1357,6 +1385,7 @@ func _run_night(delta: float) -> void:
 	if not _night_on:
 		start_night()
 	var home := state.build.is_home()
+	_call_neighbours()
 	var night := state.night_kind()
 	state.guard.tick(delta, state, camp.is_out(), _jam_left.size())
 	var wild: bool = ZonePlan.ZONES[WorldMap.biome(WorldMap.index_at(focus()))].get("wild", false)

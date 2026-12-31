@@ -143,6 +143,8 @@ class Cell:
 	var worn_blockers: Array[Array] = []
 	## 敲完的矿剩下的一地碎块。
 	var chippings: Dictionary[int, MeshInstance3D] = {}
+	## 那一套摆设里没有的东西，天亮也不长回来。
+	var hidden: Dictionary[int, bool] = {}
 
 
 ## 别的线程算出来的一格，摆完就丢掉。
@@ -623,11 +625,6 @@ func _assemble(draft: Draft, budget: float) -> void:
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
 		Landscape.add_reeds(fresh.body, draft.reeds)
 	var cell := draft.cell
-	# 换了样子才露出来的，先不摆。
-	var hidden: Array[int] = []
-	for outfit in plan.outfits:
-		if not _state.flags.has(outfit.flag):
-			hidden.append_array(outfit.only_after)
 	while draft.placed < plan.spots.size():
 		if (Time.get_ticks_usec() - began) * 0.001 > budget:
 			return
@@ -635,9 +632,6 @@ func _assemble(draft: Draft, budget: float) -> void:
 		draft.placed += 1
 		if draft.skip.has(spot.id):
 			_leave_chippings(cell, spot)
-			continue
-		if hidden.has(spot.id):
-			_forget_spot(cell, spot)
 			continue
 		if _state.taken.has(spot.id):
 			_forget_spot(cell, spot)
@@ -891,7 +885,7 @@ func soft_spots_under(pose: Transform3D, box: AABB) -> Array[int]:
 func refresh_spots(busy: Array[Rect2]) -> void:
 	for cell: Cell in _cells.values():
 		for spot in cell.plan.spots:
-			if not cell.models.has(spot.id) and not _state.taken.has(spot.id):
+			if not cell.models.has(spot.id) and not _state.taken.has(spot.id) and not cell.hidden.has(spot.id):
 				if busy.any(func(area: Rect2) -> bool: return area.intersects(spot.area())):
 					_state.take_spot(spot)
 				else:
@@ -1016,15 +1010,12 @@ func _dress_up(cell: Cell, which: int) -> void:
 	for wall in dress.walls:
 		cell.worn_blockers[which].append(Shapes.add_blocker(cell.body, wall.box.get_center(), wall.box.size))
 	_block_dress(cell, dress, 1)
-	if now == 1:
-		for id in outfit.only_before:
+	for id in outfit.only_before + outfit.only_after:
+		if (now == 1) == (id in outfit.only_before):
+			cell.hidden[id] = true
 			_clear_spot(cell, cell.plan.spot(id))
-		for id in outfit.only_after:
-			if not cell.models.has(id) and not _state.taken.has(id):
-				var spot := cell.plan.spot(id)
-				if not Props.ALL[spot.prop].get("walk", false):
-					cell.patch.block(spot.foot(), 1, grid.moving())
-				_add_spot(cell, spot, true)
+		elif cell.hidden.erase(id) and not _state.taken.has(id):
+			_add_spot(cell, cell.plan.spot(id), true)
 
 
 func _block_dress(cell: Cell, dress: ZonePlan.Dress, change: int) -> void:
