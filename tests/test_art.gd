@@ -29,6 +29,7 @@ func run() -> void:
 	_test_bosses()
 	_test_trophies()
 	_test_raiders()
+	_test_job_signs()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -745,3 +746,32 @@ func _test_cabin() -> void:
 		elif not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
 			wrong.append("%s %s %s" % [id, PartModels.bounds(id), Sculpts.mesh("home_" + id).get_aabb()])
 	_check(wrong.is_empty(), "细家具和原来占的地方一样大：%s" % [wrong])
+
+
+## 据点有活派时的样子：门口的灯亮，住户朝车招手。
+func _test_job_signs() -> void:
+	var lamp := JobLamp.new()
+	var dark := lamp.get_child(0) as MeshInstance3D
+	var unlit := dark.mesh
+	lamp.lit = true
+	_check(unlit != null and dark.mesh != unlit and (lamp.get_child(1) as Node3D).visible, "据点门口的黄灯能亮能灭")
+	lamp.free()
+	for look: String in ["folk_old", "folk_woman", "folk_boy"]:
+		var one := ActorModel.new(look)
+		tree.root.add_child(one)
+		one.pose = ActorModel.Pose.WAVE
+		one._clock = 0.0
+		var highest := 0.0
+		var left := 9.0
+		var right := -9.0
+		for i in 90:
+			one._skip = 0
+			one.animate(1.0 / 30.0, 0.0)
+			var fist := one._skeleton.get_bone_global_pose(12).origin
+			highest = maxf(highest, fist.y)
+			if i > 20 and i < 80:
+				left = minf(left, fist.x)
+				right = maxf(right, fist.x)
+		var head := one._skeleton.get_bone_global_pose(3).origin.y
+		_check(highest > head + 0.05 and right - left > 0.25 and one._prop != null, "%s 招手：手举过头，左右摆 %.2f 米" % [look, right - left])
+		one.free()

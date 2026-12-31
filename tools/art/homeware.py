@@ -314,4 +314,76 @@ def home_drone(m):
     m.b((.42,.50,.42),(0,.31,0),COAL,bev=.02,seg=2); m.b((.46,.06,.46),(0,.03,0),INK); m.b((.46,.03,.46),(0,.575,0),IRON,bev=.006); [m.b((.44-(q%2)*.0,.008,.05) if q<2 else (.05,.008,.44),((0,.595,(-.19,.19)[q]) if q<2 else ((-.19,.19)[q-2],.595,0)),MUSTARD,bev=0) for q in range(4)]; ring(m,(0,.598,0),.12,.008,WARM,n=20,seg=4); [m.b((.13,.006,.022),(0,.598,q*.0),MUSTARD,rot=(0,a,0),bev=0) for q,a in((0,0),(0,PI/2))]
     [m.b((.05,.045,.05),(x*.215,.605,z*.215),IRON,bev=.008) for x in(-1,1) for z in(-1,1)]; [m.o(.012,(x*.215,.634,z*.215),GREEN_ON,n=1) for x in(-1,1) for z in(-1,1)]
     m.b((.014,.22,.34),(.208,.36,0),'paint:8a6a2c',bev=.006); [m.b((.010,.012,.28),(.215,.43-i*.03,0),INK,bev=0) for i in range(6)]; m.b((.014,.08,.12),(.208,.18,-.10),BLUE_ON,bev=.004); [m.c(.014,.018,(.212,.18,.04+i*.05),(BRASS,CLAY.replace('cloth','plain'))[i%2],rot=(0,0,PI/2),n=8) for i in range(3)]; m.t([(-.20,.12,.15),(-.225,.10,.17),(-.225,.02,.20)],.010,INK,n=5)
+# ---- 据点的人送的纪念品 ----
+def home_boy_drawing(m):
+    """少年画的画：蜡笔画的车、车顶上两个人、底下的丧尸和一只铁桶。四个角拿胶布粘着，右下角翘起来。"""
+    r=random.Random(5); curl=lambda u,v:.004+.030*max(0,(u-v*1.2)-.20)**1.0*1.6
+    m.sheet(lambda i,j:(curl(-.21+.42*i,.15-.30*j),.15-.30*j+.003*math.sin(i*9),.21-.42*i),'plain:f3ead2',nx=10,nz=8)
+    def line(pts,c,w=.0032,k=0):
+        """蜡笔线：pts 是 (往右, 往上)，k 越大压得越靠前。"""
+        q=[]; [q.extend([(a[0]+(b[0]-a[0])*t/h,a[1]+(b[1]-a[1])*t/h) for t in range(h)]) for a,b in zip(pts,pts[1:]) for h in(2 if math.hypot(a[0]-b[0],a[1]-b[1])>.06 else 1,)]; q.append(pts[-1])
+        m.t([(curl(u,v)+.0022+k*.0016,v+r.uniform(-.0012,.0012),-u+r.uniform(-.0012,.0012)) for u,v in q],[w*r.uniform(.8,1.2) for _ in q],'plain:'+c,n=3)
+    def fill(a,b,c,d,ink,gap=.0085,k=0,w=.0040):
+        """来回涂满一块：左、右、下、上。"""
+        n=int((b-a)/gap); line([(a+(b-a)*i/n+(.006 if i%2 else -.006),(c,d)[i%2]+r.uniform(-.004,.004)) for i in range(n+1)],ink,w,k)
+    loop=lambda x,y,R,n=12:[(x+math.cos(i*2*PI/n)*R,y+math.sin(i*2*PI/n)*R*r.uniform(.94,1.06)) for i in range(n+1)]
+    fill(-.195,.195,-.135,-.098,'7fa24a',.012); fill(-.195,.10,.112,.138,'8fc3dc',.016)
+    line(loop(.150,.100,.022),'f0a92c',.0045); fill(.135,.165,.086,.114,'f6c840',.006); [line([(.150+math.cos(a)*.031,.100+math.sin(a)*.031),(.150+math.cos(a)*.047,.100+math.sin(a)*.047)],'f0a92c') for a in [i*PI/4+.2 for i in range(8)]]
+    # 车：橙红的车身，窗子涂成蓝的，轮子一大一小。
+    fill(-.115,.075,-.070,-.012,'d8542f',.0075); line([(-.12,-.075),(-.122,-.008),(-.09,-.006),(-.075,.030),(.038,.032),(.052,-.008),(.092,-.012),(.095,-.074),(-.12,-.075)],'3a2a2c',.0036,1)
+    fill(-.066,-.026,-.002,.022,'7fc0dc',.008,1); fill(-.010,.032,-.002,.022,'7fc0dc',.008,1); line([(-.018,-.070),(-.018,.030)],'3a2a2c',.003,1)
+    [(line(loop(x,-.082,R),'2c2a30',.0055,2),line(loop(x,-.082,R*.45,8),'9a9ca0',.004,2)) for x,R in((-.076,.023),(.052,.019))]; line(loop(.098,-.040,.007,8),'f6c840',.004,2)
+    def man(x,y,h,c,ink='3a2a2c',up=(1,1),skin='efb98c'):
+        line(loop(x,y+h,.0125,9),ink,.0028,2); line([(x-.006,y+h),(x+.006,y+h+.002),(x-.005,y+h+.006)],skin,.004,1); fill(x-.009,x+.009,y+h*.42,y+h*.76,c,.0045,2,.0036)
+        [line([(x+q*.008,y+h*.70),(x+q*.026,y+h*(.70+.34*up[(q+1)//2]))],ink,.0026,2) for q in(-1,1)]; [line([(x+q*.004,y+h*.42),(x+q*.009,y)],ink,.0028,2) for q in(-1,1)]
+    man(-.045,.034,.062,'3f7f8c'); man(.008,.034,.044,'e2a32e',up=(1,1.2)); line([(-.018,.066),(.000,.070)],'3a2a2c',.0024,3)
+    # 丧尸画成绿的，两手直直往前伸；一只摔倒了。
+    for x,h in((.150,.052),(.182,.044),(-.165,.050)): man(x,-.115,h,'6f9a55','3f5a34',(0,0),'8fbf6a')
+    [line([(x-.003,-.115+h+.002),(x+.004,-.115+h-.002)],'b8322a',.0022,3) for x,h in((.150,.052),(-.165,.050))]
+    # 他敲的那只铁桶。
+    line([(.092,.040),(.096,.012),(.114,.012),(.118,.040),(.092,.040)],'6a6e74',.0034,1); [line([(.105+q*.018,.050),(.105+q*.028,.062)],'d8542f',.0026,1) for q in(-1,0,1)]
+    # 底下歪歪扭扭签的名。
+    line([(-.185,-.142),(-.178,-.130),(-.171,-.142),(-.164,-.130)],'3f5fa0',.0024,2); line([(-.156,-.130),(-.156,-.143),(-.146,-.143)],'3f5fa0',.0024,2)
+    for u,v,a in((-.195,.138,.75),(.195,.138,-.70),(-.196,-.136,-.8)): m.b((.0022,.026,.066),(.0085,v,-u),'plain:d9c27e',rot=(-a,0,0),bev=0)
+def home_lin_cushion(m):
+    """林婶缝的坐垫：九块旧布拼的，边上一圈滚边，四角有绑带，当中一颗扣子，针脚看得见。"""
+    W=.195; k=lambda q:max(0,1-abs(q)**4)**.5; pinch=lambda a,b:1-.45*math.exp(-(a*a+b*b)/.018)
+    top=lambda a,b,up=0:(a*W*(1-.05*(1-abs(b))*abs(a)**5),.060+(.052*k(a)*k(b)*pinch(a,b)+up),b*W*(1-.05*(1-abs(a))*abs(b)**5))
+    cloth=(('cloth:b85f42','cloth:e4d3ad','cloth:3f6a72'),('cloth:d6a045','cloth:7a4048','cloth:e4d3ad'),('cloth:71804f','cloth:c98a6a','cloth:5b7f9a'))
+    for i in range(3):
+        for j in range(3): m.sheet(lambda u,v,i=i,j=j:top(-1+(i+u)*2/3,-1+(j+v)*2/3),cloth[i][j],nx=5,nz=5)
+    m.sheet(lambda u,v:(lambda p:(p[0],.120-p[1]*1.0+.0,p[2]))(top(1-2*u,-1+2*v)),'cloth:8a6a48',nx=8,nz=8)
+    edge=[(-1+2*i/8,-1) for i in range(8)]+[(1,-1+2*i/8) for i in range(8)]+[(1-2*i/8,1) for i in range(8)]+[(-1,1-2*i/8) for i in range(9)]; m.t([top(a,b) for a,b in edge],.0075,'cloth:7c4a30',n=6)
+    def stitch(a,b,c,d,n,ink='cloth:f4ead0'):
+        for q in range(n): t=(q+.28)/n; t2=(q+.72)/n; m.t([top(a+(c-a)*t,b+(d-b)*t,.0022),top(a+(c-a)*t2,b+(d-b)*t2,.0022)],.0022,ink,n=4)
+    for q in(-1/3,1/3):
+        for o in(-.035,.035): stitch(q+o,-.92,q+o,.92,17); stitch(-.92,q+o,.92,q+o,17)
+    # 印花：两块碎花、两块条纹；一块布上绣了朵小黄花。
+    r=random.Random(4); flat=lambda a,b,R,mt,up=.0028: m.o(R,top(a,b,up),mt,sc=(1,.30,1),n=1)
+    for i,j,c in((0,1,'cloth:b85f42'),(1,2,'cloth:3f6a72')):
+        for q in range(9): a=-1+(i+.20+.30*(q%3)+r.uniform(-.03,.03))*2/3; b=-1+(j+.20+.30*(q//3)+r.uniform(-.03,.03))*2/3; flat(a,b,.0075,c)
+    for i,j,c in((0,2,'cloth:e4d3ad'),(2,0,'cloth:d6a045')):
+        for q in range(4): a=-1+(i+.18+.21*q)*2/3; m.t([top(a,-1+(j+.10+.80*t/4)*2/3,.0010) for t in range(5)],.0040,c,n=4)
+    fa,fb=.66,.66; [flat(fa+math.cos(a)*.075,fb+math.sin(a)*.075,.0125,'cloth:f0bf45',.004) for a in[i*2*PI/5 for i in range(5)]]; flat(fa,fb,.009,'cloth:b85f42',.008); m.t([top(fa-.08,fb-.06,.003),top(fa-.17,fb-.12,.003),top(fa-.22,fb-.21,.003)],.0028,'cloth:4f7a45',n=4)
+    m.c(.020,.010,(0,.0905,0),OAK,n=12,bev=.003); [m.c(.003,.004,(x*.006,.0965,z*.006),INK,n=6,bev=0) for x in(-1,1) for z in(-1,1)]
+    for x in(-1,1):
+        for z in(-1,1): [m.t([(x*W*.96,.060,z*W*.96),(x*(W+.012+.010*q),.030,z*(W+.010-.012*q)),(x*(W+.004+.022*q),.006,z*(W+.016-.030*q))],[.0055,.005,.0045],'cloth:7c4a30',n=4) for q in(0,1)]
+def home_boss_keys(m):
+    """头目那串车钥匙：钉在小木牌上，一把一把都是从别人车上收来的，每把挂的小东西都不一样。"""
+    r=random.Random(9); m.b((.016,.062,.150),(.008,.135,0),DARK,bev=.006); m.b((.003,.050,.138),(.0165,.135,0),OAK,bev=0); [m.c(.006,.005,(.019,.135,z),STEEL,rot=(0,0,PI/2),n=8,bev=0) for z in(-.058,.058)]
+    m.t([(.014,.140,0),(.040,.136,0),(.048,.146,0),(.046,.156,0)],[.006,.006,.005,.003],IRON,n=6); ring(m,(.040,.088,0),.048,.0045,STEEL,n=22,axis='x',seg=5)
+    def key(a,l,head,mt,tag=None,x=.040):
+        """一把钥匙：从大环上 a 的角度往下垂，头是 head 色。"""
+        z=math.sin(a)*.048; y=.088-math.cos(a)*.048; tilt=a*.42; D=(-math.cos(tilt),math.sin(tilt)); at=lambda d,s=0:(x,y+D[0]*d+D[1]*s,z+D[1]*d-D[0]*s)
+        ring(m,at(.004),.008,.0022,STEEL,n=10,axis='x',seg=4)
+        if head=='round': m.c(.019,.006,at(.030),mt,rot=(0,0,PI/2),n=14,bev=.002); m.c(.0055,.0072,at(.018),INK,rot=(0,0,PI/2),n=8,bev=0)
+        else: m.b((.012,.046,.028),at(.034),mt,rot=(-tilt,0,0),bev=.005); m.b((.0135,.007,.013),at(.030),RED_P if head=='fob' else STEEL,rot=(-tilt,0,0),bev=0); m.b((.0135,.007,.013),at(.042),CREAM,rot=(-tilt,0,0),bev=0)
+        s=.048 if head=='round' else .056; m.b((.0035,l,.0095),at(s+l/2),(BRASS if head=='round' else STEEL),rot=(-tilt,0,0),bev=0); m.b((.0042,l*.86,.0028),at(s+l/2),IRON,rot=(-tilt,0,0),bev=0)
+        [m.b((.0034,.006,.005+.003*(q%2)),at(s+l*.45+q*.0095,.0065),(BRASS if head=='round' else STEEL),rot=(-tilt,0,0),bev=0) for q in range(int(l*.55/.0095))]
+    key(-1.25,.048,'round',BRASS,x=.034); key(-.72,.060,'fob','rubber:1f2024',x=.044); key(-.25,.070,'round','metal:c2c6c8',x=.032); key(.28,.062,'bar','rubber:7c2a22',x=.046); key(.80,.056,'round',BRASS,x=.034); key(1.30,.044,'fob','rubber:24384a',x=.042)
+    # 皮条拴的一颗犬牙、一截号码牌和一个掰弯的瓶起子。
+    m.t([(.050,.045,.022),(.056,.010,.030),(.056,-.030,.026)],.003,LEATHER,n=4); m.t([(.056,-.028,.026),(.058,-.052,.028),(.054,-.076,.018),(.050,-.090,.004)],[.0085,.0090,.0060,.0012],'plain:e8dcc0',n=7); m.t([(.056,-.026,.0262),(.056,-.034,.0262)],.0105,LEATHER,n=8)
+    m.t([(.050,.046,-.020),(.058,.000,-.028),(.058,-.050,-.026)],.0022,STEEL,n=4); m.b((.004,.052,.062),(.058,-.080,-.026),'paint:d8dcd6',rot=(.16,0,0),bev=.002); m.b((.0048,.044,.054),(.0584,-.080,-.026),'paint:3f5f8c',rot=(.16,0,0),bev=0)
+    for q,z in enumerate((-.043,-.026,-.009)): m.b((.0056,.026,.004),(.0590,-.079+(q-1)*-.003,z),CREAM,rot=(.16,0,0),bev=0); m.b((.0056,.004,.011),(.0590,-.079+((1,-1,1)[q])*.011+(q-1)*-.003,z),CREAM,rot=(.16,0,0),bev=0)
+    m.b((.003,.020,.010),(.0605,-.104,-.045),'paint:8c2f22',rot=(.5,0,0),bev=0)
 if __name__=='__main__': run(globals())
