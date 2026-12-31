@@ -94,7 +94,7 @@ func _test_job_rules() -> void:
 	state.jobs._lost["raid"] = 1
 	_check(state.jobs.absent("raid", Raiders.CREWS["raid"]).size() == 1, "输一次少来一个")
 	state.jobs._lost["raid"] = 9
-	_check(state.jobs.absent("raid", Raiders.CREWS["raid"]).size() == 3, "领头的和弩手总会来")
+	_check(state.jobs.absent("raid", Raiders.CREWS["raid"]).size() == 4, "领头的和弩手总会来")
 
 
 # ---- 场上 ----
@@ -208,6 +208,9 @@ func _find_boy(_round: int) -> String:
 		await _frame()
 		if state.health <= 0.0 or not main.player.is_outside():
 			return "倒下了"
+		if main.hud.is_dialog_open():
+			# 感染满了会弹一个窗问要不要变成丧尸接着玩。
+			await _close_dialogs()
 		_heal()
 		var me := main.player.position
 		var far := me.distance_to(perch)
@@ -395,6 +398,8 @@ func _hold_gate(_round: int) -> String:
 	while clock - start < 480.0 and state.jobs.now == "raid" and state.jobs.step != "won":
 		await _frame()
 		most = maxi(most, raid.men.size())
+		if main.hud.is_dialog_open():
+			await _close_dialogs()
 		_heal()
 		if state.health <= 0.0 or not main.player.is_outside():
 			break

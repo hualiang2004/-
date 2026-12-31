@@ -46,7 +46,7 @@ const BLOCK_SIGHT := 30.0
 ## 说了“可以了”以后几秒来；几点以后不能说。
 const RAID_WAIT := 60.0
 const RAID_LATEST := 16.0
-const DOOR := 300.0
+const DOOR := 240.0
 ## 头一拨倒完几秒，或者头一拨来了几秒以后，第二拨来。
 const RAID_REST := 8.0
 const RAID_LONGEST := 90.0

@@ -355,6 +355,10 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 		"comfort": 1, "cost": {"wood": 4, "cloth": 3}},
 	"photos": {"name": "照片墙", "decor": true, "on": "wall", "note": "一路上认识的人",
 		"comfort": 1, "cost": {"wood": 3, "glass": 2}},
+	# 据点派的活给的，每样只有一件，见 Jobs。
+	"boy_drawing": {"name": "少年画的画", "decor": true, "on": "wall", "note": "收费站的少年画的，上面有你的车", "comfort": 2, "found": true, "gift": true},
+	"boss_keys": {"name": "一串车钥匙", "decor": true, "on": "wall", "note": "收费站头目腰上那串，哪把都没用了", "comfort": 2, "found": true, "gift": true},
+	"lin_cushion": {"name": "林婶的坐垫", "decor": true, "on": "small", "note": "一针一针缝的，塞得很厚", "comfort": 2, "found": true, "gift": true},
 	"clock": {"name": "挂钟", "decor": true, "on": "wall", "note": "还走得准",
 		"comfort": 1, "cost": {"wood": 3, "parts": 1}},
 	"mirror": {"name": "镜子", "decor": true, "on": "wall", "note": "车厢看着更大",
@@ -408,10 +412,6 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 	"globe": {"name": "地球仪", "on": "small", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
 	"arcade": {"name": "街机", "use": "play", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
 	"neon": {"name": "霓虹招牌", "use": "lamp", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
-	# 据点派的活给的，每样只有一件，见 Jobs。
-	"boy_drawing": {"name": "少年画的画", "on": "wall", "note": "收费站的少年画的，上面有你的车", "comfort": 2, "found": true, "gift": true},
-	"lin_cushion": {"name": "林婶的坐垫", "on": "small", "note": "一针一针缝的，塞得很厚", "comfort": 2, "found": true, "gift": true},
-	"boss_keys": {"name": "一串车钥匙", "on": "wall", "note": "收费站头目腰上那串，哪把都没用了", "comfort": 2, "found": true, "gift": true},
 })
 
 
