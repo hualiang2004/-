@@ -180,6 +180,8 @@ class Roof:
 	var ceiling := WALL_HEIGHT
 	## 四面有墙，是间屋子；加油棚、哨塔、没砌墙的楼不算。
 	var closed := false
+	## 里面没有光，要开手电。
+	var dark := false
 	## 上面还压着楼，从外面看不到，走近才画。
 	var near := false
 
@@ -441,6 +443,7 @@ func _fill_wild() -> void:
 	YardSights.new(self).settle()
 	TimberSights.new(self).settle()
 	RoadSites.new(self).settle()
+	CarWash.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
