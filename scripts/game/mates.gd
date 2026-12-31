@@ -644,6 +644,8 @@ func _enter(it: One, wait: float) -> void:
 
 
 func _unload(it: One) -> void:
+	if not state.crew.has(it.id):
+		return
 	var load: Dictionary = state.crew[it.id].get("load", {})
 	state.crew[it.id].erase("load")
 	if load.is_empty():

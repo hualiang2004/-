@@ -7,7 +7,7 @@ extends RaiderCamps
 ## 哪一格、原点离格子中心的 x、z。
 const SITES: Dictionary[String, Dictionary] = {
 	"boy": {"cell": Vector2i(5, 4), "at": Vector2(-38.0, -53.0)},
-	"patient": {"cell": Vector2i(5, 2), "at": Vector2(0.0, 54.0)},
+	"patient": {"cell": Vector2i(5, 2), "at": Vector2(0.0, 46.0)},
 	"raid": {"cell": Vector2i(5, 5), "at": Vector2(0.0, 1.0)},
 }
 ## 站位：x、离地多高、z、脸朝哪边，写法同 RaiderCamps.ALL。
