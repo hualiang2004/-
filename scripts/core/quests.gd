@@ -152,8 +152,12 @@ static func big_problem(state: GameState, id: String) -> String:
 			return "" if state.flags.has("gen_pad") else "防爆门没电，打不开"
 	return ""
 
-## 第二行提示：正在凑的部件，还缺的血样，或者支线。
+## 第二行提示：正在凑的部件，还缺的血样，或者支线。接了据点的活，下面再多一行。
 static func side_text(state: GameState) -> String:
+	return "\n".join([_side(state), state.jobs.line()].filter(func(line: String) -> bool: return line != ""))
+
+
+static func _side(state: GameState) -> String:
 	if state.build.stage == CarBuild.Stage.PARTS and state.step >= index_of("chassis"):
 		var names: Array[String] = []
 		for id in state.car_parts_left():

@@ -262,6 +262,8 @@ class Outfit:
 	var after := Dress.new()
 	## 换过去以后就没有了的东西，编号。
 	var only_before: Array[int] = []
+	## 换过去以后才有的东西，编号。
+	var only_after: Array[int] = []
 
 
 class Foe:
@@ -434,6 +436,7 @@ func _fill_wild() -> void:
 	Lumber.new(self).settle()
 	RaiderCamps.new(self).settle()
 	LateRoad.new(self).settle()
+	JobSites.new(self).settle()
 	Grade.new(self).settle()
 
 

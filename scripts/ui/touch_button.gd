@@ -268,8 +268,8 @@ func _draw() -> void:
 			middle = Vector2(size.x * 0.5 + UiTheme.text_width(self, text, font_size) * 0.5 + 14.0, size.y * 0.3)
 		elif kind == Shape.SIDE:
 			middle = Vector2(size.x - 20.0, 20.0)
-		draw_colored_polygon(_diamond(middle, 15.0), UiTheme.INK)
-		draw_colored_polygon(_diamond(middle, 10.0), UiTheme.ACCENT)
+		draw_colored_polygon(diamond(middle, 15.0), UiTheme.INK)
+		draw_colored_polygon(diamond(middle, 10.0), UiTheme.ACCENT)
 		return
 	var font_size_small := 26
 	var wide := UiTheme.text_width(self, badge, font_size_small)
@@ -287,5 +287,5 @@ func _draw() -> void:
 		UiTheme.TEXT if kind == Shape.BARE else UiTheme.ON_ACCENT)
 
 
-static func _diamond(middle: Vector2, radius: float) -> PackedVector2Array:
+static func diamond(middle: Vector2, radius: float) -> PackedVector2Array:
 	return PackedVector2Array([middle + Vector2(0, -radius), middle + Vector2(radius, 0), middle + Vector2(0, radius), middle + Vector2(-radius, 0)])

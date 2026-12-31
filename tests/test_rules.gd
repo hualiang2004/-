@@ -605,7 +605,7 @@ func _test_catalog_is_complete() -> void:
 			if spot.hidden != "":
 				hidden[spot.hidden] = true
 	_check(problems.is_empty(), "清单完整：%s" % [problems])
-	_check(hidden.size() == Catalog.FACILITIES.keys().filter(Catalog.is_found_item).size(), "每件装饰都藏在某个物件里")
+	_check(hidden.size() == Catalog.FACILITIES.keys().filter(func(id: String) -> bool: return Catalog.is_found_item(id) and not Catalog.FACILITIES[id].has("gift")).size(), "每件装饰都藏在某个物件里")
 
 
 ## 大工程能分很多次投，造价不受仓库上限管；要的部件得真的有。
