@@ -79,7 +79,8 @@ column = (xs + noise(90) * 26) / CELL[0] - 0.5
 row = (ys + noise(90) * 26) / CELL[1] - 0.5
 left, top = np.floor(column).astype(int), np.floor(row).astype(int)
 right_part, low_part = ramp(0.36, 0.64, column - left), ramp(0.38, 0.62, row - top)
-lands = np.array([[ord(info["cells"][y * COLUMNS + x]["land"]) for x in range(COLUMNS)] for y in range(ROWS)])
+# 地图不是方的，空着的格子照最近的那一格上色，反正去不了，游戏里一直盖着。
+lands = np.array([[ord(min(info["cells"], key=lambda cell: (cell["at"][0] - x) ** 2 + (cell["at"][1] - y) ** 2)["land"]) for x in range(COLUMNS)] for y in range(ROWS)])
 dirt, turf, lush = (np.zeros((128, 3), np.float32), np.zeros((128, 3), np.float32), np.zeros(128, np.float32))
 for name, land in info["lands"].items():
     dirt[ord(name)], turf[ord(name)], lush[ord(name)] = rgb(land["dirt"]), rgb(land["turf"]), land["lush"]
@@ -209,9 +210,9 @@ def stroke(canvas, points, ink, width):
 
 WAYS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 roads = []
-for index, cell in enumerate(info["cells"]):
+for cell in info["cells"]:
     arms = cell["arms"]
-    middle = CORNER + (np.array([index % COLUMNS, index // COLUMNS]) + 0.5) * CELL
+    middle = CORNER + (np.array(cell["at"]) + 0.5) * CELL
     ends = [WAYS[i] for i in range(4) if arms[i]]
     if len(ends) == 2 and ends[0][0] * ends[1][0] + ends[0][1] * ends[1][1] == 0:
         turn = np.array(ends[0]) + np.array(ends[1])

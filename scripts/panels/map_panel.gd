@@ -357,9 +357,9 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 ## 哪几格去过，交给底图的着色器。
 func _show_seen() -> void:
-	var picture := Image.create_empty(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_L8)
+	var picture := Image.create_empty(WorldMap.SPREAD.x, WorldMap.SPREAD.y, false, Image.FORMAT_L8)
 	for index: int in _state.seen:
-		picture.set_pixelv(WorldMap.cell(index), Color.WHITE)
+		picture.set_pixelv(WorldMap.cell(index) - WorldMap.LOW, Color.WHITE)
 	_paint.set_shader_parameter("seen", ImageTexture.create_from_image(picture))
 
 

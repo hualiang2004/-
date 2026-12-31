@@ -28,7 +28,7 @@ const _LOOKS: Dictionary[String, Dictionary] = {
 		"haze": "43213a", "near": 12.0, "far": 150.0, "hills": ["150f26", "4a2036"],
 		"saturation": 0.95, "glow": 0.85, "corner": 0.52, "beam": 0.26, "lamp": 9.0, "round": 2.4, "edge": 2.2, "air": 0.12},
 }
-## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]。
+## 晴天各地不一样，次序和地面的色板一样（Lands 的 row）。每项 [天空三段, 雾, 远山两层, 影子, 积在东西上的沙或雪]，雾比别处浓的后面再写 near 和 far。
 const _DAYS: Array[Array] = [
 	[["5a9ac8", "a2c8d4", "ecdcc0"], "dccab0", ["8c6a5c", "c8a890"], "949ab0", "b8845c"], # 荒漠
 	[["5c98c8", "a4c4d4", "e0ddd0"], "c8ccc4", ["5c7070", "a4b4b0"], "8e98ac", "a08c70"], # 城区、采石场
@@ -39,6 +39,7 @@ const _DAYS: Array[Array] = [
 	[["7a8694", "a8acac", "d4ccbc"], "b4aca0", ["57544f", "989088"], "8a8c98", "7c706a"], # 焦林
 	[["4e96cc", "9ccadc", "e0e8de"], "c0d6d6", ["42726e", "94b8b4"], "8698ac", "a49468"], # 湖边、江滩
 	[["7ba4c8", "aac4d2", "d8dcd6"], "aec4ca", ["42727c", "93b4bc"], "8c98ae", "a07c5c"], # 干草荒原
+	[["7c9a94", "a6b490", "c6c892"], "a9b184", ["47553f", "8b976c"], "84927c", "6f6a40", 24.0, 215.0], # 毒雾沼泽
 ]
 const _DAY := {"sun": "fff0d2", "sun_power": 2.0, "shade_power": 0.88, "cloud": "f6f4ee", "disc": "fffbe8", "disc_size": 0.032, "cover": 0.36, "stars": 0.0,
 	"near": 42.0, "far": 310.0, "saturation": 1.04, "glow": 0.40, "corner": 0.06, "beam": 0.0, "lamp": 0.0, "round": 0.0, "edge": 0.3, "air": 0.08}
@@ -102,6 +103,8 @@ static func _look(title: String, row: int) -> Dictionary:
 		if title == "day":
 			var place := _DAYS[row]
 			source = _DAY.merged({"sky": place[0], "haze": place[1], "hills": place[2], "shade": place[3]}, true)
+			if place.size() > 5:
+				source.merge({"near": place[5], "far": place[6]}, true)
 		var look := {}
 		for each: String in source:
 			var value: Variant = source[each]

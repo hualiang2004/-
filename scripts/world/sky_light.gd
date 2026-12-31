@@ -12,6 +12,8 @@ const _HORDE_SECONDS := 6.0
 const _MOVE_SECONDS := 4.0
 ## 雪原是 Lands 的第几行，那里飘雪不飘沙。
 const _SNOW := 2
+## 毒雾最浓的时候：雾的颜色、从几米开始、到几米全白。
+const _MURK := [Color(0.60, 0.66, 0.34), 1.0, 46.0]
 
 var high_quality := true:
 	set(value):
@@ -50,6 +52,9 @@ var _look := {}
 var _from := -1
 var _place := -1
 var _moved := 1.0
+## 镜头在多浓的毒雾里，慢慢跟上。
+var _murk := 0.0
+var _shown_murk := 0.0
 
 
 func _init() -> void:
@@ -105,6 +110,9 @@ func _process(delta: float) -> void:
 	environment.ambient_light_energy = _ambient * _adapted
 	_horde = move_toward(_horde, 1.0 if horde or forced == "horde" else 0.0, delta / _HORDE_SECONDS)
 	_moved = minf(1.0, _moved + delta / _MOVE_SECONDS)
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		_murk = move_toward(_murk, 0.0 if indoors else Mire.poison(Vector2(camera.global_position.x, camera.global_position.z)), delta * 0.5)
 	if _look.is_empty():
 		return
 	# 屋里不积沙，也不下雨。
@@ -133,10 +141,11 @@ func show_time(hour: float, place: int, lamp_at: Vector3) -> void:
 		_place = place
 		_moved = 0.0
 	# 天色走得慢，不用每帧都改。
-	if absf(hour - _shown_hour) < 0.02 and _shown_horde == _horde and _moved >= 1.0 and forced == "":
+	if absf(hour - _shown_hour) < 0.02 and _shown_horde == _horde and absf(_shown_murk - _murk) < 0.01 and _moved >= 1.0 and forced == "":
 		return
 	_shown_hour = hour
 	_shown_horde = _horde
+	_shown_murk = _murk
 	var rain := 1.0 if forced == "acid" else Moods.rain(day, hour)
 	_look = Moods.at(hour, _place, rain, _horde)
 	if _moved < 1.0 and _from != _place:
@@ -147,6 +156,8 @@ func show_time(hour: float, place: int, lamp_at: Vector3) -> void:
 
 func _apply(rain: float) -> void:
 	var haze: Color = _look["haze"]
+	var murk: Color = (_MURK[0] as Color).darkened(0.72 * _look["stars"])
+	haze = haze.lerp(murk, _murk)
 	Cabin.rain = rain
 	Sounds.rain(rain)
 	sun.rotation_degrees = Vector3(_look["angle"].x, _look["angle"].y, 0)
@@ -157,15 +168,17 @@ func _apply(rain: float) -> void:
 	environment.ambient_light_color = _look["shade"]
 	_ambient = _look["shade_power"]
 	environment.fog_light_color = haze
-	environment.fog_depth_begin = _look["near"]
-	environment.fog_depth_end = _look["far"]
+	environment.fog_depth_begin = lerpf(_look["near"], _MURK[1], _murk)
+	# 先收近处，浓到一半就看不远了。
+	environment.fog_depth_end = lerpf(_look["far"], _MURK[2], sqrt(_murk))
+	environment.fog_sky_affect = _murk * 0.82
 	environment.adjustment_saturation = _look["saturation"]
 	environment.glow_intensity = _look["glow"]
 	for i in 3:
 		_sky.set_shader_parameter(["top", "middle", "horizon"][i], _look["sky"][i])
 	for key: String in ["cloud", "disc", "disc_size", "cover", "stars", "haze"]:
 		_sky.set_shader_parameter(key, _look[key])
-	Backdrop.show_light(haze, _look["hills"][0], _look["hills"][1], _look["cloud"], sun.light_color, sun.basis.z)
+	Backdrop.show_light(haze, (_look["hills"][0] as Color).lerp(haze, _murk), (_look["hills"][1] as Color).lerp(haze, _murk), _look["cloud"], sun.light_color, sun.basis.z)
 	var glint: Color = (_look["sky"][1] as Color).lerp(_look["sky"][2], 0.5)
 	for each: ShaderMaterial in [Shapes.material("solid"), Landscape.ground_paint()]:
 		each.set_shader_parameter("wet", rain)
@@ -175,7 +188,8 @@ func _apply(rain: float) -> void:
 	ActorModel.show_light((haze.lerp(Color.WHITE, 0.25)).srgb_to_linear() * _look["edge"], _look["stars"])
 	Landscape.show_night(_look["stars"])
 	Facades.paint().set_shader_parameter("lit", 0.10 * _look["stars"])
-	Water.paint().set_shader_parameter("sky", glint)
+	Water.show_sky(glint.lerp(haze, _murk))
+	MireMist.show_light(haze, _look["stars"])
 	if absf(_corners.strength - _look["corner"]) > 0.005:
 		_corners.strength = _look["corner"]
 		_corners.queue_redraw()

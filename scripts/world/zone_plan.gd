@@ -329,7 +329,8 @@ func _init(cell_index: int) -> void:
 	zone = WorldMap.zone_of(index)
 	biome = WorldMap.biome(index)
 	origin = WorldMap.origin(index)
-	_arms = WorldMap.arms(index)
+	# 后来才穿过这一格的路先不算，摆完再把路上的东西挪开。
+	_arms = WorldMap.first_arms(index)
 	_seed = ZONES[zone]["seed"] if zone >= 0 else 500 + index
 	_random.seed = _seed
 	if zone == 0:
@@ -410,6 +411,8 @@ func _fill_wild() -> void:
 		Vector2i(5, 3):
 			WildPlan.new(self).lakeside()
 	Lairs.new(self).settle()
+	if WorldMap.land(index) == Water.BOG:
+		MireSights.new(self).settle()
 	_raise_hills(info)
 	WildPlan.new(self).reeds()
 	if _arms != 0:
@@ -429,6 +432,7 @@ func _fill_wild() -> void:
 	Mines.new(self).settle()
 	Lumber.new(self).settle()
 	RaiderCamps.new(self).settle()
+	LateRoad.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -483,6 +487,15 @@ func spot(id: int) -> Spot:
 ## 世界坐标的一点有多高：坡叠在平地的起伏上。
 func lift(at: Vector2) -> float:
 	return mound(at) + Ground.swell(at)
+
+
+## 看得见的地面有多高。木台和栈道是摆上去的木头，底下还是水和泥。
+func seen_lift(at: Vector2) -> float:
+	var best := 0.0
+	for hill in hills:
+		if not hill is Mire.Pad:
+			best = maxf(best, hill.lift(at))
+	return best + Ground.swell(at)
 
 
 ## 只算坡，平地的起伏不算，坡外面是 0。
@@ -564,7 +577,7 @@ func is_open(area: Rect2, shore := false) -> bool:
 		return false
 	var here := Vector2(origin.x, origin.z)
 	for at: Vector2 in [area.get_center(), area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
-		if mound(at + here) > 0.0 or not shore and Water.depth(at + here) > -2.0:
+		if mound(at + here) > 0.0 or not shore and Water.depth(at + here) > (1.8 if WorldMap.land(index) == Water.BOG else -2.0):
 			return false
 	for wall in walls:
 		if area.intersects(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z)):

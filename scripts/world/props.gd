@@ -318,6 +318,18 @@ const ALL: Dictionary[String, Dictionary] = {
 	"blast_drum": {"name": "易爆油桶", "noise": 9, "cost": {"scrap": 3}, "comps": ["gas_can"],
 		"parts": [[Vector3(0, 0.457, 0), Vector3(0.608, 0.915, 0.608), Color(0.78, 0.13, 0.08), "barrel"],
 			[Vector3(0, 0.50, 0), Vector3(0.625, 0.15, 0.625), _S.YELLOW, _S.ROD], [Vector3(0, 0.50, 0), Vector3(0.632, 0.05, 0.632), _S.BLACK, _S.ROD]]},
+	# ---- 沼泽 ----
+	# 横在路上的大树，要电锯。躺着的一头朝 +X，枝条已经被人砍掉了。
+	"fallen_trunk": {"name": "倒下的大树", "noise": 18, "cost": {"wood": 26}, "comps": [],
+		"parts": [[Vector3(0, 0.62, 0), Vector3(1.24, 12.0, 1.24), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(0, 0, 90)],
+			[Vector3(0, 0.62, 0), Vector3(1.04, 12.05, 1.04), Color(0.72, 0.55, 0.34), _S.ROD, Vector3(0, 0, 90)],
+			[Vector3(0.6, 1.20, 0.1), Vector3(5.2, 0.16, 0.62), Color(0.33, 0.42, 0.19), _S.BALL], [Vector3(-3.4, 1.18, -0.12), Vector3(3.0, 0.15, 0.56), Color(0.36, 0.46, 0.20), _S.BALL],
+			[Vector3(-1.4, 1.42, 0.30), Vector3(0.26, 1.10, 0.26), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(26, 0, 14)], [Vector3(2.9, 1.40, -0.30), Vector3(0.22, 0.95, 0.22), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(-30, 0, -10)],
+			[Vector3(4.4, 0.80, 0.66), Vector3(0.50, 0.12, 0.40), Color(0.80, 0.56, 0.30), _S.BALL], [Vector3(-4.6, 0.92, 0.62), Vector3(0.42, 0.10, 0.34), Color(0.80, 0.56, 0.30), _S.BALL]]},
+	"herb": {"name": "药草", "noise": 1, "cost": {"cloth": 1}, "comps": [], "holds": ["medkit"], "walk": true,
+		"parts": [[Vector3(0, 0.42, 0), Vector3(1.036, 1.020, 0.955), Color.WHITE, "herb"]]},
+	"glow_cap": {"name": "荧光菌", "noise": 2, "cost": {"cloth": 1}, "comps": [], "walk": true,
+		"parts": [[Vector3(0.024, 0.266, -0.07), Vector3(0.957, 0.771, 0.763), Color.WHITE, "glow_cap_c"]]},
 	"fence": {"name": "栅栏", "noise": 5, "cost": {"wood": 2}, "comps": ["plank"],
 		"parts": [[Vector3(-1.10, 0.55, 0), Vector3(0.14, 1.10, 0.14), _S.DARK_WOOD, _S.ROD], [Vector3(1.10, 0.55, 0), Vector3(0.14, 1.10, 0.14), _S.DARK_WOOD, _S.ROD],
 			[Vector3(0, 0.80, 0), Vector3(2.30, 0.12, 0.07), _S.WOOD], [Vector3(0, 0.42, 0), Vector3(2.30, 0.12, 0.07), _S.WOOD]]},
@@ -352,7 +364,7 @@ const ALL: Dictionary[String, Dictionary] = {
 }
 
 ## 地里长的、地上捡的：不用分解机，倒进料堆就是材料，工具越好一次得的越多。
-const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "rubble", "log_pile", "bricks", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
+const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore", "rubble", "log_pile", "fallen_trunk", "herb", "glow_cap", "bricks", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
 ## 要第几档工具才拆得动，没写的是 1（石头做的）。0 徒手，2 铁的，3 电动的。
 const TOOL: Dictionary[String, int] = {
 	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,
@@ -361,6 +373,7 @@ const TOOL: Dictionary[String, int] = {
 	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 0, "scrap_pile": 2,
 	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,
 	"generator": 3, "rebar_pile": 3, "tractor": 3, "mixer": 3, "server": 3, "blockade": 3, "logger_trunk": 3, "camp_gate": 2,
+	"fallen_trunk": 3, "herb": 0, "glow_cap": 0,
 	"vein_copper": 2, "vein_sulfur": 2,
 }
 ## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
@@ -380,7 +393,7 @@ const _AMOUNTS: Dictionary[String, int] = {"food": 1, "medkit": 1, "serum": 1, "
 const _CHANCES: Dictionary[String, float] = {"food": 0.6, "medkit": 0.45, "serum": 0.5, "ammo": 0.55, "fuel": 0.7}
 
 ## 太重，开车撞不动，除非车头装了防撞刺。
-const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "camp_gate", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
+const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "camp_gate", "fallen_trunk", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
 ## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
 const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 
@@ -431,7 +444,7 @@ static func tool_of(prop: String) -> String:
 		return ""
 	if prop in WRENCH:
 		return "wrench"
-	if prop == "logger_trunk":
+	if prop in ["logger_trunk", "fallen_trunk"]:
 		return "axe"
 	return "pick" if prop in MINED else ("crowbar" if needed >= 2 else "axe")
 

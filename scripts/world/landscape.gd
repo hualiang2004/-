@@ -3,7 +3,7 @@ extends RefCounted
 ## 整张大地图的地面、土坡，还有草丛、麦子和远处的树片。土坡挡不挡路由 ZonePlan 管，其余只是好看。
 
 ## 远处的树片在 far_trees.png 里从左到右排，每格宽是高的一半，由 tools/render_far_trees.gd 渲染。
-const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b", "yucca_a", "yucca_b", "yucca_c"]
+const FAR_TREES: Array[String] = ["pine_a", "pine_c", "tree_a", "tree_b", "birch_a", "birch_b", "snow_a", "snow_b", "burnt_a", "burnt_b", "yucca_a", "yucca_b", "yucca_c", "mire_a", "mire_b", "mire_c"]
 ## 画片比树本身高出多少，给两边的枝条留地方。
 const FAR_MARGIN := 1.14
 ## 多远以外换成树片。
@@ -52,10 +52,16 @@ static func ground_paint() -> ShaderMaterial:
 	if _ground_paint != null:
 		return _ground_paint
 	Steppe.warm_up()
-	var rows := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
-	var roads := Image.create(WorldMap.COLUMNS, WorldMap.ROWS, false, Image.FORMAT_RGBA8)
-	for i in WorldMap.count():
-		var at := WorldMap.cell(i)
+	var rows := Image.create(WorldMap.SPREAD.x, WorldMap.SPREAD.y, false, Image.FORMAT_RGBA8)
+	var roads := Image.create(WorldMap.SPREAD.x, WorldMap.SPREAD.y, false, Image.FORMAT_RGBA8)
+	for slot in WorldMap.SPREAD.x * WorldMap.SPREAD.y:
+		var at := Vector2i(slot % WorldMap.SPREAD.x, slot / WorldMap.SPREAD.x)
+		# 地图外面的那几格照最近的一格上色，但是没有路。
+		var i := WorldMap.index_of(at + WorldMap.LOW)
+		if not WorldMap.has_cell(at + WorldMap.LOW):
+			rows.set_pixelv(at, Color8(Lands.of(i)["row"], 255, 0))
+			roads.set_pixelv(at, Color8(0, 0, 0, 0))
+			continue
 		var den := Vector2.ZERO
 		var burnt := 1.0
 		for id in WorldMap.LAIRS:
@@ -141,11 +147,14 @@ static func raise_ground(area: Rect2, step: float, lift: Callable, skirt := true
 	return mesh
 
 
+## 外面那圈山坡有多宽。
+const RIM := 100.0
+
+
 ## 地图边界外面的山坡有多高，地图里面是 0。
 static func rim(at: Vector2) -> float:
-	var space := WorldMap.bounds()
-	var out := at.distance_to(at.clamp(space.position, space.end))
-	if out <= 0.0:
+	var out := WorldMap.beyond(at)
+	if out <= 0.0 or out > RIM:
 		return 0.0
 	var rough := Hill.rough(at * 0.5)
 	return maxf(0.05, smoothstep(0.0, 74.0, out) * (21.0 + rough * 16.0) + smoothstep(0.0, 9.0, out) * (1.6 + rough * 2.0))
@@ -323,7 +332,10 @@ static func warm_up() -> void:
 	Facades.warm_up()
 	Hill.warm_up()
 	Steppe.warm_up()
+	WorldMap.index_of(WorldMap.HOME)
 	WorldMap.arms(0)
+	WorldMap.blocks()
+	Mire.warm_up()
 	for prop in Props.ALL:
 		Props.bounds(prop)
 	_tuft_mesh()

@@ -14,6 +14,7 @@ func run() -> void:
 	_test_mines()
 	_test_lumber()
 	_test_camps()
+	_test_mire()
 	_test_interiors()
 
 
@@ -22,6 +23,7 @@ func _test_world_is_playable() -> void:
 	var marks: Dictionary[String, Vector3] = {}
 	var spots := 0
 	var crowded := 0.0
+	var mire := _wade_mire()
 	for index in WorldMap.count():
 		var plan := ZonePlan.new(index)
 		var name := "%s（%d）" % [WorldMap.title(index), index]
@@ -44,6 +46,8 @@ func _test_world_is_playable() -> void:
 			var at := grid.nearest_free(plan.origin + Vector3(corner.x * 56, 0, corner.y * 70))
 			starts.append(Vector3(at.x, 0, at.y) * WalkGrid.CELL)
 		for spot in plan.spots:
+			if _waded(mire, spot.foot().grow(World.REACH * 0.7)):
+				continue
 			if not starts.any(func(from: Vector3) -> bool:
 				var path := grid.path(from, spot.position)
 				return not path.is_empty() and path[-1].distance_to(path[-1].clamp(spot.foot().position, spot.foot().end)) <= World.REACH):
@@ -101,6 +105,9 @@ func _test_roads() -> void:
 		for spot in ZonePlan.new(index).spots:
 			if spot.prop != "blockade" and not Props.TRUNKS.has(spot.prop) and WorldMap.road_distance(spot.position) < 1.0:
 				littered.append("%d %s" % [index, spot.prop])
+	# 进沼泽的路口故意横着三棵大树，电锯锯开才过得去。
+	_check(littered.filter(func(what: String) -> bool: return what.ends_with("fallen_trunk")).size() == 3, "进沼泽的路上横着三棵大树")
+	littered.assign(littered.filter(func(what: String) -> bool: return not what.ends_with("fallen_trunk")))
 	_check(littered.is_empty(), "马路中线上没有东西挡着：%s" % [littered.slice(0, 5)])
 
 
@@ -275,6 +282,44 @@ static func _back(arm: int) -> int:
 
 
 ## 一格的走路格子，东西也算挡路。
+## 整片沼泽从马路上出发，蹚浅水、走栈道能到哪儿。栈道跨着好几格，一格一格地看不出来，所以连成一片来走。半米一格。
+var _mire: Dictionary[Vector2i, bool] = {}
+
+func _wade_mire() -> Dictionary[Vector2i, bool]:
+	if not _mire.is_empty():
+		return _mire
+	var solid: Dictionary[int, WalkGrid.Patch] = {}
+	for index in WorldMap.count():
+		if WorldMap.land(index) == Water.BOG:
+			var plan := ZonePlan.new(index)
+			solid[index] = WalkGrid.Patch.new(index)
+			plan.obstruct(solid[index])
+			for spot in plan.spots:
+				if not Props.ALL[spot.prop].get("walk", false):
+					solid[index].block(spot.foot(), 1)
+	var edge: Array[Vector2i] = [Vector2i(-720, 300)]
+	_mire[edge[0]] = true
+	while not edge.is_empty():
+		var at: Vector2i = edge.pop_back()
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + way
+			if _mire.has(next):
+				continue
+			var index := WorldMap.index_at(Vector3(next.x + 0.5, 0, next.y + 0.5) * WalkGrid.CELL)
+			if solid.has(index) and solid[index].region.has_point(next) and solid[index].blocked.get(next, 0) <= 0:
+				_mire[next] = true
+				edge.append(next)
+	return _mire
+
+
+func _waded(reached: Dictionary[Vector2i, bool], area: Rect2) -> bool:
+	for x in range(floori(area.position.x / WalkGrid.CELL), ceili(area.end.x / WalkGrid.CELL)):
+		for y in range(floori(area.position.y / WalkGrid.CELL), ceili(area.end.y / WalkGrid.CELL)):
+			if reached.has(Vector2i(x, y)):
+				return true
+	return false
+
+
 func _grid_of(plan: ZonePlan) -> WalkGrid:
 	var grid := WalkGrid.new()
 	var patch := WalkGrid.Patch.new(plan.index)
@@ -325,12 +370,12 @@ func _test_hills() -> void:
 		# 没有路的格子从四边进来，中间可能是湖，也可能隔着山脊。
 		var ways := [WorldMap.nearest_on_road(plan.origin, index)] if plan._arms != 0 else [Vector3(-58, 0, 0), Vector3(58, 0, 0), Vector3(0, 0, -73), Vector3(0, 0, 73)].map(func(edge: Vector3) -> Vector3: return plan.origin + edge)
 		for hill in plan.hills:
-			if hill.kind == Hill.Kind.RIDGE or hill is Peak:
+			if hill.kind == Hill.Kind.RIDGE or hill is Peak or hill is Mire.Pad:
 				continue
 			var top := Vector3(hill.middle.x, 0, hill.middle.y)
 			_check(ways.any(func(start: Vector3) -> bool:
 				var path := grid.path(grid.way_out(start), grid.way_out(top))
-				return not path.is_empty() and path[-1].distance_to(hill.middle) < 3.0), "%s的坡 %s 走得到顶" % [name, hill.middle])
+				return not path.is_empty() and path[-1].distance_to(hill.middle) < 3.0) or _waded(_mire, Rect2(hill.middle, Vector2.ZERO).grow(1.5)), "%s的坡 %s 走得到顶" % [name, hill.middle])
 			climbed += 1
 		for pillar in plan.pillars:
 			_check(pillar.foot.y <= plan.height(pillar.foot) + 0.01 and pillar.foot.y > plan.height(pillar.foot) - 0.8 and WorldMap.road_distance(pillar.foot) > 15.0, "%s的石柱立在地上，离马路远" % name)
@@ -457,6 +502,75 @@ func _test_camps() -> void:
 			for z in range(-40, 41, 2):
 				for x: float in [-1.6, 0.0, 1.6]:
 					_check(grid.is_free(Vector3(gate.x + 7.0 + x, 0, gate.z + z)), "%s前面的路让得开车 (%.1f, %d)" % [name, x, z])
+
+
+## 沼泽：老格子的编号不变，毒雾伤不到马路上的车，栈道和木台上站得住人，寨子里的站位都走得到。
+func _test_mire() -> void:
+	for index in WorldMap.count():
+		var there := WorldMap.cell(index)
+		if WorldMap.index_of(there) != index or WorldMap.index_at(WorldMap.origin(index)) != index or index < 80 and there != Vector2i(index % 10, index / 10):
+			_check(false, "第 %d 格的编号对不上 %s" % [index, there])
+	_check(WorldMap.count() == 98 and WorldMap.EDITION == 4, "地图扩了 18 格，旧存档照样能用")
+	var thick := 0.0
+	for index in WorldMap.count():
+		if WorldMap.land(index) != Water.BOG:
+			continue
+		var at := WorldMap.origin(index)
+		for x in range(-59, 60, 3):
+			for z in range(-74, 75, 3):
+				if WorldMap.road_distance(at + Vector3(x, 0, z)) < 6.0:
+					thick = maxf(thick, Mire.poison(Vector2(at.x + x, at.z + z)))
+	_check(thick < 0.5, "马路上的毒雾最浓 %.2f，开车路过没事" % thick)
+	_check(Mire.poison(Vector2(-560, -420)) > 0.95 and Mire.poison(Vector2(-406, 116)) < 0.05, "巢穴里毒雾最浓，采药人的船屋没有")
+	var plans: Dictionary[int, ZonePlan] = {}
+	for kind in MireSights.STILTS:
+		for pose in MireSights.stilts(kind):
+			var at := pose.origin
+			var index := WorldMap.index_at(at)
+			if not plans.has(index):
+				plans[index] = ZonePlan.new(index)
+			_check(at.y > 2.0 or absf(plans[index].height(at) - at.y) < 0.25, "寨子的 %s 脚底是实的 %s，台面 %.2f" % [kind, at, plans[index].height(at)])
+			_check(at.y > 2.0 or kind == "cage" or _waded(_wade_mire(), Rect2(at.x, at.z, 0.01, 0.01)), "寨子的 %s 走得到 %s" % [kind, at])
+	# 两套摆设里都从正门走得到，毒气桶离掩体两到四米。
+	var camp := plans[WorldMap.index_of(Vector2i(-2, 5))]
+	_check(camp.outfits.size() == 1 and camp.outfits[0].flag == MireSights.HOME and camp.outfits[0].only_before.size() == 3, "寨子有两套摆设，三只油桶清掉就没了")
+	for dress: ZonePlan.Dress in [camp.outfits[0].before, camp.outfits[0].after]:
+		var home: bool = dress == camp.outfits[0].after
+		var grid := WalkGrid.new()
+		var patch := WalkGrid.Patch.new(camp.index)
+		camp.obstruct(patch)
+		for spot in camp.spots:
+			if not Props.ALL[spot.prop].get("walk", false) and not (home and spot.id in camp.outfits[0].only_before):
+				patch.block(spot.foot(), 1)
+		for wall in dress.walls:
+			patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
+		grid.add_patch(camp.index, patch)
+		var gate := MireSights.stilts("gate")[0].origin
+		for kind: String in ["guard", "boss", "bow", "cover", "flank", "gap", "loot", "asleep", "gas", "herd"] if not home else ["resident", "loot", "gap"]:
+			for pose in MireSights.stilts(kind):
+				var at := pose.origin
+				if at.y > 2.0:
+					continue
+				var path := grid.path(gate, at)
+				_check(grid.is_free(at) and not path.is_empty() and path[-1].distance_to(Vector2(at.x, at.z)) < 0.8, "寨子%s的 %s 从正门走得到 %s" % ["（据点）" if home else "", kind, at])
+	for gas in MireSights.stilts("gas"):
+		var near: float = MireSights.stilts("cover").map(func(pose: Transform3D) -> float: return pose.origin.distance_to(gas.origin)).min()
+		_check(near >= 2.0 and near <= 4.0, "毒气桶 %s 离掩体 %.1f 米" % [gas.origin, near])
+	# 巢穴：正中四米见方是空的，菌囊围成一圈，走得到，四周站得下人。
+	var lair := MireSights.nest("boss")[0].origin
+	var nest := ZonePlan.new(WorldMap.index_at(lair))
+	_check(nest.walls.all(func(wall: ZonePlan.Block) -> bool: return not wall.box.intersects(AABB(lair + Vector3(-2, 0, -2), Vector3(4, 4, 4)))), "巢穴正中放得下首领")
+	for sac in MireSights.nest("sacs"):
+		var far := sac.origin.distance_to(lair)
+		_check(far >= 9.0 and far <= 11.0 and _waded(_wade_mire(), Rect2(sac.origin.x, sac.origin.z, 0.01, 0.01)), "菌囊 %s 离首领 %.1f 米，走得到" % [sac.origin, far])
+		_check(nest.walls.all(func(wall: ZonePlan.Block) -> bool: return not wall.box.intersects(AABB(sac.origin + Vector3(-1, 0, -1), Vector3(2, 2, 2)))), "菌囊 %s 那儿是空的" % sac.origin)
+	Mire.nest_clear = true
+	_check(Mire.poison(Vector2(lair.x, lair.z)) < 0.05 and Mire.poison(Vector2(-394, 266)) > 0.95, "首领打赢以后巢穴的雾散了，别处还在")
+	Mire.nest_clear = false
+	for walk in Mire.walks:
+		for i in walk.size() - 1:
+			var middle := walk[i].lerp(walk[i + 1], 0.5)
+			_check(_waded(_wade_mire(), Rect2(middle, Vector2.ONE * 0.01)), "栈道走得到 %s" % middle)
 
 
 ## 打开了底层的楼：门口进得去，屋里每一样都够得着，丧尸不多。
