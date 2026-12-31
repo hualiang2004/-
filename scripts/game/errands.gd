@@ -332,7 +332,7 @@ func _defend(delta: float) -> void:
 			raid.send("first")
 		return
 	if jobs.door <= 0.0:
-		fail("他们回来了", "门被砸开了。他们抢了一通就走，人都没事。明天门修好了再来，他们也折了一个人。")
+		fail("他们回来了", "门被砸开了。他们抢了一通就走，人都没事。明天门修好了再来，他们也折了一个人。\n要是手上的家伙太钝，先换件重的。")
 		return
 	if _second > 0.0:
 		_second -= delta
