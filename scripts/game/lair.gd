@@ -1,7 +1,7 @@
 class_name Lair
 extends Node3D
 ## 一处丧尸巢穴在场上怎么演：睡着的、在外头晃荡的、会吐丧尸的巢穴、倒油点火、能关的大门、打掉以后安静下来。
-## 数值见 Lairs，站位见 Nests，屋子见 CarWash。
+## 数值见 NestRules，站位见 Nests，屋子见 CarWash。
 
 ## 打掉了，loot 是拿到什么。
 signal cleared(at: Vector3, loot: String)
@@ -17,7 +17,7 @@ var state: GameState:
 	set(value):
 		state = value
 		_drop()
-		_health = Lairs.KINDS["nest"]["health"]
+		_health = Foes.NEST["health"]
 		_gone.clear()
 		_day = -1
 var car: Car
@@ -74,7 +74,7 @@ func center() -> Vector3:
 
 
 func is_quiet() -> bool:
-	return Lairs.is_quiet(state, id)
+	return NestRules.is_quiet(state, id)
 
 
 ## 屋里还是屋外。
@@ -106,11 +106,11 @@ func tick(delta: float) -> void:
 	_forget_dead()
 	if is_quiet():
 		return
-	if _day != state.clock.day and far > Lairs.AWAY:
+	if _day != state.clock.day and far > NestRules.AWAY:
 		_new_day()
 	_fill()
 	_listen(delta)
-	if far > Lairs.AWAY:
+	if far > NestRules.AWAY:
 		angry = false
 		_heal(delta)
 	if burning > 0.0:
@@ -210,17 +210,17 @@ func _listen(delta: float) -> void:
 		if not one.asleep:
 			continue
 		var away := one.position.distance_to(at)
-		if away < Lairs.EARS and pace > Lairs.LOUD_PACE and not state.is_zombie:
+		if away < NestRules.EARS and pace > NestRules.LOUD_PACE and not state.is_zombie:
 			one.alert()
 			continue
 		var face := one.position + Vector3.UP * (1.45 if one.kind != "huddle" else 0.9) - one.basis.z * 0.25
-		one.shine(delta, away < Lairs.LIGHT_REACH and (-one.basis.z).dot((at - one.position).normalized()) > 0.1 \
+		one.shine(delta, away < NestRules.LIGHT_REACH and (-one.basis.z).dot((at - one.position).normalized()) > 0.1 \
 			and player.shines_on(face) and battle.can_see(player.position + Vector3.UP * 1.35, face))
 
 
 ## 枪声这种传得远的，隔着墙也全吵醒。
 func _on_noise(at: Vector3, distance: float) -> void:
-	if state == null or distance < Lairs.LOUD or at.distance_to(center()) > distance + 10.0:
+	if state == null or distance < NestRules.LOUD or at.distance_to(center()) > distance + 10.0:
 		return
 	for i in sleepers:
 		if is_instance_valid(sleepers[i]) and sleepers[i].alive:
@@ -237,9 +237,9 @@ func asleep_count() -> int:
 func anger(by_hand: bool) -> void:
 	if not angry:
 		angry = true
-		_spit_left = Lairs.SPIT_FIRST
+		_spit_left = NestRules.SPIT_FIRST
 	if by_hand:
-		battle.noise.call_deferred(heart.position, Lairs.THUD)
+		battle.noise.call_deferred(heart.position, NestRules.THUD)
 
 
 func _run_spit(delta: float) -> void:
@@ -251,15 +251,15 @@ func _run_spit(delta: float) -> void:
 	_spit_left -= delta
 	if _spit_left > 0.0:
 		return
-	_spit_left = Lairs.SPIT_EVERY
-	for i in Lairs.SPIT:
-		_spit_out(Lairs.SPIT_KINDS[_spat_count % Lairs.SPIT_KINDS.size()], -1.0 if i % 2 == 0 else 1.0)
+	_spit_left = NestRules.SPIT_EVERY
+	for i in NestRules.SPIT:
+		_spit_out(NestRules.SPIT_KINDS[_spat_count % NestRules.SPIT_KINDS.size()], -1.0 if i % 2 == 0 else 1.0)
 		_spat_count += 1
 
 
 ## 从裂口里挤出来，滑开一截，晃一下才扑过来。
 func _spit_out(kind: String, side: float) -> void:
-	if spat.size() >= Lairs.SPIT_LIMIT:
+	if spat.size() >= NestRules.SPIT_LIMIT:
 		return
 	var turn := Nests.pose(id).basis
 	var way := (turn.z + turn.x * side * 0.8).normalized()
@@ -275,10 +275,10 @@ func _spit_out(kind: String, side: float) -> void:
 
 ## 没人在跟前，慢慢长回去。
 func _heal(delta: float) -> void:
-	var most: float = Lairs.KINDS["nest"]["health"]
+	var most: float = Foes.NEST["health"]
 	if _health >= most or state == null or is_quiet():
 		return
-	_health = minf(most, _health + most * delta / Lairs.HEAL_SECONDS)
+	_health = minf(most, _health + most * delta / NestRules.HEAL_SECONDS)
 	_halved = _halved and _health < most * 0.5
 	if is_instance_valid(heart):
 		heart.health = _health
@@ -287,9 +287,9 @@ func _heal(delta: float) -> void:
 func fall() -> void:
 	angry = false
 	_put_out()
-	var loot := Lairs.clear(state, id)
+	var loot := NestRules.clear(state, id)
 	var from := heart.chest()
-	for i: int in Lairs.CRYSTALS["blue"]:
+	for i: int in NestRules.CRYSTALS["blue"]:
 		effects.collect(Effects.crystal_mesh("blue"), from, player, i * 0.1)
 	world.refresh_landmarks()
 	cleared.emit(from, loot)
@@ -301,9 +301,9 @@ func handy(at: Vector3) -> String:
 	if state == null or _door == null:
 		return ""
 	if not is_quiet() and heart != null and burning <= 0.0:
-		if not Lairs.has_oil(state, id) and _is_by(at, "pour"):
-			return "倒油 %d" % Lairs.OIL
-		if Lairs.has_oil(state, id) and _is_by(at, "light"):
+		if not NestRules.has_oil(state, id) and _is_by(at, "pour"):
+			return "倒油 %d" % NestRules.OIL
+		if NestRules.has_oil(state, id) and _is_by(at, "light"):
 			return "点火"
 	return ("开门" if shut else "关门") if _is_by(at, "handle") else ""
 
@@ -315,15 +315,15 @@ func use(at: Vector3) -> String:
 			_ignite()
 		"关门", "开门":
 			shut = not shut
-			Sounds.play_at("creak" if Sounds.has("creak") else "clank", _door.position, -4.0, 0.1)
+			Sounds.play_at("open", _door.position, -4.0, 0.1)
 		"":
 			return ""
 		_:
-			var short := Lairs.oil_problem(state)
+			var short := NestRules.oil_problem(state)
 			if short != "":
 				return short
-			Lairs.pour(state, id)
-			player.stand_still(Lairs.POUR_SECONDS)
+			NestRules.pour(state, id)
+			player.stand_still(NestRules.POUR_SECONDS)
 			player.face(center())
 			Sounds.play_at("splash", player.position, -8.0, 0.1)
 			_put_oil()
@@ -336,7 +336,7 @@ func _is_by(at: Vector3, kind: String) -> bool:
 
 ## 油从巢穴脚下一路淌到门外。
 func _put_oil() -> void:
-	if not Lairs.has_oil(state, id) or not _oil.is_empty():
+	if not NestRules.has_oil(state, id) or not _oil.is_empty():
 		return
 	var line := PackedVector3Array([Nests.points(id, "light")[0].origin])
 	for stop in Nests.points(id, "path").slice(1):
@@ -356,7 +356,7 @@ func _put_oil() -> void:
 
 
 func _ignite() -> void:
-	burning = Lairs.BURN_SECONDS
+	burning = NestRules.BURN_SECONDS
 	_burn_beat = 0.0
 	state.flags.erase(id + "_oil")
 	player.model.swing(0.5)
@@ -367,12 +367,12 @@ func _ignite() -> void:
 	_light.omni_range = 12.0
 	add_child(_light)
 	# 火光冲天，连外头晃荡的一起招来。
-	battle.noise(_oil[0], Lairs.FIRE_NOISE)
+	battle.noise(_oil[0], NestRules.FIRE_NOISE)
 
 
 func _burn(delta: float) -> void:
 	burning -= delta
-	var since := Lairs.BURN_SECONDS - burning
+	var since := NestRules.BURN_SECONDS - burning
 	while _flames.size() < _oil.size() and _flames.size() * _SPREAD < since:
 		var fire := Shapes.model([
 			[Vector3(0, 0.42, 0), Vector3(0.62, 0.84, 0.62), Shapes.FIRE_GLOW, Shapes.CONE],
@@ -397,20 +397,20 @@ func _burn(delta: float) -> void:
 func _scorch() -> void:
 	for foe: Zombie in battle.foes.duplicate():
 		if foe.alive and foe != heart and _is_in_fire(foe.position, foe.radius):
-			foe.burning = maxf(foe.burning, Lairs.FIRE_STICKS)
+			foe.burning = maxf(foe.burning, NestRules.FIRE_STICKS)
 	if player.is_outside() and not battle.driving and not player.is_airborne() and _is_in_fire(player.position, 0.0):
-		battle.player_hurt(Lairs.FIRE_HURTS * 0.5)
+		battle.player_hurt(NestRules.FIRE_HURTS * 0.5)
 	# 火烧到巢穴脚下才疼。
 	if heart != null and _flames.size() == _oil.size():
 		var spread := _oil.size() * _SPREAD
 		heart.scorched = true
-		battle.damage(heart, heart.max_health * Lairs.BURN_SHARE * 0.5 / (Lairs.BURN_SECONDS - spread), Vector3.ZERO, true)
+		battle.damage(heart, heart.max_health * NestRules.BURN_SHARE * 0.5 / (NestRules.BURN_SECONDS - spread), Vector3.ZERO, true)
 		if is_instance_valid(heart):
 			heart.scorched = false
 
 
 func _is_in_fire(at: Vector3, room: float) -> bool:
-	return _flames.any(func(fire: Node3D) -> bool: return Vector2(at.x - fire.position.x, at.z - fire.position.z).length() < Lairs.FIRE_REACH + room)
+	return _flames.any(func(fire: Node3D) -> bool: return Vector2(at.x - fire.position.x, at.z - fire.position.z).length() < NestRules.FIRE_REACH + room)
 
 
 func _put_out() -> void:

@@ -8,6 +8,9 @@ const _BAY := 9.0
 const _TALL := 3.6
 const _TIN := 1.35 ## 拱顶比墙高多少
 const DOOR := Vector2(1.8, 2.5)
+## 开着时铁门往北推多远，门轨离门槛多远。
+const DOOR_OPEN := DOOR.x + 0.12
+const DOOR_RAIL := 0.42
 ## 隔墙上的豁口，从哪儿到哪儿。
 const _HOLES: Array[Vector2] = [Vector2(-3.7, -1.6), Vector2(1.5, 3.6)]
 const _WALL_TONE := Color(0.56, 0.53, 0.47)
@@ -201,7 +204,6 @@ func _front() -> void:
 		_part(Vector3(x * (DOOR.x * 0.5 + 0.06), DOOR.y * 0.5, 0.05), Vector3(0.14, DOOR.y, 0.42), _S.DARK_STEEL)
 	# 门轨横在门顶上，铁门平时推在北边。
 	_part(Vector3(0.95, DOOR.y + 0.10, 0.36), Vector3(4.0, 0.10, 0.10), _S.DARK_STEEL)
-	_door(Vector3(DOOR.x + 0.12, 0, 0.42))
 	# 两只限高的黄黑杆。
 	for side: float in [-1.0, 1.0]:
 		for i in 4:
@@ -209,16 +211,17 @@ func _front() -> void:
 		_wall(Vector3(side * 3.35, 0.7, 1.5), Vector3(0.24, 1.4, 0.24), _S.STEEL, false)
 
 
-## 推拉铁门的样子，底边中间在 at。现在静着摆，玩法接上能推的门以后从 _front 里拿走，关上时在站位表的 door。
-func _door(at: Vector3) -> void:
-	_part(at + Vector3(0, DOOR.y * 0.5, 0), Vector3(DOOR.x + 0.1, DOOR.y - 0.08, 0.07), _S.RUST.darkened(0.12))
+## 推拉铁门的样子，底边中间在原点。平时推在北边，关上时在门洞正前面，开关由 Lair 管。
+static func door_parts() -> Array:
+	var parts: Array = [[Vector3(0, DOOR.y * 0.5, 0), Vector3(DOOR.x + 0.1, DOOR.y - 0.08, 0.07), _S.RUST.darkened(0.12)]]
 	for y: float in [0.14, DOOR.y * 0.5, DOOR.y - 0.14]:
-		_part(at + Vector3(0, y, 0.05), Vector3(DOOR.x + 0.12, 0.13, 0.06), _S.DARK_STEEL)
+		parts.append([Vector3(0, y, 0.05), Vector3(DOOR.x + 0.12, 0.13, 0.06), _S.DARK_STEEL])
 	for side: float in [-1.0, 1.0]:
-		_part(at + Vector3(side * 0.88, DOOR.y * 0.5, 0.05), Vector3(0.12, DOOR.y - 0.08, 0.06), _S.DARK_STEEL)
-	_part(at + Vector3(-0.62, 1.12, 0.12), Vector3(0.06, 0.46, 0.06), _S.STEEL, _S.ROD)
+		parts.append([Vector3(side * 0.88, DOOR.y * 0.5, 0.05), Vector3(0.12, DOOR.y - 0.08, 0.06), _S.DARK_STEEL])
+	parts.append([Vector3(-0.62, 1.12, 0.12), Vector3(0.06, 0.46, 0.06), _S.STEEL, _S.ROD])
 	for i in 3:
-		_part(at + Vector3(0.1 + i * 0.16, 1.70 - i * 0.05, 0.045), Vector3(0.05, 0.7, 0.02), _S.STEEL.lightened(0.1), _S.SLAB, Vector3(0, 0, 12))
+		parts.append([Vector3(0.1 + i * 0.16, 1.70 - i * 0.05, 0.045), Vector3(0.05, 0.7, 0.02), _S.STEEL.lightened(0.1), _S.SLAB, Vector3(0, 0, 12)])
+	return parts
 
 
 ## 招牌上的小汽车，鼻子朝北，边上飘着泡泡。
@@ -496,11 +499,9 @@ func _wet_sign(at: Vector2, yaw: float, fallen := false) -> void:
 # ---- 菌：活的一副，死的一副 ----
 
 func _growth() -> void:
-	# 巢穴和心先静着摆，玩法换成会跳的 Hive 以后从这里拿走。
-	var at := _pose(Vector2(-0.4, -26.84), -90.0)
-	_model("yard_nest_b" if _dead else "yard_nest", at)
-	if not _dead:
-		_model("yard_nest_heart", at.translated_local(Hive.HEART))
+	# 活着的巢穴会跳，由 Lair 摆 Hive；这里只留打破以后的空壳。
+	if _dead:
+		_model("yard_nest_b", _pose(Vector2(-0.4, -26.84), -90.0))
 	_leavings()
 	for line in _INSIDE:
 		_vein(line, 1.25, 0.8)

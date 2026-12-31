@@ -31,6 +31,9 @@ const ALL: Dictionary[String, Dictionary] = {
 const HEARD := 25.0
 const QUIET := 60.0
 
+## 已经打掉的巢穴在哪儿，World.refresh_landmarks 记下来。
+static var calm: Array[Vector3] = []
+
 ## 菌脉这会儿画活的还是死的。
 var _dead := false
 
@@ -43,6 +46,11 @@ func _init(plan: ZonePlan) -> void:
 static func pose(id: String) -> Transform3D:
 	var info := ALL[id]
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(info["yaw"])), WorldMap.origin(WorldMap.index_of(info["cell"])) + Vector3(info["at"].x, 0, info["at"].y))
+
+
+## 打掉的巢穴四周不再长丧尸，夜里也没有零散的摸过来。
+static func is_calm(at: Vector3) -> bool:
+	return calm.any(func(nest: Vector3) -> bool: return Vector2(at.x - nest.x, at.z - nest.z).length() < QUIET)
 
 
 ## 站位，世界坐标。返回的朝向里 +Z 是脸。

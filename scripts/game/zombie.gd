@@ -180,7 +180,7 @@ func _think(delta: float) -> void:
 	var high := _battle.player.is_high()
 	var outside := _battle.player.is_outside() and not _battle.driving and not high
 	var raids_car := raider and _battle.raids_car()
-	var sees_player := outside and (not _battle.state.is_zombie or _grudge > 0.0) \
+	var sees_player: bool = outside and (hunting or not _battle.screened.is_valid() or not _battle.screened.call(position)) and (not _battle.state.is_zombie or _grudge > 0.0) \
 		and gap < (60.0 if raider and not raids_car else (_GIVE_UP if hunting else sight * _battle.sight_share))
 	# 开着车经过，或者夜里人躲在车里，附近的丧尸会朝车扑过来。
 	var sees_car := raids_car or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \

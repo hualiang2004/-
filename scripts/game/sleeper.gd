@@ -40,10 +40,10 @@ func shine(delta: float, lit: bool) -> void:
 		return
 	var before := _lit
 	_lit = maxf(0.0, _lit + (delta if lit else -delta * 0.7))
-	if before < Lairs.LIGHT_SECONDS * 0.4 and _lit >= Lairs.LIGHT_SECONDS * 0.4:
+	if before < NestRules.LIGHT_SECONDS * 0.4 and _lit >= NestRules.LIGHT_SECONDS * 0.4:
 		_model.flinch()
 		Sounds.play_at("growl%d" % randi_range(1, 4), chest(), -10.0, 0.2)
-	if _lit >= Lairs.LIGHT_SECONDS:
+	if _lit >= NestRules.LIGHT_SECONDS:
 		wake()
 
 
@@ -53,7 +53,7 @@ func wake() -> void:
 	asleep = false
 	hunting = true
 	_model.pose = ActorModel.Pose.REACH
-	daze(Lairs.RISE)
+	daze(NestRules.RISE)
 	_groan()
 
 

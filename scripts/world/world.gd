@@ -246,6 +246,10 @@ func start(state: GameState, at: Vector3) -> void:
 	grid = WalkGrid.new()
 	_highlighted = -1
 	_state = state
+	Nests.calm.clear()
+	for id in Nests.ALL:
+		if _state.flags.has(Nests.ALL[id]["quiet"]):
+			Nests.calm.append(Nests.points(id, "nest")[0].origin)
 	for id in _crows:
 		_crows[id].start(state.flags.has(Nests.ALL[id]["quiet"]))
 	watch = at

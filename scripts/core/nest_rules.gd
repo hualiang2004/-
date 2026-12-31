@@ -1,15 +1,7 @@
-class_name Lairs
+class_name NestRules
 extends RefCounted
 ## 丧尸巢穴的规则和数值。不碰画面，改难度只改这个文件。场上怎么演见 Lair，地方在 Nests。
-## 打掉以前从不弹提示，也不标在地图上。
-
-## 睡在洗车房里的三种，血、速度和伤害照现成的丧尸，只换名字。外形见 ActorModel。最后一个是巢穴自己。
-static var KINDS: Dictionary[String, Dictionary] = {
-	"washer": _like("walker", "洗车工"),
-	"scrubber": _like("worker", "滚刷人"),
-	"wiper": _like("runner", "擦车工"),
-	"nest": {"name": "巢穴", "look": "walker", "health": 1200.0, "speed": 0.0, "damage": 0.0, "bite": 0.0, "scale": 1.0, "push": 0.0},
-}
+## 打掉以前从不弹提示，也不标在地图上。睡着的三种和巢穴自己的血在 Foes.NESTERS。
 
 const ALL: Dictionary[String, Dictionary] = {
 	"wash": {"name": "洗车房", "supplies": {"fuel": 20}},
@@ -56,12 +48,6 @@ const FIRE_NOISE := 60.0
 const FIRE_REACH := 1.1
 const FIRE_HURTS := 10.0
 const FIRE_STICKS := 3.0
-
-
-static func _like(kind: String, title: String) -> Dictionary:
-	var info := Foes.ALL[kind].duplicate()
-	info["name"] = title
-	return info
 
 
 static func is_quiet(state: GameState, id: String) -> bool:
