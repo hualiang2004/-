@@ -8,7 +8,7 @@ extends RefCounted
 const ALL: Dictionary[String, Dictionary] = {
 	"truck": {"name": "翻倒的货车", "hours": Vector2(6.0, 18.0)},
 	"siege": {"name": "被围的人", "hours": Vector2(6.0, 18.0)},
-	"herd": {"name": "过路的尸群", "hours": Vector2(17.0, 18.4)},
+	"herd": {"name": "过路的尸群", "hours": Vector2(16.0, 18.0)},
 }
 
 ## 车几级、守过几夜以后才有。
@@ -30,9 +30,9 @@ const STRETCH := 30.0
 
 # ---- 翻倒的货车 ----
 
-## 从车厢口往里数。撬第几个就来几只：越往里的箱子越重，越响。
+## 从车厢口往里数。撬第几个就来几只：越往里的箱子越重，越响，fat 是里头几只胖子。
 const CRATES: Array[Dictionary] = [
-	{"materials": {"cloth": 6}}, {"materials": {"scrap": 8}}, {"supplies": {"food": 2}}, {"supplies": {"ammo": 16}}, {"materials": {"parts": 8}}]
+	{"materials": {"cloth": 6}}, {"materials": {"scrap": 8}}, {"supplies": {"food": 2}}, {"supplies": {"ammo": 16}, "fat": 1}, {"materials": {"parts": 8}, "fat": 2}]
 const PRY_SECONDS := 4.0
 ## 来的丧尸从多远冒出来，里头几成是跑者。
 const CALL_FROM := 25.0
@@ -54,6 +54,10 @@ const HERD: Array[String] = ["walker", "walker", "walker", "worker", "walker", "
 ## 一秒走几米；最近的离停着的车几米。
 const HERD_PACE := 1.05
 const HERD_GAP := 10.0
+## 最前和最后一排离路口几米。
+const HERD_COLUMN := Vector2(8.0, 34.0)
+## 躲着等它们走完的时候钟停住，最多停几秒：一小时才 55 秒，不停就等到天黑了。
+const HERD_HOLD := 120.0
 ## 亮着灯开到多近、照了几秒以后被发现；下车的人离多近被看见。
 const HERD_SEES := 38.0
 const HERD_SECONDS := 1.0

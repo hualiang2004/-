@@ -389,7 +389,7 @@ static func _prepare(draft: Draft) -> void:
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if plan.relief != null or not plan.hills.is_empty():
-		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.seen_lift, true, plan.worn)
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.seen_lift, true, plan.worn, Grade.carries)
 		draft.banks = plan.banks()
 		if plan.relief != null:
 			draft.slopes = ConcavePolygonShape3D.new()
@@ -912,8 +912,7 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 			simple.visibility_range_begin = _CAR_NEAR
 			simple.visibility_range_end = model.visibility_range_end
 			model.visibility_range_end = _CAR_NEAR
-		model.position = spot.position
-		model.rotation_degrees.y = spot.yaw
+		model.transform = Transform3D(spot.lean * Basis(Vector3.UP, deg_to_rad(spot.yaw)), spot.position)
 	else:
 		var title := Lands.tree_model(spot.prop, WorldMap.land(cell.index), spot.id)
 		model.mesh = Sculpts.mesh(title)
@@ -934,7 +933,7 @@ func _add_spot(cell: Cell, spot: ZonePlan.Spot, late: bool) -> void:
 	if Props.TRUNKS.has(spot.prop):
 		var half: float = Props.TRUNKS[spot.prop]
 		box = AABB(Vector3(-half, 0, -half), Vector3(half * 2, 2.4, half * 2))
-	var turn := Basis(Vector3.UP, deg_to_rad(spot.yaw))
+	var turn := spot.lean * Basis(Vector3.UP, deg_to_rad(spot.yaw))
 	var collider := Shapes.add_blocker(cell.body, spot.position + turn * box.get_center(), box.size)
 	collider.basis = turn
 	collider.set_meta("spot", spot.id)

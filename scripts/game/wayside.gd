@@ -23,8 +23,9 @@ const _ROOF: Array[Vector3] = [Vector3(0.05, 1.42, -0.35), Vector3(-0.10, 1.42, 
 const _FOOT: Array[Vector3] = [Vector3(1.9, 0, 0.4), Vector3(2.2, 0, -0.9)]
 const _LOOKS: Array[String] = ["folk_woman", "folk_old"]
 ## 尸群从离马路多远的地方排到多远，走到对面多远算过去了。
-const _COLUMN := Vector2(8.0, 46.0)
 const _ACROSS := 74.0
+## 到了路口还没排好队，又走不过去的，最多磨几秒。
+const _LAG := 6.0
 const _DROPS: Array[Vector2] = [Vector2(-1.5, 0.6), Vector2(0.4, -1.2), Vector2(2.0, 0.9), Vector2(3.4, -0.4)]
 
 var state: GameState:
@@ -63,7 +64,11 @@ var _fell := 0.0
 var _pry_health := 0.0
 # 尸群。
 var _herd: Array[Zombie] = []
+## 钟已经停了几秒。
+var _held := 0.0
 var _lanes: Array[Vector2] = []
+var _lag := PackedFloat32Array()
+var _off := PackedFloat32Array()
 var _from := Vector3.ZERO
 ## 尸群往哪边走、沿着马路朝车那边是哪边。
 var _way := Vector3.ZERO
@@ -297,7 +302,7 @@ func _open_crate(index: int) -> void:
 	effects.ring(at, 3.0, Shapes.WHITE)
 	gained.emit(at, got[0], got[1])
 	battle.noise(at, 26.0)
-	battle.call_in(index + 1, Roadside.CALL_FROM, Roadside.CALL_RUNNERS)
+	battle.call_in(index + 1, Roadside.CALL_FROM, Roadside.CALL_RUNNERS, Roadside.CRATES[index].get("fat", 0))
 
 
 # ---- 被围的人 ----
@@ -472,14 +477,18 @@ func _put_herd() -> void:
 	_way = Vector3(-_along.z, 0, _along.x) * (1.0 if randf() < 0.5 else -1.0)
 	_shift = 0.0
 	_lit = 0.0
+	_held = 0.0
 	_caught = false
 	_moving = false
 	battle.startled = false
 	_lanes.clear()
+	_lag.clear()
+	_lag.resize(Roadside.HERD.size())
+	_off.resize(Roadside.HERD.size())
 	var count := Roadside.HERD.size()
 	for i in count:
 		# 三只一排，一排排往后排开，前后左右都错开一点。
-		var back := lerpf(_COLUMN.x, _COLUMN.y, float(i / 3) / (count / 3 - 1)) + randf_range(-2.0, 2.0)
+		var back := lerpf(Roadside.HERD_COLUMN.x, Roadside.HERD_COLUMN.y, float(i / 3) / (count / 3 - 1)) + randf_range(-2.0, 2.0)
 		_lanes.append(Vector2(-(i % 3) * 2.6 - randf_range(0.0, 1.6), back))
 		var at := world.grid.way_out(_from + _along * _lanes[i].x - _way * back)
 		var foe := battle.post(Roadside.HERD[i], at)
@@ -488,12 +497,20 @@ func _put_herd() -> void:
 		_herd.append(foe)
 
 
+## 大群从跟前过，还没被发现：钟先停住。
+func holds_clock() -> bool:
+	var road := state.roadside
+	return road.now == "herd" and road.met and not road.over and not _caught and _held < Roadside.HERD_HOLD
+
+
 func _run_herd(delta: float) -> void:
 	var road := state.roadside
 	var parked := not battle.driving or absf(driver.speed) < 0.4
 	_still = _still + delta if parked else 0.0
 	_shade(delta, not road.over and road.met and _still > Roadside.LIGHTS_OUT)
 	battle.hush = _dark > 0.5 and not _caught
+	if holds_clock():
+		_held += delta
 	var left: Array[Zombie] = []
 	for foe: Variant in _herd:
 		if is_instance_valid(foe) and (foe as Zombie).alive and foe in battle.foes:
@@ -521,7 +538,12 @@ func _run_herd(delta: float) -> void:
 		# 停着的车离得远，就往车跟前靠一点再过，刚好从车前面走过去。
 		var lane := _along * (_lanes[i].x + _shift)
 		var off := absf((each.position - _from - lane).dot(_along))
-		each.heading = _from + lane + _way * (0.0 if side < -3.0 or side < 3.0 and off > 4.0 else _ACROSS)
+		# 该站的地方有东西挡着，磨了几秒没再靠近的也跟着过，不然最后剩它一只在那儿磨。
+		_lag[i] += delta
+		if side < -3.0 or off < _off[i] - 0.3:
+			_off[i] = off
+			_lag[i] = 0.0
+		each.heading = _from + lane + _way * (0.0 if side < -3.0 or side < 3.0 and off > 4.0 and _lag[i] < _LAG else _ACROSS)
 	if not _caught:
 		_notice(delta, parked)
 	if parked and road.met and not _caught:

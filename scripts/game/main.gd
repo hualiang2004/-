@@ -1734,7 +1734,7 @@ func _run_time(delta: float) -> void:
 		_car_before_sleep = state.car_health
 	_door_before_sleep = state.door
 	_health_before_sleep = state.health
-	match state.pass_time(delta * (_SLEEP_SPEED if asleep and _slept > 1.0 or _is_idling() else 1.0)):
+	match state.pass_time(0.0 if wayside.holds_clock() else delta * (_SLEEP_SPEED if asleep and _slept > 1.0 or _is_idling() else 1.0)):
 		"dusk":
 			_on_dusk()
 		"dawn":

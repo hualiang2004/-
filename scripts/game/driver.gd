@@ -124,7 +124,8 @@ func route_problem(to: Vector3) -> String:
 		return "去那边要穿过采石岭隧道，先把堵路的废车切开"
 	if WorldMap.crosses(way, LateRoad.GATE) and not state.flags.has("mire_road"):
 		return "去沼泽的路上横着三棵大树，先用电锯锯开"
-	if way[0].distance_to(car.position) > ROAD_REACH:
+	# 路线只记平面位置，山口上的马路有十几米高，所以都按平面算远近。
+	if _flat(way[0] - car.position).length() > ROAD_REACH:
 		return "先把车开到马路上，才能自动巡航"
 	if route_length(way) < 12.0:
 		return "已经在附近了"
@@ -143,7 +144,7 @@ func set_route(to: Vector3) -> void:
 
 
 func route_left() -> float:
-	return car.position.distance_to(route[0]) + route_length(route) if is_auto() else 0.0
+	return _flat(car.position - route[0]).length() + route_length(route) if is_auto() else 0.0
 
 
 static func route_length(points: PackedVector3Array) -> float:

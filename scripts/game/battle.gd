@@ -299,14 +299,14 @@ func ambush() -> void:
 		_chaser(TAU * (i + _random.randf_range(-0.3, 0.3)) / _AMBUSH, _AMBUSH_DISTANCE)
 
 
-## 动静引来的几只，从 distance 米外冲过来，挑人看不见的地方出来。runners 是里头几成跑者。
-func call_in(count: int, distance: float, runners: float) -> void:
+## 动静引来的几只，从 distance 米外冲过来，挑人看不见的地方出来。runners 是里头几成跑者，fat 是几只胖子。
+func call_in(count: int, distance: float, runners: float, fat := 0) -> void:
 	var turn := _random.randf() * TAU
 	for i in count:
 		for attempt in 12:
 			var at := focus() + _way(turn + TAU * (i + attempt * 0.4) / maxi(count, 3)) * distance * (1.0 - attempt * 0.02)
 			if world.grid.is_free(at) and (attempt > 8 or not _in_view(at)) and world.grid.path(at, focus()).size() > 3:
-				_spawn("runner" if _random.randf() < runners else "walker", at).alert()
+				_spawn("fat" if i < fat else ("runner" if _random.randf() < runners else "walker"), at).alert()
 				break
 
 

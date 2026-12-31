@@ -88,7 +88,7 @@ func _test_due() -> void:
 		road.meters = 900.0
 		_check(road.due(state) == "", "只睡觉不算时间")
 		road.tick(Roadside.GAP_SECONDS)
-		state.clock.hour = 17.5 if i % 3 == 1 else 9.0
+		state.clock.hour = 16.8 if i % 3 == 1 else 9.0
 	_check("、".join(order) == "truck、siege、herd、truck、siege、herd", "先后是定好的：%s" % [order])
 	# 只在白天开车的人不会一直等尸群。
 	state = _ready_state()
@@ -306,7 +306,7 @@ func _save_them(_round: int) -> String:
 
 func _hide(round: int) -> String:
 	var spots: Array[int] = [3, 5, 8, 10, 0, 14, 13, 1]
-	await _event("herd", spots[round % spots.size()], 135.0, 17.2)
+	await _event("herd", spots[round % spots.size()], 135.0, 16.8)
 	var state := main.state
 	var from: Vector3 = RoadSites.crossing(state.roadside.site)
 	main._start_driving()
@@ -322,6 +322,7 @@ func _hide(round: int) -> String:
 		await _frame()
 	main.driver.speed = 0.0
 	var start := clock
+	var hour := state.clock.hour
 	var closest := INF
 	var health := state.car_health
 	var whole := health
@@ -338,13 +339,14 @@ func _hide(round: int) -> String:
 		if OS.get_environment("TRACE") == "1" and int(clock * 30.0) % 300 == 0:
 			print("    ", main.wayside._herd.map(func(foe: Variant) -> String: return "%d,%d" % [(foe.position - from).dot(main.wayside._way), (foe.position - from).dot(along)] if is_instance_valid(foe) else "-"), " 靠近 ", main.wayside._shift)
 	_check(not main.wayside._caught and state.car_health >= whole - 1.0, "熄灯不动没被发现，车掉 %.0f" % (whole - state.car_health))
-	_check(state.roadside.over, "走光了：%.0f 秒" % (clock - start))
+	_check(state.roadside.over and clock - start < 95.0, "走光了：%.0f 秒" % (clock - start))
+	_check(absf(state.clock.hour - hour) < 0.05, "等它们走的时候钟停着：%.2f 到 %.2f 点" % [hour, state.clock.hour])
 	_check(closest > 6.0 and closest < 16.0, "最近离车 %.1f 米" % closest)
 	_check(main.wayside.gems().size() == 4, "路上掉下 %d 颗晶体" % main.wayside.gems().size())
 	var took := clock - start
 	if round == 0 and not main.wayside.gems().is_empty():
 		await _seconds(2.0)
-		_check(not main.wayside.is_dark(), "走光了灯又亮了")
+		_check(not main.wayside.is_dark() and state.clock.hour > hour + 0.02, "走光了灯又亮了，钟又走了")
 		var white: int = state.hero.crystals["white"]
 		main._on_action("exit")
 		await _until_ready()
@@ -388,7 +390,7 @@ func _test_pass_by() -> void:
 
 func _test_caught() -> void:
 	where = "开灯冲过去："
-	await _event("herd", 3, 135.0, 17.2)
+	await _event("herd", 3, 135.0, 16.8)
 	main._start_driving()
 	await _until_ready()
 	var from: Vector3 = RoadSites.crossing(3)
@@ -400,4 +402,5 @@ func _test_caught() -> void:
 		await _frame()
 		most = maxi(most, main.battle.hunting_count())
 	_check(main.wayside._caught and most >= 6, "被发现，追上来 %d 只" % most)
+	_check(not main.wayside.holds_clock(), "被发现了钟照走")
 	print("  开灯冲过去：车掉 %.0f" % (main.state.build.durability() - main.state.car_health))
