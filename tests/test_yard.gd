@@ -40,6 +40,7 @@ func _test_outfits() -> void:
 	var vein := cell.plan.spot(outfit.only_after[0])
 	_check(_shown() == 0 and outfit.only_before.all(func(id: int) -> bool: return cell.models.has(id)), "占着的时候门和油桶在，矿没露出来")
 	main.state.flags[YardSights.HOME] = true
+	main.state.flags["yard_clear"] = true
 	main.world.refresh_landmarks()
 	_check(_shown() == 6 and not outfit.only_before.any(func(id: int) -> bool: return cell.models.has(id)), "清掉以后六处矿露出来，门和油桶没了")
 	_check(not main.world.grid.is_free(vein.position), "露出来的矿挡路")
@@ -53,6 +54,7 @@ func _test_outfits() -> void:
 ## 从大门外开进去，一路到坑底，再倒回来。
 func _test_drive() -> void:
 	main.state.flags[YardSights.HOME] = true
+	main.state.flags["yard_clear"] = true
 	main.state.car_health = main.state.build.durability()
 	main.state.fuel = main.state.build.tank()
 	var start := _at(-14, -52)

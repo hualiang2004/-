@@ -204,7 +204,7 @@ func _test_shield() -> void:
 func _test_drop() -> void:
 	where = "跳下去："
 	for loud: bool in [true, false]:
-		await _arrive(_at(16.6, -2.0, 2.6), 90.0)
+		await _arrive(_at(-14, -40, 0.9))
 		var hold := _pit()
 		var man := _man("raider_shield")
 		_only(man)
