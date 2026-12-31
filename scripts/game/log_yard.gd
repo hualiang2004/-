@@ -107,6 +107,15 @@ func touched(spot: ZonePlan.Spot) -> void:
 		_spring()
 
 
+## 从背后放倒一个，边上的同伙听得见人倒地。只有落了单的才能悄悄收拾。
+func fell(man: Raider) -> void:
+	var at := man.position
+	super(man)
+	if not alarmed and _whistled < 0.0 and _runs.is_empty() and not battle.shooting and not battle.brawling \
+			and men.any(func(other: Raider) -> bool: return other != man and other.alive and other.position.distance_to(at) < Raiders.AMBUSH_THUD):
+		_spring()
+
+
 ## 头目吹哨，哨声一停全出来。头目已经倒了就没有哨子，直接喊。
 func _spring() -> void:
 	_whistled = 0.05
