@@ -274,6 +274,17 @@ func _take_place(delta: float) -> void:
 func _shoot_it_out(delta: float) -> void:
 	var target := hold.aim_at()
 	var far := _flat(target)
+	if hold.is_car_passing():
+		_model.pose = ActorModel.Pose.NORMAL
+		_model.lean = 0.0
+		_face(target, delta * 1.5)
+		if _rest <= 0.0 and far < Raiders.PASS_REACH:
+			if hold.sees_car(chest() + Vector3.UP * 0.35):
+				_begin("bolt", _info["windup"] * 0.7, target)
+				_rest = _windup_left + Raiders.PASS_REST
+			else:
+				_rest = 0.2
+		return
 	if high:
 		_model.pose = ActorModel.Pose.NORMAL
 		_face(target, delta)
@@ -425,7 +436,10 @@ func take(amount: float, from: Vector3, pierce: bool, mine: bool) -> float:
 	var front := way != Vector3.ZERO and way.dot(-basis.z.normalized()) < -0.35
 	if role == Role.GUARD and not awake and mine and not front and way != Vector3.ZERO and not _battle.shooting:
 		# 背后偷袭。
-		return health + 1.0
+		if kind != "raider_boss":
+			return health + 1.0
+		hold.shout.call_deferred(self)
+		return max_health * Raiders.BOSS_STAB
 	if mine and _windup == "whistle":
 		_windup = ""
 		_model.pose = ActorModel.Pose.NORMAL
