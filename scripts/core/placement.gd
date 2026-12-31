@@ -7,8 +7,8 @@ extends RefCounted
 ## 正面朝自己的 +X；turn 是绕竖轴转的角度，0 朝右、90 朝车头、180 朝左、270 朝车尾。
 
 ## 挨在一起时允许叠进去这么一点，摆起来不较劲。
-## 多出来的零头是故意的：摆的位置都是整毫米，两样东西刚好挨着时，搬一下桌子的小数误差不会让它们变成撞上。
-const _SLACK := 0.03010
+## 多出来的零头是故意的：摆的位置都是整毫米，刚好挤到 3 厘米的，搬一下桌子的小数误差不会让它们变成撞上。
+const SLACK := 0.0301
 
 var id: String
 var at: Vector3
@@ -60,12 +60,12 @@ func covers(point: Vector2) -> bool:
 
 
 ## 两件东西有没有撞在一起。
-func overlaps(other: Placement) -> bool:
+func overlaps(other: Placement, slack := SLACK) -> bool:
 	if storey != other.storey or on() == "rug" or other.on() == "rug":
 		return false
 	var mine := box()
 	var theirs := other.box()
-	if at.y + mine.position.y > other.at.y + theirs.end.y - _SLACK or other.at.y + theirs.position.y > at.y + mine.end.y - _SLACK:
+	if at.y + mine.position.y > other.at.y + theirs.end.y - slack or other.at.y + theirs.position.y > at.y + mine.end.y - slack:
 		return false
 	# 俯视的两个斜矩形：沿着四条边的方向看，只要有一个方向分得开就没撞上。
 	for source: Placement in [self, other]:
@@ -73,7 +73,7 @@ func overlaps(other: Placement) -> bool:
 			var axis := Vector2.RIGHT.rotated(-deg_to_rad(source.turn + angle))
 			var a := _shadow(axis)
 			var b := other._shadow(axis)
-			if a.y - _SLACK < b.x or b.y - _SLACK < a.x:
+			if a.y - slack < b.x or b.y - slack < a.x:
 				return false
 	return true
 
