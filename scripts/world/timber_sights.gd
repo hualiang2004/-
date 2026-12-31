@@ -36,6 +36,12 @@ func settle() -> void:
 	var first := _plan.spots.size()
 	for drum: Vector2 in [Vector2(-15.2, -8.4), Vector2(8.0, -8.0)]:
 		_put("blast_drum", drum)
+	for trap: Array in ALL["timber"]["points"]["trap"]:
+		_put("bear_trap", Vector2(trap[0], trap[2]), trap[3])
+	_level(Timber.TOP)
+	for x in Timber.LANES:
+		_put("log_rack", Vector2(x, 28.0), 180)
+	_level(0.0)
 	for i in range(first, _plan.spots.size()):
 		outfit.only_before.append(_plan.spots[i].id)
 	_dress(outfit.before, _held)
@@ -113,7 +119,7 @@ func _shed(at: Vector2) -> void:
 	_part(Vector3(at.x + 2.2, 0.26, at.y + 1.3), Vector3(1.6, 0.8, 1.4), _FRESH.darkened(0.08), _S.CONE)
 
 
-## 坡顶的三座架子：两根短桩挡在前面，绳子往后拴在木桩上。木头不在这里，见 _held。
+## 坡顶的三座架子：两根短桩挡在前面，绳子往后拴在木桩上。木头本身是能动的东西，见 LogYard。
 func _racks() -> void:
 	_level(Timber.TOP)
 	for x in Timber.LANES:
@@ -127,13 +133,6 @@ func _racks() -> void:
 # ---- 占着时：看着没人 ----
 
 func _held() -> void:
-	# 滚木、捕兽夹先按静的摆着，玩法接上机关以后从这里拿走。
-	_level(Timber.TOP)
-	for x in Timber.LANES:
-		_rolls(x)
-	_level(0.0)
-	for trap: Array in ALL["timber"]["points"]["trap"]:
-		_trap(Vector2(trap[0], trap[2]), trap[3])
 	# 弩尖从垛子上头露出来一点。
 	for bow: Array in ALL["timber"]["points"]["bow"]:
 		var pile: Vector2 = PILES.reduce(func(best: Vector2, other: Vector2) -> Vector2: return other if absf(other.x - bow[0]) < absf(best.x - bow[0]) else best)
@@ -156,29 +155,6 @@ func _held() -> void:
 		_part(bowl, Vector3(0.30, 0.12, 0.30), _S.STEEL, _S.ROD)
 		_part(bowl + Vector3(0, 0.05, 0), Vector3(0.22, 0.04, 0.22), _S.RUST, _S.ROD)
 	_hand(Transform3D(Basis(Vector3.UP, PI), Vector3(16.2, 1.2, 2.55)), 0.7, _CLAY)
-
-
-## 一垛要滚下去的木头，绳子勒着。
-func _rolls(x: float) -> void:
-	for row in 3:
-		for i in 3 - row:
-			_log(Vector3(x, 0.52 + row * 0.56, 28.0 + (i - (2 - row) * 0.5) * 0.66), 5.0, 0.64, Vector3(0, 0, 90))
-	for side: float in [-1.0, 1.0]:
-		_beam(Vector3(x + side * 1.4, 1.95, 27.8), Vector3(x + side * 1.4, 0.8, 26.9), 0.05, _S.CREAM)
-		_beam(Vector3(x + side * 1.4, 1.95, 28.2), Vector3(x, 0.8, 31.9), 0.05, _S.CREAM)
-	_wall(Vector3(x, 0.9, 28.0), Vector3(5.0, 1.8, 2.0), _S.WOOD, false)
-
-
-## 张开的捕兽夹，平放在地上，亮得看得见。
-func _trap(at: Vector2, yaw: float) -> void:
-	var pose := _pose(at, yaw)
-	_piece(pose, Vector3(0, 0.05, 0), Vector3(0.34, 0.05, 0.34), _S.RUST, Basis.IDENTITY, _S.ROD)
-	_piece(pose, Vector3(0, 0.04, 0), Vector3(1.10, 0.05, 0.08), _S.DARK_STEEL)
-	for i in 16:
-		var way := Vector2.from_angle(TAU * (i + 0.5) / 16.0) * 0.42
-		_piece(pose, Vector3(way.x, 0.07, way.y), Vector3(0.18, 0.06, 0.05), _S.STEEL, Basis(Vector3.UP, -TAU * (i + 0.5) / 16.0 + PI * 0.5))
-		if i % 2 == 0:
-			_piece(pose, Vector3(way.x, 0.15, way.y), Vector3(0.07, 0.17, 0.07), _S.STEEL.lightened(0.25), Basis.IDENTITY, _S.CONE)
 
 
 func _footprints(points: Array) -> void:

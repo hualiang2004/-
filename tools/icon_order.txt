@@ -292,6 +292,8 @@ junk:gun_crate
 junk:potatoes
 junk:camp_gate
 junk:blast_drum
+junk:bear_trap
+junk:log_rack
 junk:gas_drum
 junk:fallen_trunk
 junk:herb

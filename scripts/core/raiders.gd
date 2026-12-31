@@ -16,6 +16,9 @@ const KINDS: Dictionary[String, Dictionary] = {
 		"bite": 0.0, "push": 0.2, "scale": 1.16, "car": 0.6, "foe": 2.0, "crystal": {"white": 0.9, "blue": 0.3}},
 	"raider_miner": {"name": "矿上的头目", "look": "raider_miner", "health": 1600.0, "speed": 2.6, "damage": 22.0, "windup": 0.95, "pause": 1.9, "reach": 1.9,
 		"bite": 0.0, "push": 0.2, "scale": 1.36, "car": 0.9, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}, "chief": true},
+	# 躲在垛子后面等人走进来，吹一声哨七个人一起出来。
+	"raider_logger": {"name": "木料堆的头目", "look": "raider_logger", "health": 1500.0, "speed": 2.9, "damage": 20.0, "windup": 0.9, "pause": 2.0, "reach": 1.7,
+		"bite": 0.0, "push": 0.25, "scale": 1.30, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}, "chief": true},
 }
 
 ## 谁站哪儿：[种类, 站位名, 第几个]。站位见 RaiderCamps。
@@ -25,12 +28,13 @@ const CREWS: Dictionary[String, Array] = {
 	"stilts": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "guard", 3], ["raider_bow", "bow", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0],
 		["raider_blade", "asleep", 0], ["raider_blade", "asleep", 1], ["raider_blade", "asleep", 2], ["raider_bow", "asleep", 3], ["raider_bow", "asleep", 4]],
 	"yard": [["raider_shield", "shield", 0], ["raider_shield", "shield", 1], ["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_bow", "bow", 0], ["raider_miner", "boss", 0]],
+	"timber": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_bow", "bow", 0], ["raider_bow", "bow", 1], ["raider_bow", "bow", 2], ["raider_logger", "boss", 0]],
 	# 下面两拨是据点派的活里的，见 Jobs。来抢的人后面多写一个 "chief" 的是领头的。
 	"block": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_bow", "bow", 0]],
 	"raid": [["raider_blade", "first", 0], ["raider_blade", "first", 1], ["raider_bow", "first", 2],
 		["raider_blade", "second", 0], ["raider_blade", "second", 1], ["raider_bow", "second", 2], ["raider_blade", "second", 3, "chief"]],
 }
-## 各座营地不一样的：叫什么、血和伤害是收费站的几倍、同时冲几个、跑出多远算跑掉、据点能护住多远的车、站位和零碎离头目最远多少、清掉给什么。
+## 各座营地不一样的：叫什么、血和伤害是收费站的几倍、同时冲几个、跑出多远算跑掉、据点能护住多远的车、站位和零碎离头目最远多少、清掉给什么。volley 是弩手轮着射隔几秒，没写就各射各的。
 const CAMPS: Dictionary[String, Dictionary] = {
 	"toll": {"name": "收费站", "health": 1.0, "damage": 1.0, "rushers": 2, "give_up": 48.0, "shelter": 40.0, "wide": 40.0,
 		"loot": {"materials": {"steel": 15, "parts": 10}, "supplies": {"ammo": 30, "medkit": 2, "fuel": 20}, "plan": "toll_bow"}},
@@ -38,12 +42,14 @@ const CAMPS: Dictionary[String, Dictionary] = {
 		"loot": {"materials": {"steel": 25, "parts": 18, "herb": 10}, "supplies": {"ammo": 50, "fuel": 30}}},
 	"yard": {"name": "占矿的营地", "health": 1.1, "damage": 1.05, "rushers": 2, "give_up": 56.0, "shelter": 50.0, "wide": 40.0,
 		"loot": {"materials": {"steel": 18, "parts": 12}, "supplies": {"ammo": 35, "medkit": 2}}},
+	"timber": {"name": "木料堆", "volley": 2.2, "health": 1.15, "damage": 1.1, "rushers": 2, "give_up": 56.0, "shelter": 50.0, "wide": 46.0,
+		"loot": {"materials": {"wood": 60, "parts": 12}, "supplies": {"ammo": 35, "fuel": 20}}},
 	"block": {"name": "路障", "health": 1.0, "damage": 1.0, "rushers": 2, "give_up": 48.0, "shelter": 0.0, "wide": 24.0},
 	"raid": {"name": "来抢的人", "drum": 240.0, "health": 1.3, "damage": 1.15, "rushers": 1, "give_up": 70.0, "shelter": 0.0, "wide": 40.0},
 }
 
 ## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
-const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4], "stilts": [0, 1, 2, 3, 4], "yard": [0, 1, 2, 3, 4, 5], "block": [], "raid": []}
+const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4], "stilts": [0, 1, 2, 3, 4], "yard": [0, 1, 2, 3, 4, 5], "timber": [0, 1, 2, 3, 4, 5], "block": [], "raid": []}
 
 # ---- 看见和听见 ----
 
@@ -143,6 +149,34 @@ const BUCKET_DAZE := 2.0
 const BUCKET_NOISE := 30.0
 const BUCKET_NOISE_LOUD := 10.0
 
+# ---- 木料堆 ----
+
+## 离火堆这么近，或者动了他们摆出来的箱子，头目就吹哨，哨子响这么久人才出来。开着车的话远一点就算进来了。
+const AMBUSH_NEAR := 3.0
+const AMBUSH_CAR := 8.0
+const AMBUSH_WHISTLE := 1.0
+## 藏着的时候只留神身边，看得到平常的几成远。
+const AMBUSH_SIGHT := 0.35
+## 有丧尸摸到一个人跟前，多远以内的同伙都跳出来打。
+const AMBUSH_HELP := 16.0
+## 悄悄放倒一个，这么近还有同伙就听见闷响，头目吹哨。滚木响着、开枪时不算。
+const AMBUSH_THUD := 5.0
+## 捕兽夹：踩中掉多少血、站住几秒、多大一圈、夹上那一声多远的人听见。
+const TRAP_DAMAGE := 12.0
+const TRAP_HOLD := 2.0
+const TRAP_REACH := 0.5
+const TRAP_NOISE := 8.0
+## 滚木：压着多少血、倒地几秒、从中间往两边压到多宽、从坡顶滚到停要几秒、轰隆声多远的人听见。
+## 还没发觉的小弟让它从背后压着，和背后偷袭一样当场放倒。
+const ROLL_DAMAGE := 180.0
+const ROLL_DAZE := 2.0
+const ROLL_HALF := 3.6
+const ROLL_SECONDS := 3.4
+const ROLL_NOISE := 60.0
+const ROLL_CAR := 60.0
+## 住上人以后，每天头一次来白拿的木头。
+const WOOD_GIFT := 20
+
 # ---- 过路费和清掉以后 ----
 
 const FEE := {"fuel": 10, "food": 2}
@@ -216,12 +250,23 @@ static func deal(index: int) -> Array:
 static func offers(day: int, camp := "toll", count := OFFERS) -> Array[int]:
 	var result: Array[int] = []
 	for i in count:
-		result.append((day * OFFERS + i + ["toll", "stilts", "yard"].find(camp)) % TRADES.size())
+		result.append((day * OFFERS + i + ["toll", "stilts", "yard", "timber"].find(camp)) % TRADES.size())
 	if camp == "stilts":
 		result[0] = TRADES.size()
 	elif camp == "yard":
 		result[0] = TRADES.size() + 1
 	return result
+
+
+## 木料堆每天头一次来白拿的木头，领过了是 false。
+static func wood_gift(state: GameState, camp: String) -> bool:
+	var today := "trade%d_wood" % state.clock.day
+	if camp != "timber" or state.flags.has(today):
+		return false
+	_forget_trades(state)
+	state.flags[today] = true
+	state.build.gain({"wood": WOOD_GIFT})
+	return true
 
 
 static func traded(state: GameState, index: int) -> bool:
@@ -249,10 +294,15 @@ static func trade_problem(state: GameState, index: int) -> String:
 	return ""
 
 
-static func trade(state: GameState, index: int) -> void:
+## 前几天换过什么不用再记着。
+static func _forget_trades(state: GameState) -> void:
 	for key: String in state.flags.keys():
 		if key.begins_with("trade") and not key.begins_with("trade%d_" % state.clock.day):
 			state.flags.erase(key)
+
+
+static func trade(state: GameState, index: int) -> void:
+	_forget_trades(state)
 	state.flags["trade%d_%d" % [state.clock.day, index]] = true
 	for id: String in deal(index)[0]:
 		if state.supplies.has(id):

@@ -49,6 +49,7 @@ var _bolts: Array[Bolt] = []
 var _fuses: Array[Array] = []
 var _asked := false
 var _order_left := 0.0
+var _volley_left := 0.0
 var _far_for := 0.0
 var _folk: Array[ActorModel] = []
 var _folk_stage := ""
@@ -218,6 +219,7 @@ func tick(delta: float) -> void:
 		return
 	_watch_player(delta)
 	_ask_fee()
+	_volley_left -= delta
 	_order_left -= delta
 	if _order_left <= 0.0:
 		_order_left = 0.5
@@ -330,6 +332,27 @@ func handy(_at: Vector3) -> String:
 
 func use(_at: Vector3) -> void:
 	pass
+
+
+## 人站在 kind 的头一处跟前，高低也差不多。
+func _is_by(at: Vector3, kind: String, reach: float, index := 0) -> bool:
+	var spot := _points(kind)[index].origin
+	return Vector2(at.x - spot.x, at.z - spot.z).length() < reach and absf(at.y - world.height(spot)) < 1.4
+
+
+## 玩家动手拆营地里的东西了，见 LogYard。
+func touched(_spot: ZonePlan.Spot) -> void:
+	pass
+
+
+## 没打起来的时候，丧尸走到多近才过去打。
+func prey_near() -> float:
+	return 7.0
+
+
+## 人都藏着，等人走进来。
+func is_lurking() -> bool:
+	return false
 
 
 # ---- 喊人 ----
@@ -567,6 +590,14 @@ func refuse() -> void:
 
 
 # ---- 弩箭 ----
+
+## 轮到这个弩手瞄了没有。弩手多的营地一个一个来，不然一齐射躲都没处躲，隔几秒写在 CAMPS 的 volley。
+func take_aim() -> bool:
+	if _volley_left > 0.0:
+		return false
+	_volley_left = info.get("volley", 0.0)
+	return true
+
 
 func loose(man: Raider, from: Vector3, target: Vector3) -> void:
 	var bolt := Bolt.new()

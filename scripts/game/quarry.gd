@@ -178,11 +178,6 @@ func use(at: Vector3) -> void:
 			_works.fall(_crash)
 
 
-func _is_by(at: Vector3, kind: String, reach: float) -> bool:
-	var spot := _points(kind)[0].origin
-	return Vector2(at.x - spot.x, at.z - spot.z).length() < reach and absf(at.y - world.height(spot)) < 1.4
-
-
 ## 斗落地：三米里的都挨一下，晕两秒。钻机响着时远处的人听不见。
 func _crash() -> void:
 	var at := _points("bucket")[0].origin

@@ -234,18 +234,25 @@ func _think(delta: float) -> void:
 # ---- 站岗 ----
 
 func _guard(delta: float) -> void:
-	_model.pose = ActorModel.Pose.STOP if hold.is_stopping_car() and kind == "raider_blade" else ActorModel.Pose.NORMAL
+	if hold.is_lurking():
+		_model.pose = ActorModel.Pose.COVER
+		_model.lean = 0.0
+	else:
+		_model.pose = ActorModel.Pose.STOP if hold.is_stopping_car() and kind == "raider_blade" else ActorModel.Pose.NORMAL
 	_look_clock += delta
 	_heard_left -= delta
-	var way := post.basis.z.rotated(Vector3.UP, sin(_look_clock * 0.5) * 0.45)
+	var way := post.basis.z.rotated(Vector3.UP, sin(_look_clock * 0.5) * (0.15 if hold.is_lurking() else 0.45))
 	if _heard_left > 0.0:
 		way = _heard - position
 	elif hold.is_stopping_car():
 		way = _battle.car.position - position
 	_face(position + way, delta * 0.5)
-	if _near_prey(delta) != null and _flat(_prey.position) < 7.0:
+	if _near_prey(delta) != null and _flat(_prey.position) < hold.prey_near():
 		_fight_prey(delta)
 		return
+	if hold.is_lurking() and _flat(post.origin) > 1.0:
+		# 跳出去打完丧尸，再躲回来。
+		_walk_to(post.origin, _flat(post.origin), delta)
 	_watch(delta)
 
 
@@ -256,6 +263,15 @@ func _watch(delta: float) -> void:
 	aware = clampf(aware + (delta if seen else -delta * 0.5) / Raiders.NOTICE, 0.0, 1.0)
 	if aware >= 1.0:
 		hold.shout(self)
+
+
+## 吹一声哨，吹完全营地都出来。返回吹不吹得了。
+func whistle(seconds: float) -> bool:
+	if not alive or is_out() or stunned > 0.0:
+		return false
+	_begin("whistle", seconds, position - basis.z)
+	_model.pose = ActorModel.Pose.WHISTLE
+	return true
 
 
 ## 过去看一眼：走到 spot，朝着 to 看一会儿，再回自己的岗。
@@ -460,7 +476,10 @@ func _shoot_it_out(delta: float) -> void:
 		return
 	if far < _info["reach"] and _sees(target):
 		_blind = 0.0
-		_begin("bolt", _info["windup"], target)
+		if hold.take_aim():
+			_begin("bolt", _info["windup"], target)
+		else:
+			_rest = 0.2
 	else:
 		_blind += 0.5
 		_rest = 0.5
@@ -489,7 +508,7 @@ func _near_prey(delta: float) -> Zombie:
 	if _prey_look <= 0.0:
 		_prey_look = 0.4
 		_prey = null
-		var best := 9.0 if is_blade() else 14.0
+		var best := maxf(9.0 if is_blade() else 14.0, hold.prey_near())
 		for foe in _battle.foes:
 			if foe.alive and not foe is Raider and not foe is Boss and _flat(foe.position) < best:
 				best = _flat(foe.position)

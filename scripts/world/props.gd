@@ -318,6 +318,12 @@ const ALL: Dictionary[String, Dictionary] = {
 	"blast_drum": {"name": "易爆油桶", "noise": 9, "cost": {"scrap": 3}, "comps": ["gas_can"],
 		"parts": [[Vector3(0, 0.457, 0), Vector3(0.608, 0.915, 0.608), Color(0.78, 0.13, 0.08), "barrel"],
 			[Vector3(0, 0.50, 0), Vector3(0.625, 0.15, 0.625), _S.YELLOW, _S.ROD], [Vector3(0, 0.50, 0), Vector3(0.632, 0.05, 0.632), _S.BLACK, _S.ROD]]},
+	# 张着口平放在地上，踩中就夹住，见 LogYard。站在旁边能拆掉。
+	"bear_trap": {"name": "捕兽夹", "noise": 3, "cost": {"scrap": 4}, "comps": [], "walk": true,
+		"parts": [[Vector3(0.042, 0.132, 0.024), Vector3(1.141, 0.266, 0.958), Color.WHITE, "yard_bear_trap"]]},
+	# 坡顶上拿绳子勒着的一垛原木，砍断绳子就滚下去，见 LogYard。绳结在 -Z 那一面。
+	"log_rack": {"name": "滚木垛", "noise": 9, "cost": {"wood": 6}, "comps": [],
+		"parts": [[Vector3(0, 0.921, 0.001), Vector3(5.072, 1.859, 2.115), Color.WHITE, "yard_log_rack"]]},
 	# ---- 沼泽 ----
 	# 打破了往外冒毒雾，见 Stronghold.vent。
 	"gas_drum": {"name": "毒气桶", "noise": 9, "cost": {"scrap": 3}, "comps": [],
@@ -371,7 +377,7 @@ const RAW: Array[String] = ["tree", "pine", "bush", "branches", "stones", "ore",
 ## 要第几档工具才拆得动，没写的是 1（石头做的）。0 徒手，2 铁的，3 电动的。
 const TOOL: Dictionary[String, int] = {
 	"bush": 0, "branches": 0, "stones": 0, "trash": 0, "suitcase": 0, "backpack": 0, "cones": 0, "chair": 0, "pallet": 0,
-	"tomatoes": 0, "pumpkins": 0, "potatoes": 0, "mailbox": 0, "fan": 0,
+	"tomatoes": 0, "pumpkins": 0, "potatoes": 0, "mailbox": 0, "fan": 0, "bear_trap": 0,
 	"locker": 2, "fridge": 2, "stove": 2, "washer": 2, "vending": 2, "dumpster": 2, "toolbox": 2, "tires": 2, "gas_pump": 2,
 	"lamp_post": 2, "hydrant": 2, "gun_crate": 2, "shelf": 2, "dumbbells": 2, "lab_bench": 2, "medcab": 0, "scrap_pile": 2,
 	"sedan": 2, "pickup": 2, "dead_sedan": 2, "dead_pickup": 2,

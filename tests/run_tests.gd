@@ -11,6 +11,7 @@ const _GROUPS: Dictionary[String, String] = {
 	"mates": "res://tests/test_mates.gd",
 	"raiders": "res://tests/test_raiders.gd",
 	"quarry": "res://tests/test_quarry.gd",
+	"ambush": "res://tests/test_ambush.gd",
 	"jobs": "res://tests/test_jobs.gd",
 	"wayside": "res://tests/test_wayside.gd",
 	"mire": "res://tests/test_mire.gd",
