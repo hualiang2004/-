@@ -16,7 +16,7 @@ const SPOTS: Dictionary[String, Dictionary] = {
 		"perch": [[0.0, 3.3, 0.0, 60]],
 		"foot": [[2.6, 0.0, 1.6, 60]],
 		"foes": [[2.8, 0.0, 0.6, -90], [-2.6, 0.0, 1.6, 90], [0.6, 0.0, 3.0, 180], [-0.8, 0.0, -2.8, 0], [2.4, 0.0, -2.4, -45], [4.4, 0.0, 3.4, -90]],
-		"pack": [[30.6, 0.0, 30.0, 0]],
+		"pack": [[32.0, 0.0, 30.0, 0]],
 		"shoe": [[18.0, 0.0, 16.0, 0]],
 	},
 	"block": {
@@ -78,6 +78,10 @@ func settle() -> void:
 		match id:
 			"boy":
 				_claim(Rect2(site["at"] - Vector2(5, 5), Vector2(10, 10)), Vector2(-20.0, -14.0))
+				# 草太高会盖住地上的东西，背包和鞋那儿踩秃一小块。
+				for kind: String in ["pack", "shoe"]:
+					var spot: Array = SPOTS["boy"][kind][0]
+					_plan.trodden.append(Vector3(site["at"].x + spot[0], site["at"].y + spot[2], 1.8))
 				first = _plan.spots.size()
 				_dress(outfit.after, _boy)
 			"patient":

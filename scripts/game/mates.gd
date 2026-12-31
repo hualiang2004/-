@@ -276,12 +276,12 @@ func _place_for(it: One) -> Array:
 		if other < it.id and _ones[other].mode == Mode.INSIDE and _ones[other].goal.size() == 5:
 			_kept.append([_ones[other].goal[0], _ones[other].goal[4]])
 	if it.id == guest:
-		var stool := _open_floor(0, Vector3(state.build.room(0).size.x * 0.3, 0, state.build.room(0).size.z * 0.35))
+		var stool := _open_floor(0, Vector3(state.build.room(0).size.x * 0.42, 0, state.build.room(0).size.z * 0.3))
 		if it.model.get_node_or_null("Stool") == null:
 			var seat_model := Shapes.model([[Vector3(0, 0.21, 0.04), Vector3(0.36, 0.42, 0.36), Shapes.WOOD, Shapes.ROD]])
 			seat_model.name = "Stool"
 			it.model.add_child(seat_model)
-		return [0, stool, PI, ActorModel.Pose.REST, stool]
+		return [0, stool, PI * 0.5, ActorModel.Pose.REST, stool]
 	var hour := state.clock.hour
 	var lying := state.clock.is_night() or Crew.is_resting(state, it.id)
 	if lying:
@@ -701,5 +701,19 @@ func near(point: Vector3, toward: Vector3, inside: bool) -> String:
 	return ""
 
 
+## 顺路捎着的人叫什么、说什么，见 guest。
+const _GUESTS: Dictionary[String, Array] = {
+	"folk_boy": ["少年", "“你的车里比我们那儿还暖和。”"],
+	"folk_old": ["病人", "“没事，不疼……你开慢点就行。”"],
+}
+
+
+func title(id: String) -> String:
+	return _GUESTS[id][0] if _GUESTS.has(id) else Crew.ALL[id]["name"]
+
+
 func talk(id: String) -> void:
+	if _GUESTS.has(id):
+		said.emit("%s：%s" % _GUESTS[id])
+		return
 	said.emit("%s：%s" % [Crew.ALL[id]["name"], Crew.line(id, state.clock.is_night(), _is_wet(), WorldMap.land(WorldMap.index_at(car.position)) == Water.BOG)])

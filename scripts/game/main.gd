@@ -2250,7 +2250,7 @@ func _use_text() -> String:
 	if player.is_resting():
 		return "起身"
 	if _near_mate() != "":
-		return "和%s说话" % Crew.ALL[_near_mate()]["name"]
+		return "和%s说话" % mates.title(_near_mate())
 	var index := _reachable_item()
 	if index < 0:
 		return "坐下" if _by_wheel() else ""

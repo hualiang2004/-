@@ -76,7 +76,7 @@ func tick(delta: float) -> void:
 	jobs.watch(state)
 	block.up = jobs.now == "patient"
 	raid.up = jobs.now == "raid" and jobs.step in ["wait", "fight"]
-	mates.guest = ("folk_boy" if jobs.now == "boy" else "folk_hurt" if ActorModel.LOOKS.has("folk_hurt") else "folk_old") if jobs.step == "ride" and _boarding <= 0.0 else ""
+	mates.guest = ("folk_boy" if jobs.now == "boy" else "folk_old") if jobs.step == "ride" and _boarding <= 0.0 else ""
 	if jobs.now == "boy" and jobs.step == "look":
 		_search(delta)
 	elif _boarding > 0.0:
