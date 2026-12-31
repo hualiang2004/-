@@ -520,6 +520,10 @@ func _go_outside() -> void:
 		await _set_camp(false)
 	if main.flow.state in [GameFlow.State.IN_CAR, GameFlow.State.DRIVING]:
 		await _menu("exit")
+		if main.hud.is_dialog_open() and main.flow.state != GameFlow.State.EXPLORING:
+			# 按下去的那一刻正好弹出对话框（比如刚升完车），和人一样关掉再按一次。
+			await _close_dialogs()
+			await _menu("exit")
 	_check(main.flow.state == GameFlow.State.EXPLORING, "能下车：现在 %s，弹窗 %s" % [GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open()])
 
 

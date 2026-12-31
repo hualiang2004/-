@@ -46,7 +46,7 @@ func _claim(area: Rect2, away: Vector2) -> void:
 			if at != Vector2.INF:
 				break
 		if at != Vector2.INF:
-			spot.position = Vector3(at.x, _plan.relief.at(at + Vector2(_plan.origin.x, _plan.origin.z)), at.y)
+			spot.position = Vector3(at.x, _plan.relief.at(at + Vector2(_plan.origin.x, _plan.origin.z)) if _plan.relief != null else 0.0, at.y)
 	for foe in _plan.foes:
 		if area.grow(8.0).has_point(Vector2(foe.position.x, foe.position.z)):
 			foe.position = Vector3(area.get_center().x + away.x, foe.position.y, area.get_center().y + away.y)
