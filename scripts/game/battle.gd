@@ -919,7 +919,7 @@ func enlist(man: Raider, at: Vector3) -> void:
 	foes.append(man)
 
 
-func drop_out(man: Raider) -> void:
+func drop_out(man: Zombie) -> void:
 	if is_instance_valid(man):
 		_remove(man)
 

@@ -5,11 +5,11 @@ extends RefCounted
 
 ## windup 出手前摆    pause 打完隔多久再打    reach 够多远    foe 打丧尸时重几倍    crystal 掉晶体的机会，种类见 Hero
 const KINDS: Dictionary[String, Dictionary] = {
-	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 360.0, "speed": 3.0, "damage": 14.0, "windup": 0.5, "pause": 1.6, "reach": 1.35,
+	"raider_blade": {"name": "砍刀手", "look": "raider_blade", "health": 360.0, "speed": 3.0, "damage": 14.0, "windup": 0.65, "pause": 1.6, "reach": 1.35,
 		"bite": 0.0, "push": 0.6, "scale": 1.12, "car": 0.5, "foe": 2.2, "crystal": {"white": 0.8, "blue": 0.2}},
 	"raider_bow": {"name": "弩手", "look": "raider_bow", "health": 220.0, "speed": 2.6, "damage": 12.0, "windup": 0.9, "pause": 3.0, "reach": 26.0,
-		"bite": 0.0, "push": 0.9, "scale": 1.10, "car": 0.3, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
-	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 1800.0, "speed": 2.8, "damage": 21.0, "windup": 0.7, "pause": 2.0, "reach": 1.6,
+		"bite": 0.0, "push": 0.9, "scale": 1.10, "car": 0.6, "foe": 2.0, "crystal": {"white": 0.8, "blue": 0.2}},
+	"raider_boss": {"name": "收费站头目", "look": "raider_boss", "health": 1800.0, "speed": 2.8, "damage": 21.0, "windup": 0.9, "pause": 2.0, "reach": 1.6,
 		"bite": 0.0, "push": 0.25, "scale": 1.36, "car": 0.8, "foe": 3.0, "crystal": {"white": 1.0, "blue": 1.0, "purple": 0.5}},
 }
 
@@ -17,6 +17,9 @@ const KINDS: Dictionary[String, Dictionary] = {
 const CREWS: Dictionary[String, Array] = {
 	"toll": [["raider_bow", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "loot", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0]],
 }
+
+## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
+const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4]}
 
 # ---- 看见和听见 ----
 
@@ -37,7 +40,9 @@ const SHOUT := 14.0
 const SHOUT_AGAIN := 4.0
 const WHISTLE_SECONDS := 2.0
 const WHISTLE_REST := 14.0
-## 背后偷袭一下放倒，正面要砍这么多下才破得了防，破了以后露空几秒。
+## 背后偷袭一下放倒，头目皮厚，只掉这么多成血，还会把附近的人喊起来。
+const BOSS_STAB := 0.4
+## 正面要砍这么多下才破得了防，破了以后露空几秒。
 const BLOCKS := 3
 const OPEN_SECONDS := 1.2
 const BLOCKED := 0.15
@@ -48,6 +53,11 @@ const PATCH_AT := 0.4
 const PATCH_SECONDS := 5.0
 const PATCH_HEAL := 0.4
 const PATCH_SPEED := 1.6
+## 车从跟前冲过去时，弩手站着不动连着射：射得到多远，歇多久再射。
+const PASS_REACH := 36.0
+const PASS_REST := 0.8
+## 迎面撞上来的箭扎得深几倍。
+const PASS_HARD := 2.3
 ## 弩手离人多近就换地方。
 const TOO_CLOSE := 6.0
 ## 换过一次以后至少待这么久。

@@ -49,10 +49,17 @@ var _far_for := 0.0
 var _folk: Array[ActorModel] = []
 var _folk_stage := ""
 var _was := Vector3.INF
+## 车这会儿往哪边开、多快，弩手按它提前瞄。
+var _car_was := Vector3.INF
+var _car_pace := Vector3.ZERO
+## 外头晃荡的丧尸：第几处 -> 哪一只。
+var _strays: Dictionary[int, Zombie] = {}
 
 
 func _forget() -> void:
 	men.clear()
+	_strays.clear()
+	_car_was = Vector3.INF
 	alarmed = false
 	paid = false
 	_asked = false
@@ -106,6 +113,22 @@ func is_at_car() -> bool:
 	return not battle.player.is_outside() or battle.driving
 
 
+## 车正从跟前冲过去。
+func is_car_passing() -> bool:
+	return battle.driving and _car_pace.length() > 3.0
+
+
+## 从这儿射得到车，中间没有墙。
+func sees_car(from: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, _ahead(from, car.position) + Vector3.UP * 1.2, 1, car.rids())
+	return car.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## 箭飞到时车开到哪儿了。
+func _ahead(from: Vector3, target: Vector3) -> Vector3:
+	return target + _car_pace * from.distance_to(target) / _BOLT_SPEED
+
+
 func aim_at() -> Vector3:
 	return car.position if is_at_car() else battle.player.position
 
@@ -121,6 +144,10 @@ func _fee_at() -> Vector3:
 # ---- 每帧 ----
 
 func tick(delta: float) -> void:
+	if _car_was != Vector3.INF and delta > 0.0:
+		_car_pace = _car_pace.lerp(((car.position - _car_was) / delta).limit_length(30.0), minf(1.0, delta * 8.0))
+	_car_was = car.position
+	_watch_strays()
 	_run_bolts(delta)
 	_run_fuses(delta)
 	var far := _here().distance_to(center())
@@ -141,6 +168,7 @@ func tick(delta: float) -> void:
 		alarmed = false
 	if far < _COME and world.is_loaded(WorldMap.index_at(center())):
 		_fill()
+		_fill_strays()
 	if men.is_empty():
 		return
 	_watch_player(delta)
@@ -157,6 +185,10 @@ func tick(delta: float) -> void:
 
 
 func _send_off() -> void:
+	for spot in _strays:
+		if is_instance_valid(_strays[spot]) and _strays[spot] in battle.foes:
+			battle.drop_out(_strays[spot])
+	_strays.clear()
 	for man in men:
 		battle.drop_out(man)
 	men.clear()
@@ -178,6 +210,28 @@ func _fill() -> void:
 		var way := man.post.basis.z
 		man.rotation.y = atan2(-way.x, -way.z)
 		men.append(man)
+
+
+## 外头那几只白天晚上都在。人就在跟前时不凭空冒出来。
+func _fill_strays() -> void:
+	var spots := RaiderCamps.points(ID, "wander")
+	for i: int in Raiders.STRAYS[ID]:
+		if _strays.has(i) or state.flags.has("%s_stray%d" % [ID, i]) or spots[i].origin.distance_to(_here()) < 22.0:
+			continue
+		_strays[i] = battle.post("walker", spots[i].origin)
+
+
+## 打掉的记下来，不再补；自己走丢、被收走的下次还在。
+func _watch_strays() -> void:
+	for i: int in _strays.keys():
+		var foe: Variant = _strays[i]
+		if not is_instance_valid(foe) or not foe in battle.foes:
+			if is_instance_valid(foe) and not (foe as Zombie).alive:
+				state.flags["%s_stray%d" % [ID, i]] = true
+			_strays.erase(i)
+		elif not (foe as Zombie).alive:
+			state.flags["%s_stray%d" % [ID, i]] = true
+			_strays.erase(i)
 
 
 ## 人走多快、跑步声有没有人听见。
@@ -425,6 +479,9 @@ func refuse() -> void:
 func loose(man: Raider, from: Vector3, target: Vector3) -> void:
 	var bolt := Bolt.new()
 	bolt.by = man
+	if is_at_car():
+		# 瞄车开到的地方，不瞄它现在的地方。
+		target = _ahead(from, target)
 	bolt.way = (target - from).normalized() * _BOLT_SPEED
 	bolt.model = Shapes.model([[Vector3.ZERO, Vector3(0.045, 0.7, 0.045), Shapes.WOOD, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0, -0.36), Vector3(0.08, 0.08, 0.12), Shapes.WARM_GLOW]])
@@ -460,7 +517,7 @@ func _bolt_hits(bolt: Bolt, from: Vector3, to: Vector3) -> bool:
 	elif car.distance_to(to) < 0.1:
 		if is_instance_valid(bolt.by):
 			battle.car_struck.emit(to, amount / 6.0)
-			battle.hurt_car(amount * float(Raiders.KINDS["raider_bow"]["car"]), "raider_bow")
+			battle.hurt_car(amount * float(Raiders.KINDS["raider_bow"]["car"]) * (Raiders.PASS_HARD if is_car_passing() else 1.0), "raider_bow")
 		return true
 	for foe in battle.foes:
 		if foe.alive and not foe is Raider and Geometry3D.get_closest_point_to_segment(foe.chest(), from, to).distance_to(foe.chest()) < 0.6:

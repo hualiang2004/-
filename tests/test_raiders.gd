@@ -109,6 +109,18 @@ func _test_sneak() -> void:
 	_hold_attack(false)
 	_check(main.state.kills == before + 1 and not hold.alarmed, "背后一下放倒，没人喊")
 	_check(main.state.flags.has("toll_down%d" % boss.number) if is_instance_valid(boss) else true, "记着倒下的")
+	var chief := _man("raider_boss")
+	main.battle._mine = true
+	main.battle.damage(chief, 5.0, -chief.basis.z)
+	main.battle._mine = false
+	await _frame()
+	_check(chief.alive and is_equal_approx(chief.health, chief.max_health * (1.0 - Raiders.BOSS_STAB)) and hold.alarmed, "偷袭头目掉四成血，把人喊起来")
+	_check(hold._strays.size() >= 4, "营地外头有丧尸晃荡：%d" % hold._strays.size())
+	var stray: Zombie = hold._strays.values()[0]
+	main.battle.damage(stray, 9999.0, Vector3.FORWARD)
+	await _frame()
+	hold._fill_strays()
+	_check(main.state.flags.keys().any(func(flag: String) -> bool: return flag.begins_with("toll_stray")) and hold._strays.size() >= 3 and not stray in hold._strays.values(), "打掉的不再补")
 
 
 func _test_alarm() -> void:
@@ -208,6 +220,8 @@ func _test_cruise() -> void:
 		_check(asked, "拦下来了")
 		_check(main.car.position.z <= -60.0, "%s以后开得过去，停在 %s" % ["交钱" if pay else "冲关", main.car.position])
 		_check(main.hold.alarmed != pay or main.hold.men.is_empty(), "交了钱不打，冲关才打")
+		var lost: float = main.state.build.durability() - main.state.car_health
+		_check(lost == 0.0 if pay else lost > 15.0, "冲关车要挨几箭：掉了 %.0f" % lost)
 		print("  %s，%.0f 秒，车体 %d/%d" % ["交钱" if pay else "冲关", clock - start, main.state.car_health, main.state.build.durability()])
 
 
