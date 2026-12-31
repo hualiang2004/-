@@ -437,7 +437,12 @@ static func _road_cells(start: int, goal: int) -> Array[int]:
 
 ## 从一处到另一处的路要不要穿过隧道。
 static func crosses_tunnel(points: PackedVector3Array) -> bool:
-	var gate := origin(index_of(TUNNEL))
+	return crosses(points, TUNNEL)
+
+
+## 这条路要不要经过这一格的正中间。
+static func crosses(points: PackedVector3Array, at: Vector2i) -> bool:
+	var gate := origin(index_of(at))
 	for i in points.size() - 1:
 		if Geometry3D.get_closest_point_to_segment(gate, points[i], points[i + 1]).distance_to(gate) < 3.0:
 			return true

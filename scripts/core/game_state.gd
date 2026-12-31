@@ -58,6 +58,7 @@ const START := Vector3(17.6, 0, -5.0)
 const RECIPES: Dictionary[String, Dictionary] = {
 	"ammo": {"name": "弹药 ×20", "note": "枪和车上的炮台都要用", "gives": 20, "cost": {"scrap": 5, "parts": 1}},
 	"medkit": {"name": "急救包", "note": "恢复 50 点生命，感染 -15", "gives": 1, "cost": {"cloth": 8, "glass": 3}},
+	"herb_medkit": {"name": "草药急救包", "note": "药草捣烂敷上，和急救包一样用", "gives": 1, "as": "medkit", "cost": {"herb": 3, "glass": 1}},
 	"serum": {"name": "血清", "note": "清除感染；变成丧尸后也能变回来", "gives": 1,
 		"cost": {"glass": 10, "electronics": 4, "cloth": 6}},
 	"fuel": {"name": "土制燃油 ×10", "note": "车跑一公里用 9 份", "gives": 10, "cost": {"wood": 10, "scrap": 2}},
@@ -73,6 +74,8 @@ var bag: Array[String] = []
 ## 边砍边装进背包的散料：材料 -> 几个。chip_load 是这些木头石头占几格，砍完一棵占一格。
 var chips: Dictionary[String, int] = {}
 var chip_load := 0.0
+## 防毒面罩的罐子还剩几成，见 Miasma。
+var canister := 1.0
 ## 车停在哪儿、朝哪边。开局是车棚底下那个空位。
 var car_pose := bay_pose()
 ## 车走过的路，挂着的车厢沿着它走。
@@ -527,7 +530,12 @@ func bag_problem(prop: String) -> String:
 
 ## 拆走一件，记下哪一夜以后长回来。
 func take_spot(spot: ZonePlan.Spot) -> void:
-	var gone := spot.hidden != "" or spot.fixed or spot.prop == "blockade"
+	var gone := spot.hidden != "" or spot.fixed or spot.prop in ["blockade", "fallen_trunk"]
+	if spot.prop == "fallen_trunk":
+		# 三棵都锯开，车才进得了沼泽。
+		var left := ["mire_log1", "mire_log2", "mire_road"].filter(func(flag: String) -> bool: return not flags.has(flag))
+		if not left.is_empty():
+			flags[left[0]] = true
 	if spot.prop == "blockade":
 		# 两辆都切开，隧道才算通。
 		flags["tunnel" if flags.has("tunnel_half") else "tunnel_half"] = true
@@ -792,7 +800,7 @@ func make(id: String) -> bool:
 		car_health = minf(build.durability(), car_health + gives)
 		mend_fence(FENCE_MEND)
 	else:
-		gain_supplies({id: gives})
+		gain_supplies({RECIPES[id].get("as", id): gives})
 	return true
 
 
@@ -1076,7 +1084,7 @@ func to_dict() -> Dictionary:
 		"equipped": equipped, "tool": tool, "turret": turret_weapon,
 		"health": health, "food": food, "infection": infection, "zombie": is_zombie,
 		"fuel": fuel, "car_health": car_health, "supplies": supplies,
-		"factory": factory.to_dict(), "bag": bag, "chips": chips, "chip_load": chip_load, "cut": cut, "saved_at": Time.get_unix_time_from_system(),
+		"factory": factory.to_dict(), "bag": bag, "chips": chips, "chip_load": chip_load, "canister": canister, "cut": cut, "saved_at": Time.get_unix_time_from_system(),
 		"car_at": [car_pose.origin.x, car_pose.origin.z, car_pose.basis.get_euler().y],
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
@@ -1110,6 +1118,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		if Props.ALL.has(str(prop)):
 			state.bag.append(str(prop))
 	state.chips.assign(_materials(data.get("chips")))
+	state.canister = clampf(float(data.get("canister", 1.0)), 0.0, 1.0)
 	state.chip_load = clampf(float(data.get("chip_load", 0.0)), 0.0, state.bag_size()) if not state.chips.is_empty() else 0.0
 	var at := _list(data, "car_at")
 	if at.size() == 3:

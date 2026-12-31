@@ -165,7 +165,7 @@ func _guard(delta: float) -> void:
 	if _near_prey(delta) != null and _flat(_prey.position) < 7.0:
 		_fight_prey(delta)
 		return
-	var seen := hold.can_be_seen() and Raiders.notices(position, -basis.z, _battle.player.position, hold.pace) \
+	var seen := hold.can_be_seen() and Raiders.notices(position, -basis.z, _battle.player.position, hold.pace, _battle.sight_share) \
 		and _battle.can_see(chest() + Vector3.UP * 0.5, _battle.player.position + Vector3.UP * 1.1)
 	aware = clampf(aware + (delta if seen else -delta * 0.5) / Raiders.NOTICE, 0.0, 1.0)
 	if aware >= 1.0:

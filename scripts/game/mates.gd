@@ -401,7 +401,13 @@ func _try_go_out(it: One) -> void:
 	if state.build.materials["wood"] >= state.build.storage() * Factory.DIG_STOP or _threat(_door()) != null:
 		it.wait = 5.0
 		return
+	if Mire.poison(Vector2(car.position.x, car.position.z)) >= Miasma.MATE_FEAR:
+		it.wait = 10.0
+		return
 	var spot := state.factory.find_spot(state, ["tree", "pine"], REACH, _skip)
+	if spot != null and Mire.poison(Vector2(spot.position.x, spot.position.z)) >= Miasma.MATE_FEAR:
+		_skip[spot.id] = true
+		return
 	if spot == null or Tech.tool_problem(state.lit, spot.prop) != "":
 		it.wait = 10.0
 		return

@@ -116,6 +116,7 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 		[Vector3(0, 0.95, 0.34), Vector3(0.60, 0.16, 0.60), Shapes.WHITE, Shapes.ROD, Vector3(90, 0, 0)],
 		[Vector3(0, 0.95, 0.42), Vector3(0.10, 0.52, 0.04), Shapes.DARK_STEEL], [Vector3(0, 0.95, 0.42), Vector3(0.52, 0.10, 0.04), Shapes.DARK_STEEL],
 		[Vector3(0, 1.72, 0), Vector3(0.30, 0.50, 0.30), Shapes.RUST, Shapes.ROD], [Vector3(0.36, 0.40, 0.36), Vector3(0.10, 0.10, 0.02), Shapes.GOOD_GLOW]]},
+	"herbalist": {"action": "和采药人说话", "look": "folk_woman"},
 	"lin": {"action": "和林婶说话", "look": "lin"},
 	"can": {"action": "和阿灿说话", "look": "can"},
 }
@@ -954,7 +955,7 @@ func nearest_landmark(from: Vector3) -> String:
 	for cell: Cell in _cells.values():
 		for id in cell.landmarks:
 			# 听过以后不再抢床边的按钮。
-			if id == "radio" and _state.flags.has("radio") or id in ["logger_trunk", "doctor_box", "ship_filter"]:
+			if id == "radio" and _state.flags.has("radio") or id in ["logger_trunk", "doctor_box"]:
 				continue
 			var away := cell.landmarks[id].position.distance_to(from)
 			if ZonePlan.BIG.has(id):

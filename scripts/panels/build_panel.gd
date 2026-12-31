@@ -89,6 +89,8 @@ func _show_stock(build: CarBuild) -> void:
 		home.next = Catalog.HOME_LEVELS[level + 1]["name"]
 	var items: Array[Array] = []
 	for id in Catalog.MATERIALS:
+		if id in Catalog.LOCAL and build.materials[id] == 0:
+			continue
 		items.append([Icons.icon("material:" + id), Catalog.MATERIALS[id], build.materials[id]])
 	_hud.show_stock(home, items)
 

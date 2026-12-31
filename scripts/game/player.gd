@@ -2,6 +2,9 @@ class_name Player
 extends CharacterBody3D
 ## 玩家和摄像机。车内第一人称，车外第三人称，没有手动切换。
 
+## 蹚水迈了一步。
+signal splashed
+
 const HEIGHT := 1.7
 
 const _STANDING_EYE := 1.50
@@ -43,6 +46,8 @@ var model: ActorModel
 var shelter: ZonePlan.Roof
 ## 脚下的地面有多高，由 Main 每帧更新。
 var ground := 0.0
+## 蹚水时走得慢，1 是干地。
+var wade := 1.0
 ## 问别处的地面有多高，见 World.height。没接上就当是平地。
 var surface := Callable()
 
@@ -402,7 +407,12 @@ func _process(delta: float) -> void:
 	_step_left -= delta * speed
 	if _step_left <= 0.0 and speed > 1.0 and not is_airborne():
 		_step_left = 2.0
-		Sounds.play("step", -14.0, 0.15)
+		if wade < 1.0:
+			_step_left = 1.5
+			Sounds.play("splash", -10.0, 0.18)
+			splashed.emit()
+		else:
+			Sounds.play("step", -14.0, 0.15)
 
 
 ## 在屋顶底下，镜头不伸出屋子，也不高过天花板；低头抬头时只有镜头自己转。返回镜头杆的俯仰。
@@ -456,7 +466,7 @@ func _physics_process(delta: float) -> void:
 		# 身子前倾和腿的动作按这个快慢来。
 		velocity = (_leap_to - _leap_from) / _leap_span
 		return
-	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * (_swing_walk if _swing_left > 0.0 else 1.0))
+	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * wade * (_swing_walk if _swing_left > 0.0 else 1.0))
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
 

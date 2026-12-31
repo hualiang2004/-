@@ -326,9 +326,9 @@ const ALL: Dictionary[String, Dictionary] = {
 			[Vector3(0.6, 1.20, 0.1), Vector3(5.2, 0.16, 0.62), Color(0.33, 0.42, 0.19), _S.BALL], [Vector3(-3.4, 1.18, -0.12), Vector3(3.0, 0.15, 0.56), Color(0.36, 0.46, 0.20), _S.BALL],
 			[Vector3(-1.4, 1.42, 0.30), Vector3(0.26, 1.10, 0.26), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(26, 0, 14)], [Vector3(2.9, 1.40, -0.30), Vector3(0.22, 0.95, 0.22), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(-30, 0, -10)],
 			[Vector3(4.4, 0.80, 0.66), Vector3(0.50, 0.12, 0.40), Color(0.80, 0.56, 0.30), _S.BALL], [Vector3(-4.6, 0.92, 0.62), Vector3(0.42, 0.10, 0.34), Color(0.80, 0.56, 0.30), _S.BALL]]},
-	"herb": {"name": "药草", "noise": 1, "cost": {"cloth": 1}, "comps": [], "holds": ["medkit"], "walk": true,
+	"herb": {"name": "药草", "noise": 1, "cost": {"herb": 1}, "comps": [], "walk": true,
 		"parts": [[Vector3(0, 0.42, 0), Vector3(1.036, 1.020, 0.955), Color.WHITE, "herb"]]},
-	"glow_cap": {"name": "荧光菌", "noise": 2, "cost": {"cloth": 1}, "comps": [], "walk": true,
+	"glow_cap": {"name": "荧光菌", "noise": 2, "cost": {"glow_cap": 3}, "comps": [], "walk": true,
 		"parts": [[Vector3(0.024, 0.266, -0.07), Vector3(0.957, 0.771, 0.763), Color.WHITE, "glow_cap_c"]]},
 	"fence": {"name": "栅栏", "noise": 5, "cost": {"wood": 2}, "comps": ["plank"],
 		"parts": [[Vector3(-1.10, 0.55, 0), Vector3(0.14, 1.10, 0.14), _S.DARK_WOOD, _S.ROD], [Vector3(1.10, 0.55, 0), Vector3(0.14, 1.10, 0.14), _S.DARK_WOOD, _S.ROD],
@@ -394,6 +394,8 @@ const _CHANCES: Dictionary[String, float] = {"food": 0.6, "medkit": 0.45, "serum
 
 ## 太重，开车撞不动，除非车头装了防撞刺。
 const HEAVY: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup", "blockade", "camp_gate", "fallen_trunk", "scrap_pile", "tractor", "mixer", "generator", "tree", "pine", "gas_pump", "ore", "log_pile", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur"]
+## 装了防撞刺也撞不开，只能锯。
+const ROOTED: Array[String] = ["fallen_trunk"]
 ## 只有细细的一根挡路的：树冠和灯罩底下能走。写的是半径。
 const TRUNKS: Dictionary[String, float] = {"tree": 0.2, "pine": 0.2, "lamp_post": 0.15, "stop_sign": 0.15}
 

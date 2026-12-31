@@ -91,10 +91,10 @@ static func is_raider(kind: String) -> bool:
 
 
 ## 站在 from 朝 facing 看，多远以内看得见 speed 这么快的人。看不见返回 false，隔没隔墙另外算。
-static func notices(from: Vector3, facing: Vector3, target: Vector3, speed: float) -> bool:
+static func notices(from: Vector3, facing: Vector3, target: Vector3, speed: float, share := 1.0) -> bool:
 	var way := (target - from) * Vector3(1, 0, 1)
 	var far := way.length()
-	if far > (SIGHT_SLOW if speed < SLOW else SIGHT):
+	if far > (SIGHT_SLOW if speed < SLOW else SIGHT) * share:
 		return false
 	return far < 1.2 or rad_to_deg((facing * Vector3(1, 0, 1)).angle_to(way)) < HALF_VIEW
 

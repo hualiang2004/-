@@ -119,6 +119,14 @@ def main():
     # 首领露出破绽：一声脆响往上挑，和捡东西的声音分得开。
     save("open", place(0.4, [(0, clank(0.12, 1500, 40) * 0.6), (0.03, tone(0.32, 1568) * decay(0.32, 11)), (0.03, tone(0.32, 2349) * decay(0.32, 14) * 0.6)]), 0.6)
 
+    # 隔着面罩喘一口：吸气尖一点，呼气闷一点。没戴面罩就咳两声。
+    puff = lambda seconds, soft: (smooth(noise(seconds), soft) - smooth(noise(seconds), soft * 6)) * np.sin(np.pi * t(seconds) / seconds) ** 1.4
+    save("breath", place(1.15, [(0, puff(0.42, 5) * 0.7), (0.55, puff(0.58, 13) * 1.6)]), 0.6)
+    bark = lambda seconds: (smooth(noise(seconds), 6) * 2.2 + groan(seconds, 150, 210) * 0.5) * decay(seconds, 13)
+    save("cough", place(0.85, [(0, bark(0.3)), (0.32, bark(0.4) * 0.8)]), 0.6)
+    # 蹚水的一步。
+    save("splash", place(0.45, [(0, smooth(noise(0.35), 5) * decay(0.35, 11)), (0.09, smooth(noise(0.3), 12) * decay(0.3, 9) * 1.3)]), 0.5)
+
 
 if __name__ == "__main__":
     main()

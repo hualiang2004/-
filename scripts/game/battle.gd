@@ -78,6 +78,8 @@ const _CHASE_LIMIT := 10
 @export var shop: Shop
 ## 在车外干活的伙伴在哪儿，没有返回 Vector3.INF。
 var mate_out := Callable()
+## 玩家站在浓雾里时，丧尸和掠夺者看得见平时几成远。
+var sight_share := 1.0
 ## 掠夺者的营地。
 var hold: Stronghold
 ## 掠夺者和丧尸自己打起来了，倒下的不算玩家的，也不掉东西。
@@ -368,6 +370,16 @@ func noise(at: Vector3, distance: float) -> void:
 	for foe in foes:
 		if foe.position.distance_to(at) < distance:
 			foe.alert()
+
+
+## 蹚水的哗啦声：丧尸会过来，掠夺者只是转头看。
+func splash(at: Vector3) -> void:
+	for foe in foes:
+		if foe.position.distance_to(at) < Miasma.WADE_NOISE:
+			if foe is Raider:
+				(foe as Raider).hear(at)
+			elif not state.is_zombie:
+				foe.alert()
 
 
 ## 一只狼发现了目标，附近的狼都扑过来。

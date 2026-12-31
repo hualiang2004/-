@@ -42,6 +42,22 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0, 0.70, 0), Vector3(0.04, 1.36, 0.04), Shapes.DARK_STEEL, Shapes.ROD],
 		[Vector3(0, 1.45, 0), Vector3(0.28, 0.26, 0.28), Shapes.WARM_GLOW, Shapes.CONE],
 	],
+	"filter": [
+		[Vector3(0, 0.46, 0), Vector3(0.40, 0.92, 0.46), Shapes.STEEL],
+		[Vector3(0.21, 0.56, 0), Vector3(0.40, 0.05, 0.40), Shapes.YELLOW, Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(0.23, 0.56, 0), Vector3(0.32, 0.05, 0.32), Shapes.WHITE, Shapes.ROD, Vector3(0, 0, 90)],
+		[Vector3(0.26, 0.56, 0), Vector3(0.03, 0.05, 0.34), Shapes.DARK_STEEL],
+		[Vector3(0.21, 0.18, 0.12), Vector3(0.02, 0.05, 0.05), Shapes.GOOD_GLOW],
+		[Vector3(-0.06, 1.18, 0), Vector3(0.16, 0.56, 0.16), Shapes.DARK_STEEL, Shapes.ROD],
+	],
+	"glow_lamp": [
+		[Vector3(0, 0.05, 0), Vector3(0.30, 0.10, 0.30), Shapes.DARK_WOOD, Shapes.ROD],
+		[Vector3(0, 0.22, 0), Vector3(0.05, 0.26, 0.05), Shapes.CREAM, Shapes.ROD],
+		[Vector3(0, 0.38, 0), Vector3(0.24, 0.16, 0.24), Shapes.SPORE_GLOW, Shapes.CONE],
+		[Vector3(0.08, 0.18, 0.05), Vector3(0.04, 0.16, 0.04), Shapes.CREAM, Shapes.ROD],
+		[Vector3(0.08, 0.28, 0.05), Vector3(0.13, 0.10, 0.13), Shapes.SPORE_GLOW, Shapes.CONE],
+		[Vector3(0, 0.54, 0), Vector3(0.20, 0.05, 0.20), Shapes.DARK_STEEL, Shapes.ROD],
+	],
 	"kitchen": [
 		[Vector3(0, 0.42, 0), Vector3(0.46, 0.84, 0.96), Shapes.CREAM],
 		[Vector3(0, 0.86, 0), Vector3(0.48, 0.04, 0.98), Shapes.DARK_WOOD],

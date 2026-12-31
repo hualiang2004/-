@@ -312,8 +312,9 @@ func _dress() -> void:
 ## 单独一件防具，不带骨架就是摆正的样子，图标和掉在地上的都用它。
 static func gear_mesh(id: String) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
-	piece.mesh = load("res://assets/people/gear_%s.res" % id)
-	piece.material_override = _paint("gear_" + id)
+	var title := "gear_" + id
+	piece.mesh = load("res://assets/people/%s.res" % title)
+	piece.material_override = _paint(title)
 	return piece
 
 

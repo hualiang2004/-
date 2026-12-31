@@ -99,6 +99,7 @@ var _full_warned := false
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
 var hold := Stronghold.new()
+var mask := MaskView.new()
 
 
 func _ready() -> void:
@@ -205,6 +206,8 @@ func _ready() -> void:
 	hold.effects = effects
 	add_child(hold)
 	battle.hold = hold
+	add_child(mask)
+	player.splashed.connect(func() -> void: battle.splash(player.position))
 	hold.said.connect(hud.show_toast)
 	hold.fee_due.connect(_on_fee_due)
 	hold.cleared.connect(_on_hold_cleared)
@@ -325,6 +328,7 @@ func _process(delta: float) -> void:
 				battle.idle(delta)
 	_run_time(delta)
 	_look_around(delta)
+	_breathe(delta)
 	_run_factory(delta)
 	if not hud.is_blocking():
 		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
@@ -403,6 +407,20 @@ func _look_around(delta: float) -> void:
 		state.flags["drove"] = true
 	if driver.active and here.z < WorldMap.LANDMARKS["city_exit"].z:
 		state.flags["city_exit"] = true
+
+
+## 毒雾：吸进去、罐子用掉多少，听见什么、看见什么。打开面板时停下。
+func _breathe(delta: float) -> void:
+	var here := Vector2(_focus().x, _focus().z)
+	var thick := Mire.poison(here)
+	var outside := flow.is_on_foot()
+	battle.sight_share = Miasma.sight_share(thick) if outside else 1.0
+	player.wade = Miasma.WADE if outside and Water.depth(here) > 0.0 and Mire.deck(here, WorldMap.index_at(_focus())) <= 0.0 else 1.0
+	if hud.is_blocking() or switching:
+		mask.tick(0.0, 0.0, 0.0, false, false)
+		return
+	var choking := Miasma.breathe(state, thick, not outside, delta)
+	mask.tick(delta, thick, Miasma.strain(state, thick), Miasma.has_mask_on(state) and outside, choking)
 
 
 ## 车停在坡上时，那一格刚摆出来或者换了车身，要重新踩稳。存档里也只记平的位置。
@@ -1792,12 +1810,29 @@ func _use_landmark(id: String) -> void:
 			elif state.flags.has("sample") and state.flags.has("herb"):
 				_take("synth", "合成机启动了")
 				_show_checklist("合成机启动了。天黑以后它会响一整夜，丧尸会从四面八方过来。")
+		"herbalist":
+			_talk_to_herbalist()
+		"ship_filter":
+			_take("ship_filter", "拆下船用滤网。在“改造”里做成空气过滤器，车里就进不来毒雾")
 		"xiaoman":
 			_open_cold_store()
 		"logger":
 			_free_logger()
 		_:
 			_move_big(id)
+
+
+## 船屋里的采药人，头一回见面送一个防毒面罩。
+func _talk_to_herbalist() -> void:
+	if state.armor.has(Miasma.MASK):
+		hud.show_dialog("采药人", "“%s”" % ("罐子不用换。走到没雾的地方歇一会儿，它自己就透干净了。" if state.flags.has("ship_filter") or state.build.has(Miasma.FILTER) \
+			else "往西南走，有条搁浅的货轮，机舱里那张滤网还是好的。装到你车上，雾就进不来。"), [["谢谢", func() -> void: pass]])
+		return
+	state.armor[Miasma.MASK] = 0
+	Gear.wear(state, Miasma.MASK)
+	player.set_look(state)
+	Sounds.play("pickup")
+	hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。罐子撑五分钟，雾浓就快些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
 
 
 ## 小满躲在加油站的冷库里，外面的打完才敢开门。
