@@ -134,6 +134,8 @@ var _swing := 0
 var _ammo_debt := 0.0
 ## 这一下是玩家亲手打的，不是炮台和队友。
 var _mine := false
+## 这一下是车撞的或者炸的，盾牌挡不住。
+var smashing := false
 ## 正在算玩家打出去的子弹。
 var shooting := false
 ## 地上还没干的酸水和火：[在哪里, 多大, 还剩几秒, 每秒伤多少, 是不是酸]。
@@ -282,7 +284,7 @@ func run_over(speed: float) -> int:
 			(foe as Boss).rammed(absf(speed))
 			hurt_car(2.0)
 		elif absf(speed) > 3.0:
-			damage(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
+			smash(foe, absf(speed) * 14.0 + state.build.thorns(), side.normalized() * 6.0)
 			Sounds.play("hit", -2.0)
 			effects.burst(foe.chest(), Shapes.ZOMBIE_SKIN, 5)
 			killed += int(not foe.alive)
@@ -633,6 +635,13 @@ func damage(foe: Zombie, amount: float, push: Vector3, quiet := false, pierce :=
 		effects.ember(foe.position + Vector3.UP * 0.5)
 	if foe.health <= 0.0:
 		_kill(foe)
+
+
+## 车撞、爆炸、重东西砸下来。
+func smash(foe: Zombie, amount: float, push: Vector3) -> void:
+	smashing = true
+	damage(foe, amount, push)
+	smashing = false
 
 
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
@@ -1079,7 +1088,7 @@ func blow_up(at: Vector3, reach: float, amount: float, to_foes := amount) -> voi
 	effects.burst(at + Vector3.UP * 0.8, Shapes.FIRE_GLOW, 16, 0.2)
 	for foe: Zombie in foes.duplicate():
 		if foe.alive and foe.position.distance_to(at) < reach + foe.radius:
-			damage(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
+			smash(foe, to_foes, foe.position - at + Vector3(0.01, 0, 0))
 	if player.is_outside() and not driving and player.position.distance_to(at) < reach:
 		_hurt_player(amount, 0.0)
 	if car.distance_to(at) < reach:

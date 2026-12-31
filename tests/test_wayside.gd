@@ -190,6 +190,7 @@ func _test_ahead() -> void:
 	state.threat = 2
 	state.roadside.meters = 500.0
 	state.felled["alpha"] = true
+	state.flags["timber_clear"] = true
 	main._start_driving()
 	await _until_ready()
 	main.driver.speed = 0.0

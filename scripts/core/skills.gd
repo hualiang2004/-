@@ -14,8 +14,8 @@ const ALL: Dictionary[String, Dictionary] = {
 		"infection": 15.0, "sick": 80.0, "tired": 5.0, "slow": 0.85},
 }
 ## 震开推不动、只会停一下的，和一点用都没有的。首领、菌母和菌囊自己不吃这一套。
-const HEAVY: Array[String] = ["fat", "riot", "raider_blade", "raider_bow"]
-const STEADY: Array[String] = ["brute", "raider_boss"]
+const HEAVY: Array[String] = ["fat", "riot", "raider_blade", "raider_bow", "raider_shield"]
+const STEADY: Array[String] = ["brute", "raider_boss", "raider_miner"]
 
 ## 试玩用的开关：不在里面的当作没学会。
 static var enabled: Array[String] = ["dash", "stomp", "brace"]

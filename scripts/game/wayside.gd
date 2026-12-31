@@ -243,7 +243,7 @@ func _put_truck() -> void:
 		var title := "yard_crate" + ("_army" if spot[2] else "")
 		_crates.append(_add_model(title + ("_b" if opened else ""), Transform3D(Basis(Vector3.UP, deg_to_rad(spot[1])), spot[0])))
 		Shapes.add_blocker(_body, spot[0] + Vector3.UP * 0.28, Vector3(0.80, 0.56, 0.55) if spot[1] != 0.0 else Vector3(0.55, 0.56, 0.80))
-	_smoke = Dread._plume(Color(0.93, 0.93, 0.92, 0.55), 46, 7.0, 2.2)
+	_smoke = Dread.plume(Color(0.93, 0.93, 0.92, 0.55), 46, 7.0, 2.2)
 	_smoke.initial_velocity_min = 1.6
 	_smoke.initial_velocity_max = 2.4
 	_smoke.preprocess = 7.0

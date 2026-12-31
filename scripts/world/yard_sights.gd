@@ -8,6 +8,8 @@ const HOME := "yard_home"
 ## 露出来的矿：[哪一种, x, 离地多高, z]，从坑中间算。
 const VEINS: Array[Array] = [["vein_copper", -7.0, 0.0, -6.9], ["vein_copper", -3.9, 0.0, -7.0], ["vein_copper", 7.6, 0.0, -7.0],
 	["vein_sulfur", 4.6, 2.6, 19.3], ["vein_sulfur", 8.0, 2.6, 19.4], ["vein_sulfur", 11.4, 2.6, 19.3]]
+## 灯杆：[x, 离地多高, z]，电线从柴油机拉过去。占着时灯泡归 PitWorks 管，跟着柴油机亮灭。
+const LAMPS: Array[Vector3] = [Vector3(-9.0, 0.0, 13.2), Vector3(-9.4, 0.0, 1.0), Vector3(0.0, 0.0, -7.4), Vector3(10.6, 0.0, -1.6), Vector3(19.4, 2.6, 11.2)]
 const _ORE := Color(0.24, 0.52, 0.46) ## 铜锈的绿
 const _BRIM := Color(0.86, 0.74, 0.20) ## 硫磺的黄
 
@@ -188,15 +190,9 @@ func _crane() -> void:
 # ---- 占着时 ----
 
 func _held() -> void:
-	# 会动的几样先按静的摆着，玩法接上机关以后从这里拿走。
-	var rig: Array = ALL["yard"]["points"]["rig"][0]
-	_model("yard_rig_bit", _pose(Vector2(rig[0], rig[2]), rig[3]) * Transform3D(Basis.IDENTITY, Vector3(1.05, 2.9, 0)))
-	var crane: Array = ALL["yard"]["points"]["crane"][0]
-	_level(crane[1])
-	_model("yard_ore_bucket", _pose(Vector2(crane[0], crane[2]), crane[3]) * Transform3D(Basis.IDENTITY, Vector3(3.0, 3.35, 0)))
-	_diesel("yard_diesel")
-	# 柴油机的电线拉到一根根灯杆上，机器停了灯就灭。
-	_wires(_S.EYE_GLOW)
+	# 会动的几样（钻杆、矿石斗、柴油机、灯泡）在 PitWorks，这里只摆挡路的和灯杆。
+	_diesel("")
+	_wires(false)
 	for fire: Array in [[-10.4, 0.0, 4.2], [-0.6, 0.0, -5.2], [4.8, 0.0, 8.6], [14.0, 2.6, 18.6]]:
 		_level(fire[1])
 		_fire_drum(Vector2(fire[0], fire[2]))
@@ -239,22 +235,24 @@ func _held() -> void:
 func _diesel(title: String) -> void:
 	var spot: Array = ALL["yard"]["points"]["diesel"][0]
 	_level(spot[1])
-	_model(title, _pose(Vector2(spot[0], spot[2]), spot[3]))
+	if title != "":
+		_model(title, _pose(Vector2(spot[0], spot[2]), spot[3]))
 	_wall(Vector3(spot[0], 0.75, spot[2]), Vector3(2.0, 1.5, 1.1), _S.RUST, false)
 	_part(Vector3(spot[0] - 1.9, 0.45, spot[2] + 0.2), Vector3(0.6, 0.9, 0.6), _S.RED.darkened(0.2), _S.ROD)
 	_level(0.0)
 
 
-## 灯杆：[x, 离地多高, z]，电线从柴油机拉过去。
-func _wires(glow: Color) -> void:
+## 灯杆和电线，bulbs 是灯泡也在这儿摆。
+func _wires(bulbs: bool) -> void:
 	_level(0.0)
 	var last := Vector3(-2.6, 4.4, 17.8)
-	for lamp: Array in [[-9.0, 0.0, 13.2], [-9.4, 0.0, 1.0], [0.0, 0.0, -7.4], [10.6, 0.0, -1.6], [19.4, 2.6, 11.2]]:
-		var top := Vector3(lamp[0], lamp[1] + 4.0, lamp[2])
-		_part(Vector3(lamp[0], lamp[1] + 2.0, lamp[2]), Vector3(0.14, 4.0, 0.14), _S.DARK_WOOD, _S.ROD)
+	for lamp in LAMPS:
+		var top := Vector3(lamp.x, lamp.y + 4.0, lamp.z)
+		_part(Vector3(lamp.x, lamp.y + 2.0, lamp.z), Vector3(0.14, 4.0, 0.14), _S.DARK_WOOD, _S.ROD)
 		_part(top + Vector3(0, -0.10, 0), Vector3(0.56, 0.22, 0.56), _S.DARK_STEEL, _S.CONE)
-		_part(top + Vector3(0, -0.30, 0), Vector3(0.24, 0.26, 0.24), glow, _S.BALL)
-		_wall(Vector3(lamp[0], lamp[1] + 1.4, lamp[2]), Vector3(0.24, 2.8, 0.24), _S.DARK_WOOD, false)
+		if bulbs:
+			_part(top + Vector3(0, -0.30, 0), Vector3(0.24, 0.26, 0.24), _S.WARM_GLOW, _S.BALL)
+		_wall(Vector3(lamp.x, lamp.y + 1.4, lamp.z), Vector3(0.24, 2.8, 0.24), _S.DARK_WOOD, false)
 		var sag := (last + top) * 0.5 - Vector3(0, last.distance_to(top) * 0.07, 0)
 		_beam(last, sag, 0.035, _S.BLACK)
 		_beam(sag, top, 0.035, _S.BLACK)
@@ -265,7 +263,7 @@ func _wires(glow: Color) -> void:
 
 func _homely() -> void:
 	_diesel("yard_diesel")
-	_wires(_S.WARM_GLOW)
+	_wires(true)
 	_level(3.9)
 	# 门板卸下来靠在石壁上，横梁上刷了房子的记号。
 	for side: float in [-1.0, 1.0]:

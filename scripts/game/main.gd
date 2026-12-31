@@ -99,7 +99,7 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid")]
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid"), Quarry.new()]
 var errands := Errands.new()
 var wayside := Wayside.new()
 ## 离人最近的那座营地。
@@ -1446,6 +1446,8 @@ func _hold_text() -> String:
 		return "放他走"
 	if hold.near_cage(player.position):
 		return "打开笼子"
+	if hold.handy(player.position) != "":
+		return hold.handy(player.position)
 	if errands.near_boy(player.position):
 		return "带他回去"
 	if wayside.near_crate(player.position) >= 0:
@@ -1465,7 +1467,12 @@ func _use_hold() -> void:
 		if hold.id == "stilts":
 			hud.show_dialog("笼子里的人", "“他们让我趟水去采药，采不够就不给饭……\n这台子结实，四面都是水，丧尸上不来。我去把走散的人找回来，往后这儿就是我们的家。\n药草和那种会发光的菌子，你有多的就拿来，我们会做血清。”", [["保重", func() -> void: _save()]])
 			return
+		if hold.id == "yard":
+			hud.show_dialog("笼子里的人", "“他们让我背矿石，一天两百斤，背不动就挨打……\n钻机停了，耳朵里还在嗡嗡响。底下塌着的石头后头还有矿，我知道在哪儿。\n我去把跑散的矿工找回来，往后这儿我们自己挖。”", [["保重", func() -> void: _save()]])
+			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
+	elif hold.handy(player.position) != "":
+		hold.use(player.position)
 	elif errands.near_boy(player.position):
 		errands.call_boy()
 		_save()
@@ -1507,6 +1514,9 @@ func _open_trade() -> void:
 	options.append(["走了", func() -> void: pass])
 	if hold.id == "stilts":
 		hud.show_dialog("寨子里的人", "“上来坐，水边的鱼刚晾好。车停路边就行，夜里我们有人望着。\n今天能换这些，换完明天再来。”", options)
+		return
+	if hold.id == "yard":
+		hud.show_dialog("矿上的人", "“坑里露出来的矿你随便敲，过几天又能敲出来。\n石头我们收，铜炼好了给你做成零件。今天能换这些，换完明天再来。”", options)
 		return
 	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
