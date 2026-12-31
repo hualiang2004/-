@@ -436,6 +436,7 @@ func _fill_wild() -> void:
 	RaiderCamps.new(self).settle()
 	LateRoad.new(self).settle()
 	JobSites.new(self).settle()
+	RoadSites.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。

@@ -98,6 +98,9 @@ func _show_walk() -> void:
 		title = _verb(spot.prop) + Props.ALL[spot.prop]["name"]
 		ratio = _main.state.cut.get(near, 0.0)
 		aim = spot.position + Vector3.UP * minf(1.0, Props.bounds(spot.prop).size.y * 0.6)
+	if _main.wayside.prying >= 0:
+		title = "撬箱子"
+		ratio = _main.wayside.pried
 	if foe != null:
 		aim = foe.chest()
 	var wanted := _wanted(_main.world.spot(near).prop if near >= 0 else "")

@@ -101,6 +101,7 @@ var _full_warned := false
 var mates := Mates.new()
 var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid")]
 var errands := Errands.new()
+var wayside := Wayside.new()
 ## 离人最近的那座营地。
 var hold: Stronghold:
 	get:
@@ -223,6 +224,11 @@ func _ready() -> void:
 	errands.failed.connect(func(title: String, why: String) -> void:
 		Sounds.play("lose", -4.0)
 		_tell(title, why))
+	add_child(wayside)
+	wayside.setup(car, world, battle, effects, sky, player, driver)
+	wayside.goal = _target_position
+	wayside.said.connect(hud.show_toast)
+	wayside.gained.connect(_on_wayside_gained)
 	add_child(mask)
 	player.splashed.connect(func() -> void: battle.splash(player.position))
 	mates.said.connect(hud.show_toast)
@@ -236,7 +242,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands, wayside]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -353,6 +359,7 @@ func _process(delta: float) -> void:
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
 		errands.tick(delta)
+		wayside.tick(delta)
 		for each in holds:
 			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
@@ -1415,6 +1422,16 @@ func _on_hold_cleared(loot: String, camp: Stronghold) -> void:
 	_save()
 
 
+## 路上的事给的东西：弹出来几样，飞到人身上。
+func _on_wayside_gained(at: Vector3, materials: Dictionary, supplies: Dictionary) -> void:
+	for id: String in materials:
+		hud.gain(at, id, materials[id], _have("materials", id))
+	for id: String in supplies:
+		hud.gain(at, id, supplies[id], _have("supplies", id))
+	Sounds.play("pickup")
+	_save()
+
+
 ## 弹一个窗说件事，正有别的窗开着就等它关了再说。
 func _tell(title: String, text: String) -> void:
 	while hud.is_dialog_open() or switching:
@@ -1431,6 +1448,8 @@ func _hold_text() -> String:
 		return "打开笼子"
 	if errands.near_boy(player.position):
 		return "带他回去"
+	if wayside.near_crate(player.position) >= 0:
+		return "撬箱子"
 	if not hold.near_folk(player.position):
 		return ""
 	return "说话" if not errands.talk(hold.id).is_empty() else "换东西"
@@ -1450,6 +1469,8 @@ func _use_hold() -> void:
 	elif errands.near_boy(player.position):
 		errands.call_boy()
 		_save()
+	elif wayside.near_crate(player.position) >= 0:
+		wayside.pry(wayside.near_crate(player.position))
 	else:
 		var gift := state.jobs.gift(state, hold.id)
 		if gift > 0:
