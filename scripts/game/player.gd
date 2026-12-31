@@ -38,6 +38,8 @@ const _ROOM_DISTANCE := 3.4
 const _ROOM_GAP := 0.35
 const _OUTSIDE_RADIUS := 0.3
 const _INSIDE_RADIUS := 0.2
+## 连着几拍走不动就算卡住了。
+const _STUCK := 4
 
 @export var controls: TouchControls
 
@@ -64,6 +66,8 @@ var _stand_at := Vector3.ZERO
 var _yaw := 0.0
 var _pitch := 0.0
 var _shape := CapsuleShape3D.new()
+## 想走却一点没动，连着几拍了。
+var _stuck := 0
 var _collider := CollisionShape3D.new()
 var _arm := SpringArm3D.new()
 var _camera := Camera3D.new()
@@ -513,7 +517,13 @@ func _physics_process(delta: float) -> void:
 	elif is_dashing():
 		horizontal = _rush(delta)
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
+	var from := position
 	move_and_slide()
+	# 贴着树干、墙角站稳以后，move_and_slide 有时哪边都走不动，只说碰着地。抬高一厘米就好了。
+	_stuck = _stuck + 1 if horizontal.length() > 0.5 and not is_on_wall() and position.distance_to(from) < 0.0005 else 0
+	if _stuck >= _STUCK:
+		_stuck = 0
+		position.y += 0.01
 
 
 ## 急闪这一拍走多快：从平均的两倍慢慢降到零，加起来正好那么远。脚步的动作照这条曲线配的，见 HeroSkills。
