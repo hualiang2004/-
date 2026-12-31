@@ -6,8 +6,8 @@ extends Node3D
 signal beat
 
 const HEART := Vector3(0.62, 1.22, 0) ## 心在哪儿，瞄准和飘字也用这儿
-const _CALM := 1.25 ## 满血时几秒一跳
-const _PANIC := 0.55
+const _CALM := 0.85 ## 满血时几秒一跳
+const _PANIC := 0.40
 
 var broken := false: set = _set_broken
 var health := 1.0 ## 还剩几成血
@@ -45,12 +45,12 @@ func _process(delta: float) -> void:
 		_phase = fposmod(_phase, 1.0)
 		beat.emit()
 	_flinch = move_toward(_flinch, 0.0, delta * 4.0)
-	# 咚、嗒两下：第一下鼓得猛，第二下轻，然后歇着。
-	var swell := _knock(_phase) + 0.55 * _knock(_phase - 0.26)
+	# 一下一下，猛地鼓起来再慢慢瘪回去。
+	var swell := _knock(_phase)
 	_heart.scale = Vector3(1.0 + 0.16 * swell, 1.0 + 0.09 * swell, 1.0 + 0.16 * swell) * (1.0 - 0.16 * _flinch)
 	_heart.rotation.x = 0.05 * swell + 0.12 * _flinch
 	_shell.scale = Vector3(1.0 + 0.022 * swell, 1.0 + 0.010 * swell, 1.0 + 0.010 * swell)
 
 
 static func _knock(since: float) -> float:
-	return 0.0 if since < 0.0 else since * 26.0 * exp(1.0 - since * 26.0)
+	return 0.0 if since < 0.0 else since * 14.0 * exp(1.0 - since * 14.0)
