@@ -19,9 +19,9 @@ def lines(u,th,r,seed,k,wide,fork): # 沿着 u 走 k 条弯弯的线，每条中
     return best
 p=pos.copy(); p[...,0]=np.abs(p[...,0]); vein=np.zeros((N,N)); far=np.zeros((N,N))
 a0,a1=J['arm_R'],J['hand_R']; ax=(a1-a0)/np.linalg.norm(a1-a0); q=p-a0; u=q@ax; e1=np.cross(ax,[0,0,1.]); e1/=np.linalg.norm(e1); e2=np.cross(ax,e1); x,y=q@e1,q@e2; r=np.hypot(x,y); arm=(p[...,0]>.150)&(p[...,1]>.70)&(r<.14)&(u>-.06)
-vein=np.where(arm,lines(u*1.6,np.arctan2(y,x),np.clip(r,.02,.07),3,3,.0042,(.15,.6))*(.35+.65*sm(.05,.24,u))*sm(-.02,.06,u),vein); far=np.where(arm,.25+u*1.15,far)
-z=p[...,2]-.02; r=np.hypot(p[...,0],z); th=np.arctan2(pos[...,0],-z); h=pos[...,1]; neck=(h>1.27)&~arm&(r<.16); face=1-.95*sm(1.42,1.47,h)*(np.abs(th)<1.0); vein=np.where(neck,lines((h-1.27)*4.2,th,np.clip(r,.03,.08),8,6,.0034,(.2,.7))*face*(1-sm(1.55,1.62,h)),vein); far=np.where(neck,.2+(h-1.27)*1.3,far)
-c=np.array([-.03,1.20]); dx,dy=pos[...,0]-c[0],h-c[1]; r=np.hypot(dx,dy); body=(h>.95)&(h<=1.27)&~arm; vein=np.where(body,.45*lines(r*4,np.arctan2(dy,dx),np.clip(r,.01,.12),5,6,.0042,(.25,.7))*(1-sm(.20,.30,r)),vein); far=np.where(body,r*.8,far)
+vein=np.where(arm,lines(u*1.6,np.arctan2(y,x),np.clip(r,.02,.07),3,4,.0054,(.15,.6))*(.35+.65*sm(.05,.24,u))*sm(-.02,.06,u),vein); far=np.where(arm,.25+u*1.15,far)
+z=p[...,2]-.02; r=np.hypot(p[...,0],z); th=np.arctan2(pos[...,0],-z); h=pos[...,1]; neck=(h>1.27)&~arm&(r<.16); face=1-.95*sm(1.42,1.47,h)*(np.abs(th)<1.0); vein=np.where(neck,lines((h-1.27)*4.2,th,np.clip(r,.03,.08),8,6,.0040,(.2,.7))*face*(1-sm(1.55,1.62,h)),vein); far=np.where(neck,.2+(h-1.27)*1.3,far)
+c=np.array([-.03,1.20]); dx,dy=pos[...,0]-c[0],h-c[1]; r=np.hypot(dx,dy); body=(h>.95)&(h<=1.27)&~arm; vein=np.where(body,.45*lines(r*4,np.arctan2(dy,dx),np.clip(r,.01,.12),5,6,.0052,(.25,.7))*(1-sm(.20,.30,r)),vein); far=np.where(body,r*.8,far)
 Y,X=np.mgrid[0:N,0:N]/N; L=np.asarray(Image.open('assets/people/hero.png').convert('RGB').resize((N,N),Image.LANCZOS)).max(-1)/255.
 iris=(X>.383)&(X<.543)&(Y>.567)&(Y<.648); eyes=np.where(iris,sm(.12,.5,L),0); vein=np.where(hit&~iris,vein,0)
 I=Image.fromarray((np.stack([vein,np.clip(far,0,1),eyes],-1)*255).astype('uint8')); I.save('assets/people/hero_veins.png',optimize=True); print('血管占',round((vein>.4).mean(),3))

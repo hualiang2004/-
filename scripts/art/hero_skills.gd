@@ -111,8 +111,8 @@ func pant(turns: Array[Quaternion], clock: float) -> void:
 static func _spores() -> CPUParticles3D:
 	var motes := CPUParticles3D.new()
 	var bit := SphereMesh.new()
-	bit.radius = 0.016
-	bit.height = 0.032
+	bit.radius = 0.022
+	bit.height = 0.044
 	bit.radial_segments = 5
 	bit.rings = 2
 	var glow := StandardMaterial3D.new()
@@ -120,7 +120,7 @@ static func _spores() -> CPUParticles3D:
 	glow.albedo_color = GREEN
 	bit.material = glow
 	motes.mesh = bit
-	motes.amount = 16
+	motes.amount = 20
 	motes.lifetime = 1.1
 	motes.local_coords = false
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
