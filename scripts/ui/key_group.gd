@@ -55,6 +55,22 @@ func box(area: Vector2) -> Rect2:
 	return _box(home, home + _shift, nodes[0].scale.x)
 
 
+## 和另一组压在一起了。圆键按圆算，围着攻击键排的几个只是方框的角搭着，不算压。
+func presses(other: KeyGroup, area: Vector2) -> bool:
+	var mine := box(area).grow(-6.0)
+	var its := other.box(area).grow(-6.0)
+	if not mine.intersects(its):
+		return false
+	if not (is_round() and other.is_round()):
+		return true
+	return mine.get_center().distance_to(its.get_center()) < (mine.size.x + its.size.x) * 0.5
+
+
+## 整组就是一个圆键。
+func is_round() -> bool:
+	return nodes.all(func(node: Control) -> bool: return node is TouchButton and node.shape == TouchButton.Shape.ROUND)
+
+
 ## 抓着的那一点在哪。
 func grip(area: Vector2) -> Vector2:
 	return _home(area) + _shift

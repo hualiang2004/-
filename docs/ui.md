@@ -81,6 +81,7 @@ GameUI                        game_ui.tscn，整套界面的入口
 | 快捷栏 | `ui.explore.bar.slot_pressed(index)`、`ui.build.slot_pressed(index)` | `hud.action_pressed` 发 `slot:第几格`，武器拿到手上，药和吃的用掉，能摆的开始摆 |
 | 换炮台 | `ui.explore.swap_pressed` | 换下一座，只在操作炮台时出现 |
 | 跳 | `ui.explore.jump_pressed` | `hud.action_pressed` 发一次 `jump`，操作炮台时收起来 |
+| 技能键 | `ui.explore.skill_pressed` | `hud.action_pressed` 发 `skill:dash`、`skill:stomp`、`skill:brace`，暗着也会发，由规则那边说为什么不能用 |
 | 手电 | `ui.explore.flashlight_toggled(on)` | 开关灯 |
 | `OnFurnitureSelected` | `ui.build.furniture_selected(id)` | 生成半透明预览，然后调 `ui.build.show_placing(能不能放)` |
 | 旋转、确认、收回、取消 | `rotate_pressed(degrees)`、`confirm_pressed`、`remove_pressed`、`cancel_pressed` | 转动、落地、收回背包、放弃预览 |
@@ -139,6 +140,14 @@ ui.explore.set_interact("拾取 罐头")   # 传空字符串就隐藏
 - 调的那一页是 `scripts/panels/key_page.gd`，照着真的 HUD 再摆一份来拖。在空白处划动能试转视角的快慢。“恢复默认”按错了，再按一下能撤销。
 - 摇杆不用调，左半屏按在哪就在哪。背包页里的快捷栏位置固定，不跟着挪。
 - 做法参考了 Luanti（LGPL-2.1）和 osu!（MIT）的按键编辑器，只看了思路，没有搬代码。
+
+## 技能键
+
+- 三个小圆键围在攻击键左上方，从下往上是急闪、震开、硬撑，学会一个才出现一个。样子在 `scripts/ui/skill_key.gd`，图标和技能编号同名。
+- `HudFeed` 每帧用 `UiSkill` 填好，交给 `hud.show_skills()`，列表里没有的键就收起来。操作炮台、变成丧尸时传空的。
+- 冷却时图标换成还剩几秒，一圈白的慢慢转满，好的那一下圈会亮一亮。硬撑生效时是绿的，圈往回收，数完再接着数冷却。
+- “开车”因此挪到硬撑上方。调过“开车”位置的玩家不受影响，压着了调按键那页会提醒。
+- 圆键之间按圆算有没有压着，方框的角搭着不算。
 
 ## 触摸
 

@@ -178,6 +178,7 @@ func _connect_ui() -> void:
 	ui.explore.slot_pressed.connect(func(index: int) -> void: action_pressed.emit("slot:%d" % index))
 	ui.build.slot_pressed.connect(func(index: int) -> void: action_pressed.emit("slot:%d" % index))
 	ui.explore.jump_pressed.connect(action_pressed.emit.bind("jump"))
+	ui.explore.skill_pressed.connect(func(id: String) -> void: action_pressed.emit("skill:" + id))
 	tech_panel.invest_pressed.connect(func(id: String) -> void: _tracked = id)
 	ui.explore.flashlight_toggled.connect(flashlight_toggled.emit)
 	ui.explore.interact_changed.connect(func(on: bool) -> void:
@@ -283,6 +284,8 @@ func button(id: String) -> TouchButton:
 			return ui.explore.swap_button()
 		"jump":
 			return ui.explore.jump_button()
+		"skill:dash", "skill:stomp", "skill:brace":
+			return ui.explore.skill_button(id.trim_prefix("skill:"))
 	# 快捷栏里的东西也能按编号找，例如 medkit、weapon:0、kit:home:bench。
 	for key in [id, "supply:" + id]:
 		if key in _quick_keys and (ui.explore.visible or ui.build.siting):
@@ -472,6 +475,11 @@ func show_walk(context: String, target: String, ratio: float, can_drive: bool, g
 	var corner := _corner_actions()
 	ui.explore.set_bag(corner.pop_front())
 	ui.explore.set_top(corner)
+
+
+## 学会了的技能，没学会的不放进来。空的是全收起来。
+func show_skills(list: Array[UiSkill]) -> void:
+	ui.explore.set_skills(list)
 
 
 ## 准星。at 是屏幕位置，null 表示在正中间。

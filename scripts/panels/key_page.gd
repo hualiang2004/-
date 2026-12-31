@@ -148,6 +148,7 @@ func _fill_walk(hud: ExploreHUD) -> void:
 	var drive := UiAction.make("drive", "开车")
 	drive.glyph = "drive"
 	hud.set_extra([drive])
+	hud.set_skills([UiSkill.make("dash", "急闪"), UiSkill.make("stomp", "震开"), UiSkill.make("brace", "硬撑")])
 	var items: Array[UiItem] = []
 	items.resize(Hotbar.SIZE)
 	for pair: Array in [[4, "supply:medkit"], [5, "supply:food"]]:
@@ -296,12 +297,21 @@ func _on_began(finger: int, at: Vector2) -> void:
 	# 叠在一起时先抓小的，大的露在外面总抓得到。
 	var hit: KeyGroup = null
 	for group in _groups():
-		if _on_screen(group).grow(_REACH).has_point(at) and (hit == null or _on_screen(group).get_area() < _on_screen(hit).get_area()):
+		if _on_screen(group).grow(_REACH).has_point(at) and (hit == null or _over(group, hit, at)):
 			hit = group
 	_chosen = hit
 	if hit != null:
 		_hold = hit.grip(_safe.size) - at
 	_refresh()
+
+
+## 两个都抓得到时该抓 group：它更小，或者一样大但离手指更近。
+func _over(group: KeyGroup, other: KeyGroup, at: Vector2) -> bool:
+	var mine := _on_screen(group)
+	var its := _on_screen(other)
+	if not is_equal_approx(mine.get_area(), its.get_area()):
+		return mine.get_area() < its.get_area()
+	return mine.get_center().distance_to(at) < its.get_center().distance_to(at)
 
 
 func _on_moved(finger: int, at: Vector2, relative: Vector2) -> void:
@@ -329,7 +339,7 @@ func _clashing() -> Array[String]:
 	var groups := _groups()
 	for i in groups.size():
 		for other in groups.slice(i + 1):
-			if _on_screen(groups[i]).grow(-6.0).intersects(_on_screen(other).grow(-6.0)):
+			if groups[i].presses(other, _safe.size):
 				return [groups[i].title, other.title]
 	return []
 
@@ -340,5 +350,9 @@ func _draw_board() -> void:
 		var box := _on_screen(group).grow(8.0)
 		var mine := group == _chosen
 		var ink := UiTheme.ACCENT if mine else (UiTheme.DANGER if group.title in clash else Color(UiTheme.TEXT, 0.5))
+		if group.is_round():
+			_board.draw_circle(box.get_center(), box.size.x * 0.5, Color(ink, 0.12 if mine else 0.04))
+			_board.draw_arc(box.get_center(), box.size.x * 0.5, 0.0, TAU, 64, ink, 5.0 if mine else 2.5, true)
+			continue
 		_board.draw_rect(box, Color(ink, 0.12 if mine else 0.04))
 		_board.draw_rect(box, ink, false, 5.0 if mine else 2.5)
