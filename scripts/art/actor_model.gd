@@ -24,6 +24,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"raider_blade": {"models": ["raider_blade"], "whole": true, "arms": "raid_machete", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"raider_bow": {"models": ["raider_bow"], "whole": true, "arms": "raid_crossbow", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0, "skills": {"reload": "reload"}},
 	"raider_boss": {"models": ["raider_boss"], "whole": true, "arms": "raid_hammer", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_shield": {"models": ["raider_shield"], "whole": true, "arms": "raid_door", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_miner": {"models": ["raider_miner"], "whole": true, "claws": ["pound", "backhand"], "skills": {"pound": "pound", "backhand": "backhand"}, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
@@ -44,9 +46,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero", "mire_mother"]
 const _DEFAULT := {
@@ -129,8 +131,8 @@ const _WEAPON_SCALE := 0.86
 ## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
 ## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
 ## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。GRIND 站在桌边捣药，左手托着石臼。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND }
-const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND]
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND, WAVE, DOZE, HUDDLE }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND, Pose.WAVE, Pose.DOZE, Pose.HUDDLE]
 
 var pose := Pose.NORMAL
 ## COVER 时往哪边探身：-1 左，1 右，0 缩回去。探出去就端起弩瞄准。慢慢变才不会一下子跳过去。
@@ -139,6 +141,8 @@ var _posed := Pose.NORMAL
 ## 扛着的木头或手里的锅铲，摆那几种架势时才有。
 var _prop: MeshInstance3D
 var _prop_for := Pose.NORMAL
+var _fist := Vector3.ZERO ## 招手时上一帧拳头在哪，头巾往反方向飘
+var _drag := Vector2.ZERO ## 头巾上下两截各歪了多少
 ## 手里的东西挂在这里，自身 +Z 是武器前方。
 var hand := Node3D.new()
 
@@ -192,6 +196,8 @@ var _kicked := true
 var _boss: BossActs
 ## 主角的技能，变成丧尸时不用。
 var _skills: HeroSkills
+## 盾牌手顶着的门，别人是空的。
+var _shield: ShieldActs
 ## 急停的动作演到第几秒，负数是没在急停。
 var _halting := -1.0
 var _halt_weight := 0.0
@@ -432,11 +438,26 @@ func take_arms() -> void:
 	_tool = RaiderActs.ARMS[_look["arms"]]
 	_swings = _tool["swings"]
 	_armed = true
+	_shield = ShieldActs.new() if _look["arms"] == ShieldActs.DOOR else null
+
+
+## 盾牌手的门被打歪，前面露空这么多秒。
+func stagger_shield(seconds: float) -> void:
+	if _shield != null:
+		_shield.stagger(seconds)
+		_swing_left = 0.0
+		_skip = 0
+
+
+## 门歪开几成：0 正面挡死，1 全露着。没有盾的人一直是 1。
+func shield_open() -> float:
+	return _shield.open if _shield != null else 1.0
 
 
 ## 手里的家伙掉在地上，投降时先调它再换成 Pose.SURRENDER。
 func drop_arms() -> void:
 	RaiderActs.drop(self)
+	_shield = null
 	_tool = {}
 	_swings = _look["claws"]
 	_armed = false
@@ -560,6 +581,8 @@ func animate(delta: float, speed: float) -> void:
 	_raise(delta)
 	if pose == Pose.COVER:
 		RaiderActs.lean_out(self)
+	if _shield != null:
+		_shield.guard(self, delta)
 	_strike(delta)
 	if _tool.has("muzzle"):
 		RaiderActs.lower_arms(self)
@@ -578,7 +601,7 @@ func animate(delta: float, speed: float) -> void:
 		_sway.dangle(delta)
 	if _boss != null:
 		_boss.carry(self)
-	_place_prop()
+	_place_prop(delta)
 	_place_hand()
 	if _look["arms"] != "" and _tool.has("grip") and not pose in RaiderActs.FREE_HAND:
 		if not _swing.get("name", "") == "h_reload" or _swing_left <= 0.0:
@@ -605,6 +628,10 @@ func _rest_frames() -> int:
 
 ## 站、走、跑按速度混在一起。走和跑都从左脚最靠前开始，脚步对得上。
 func _walk(delta: float) -> void:
+	if pose in [Pose.DOZE, Pose.HUDDLE]:
+		# 巢穴里睡着的丧尸，站着打盹或蹲在墙根。
+		_play("doze" if pose == Pose.DOZE else "huddle", _clock)
+		return
 	if pose in [Pose.SIT, Pose.LIE, Pose.REST]:
 		_play("idle" if pose == Pose.LIE else "sit", _clock)
 		# 座位的高低是照共用的胯高定的。
@@ -754,6 +781,8 @@ func _do_chore() -> void:
 			_bend_arm(0, 0.42, 1.05, 1.25)
 			_bend_arm(1, 0.62 + 0.16 * pound, 1.05, 1.30 + 0.10 * pound)
 			_turns[_HEAD] = Quaternion(Vector3.RIGHT, -0.32 + 0.03 * breath) * _turns[_HEAD]
+		Pose.WAVE:
+			_wave()
 		Pose.HAUL:
 			# 右肩扛着，右手往上扶住，身子往左让一点。
 			_bend_arm(1, 1.05, 0.62, 1.75)
@@ -777,6 +806,21 @@ func _do_chore() -> void:
 			_bend(_HEAD, lerpf(-0.16, 0.10, push), 0.10 * sin(_clock * 0.7) * (1.0 - push))
 
 
+## 朝车招手：右手攥一条黄头巾举过头顶大幅度地摆，摆四下放下来歇一会儿，再来。身子跟着手晃，头歪向手那边。
+func _wave() -> void:
+	var beat := fposmod(_clock, 4.6)
+	var up := smoothstep(0.0, 0.45, beat) * (1.0 - smoothstep(3.1, 3.8, beat))
+	# 小臂比大臂慢半拍，手腕又比小臂慢半拍，甩起来才软。
+	var swing := func(late: float) -> float: return sin((beat - 0.35 - late) * TAU * 1.45) * up
+	var side: Quaternion = Quaternion(Vector3.RIGHT, 0.22) * Quaternion(Vector3.BACK, 1.84 + 0.16 * swing.call(0.0))
+	_turns[_ARM[1]] = _turns[_ARM[1]].slerp(side, up)
+	_turns[_FORE[1]] = _turns[_FORE[1]].slerp(Quaternion(Vector3.BACK, 0.34 + 0.46 * swing.call(0.07)), up)
+	_turns[_HAND[1]] = _turns[_HAND[1]].slerp(Quaternion(Vector3.BACK, 0.34 * swing.call(0.15)), up)
+	_turns[_SPINE] = Quaternion(Vector3.BACK, 0.05 * up + 0.035 * swing.call(0.03)) * _turns[_SPINE]
+	_turns[_CHEST] = Quaternion(Vector3.BACK, 0.04 * up + 0.03 * swing.call(0.05)) * Quaternion(Vector3.RIGHT, 0.05 * up) * _turns[_CHEST]
+	_turns[_HEAD] = Quaternion(Vector3.BACK, -0.10 * up - 0.03 * swing.call(0.08)) * Quaternion(Vector3.RIGHT, 0.06 * up) * _turns[_HEAD]
+
+
 ## 一根骨头从摆正的样子往前抬 ahead，再往左右歪 aside。
 func _bend(bone: int, ahead: float, aside: float) -> void:
 	_turns[bone] = Quaternion(Vector3.BACK, aside) * Quaternion(Vector3.RIGHT, ahead)
@@ -792,7 +836,7 @@ func _bend_arm(side: int, ahead: float, inward: float, flex: float) -> void:
 
 
 ## 扛着的木头架在右肩上，锅铲握在右手里。
-func _place_prop() -> void:
+func _place_prop(delta: float) -> void:
 	if _prop_for != pose:
 		_prop_for = pose
 		if _prop != null:
@@ -800,6 +844,11 @@ func _place_prop() -> void:
 			_prop = null
 		if pose == Pose.HAUL or pose == Pose.COOK:
 			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_haul_log" if pose == Pose.HAUL else "yard_spatula"))
+		elif pose == Pose.WAVE:
+			# 头巾分上下两截，下半截再慢一拍，甩起来是弯的。
+			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_kerchief"))
+			Shapes.add_mesh(_prop, Sculpts.mesh("yard_kerchief_b")).position = Vector3(0, -0.20, 0)
+			_drag = Vector2.ZERO
 		elif pose == Pose.GRIND:
 			_prop = Shapes.add_mesh(_skeleton, Shapes.model_mesh([[Vector3(0, 0.045, 0), Vector3(0.12, 0.09, 0.12), Shapes.STEEL, Shapes.ROD], [Vector3(0, 0.092, 0), Vector3(0.10, 0.01, 0.10), Shapes.LEAF, Shapes.ROD]]))
 			Shapes.add_mesh(_prop, Shapes.model_mesh([[Vector3(0, 0.12, 0), Vector3(0.035, 0.20, 0.035), Shapes.WOOD, Shapes.ROD]]))
@@ -809,6 +858,15 @@ func _place_prop() -> void:
 		var chest := _skeleton.get_bone_global_pose(_CHEST)
 		var shoulder := _skeleton.get_bone_global_pose(_ARM[1]).origin
 		_prop.transform = Transform3D(chest.basis * Basis(Vector3.RIGHT, 0.10), shoulder + chest.basis * Vector3(-0.03, 0.17, 0.02))
+	elif pose == Pose.WAVE:
+		var fist := _grip().origin
+		var sideways := clampf((fist.x - _fist.x) / maxf(delta, 0.001), -2.6, 2.6)
+		_fist = fist
+		var ease := 1.0 - exp(-delta * 9.0)
+		_drag.x = lerpf(_drag.x, -sideways * 0.50, ease)
+		_drag.y = lerpf(_drag.y, _drag.x, ease * 0.8)
+		_prop.transform = Transform3D(Basis(Vector3.BACK, _drag.x), fist)
+		(_prop.get_child(0) as Node3D).rotation.z = _drag.y * 1.3 - _drag.x * 0.5
 	elif pose == Pose.GRIND:
 		var left := _skeleton.get_bone_global_pose(_HAND[0]).origin
 		var right := _skeleton.get_bone_global_pose(_HAND[1]).origin
@@ -1029,6 +1087,9 @@ func _place_hand() -> void:
 	var grip := _grip()
 	var turn := grip.basis
 	hand.position = grip.origin
+	if _shield != null:
+		_shield.carry(self)
+		return
 	if (pose == Pose.AIM or pose == Pose.COVER) and (_swing_left <= 0.0 or _swing["name"] == "h_shoot"):
 		# 不管胳膊怎么弯，枪口都朝正前方。
 		turn = turn.slerp(Basis(Vector3.UP, PI), smoothstep(0.0, 1.0, _raised))

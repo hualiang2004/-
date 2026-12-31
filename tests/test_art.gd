@@ -29,6 +29,9 @@ func run() -> void:
 	_test_bosses()
 	_test_trophies()
 	_test_raiders()
+	_test_job_signs()
+	_test_mine_raiders()
+	_test_hive()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -667,7 +670,7 @@ func _test_undead() -> void:
 
 ## 掠夺者一出来手里就有家伙，投降时掉在地上，手里空了。
 func _test_raiders() -> void:
-	for look: String in ["raider_blade", "raider_bow", "raider_boss"]:
+	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield"]:
 		var model := ActorModel.new(look)
 		tree.root.add_child(model)
 		_check(model._armed and model.hand.get_child_count() == 1, "%s 手里没有家伙" % look)
@@ -745,3 +748,103 @@ func _test_cabin() -> void:
 		elif not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
 			wrong.append("%s %s %s" % [id, PartModels.bounds(id), Sculpts.mesh("home_" + id).get_aabb()])
 	_check(wrong.is_empty(), "细家具和原来占的地方一样大：%s" % [wrong])
+
+
+## 盾牌手的门平时挡在身前，打歪了甩到一边再端回来；推撞时往前冲。矿上的头目不拿家伙，拳头砸得到地。
+func _test_mine_raiders() -> void:
+	var one := ActorModel.new("raider_shield")
+	tree.root.add_child(one)
+	var play := func(frames: int) -> void:
+		for i in frames:
+			one._skip = 0
+			one.animate(1.0 / 60.0, 0.0)
+	play.call(60)
+	var door := one.hand.position
+	_check(one.shield_open() == 0.0 and door.z < -0.4 and absf(door.x) < 0.12 and one.hand.basis.z.z > 0.95, "车门正挡在身前：%s" % door)
+	var farthest := 0.0
+	one.swing(1.1)
+	for i in 66:
+		play.call(1)
+		farthest = minf(farthest, one.hand.position.z)
+	_check(farthest < door.z - 0.2, "推撞时门往前冲 %.2f 米" % (door.z - farthest))
+	one.stagger_shield(2.0)
+	play.call(40)
+	_check(one.shield_open() > 0.95 and absf(one.hand.basis.z.z) < 0.5, "门被打歪，前面露空")
+	play.call(90)
+	_check(one.shield_open() == 0.0 and one.hand.position.distance_to(door) < 0.1, "两秒后门端回来")
+	one.free()
+	var boss := ActorModel.new("raider_miner")
+	tree.root.add_child(boss)
+	_check(not boss._armed and boss.shield_open() == 1.0, "矿上的头目空着手")
+	boss.swing(1.3, "pound")
+	var lowest := 9.0
+	for i in 78:
+		boss._skip = 0
+		boss.animate(1.0 / 60.0, 0.0)
+		lowest = minf(lowest, boss._skeleton.get_bone_global_pose(ActorModel._HAND[1]).origin.y)
+	_check(lowest < 0.45, "石头拳头砸到离地 %.2f 米" % lowest)
+	boss.free()
+
+
+## 巢穴的心会跳，血少跳得急，打破就停；睡着的丧尸低着头，蹲着的矮一截。
+func _test_hive() -> void:
+	var hive := Hive.new()
+	var count := func(health: float) -> int:
+		var beats := [0]
+		var tally := func() -> void: beats[0] += 1
+		hive.health = health
+		hive.beat.connect(tally)
+		for i in 300:
+			hive._process(1.0 / 30.0)
+		hive.beat.disconnect(tally)
+		return beats[0]
+	var calm: int = count.call(1.0)
+	var dying: int = count.call(0.0)
+	_check(calm >= 7 and dying > calm * 2, "十秒里心跳满血 %d 下，没血 %d 下" % [calm, dying])
+	hive.broken = true
+	_check(not (hive.get_child(1) as Node3D).visible and (hive.get_child(0) as MeshInstance3D).mesh != null, "打破以后心没了，剩个空壳")
+	hive.free()
+	var faces: Array[float] = []
+	var low: Array[float] = []
+	for pose: int in [ActorModel.Pose.NORMAL, ActorModel.Pose.DOZE, ActorModel.Pose.HUDDLE]:
+		var one := ActorModel.new("walker")
+		tree.root.add_child(one)
+		one.pose = pose
+		for i in 60:
+			one._skip = 0
+			one.animate(1.0 / 60.0, 0.0)
+		var head := one._skeleton.get_bone_global_pose(ActorModel._HEAD)
+		faces.append(-head.basis.z.y)
+		low.append(head.origin.y)
+		one.free()
+	_check(faces[1] < -0.45 and faces[2] < -0.3, "睡着的脸朝着地：%s" % [faces])
+	_check(low[1] > 0.9 and low[2] < 0.8, "一个站着打盹，一个蹲着：%s" % [low])
+
+
+## 据点有活派时的样子：门口的灯亮，住户朝车招手。
+func _test_job_signs() -> void:
+	var lamp := JobLamp.new()
+	var dark := lamp.get_child(0) as MeshInstance3D
+	var unlit := dark.mesh
+	lamp.lit = true
+	_check(unlit != null and dark.mesh != unlit and (lamp.get_child(1) as Node3D).visible, "据点门口的黄灯能亮能灭")
+	lamp.free()
+	for look: String in ["folk_old", "folk_woman", "folk_boy"]:
+		var one := ActorModel.new(look)
+		tree.root.add_child(one)
+		one.pose = ActorModel.Pose.WAVE
+		one._clock = 0.0
+		var highest := 0.0
+		var left := 9.0
+		var right := -9.0
+		for i in 90:
+			one._skip = 0
+			one.animate(1.0 / 30.0, 0.0)
+			var fist := one._skeleton.get_bone_global_pose(12).origin
+			highest = maxf(highest, fist.y)
+			if i > 20 and i < 80:
+				left = minf(left, fist.x)
+				right = maxf(right, fist.x)
+		var head := one._skeleton.get_bone_global_pose(3).origin.y
+		_check(highest > head + 0.05 and right - left > 0.25 and one._prop != null, "%s 招手：手举过头，左右摆 %.2f 米" % [look, right - left])
+		one.free()

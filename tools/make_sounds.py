@@ -136,6 +136,10 @@ def main():
     beat = lambda: tone(0.16, 78, 44) * decay(0.16, 16)
     save("brace", place(1.25, [(0, puff(0.30, 4) * 0.8), (0.31, roar * 1.5), (0.36, (smooth(noise(0.5), 5) - smooth(noise(0.5), 30)) * decay(0.5, 6) * 0.7), (0.30, beat() * 1.2), (0.78, beat()), (0.98, beat() * 0.7)]), 0.75)
 
+    # 巢穴的心跳，咚、嗒两下。手机喇叭放不出低音，上面垫一层两三百赫兹的闷响和一点湿乎乎的声。
+    knock = lambda low, seconds: tone(seconds, low, low * 0.6) * decay(seconds, 13) * 1.3 + tone(seconds, low * 4.2, low * 2.8) * decay(seconds, 22) * 0.6 + smooth(noise(seconds), 26) * decay(seconds, 24) * 1.1
+    save("heart", place(0.75, [(0, knock(66, 0.34)), (0.30, knock(56, 0.36) * 0.62)]), 0.7)
+
 
 if __name__ == "__main__":
     main()

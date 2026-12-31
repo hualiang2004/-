@@ -293,12 +293,12 @@ def home_tea(m):
     m.b((.22,.016,.32),(0,.008,0),OAK,bev=.006); m.o(.062,(0,.075,.06),SEA.replace('cloth','paint'),sc=(1,.92,1)); m.c(.028,.012,(0,.132,.06),SEA.replace('cloth','paint'),n=10); m.o(.010,(0,.145,.06),BRASS,n=1); m.t([(0,.075,.115),(0,.10,.145),(0,.118,.155)],[.014,.010,.008],SEA.replace('cloth','paint'),n=5); m.t([(0,.115,.012),(0,.12,-.018),(0,.06,-.022),(0,.05,.005)],.007,BRASS,n=4); m.mug((.055,.016,-.09),CREAM,.030); m.mug((-.05,.016,-.10),MUSTARD,.030)
 def home_books(m):
     for i,(mt,a,h) in enumerate((('paint:9c4a35',0,.036),('paint:3f6f6b',.2,.034),('paint:d9b46a',-.15,.038),('paint:5d6a48',.35,.026))): y=.018+i*.036; m.b((.17-i*.007,h*.8,.23-i*.01),(0,y,0),'paint:efe6cf',rot=(0,a,0),bev=0); [m.b((.175-i*.007,.005,.24-i*.01),(0,y+q*h*.44,0),mt,rot=(0,a,0),bev=0) for q in(-1,1)]; m.b((.006,h*.9,.24-i*.01),(-.0875*math.cos(a),y,.0875*math.sin(a)),mt,rot=(0,a,0),bev=0)
-HANG=('guitar','pendant','hanging_plant','painting','photos','shelf','long_rug','poster','clock','mirror','wall_lamp','dartboard','curtain','bunting','star_lights','lantern','chime','round_rug','bear_rug')
+HANG=('guitar','pendant','hanging_plant','painting','photos','boy_drawing','boss_keys','shelf','long_rug','poster','clock','mirror','wall_lamp','dartboard','curtain','bunting','star_lights','lantern','chime','round_rug','bear_rug')
 def run(space):
     """把 inner_ 和 home_ 开头的都导出来，命令行里写了名字就只导那几个。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     every={k:v for k,v in space.items() if k.startswith(('inner_','home_','yard_','raid_','mount_')) and v.__module__==space['__name__']}
-    loose={'home_'+k for k in HANG}|{'inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft','yard_mill_blade','yard_saw_blade','yard_drill_bit','yard_haul_log','raid_machete','raid_crossbow','raid_hammer'}
+    loose={'home_'+k for k in HANG}|{'inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft','yard_mill_blade','yard_saw_blade','yard_drill_bit','yard_haul_log','yard_nest_heart','yard_crust_a','yard_crust_b','yard_crust_a_d','yard_crust_b_d','yard_kerchief','yard_kerchief_b','raid_machete','raid_crossbow','raid_hammer','raid_door','yard_rig_bit','yard_ore_bucket'}
     for n in sys.argv[2:] or every:
         random.seed(1); m=Room(n); every[n](m); m.export(OUT+n+'.glb',rays=32,dist=.45,ground=n not in loose,weigh=True)
 if __name__=='__main__': run(globals())
