@@ -301,6 +301,8 @@ func dash(way: Vector3, meters: float, seconds: float) -> void:
 	_dash_span = seconds
 	_dash_left = seconds
 	_swing_left = 0.0
+	# 冲的时候不转身，步子才对得上方向。
+	_facing_left = seconds
 
 
 func is_dashing() -> bool:
@@ -514,12 +516,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-## 急闪这一拍走多快：从平均的一倍半降到一半，加起来正好那么远。
+## 急闪这一拍走多快：从平均的两倍慢慢降到零，加起来正好那么远。脚步的动作照这条曲线配的，见 HeroSkills。
 func _rush(delta: float) -> Vector3:
 	var step := minf(delta, _dash_left)
 	var gone := 1.0 - (_dash_left - step * 0.5) / _dash_span
 	_dash_left -= delta
-	var move := _dash_way * _dash_reach / _dash_span * (1.5 - gone) * step
+	var move := _dash_way * _dash_reach / _dash_span * 2.0 * (1.0 - gone) * step
 	if crowd.is_valid():
 		move = crowd.call(position, move)
 	if _is_edge(move):

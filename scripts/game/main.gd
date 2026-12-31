@@ -2,6 +2,8 @@ class_name Main
 extends Node3D
 ## 游戏入口：把 GameFlow 和 GameState 的变化翻译成画面切换，把按钮翻译成操作。
 
+## 升级时那句话最多写几样。
+const _NEWS := 6
 const _FADE_SECONDS := 0.35
 ## 昏倒耽误几个小时。
 const _FAINT_HOURS := 2.0
@@ -980,12 +982,13 @@ func _announce_hero() -> void:
 	if _hero_level > 0 and level > _hero_level:
 		var names: Array[String] = []
 		for step in range(_hero_level + 1, level + 1):
+			names.append_array(Skills.learns(step))
 			for id in Gear.learns(step):
 				names.append(Gear.name_of(id))
-			names.append_array(Skills.learns(step))
 		Sounds.play("win", -8.0)
 		hud.show_alert("人物 %d 级" % level)
-		hud.show_toast("学会了：%s" % "、".join(names))
+		# 一下子升好几级时只写前几样，不然一行写不下。
+		hud.show_toast("学会了：%s%s" % ["、".join(names.slice(0, _NEWS)), "等 %d 样" % names.size() if names.size() > _NEWS else ""])
 	_hero_level = level
 
 

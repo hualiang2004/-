@@ -49,18 +49,23 @@ func use(id: String) -> bool:
 	match id:
 		"dash":
 			way = player.heading()
-			var wading := player.wade < 1.0
+			var reach: float = info["wade"] if player.wade < 1.0 else info["reach"]
 			_main.battle.break_swing(info["move"])
-			player.dash(way, info["wade"] if wading else info["reach"], info["move"])
-			_show(_main.effects, "skid", [player.position, way])
-			Sounds.play("swing", -6.0, 0.2)
+			player.dash(way, reach, info["move"])
+			if player.wade < 1.0:
+				Sounds.play("splash", -6.0, 0.1)
+			else:
+				_main.effects.skid(player.position, way * reach)
+			Sounds.play("dash", -6.0, 0.1)
 		"stomp":
 			_main.battle.break_swing(info["act"])
 			player.stand_still(info["at"])
+		"brace":
+			Sounds.play("brace", -4.0, 0.05)
 	if id != "dash":
 		_doing = id
 		_wait = info["at"]
-	_show(player.model, "cast", [id, way])
+	player.model.cast(id, way)
 	return true
 
 
@@ -81,7 +86,8 @@ func tick(delta: float) -> void:
 				state.skills.brace(state)
 				_main.effects.number(_main.player.position + Vector3.UP * 2.0, "感染 +%d" % int(Skills.ALL["brace"]["infection"]), Shapes.GOOD_GLOW)
 	_main.player.pace = state.skills.pace()
-	_show(_main.player.model, "rage", [clampf(state.skills.bracing, 0.0, 1.0)])
+	# 最后一秒绿光慢慢暗下去。
+	_main.player.model.rage(clampf(state.skills.bracing, 0.0, 1.0))
 
 
 ## 倒下了：做到一半的不算，硬撑也散掉。
@@ -98,14 +104,5 @@ func _land_stomp() -> void:
 	var at := _main.player.position
 	_main.battle.stomp(at)
 	_main.player.shake(0.5)
-	Sounds.play("clank", -2.0, 0.1)
-	if not _show(_main.effects, "shock", [at, Skills.ALL["stomp"]["reach"]]):
-		_main.effects.ring(at, Skills.ALL["stomp"]["reach"], Shapes.WARM_GLOW)
-
-
-## 动作和尘土由美术那边做，还没合进来以前先空着。
-func _show(who: Object, what: String, with: Array) -> bool:
-	if not who.has_method(what):
-		return false
-	who.callv(what, with)
-	return true
+	Sounds.play("stomp", -2.0, 0.1)
+	_main.effects.shock(at, Skills.ALL["stomp"]["reach"])
