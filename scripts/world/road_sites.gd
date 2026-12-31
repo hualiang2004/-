@@ -7,7 +7,7 @@ extends Staging
 ## 马路中线上的 x、z，空地在路的哪一边（单位向量 x、z），尸群从哪儿过马路（中线上的 x、z，没有就不放尸群）。
 const ALL: Array[Array] = [
 	[Vector2(0, -666), Vector2(1, 0), Vector2(0, -666)],
-	[Vector2(40, -600), Vector2(0, 1), Vector2(32, -600)],
+	[Vector2(0, -576), Vector2(-1, 0), Vector2(0, -576)],
 	[Vector2(0, -484), Vector2(-1, 0), Vector2(0, -484)],
 	[Vector2(360, -568), Vector2(1, 0), Vector2(360, -564)],
 	[Vector2(720, -402), Vector2(1, 0), Vector2(720, -410)],
@@ -17,7 +17,7 @@ const ALL: Array[Array] = [
 	[Vector2(632, -150), Vector2(0, -1), Vector2(632, -150)],
 	[Vector2(600, -118), Vector2(1, 0), Vector2(600, -98)],
 	[Vector2(-208, 150), Vector2(0, -1), Vector2(-196, 150)],
-	[Vector2(120, 190), Vector2(-1, 0), Vector2(120, 194)],
+	[Vector2(-96, 150), Vector2(0, 1), Vector2(-96, 150)],
 	[Vector2(360, 234), Vector2(-1, 0), Vector2(360, 190)],
 	[Vector2(600, 234), Vector2(1, 0), Vector2(600, 182)],
 	[Vector2(152, 300), Vector2(0, -1), Vector2.INF],
