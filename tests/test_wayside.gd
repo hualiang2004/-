@@ -305,7 +305,7 @@ func _save_them(_round: int) -> String:
 
 
 func _hide(round: int) -> String:
-	var spots: Array[int] = [3, 5, 8, 10, 0, 14, 13, 1]
+	var spots: Array[int] = [3, 4, 6, 8, 0, 12, 11, 1]
 	await _event("herd", spots[round % spots.size()], 135.0, 16.8)
 	var state := main.state
 	var from: Vector3 = RoadSites.crossing(state.roadside.site)

@@ -10,8 +10,6 @@ const ALL: Array[Array] = [
 	[Vector2(40, -600), Vector2(0, 1), Vector2(32, -600)],
 	[Vector2(0, -484), Vector2(-1, 0), Vector2(0, -484)],
 	[Vector2(360, -568), Vector2(1, 0), Vector2(360, -564)],
-	[Vector2(88, -450), Vector2(0, 1), Vector2(36, -450)],
-	[Vector2(168, -450), Vector2(0, 1), Vector2(192, -450)],
 	[Vector2(720, -402), Vector2(1, 0), Vector2(720, -410)],
 	[Vector2(720, -196), Vector2(1, 0), Vector2(720, -192)],
 	[Vector2(448, -150), Vector2(0, 1), Vector2(448, -150)],

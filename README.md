@@ -93,7 +93,7 @@
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星，炮台哑火时冒烟垂头 |
 | `scripts/core/jobs.gd`、`scripts/game/errands.gd`、`scripts/game/posse.gd`、`scripts/world/job_sites.gd` | 据点派的活：规则和数值；场上怎么演；路障和来抢的人；场地 |
-| `scripts/core/roadside.gd`、`scripts/game/wayside.gd`、`scripts/world/road_sites.gd` | 路上的突发事件：什么时候来、箱子和谢礼；场上怎么演；能放的 20 段路 |
+| `scripts/core/roadside.gd`、`scripts/game/wayside.gd`、`scripts/world/road_sites.gd` | 路上的突发事件：什么时候来、箱子和谢礼；场上怎么演；能放的 18 段路 |
 | `scripts/core/raiders.gd`、`scripts/game/raider.gd`、`scripts/game/stronghold.gd` | 掠夺者的数值和过路费；一个人怎么打；整座营地怎么配合 |
 | `scripts/game/caster.gd` | 技能什么时候能放、按时辰出力，动作和尘土从这里交给美术 |
 | `scripts/game/mire_mother.gd`、`mire_sac.gd`、`mire_root.gd` | 菌母怎么出招、菌囊、地下钻出来的菌须，数值在 `Bosses.SIDE` |
