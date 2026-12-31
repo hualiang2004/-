@@ -6,9 +6,10 @@ const ARMS: Dictionary[String, Dictionary] = {
 	"raid_machete": {"swings": ["slash", "chop"]},
 	"raid_crossbow": {"swings": ["shoot"], "grip": Vector3(0, 0.0, 0.26), "stance": "ready", "muzzle": 0.55},
 	"raid_hammer": {"swings": ["chop", "reap"], "grip": Vector3(0, 0, -0.22), "stance": "breathe"},
+	"raid_door": {"swings": ["shove"]},
 }
 ## 站在主角旁边该有多大，生成的人把模型的 scale 设成这个。头目比主角高出一大截。
-const SIZES: Dictionary[String, float] = {"raider_blade": 1.12, "raider_bow": 1.10, "raider_boss": 1.36}
+const SIZES: Dictionary[String, float] = {"raider_blade": 1.12, "raider_bow": 1.10, "raider_boss": 1.36, "raider_shield": 1.14, "raider_miner": 1.38}
 const POSES: Array[ActorModel.Pose] = [
 	ActorModel.Pose.STOP, ActorModel.Pose.BLOCK, ActorModel.Pose.COVER, ActorModel.Pose.WHISTLE, ActorModel.Pose.SURRENDER, ActorModel.Pose.FLEE,
 ]
@@ -103,6 +104,10 @@ static func drop(actor: ActorModel) -> void:
 		thing.reparent(actor)
 		var side := Vector3(0.42, 0.05, -0.30)
 		var flat := Basis(Vector3.UP, 0.7) * Basis(Vector3.BACK, PI * 0.5)
+		if actor._shield != null:
+			# 车门往前拍在地上，正面朝天。
+			side = Vector3(0.12, 0.12, -0.85)
+			flat = Basis(Vector3.UP, 0.25) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, PI)
 		var fall := actor.create_tween().set_parallel()
 		fall.tween_property(thing, "position:x", side.x, 0.55)
 		fall.tween_property(thing, "position:z", side.z, 0.55)

@@ -30,6 +30,7 @@ func run() -> void:
 	_test_trophies()
 	_test_raiders()
 	_test_job_signs()
+	_test_mine_raiders()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -668,7 +669,7 @@ func _test_undead() -> void:
 
 ## 掠夺者一出来手里就有家伙，投降时掉在地上，手里空了。
 func _test_raiders() -> void:
-	for look: String in ["raider_blade", "raider_bow", "raider_boss"]:
+	for look: String in ["raider_blade", "raider_bow", "raider_boss", "raider_shield"]:
 		var model := ActorModel.new(look)
 		tree.root.add_child(model)
 		_check(model._armed and model.hand.get_child_count() == 1, "%s 手里没有家伙" % look)
@@ -746,6 +747,42 @@ func _test_cabin() -> void:
 		elif not PartModels.bounds(id).grow(0.08).encloses(Sculpts.mesh("home_" + id).get_aabb()):
 			wrong.append("%s %s %s" % [id, PartModels.bounds(id), Sculpts.mesh("home_" + id).get_aabb()])
 	_check(wrong.is_empty(), "细家具和原来占的地方一样大：%s" % [wrong])
+
+
+## 盾牌手的门平时挡在身前，打歪了甩到一边再端回来；推撞时往前冲。矿上的头目不拿家伙，拳头砸得到地。
+func _test_mine_raiders() -> void:
+	var one := ActorModel.new("raider_shield")
+	tree.root.add_child(one)
+	var play := func(frames: int) -> void:
+		for i in frames:
+			one._skip = 0
+			one.animate(1.0 / 60.0, 0.0)
+	play.call(60)
+	var door := one.hand.position
+	_check(one.shield_open() == 0.0 and door.z < -0.4 and absf(door.x) < 0.12 and one.hand.basis.z.z > 0.95, "车门正挡在身前：%s" % door)
+	var farthest := 0.0
+	one.swing(1.1)
+	for i in 66:
+		play.call(1)
+		farthest = minf(farthest, one.hand.position.z)
+	_check(farthest < door.z - 0.2, "推撞时门往前冲 %.2f 米" % (door.z - farthest))
+	one.stagger_shield(2.0)
+	play.call(40)
+	_check(one.shield_open() > 0.95 and absf(one.hand.basis.z.z) < 0.5, "门被打歪，前面露空")
+	play.call(90)
+	_check(one.shield_open() == 0.0 and one.hand.position.distance_to(door) < 0.1, "两秒后门端回来")
+	one.free()
+	var boss := ActorModel.new("raider_miner")
+	tree.root.add_child(boss)
+	_check(not boss._armed and boss.shield_open() == 1.0, "矿上的头目空着手")
+	boss.swing(1.3, "pound")
+	var lowest := 9.0
+	for i in 78:
+		boss._skip = 0
+		boss.animate(1.0 / 60.0, 0.0)
+		lowest = minf(lowest, boss._skeleton.get_bone_global_pose(ActorModel._HAND[1]).origin.y)
+	_check(lowest < 0.45, "石头拳头砸到离地 %.2f 米" % lowest)
+	boss.free()
 
 
 ## 据点有活派时的样子：门口的灯亮，住户朝车招手。

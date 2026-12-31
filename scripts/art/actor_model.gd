@@ -24,6 +24,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"raider_blade": {"models": ["raider_blade"], "whole": true, "arms": "raid_machete", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"raider_bow": {"models": ["raider_bow"], "whole": true, "arms": "raid_crossbow", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0, "skills": {"reload": "reload"}},
 	"raider_boss": {"models": ["raider_boss"], "whole": true, "arms": "raid_hammer", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_shield": {"models": ["raider_shield"], "whole": true, "arms": "raid_door", "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"raider_miner": {"models": ["raider_miner"], "whole": true, "claws": ["pound", "backhand"], "skills": {"pound": "pound", "backhand": "backhand"}, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"zombie_hero": {"models": ["zombie_hero"], "whole": true, "undead": true, "walk": ["z_walk", "z_sprint"], "shift": Vector2(1.4, 3.0), "claws": ["z_swipe", "z_swipe_m"], "grasp": 0.25, "reach": Vector2(0.30, 0.10)},
 	"walker": {"models": ["walker", "walker_b"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["z_grab", "z_swipe", "z_swipe_m"], "tilt": 0.10, "reach": Vector2(0.12, 0.34)},
 	"worker": {"models": ["worker"], "whole": true, "undead": true, "walk": ["z_walk", "z_chase"], "claws": ["chop", "z_grab"], "tilt": -0.24, "grasp": 0.55, "reach": Vector2(1.60, 0.10)},
@@ -44,9 +46,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "raider_shield", "raider_miner", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero", "mire_mother"]
 const _DEFAULT := {
@@ -194,6 +196,8 @@ var _kicked := true
 var _boss: BossActs
 ## 主角的技能，变成丧尸时不用。
 var _skills: HeroSkills
+## 盾牌手顶着的门，别人是空的。
+var _shield: ShieldActs
 ## 急停的动作演到第几秒，负数是没在急停。
 var _halting := -1.0
 var _halt_weight := 0.0
@@ -434,11 +438,26 @@ func take_arms() -> void:
 	_tool = RaiderActs.ARMS[_look["arms"]]
 	_swings = _tool["swings"]
 	_armed = true
+	_shield = ShieldActs.new() if _look["arms"] == ShieldActs.DOOR else null
+
+
+## 盾牌手的门被打歪，前面露空这么多秒。
+func stagger_shield(seconds: float) -> void:
+	if _shield != null:
+		_shield.stagger(seconds)
+		_swing_left = 0.0
+		_skip = 0
+
+
+## 门歪开几成：0 正面挡死，1 全露着。没有盾的人一直是 1。
+func shield_open() -> float:
+	return _shield.open if _shield != null else 1.0
 
 
 ## 手里的家伙掉在地上，投降时先调它再换成 Pose.SURRENDER。
 func drop_arms() -> void:
 	RaiderActs.drop(self)
+	_shield = null
 	_tool = {}
 	_swings = _look["claws"]
 	_armed = false
@@ -562,6 +581,8 @@ func animate(delta: float, speed: float) -> void:
 	_raise(delta)
 	if pose == Pose.COVER:
 		RaiderActs.lean_out(self)
+	if _shield != null:
+		_shield.guard(self, delta)
 	_strike(delta)
 	if _tool.has("muzzle"):
 		RaiderActs.lower_arms(self)
@@ -1062,6 +1083,9 @@ func _place_hand() -> void:
 	var grip := _grip()
 	var turn := grip.basis
 	hand.position = grip.origin
+	if _shield != null:
+		_shield.carry(self)
+		return
 	if (pose == Pose.AIM or pose == Pose.COVER) and (_swing_left <= 0.0 or _swing["name"] == "h_shoot"):
 		# 不管胳膊怎么弯，枪口都朝正前方。
 		turn = turn.slerp(Basis(Vector3.UP, PI), smoothstep(0.0, 1.0, _raised))
