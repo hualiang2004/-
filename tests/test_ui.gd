@@ -23,6 +23,7 @@ func run() -> void:
 	await _test_build()
 	await _test_event()
 	await _test_inventory()
+	await _test_skills()
 	await _test_key_layout()
 	_test_letters()
 	demo.free()
@@ -339,6 +340,50 @@ func _test_rows(bar: Hotbar) -> void:
 	bar.show_row(0)
 
 
+## 技能键：学会一个出现一个，冷却时写着还剩几秒，默认位置谁也不压谁。
+func _test_skills() -> void:
+	ui.event_popup.close()
+	mock.run("explore")
+	var hud := ui.explore
+	var dash := UiSkill.make("dash", "急闪")
+	var stomp := UiSkill.make("stomp", "震开")
+	var brace := UiSkill.make("brace", "硬撑")
+	var shown := func() -> Array: return ["dash", "stomp", "brace"].filter(func(id: String) -> bool: return hud.skill_button(id).is_visible_in_tree())
+	_check(shown.call() == [], "一个都没学会，什么都不多")
+	hud.set_skills([dash])
+	_check(shown.call() == ["dash"], "学会急闪只出现急闪")
+	hud.set_skills([dash, stomp, brace])
+	hud.set_extra([UiAction.make("drive", "开车")])
+	await _frames()
+	_check(shown.call() == ["dash", "stomp", "brace"], "三个都学会")
+	var groups := hud._key_groups()
+	for i in groups.size():
+		for other in groups.slice(i + 1):
+			_check(not groups[i].presses(other, hud.size), "默认位置“%s”不压“%s”" % [groups[i].title, other.title])
+	var pressed: Array = []
+	hud.skill_pressed.connect(func(id: String) -> void: pressed.append(id))
+	stomp.left = 30.2
+	stomp.wait = 40.0
+	brace.running = 8.0
+	brace.seconds = 8.0
+	brace.left = 300.0
+	brace.wait = 300.0
+	hud.set_skills([dash, stomp, brace])
+	_check(hud.skill_button("dash")._count == "" and hud.skill_button("stomp")._count == "31" and is_equal_approx(hud.skill_button("stomp")._ratio, 0.245), "冷却写着还剩几秒，圈转到相应的地方")
+	_check(hud.skill_button("brace")._count == "8" and hud.skill_button("brace")._ratio == 1.0, "生效时先数生效的那几秒")
+	brace.running = 0.0
+	brace.left = 292.0
+	hud.set_skills([dash, stomp, brace])
+	_check(hud.skill_button("brace")._count == "4:52", "过后接着数冷却，长的写成几分几秒")
+	for id: String in ["dash", "stomp", "brace"]:
+		await _tap(hud.skill_button(id).get_global_rect().get_center())
+	_check(pressed == ["dash", "stomp", "brace"], "没好的也按得下去，由外面说为什么：%s" % [pressed])
+	hud.set_skills([])
+	hud.set_extra([])
+	await _frames()
+	_check(shown.call() == [], "站到炮台后面全收起来")
+
+
 ## 挪过、放大过的键：不出屏幕，换一台宽窄不同的手机还在手边，没动过的和场景里一样。
 func _test_key_layout() -> void:
 	var layout := TouchLayout.new()
@@ -364,7 +409,7 @@ func _test_key_layout() -> void:
 	_check(ui.build.get_node("%Confirm").get_global_rect().is_equal_approx(attack), "摆东西的“放下”跟着攻击键走")
 	# 往四个角外面拖，都停在屏幕里，也不挡上边。
 	for corner: Vector2 in [Vector2(-900, -900), Vector2(9000, -900), Vector2(-900, 9000), Vector2(9000, 9000)]:
-		for id: String in ["attack", "jump", "bar", "interact", "extra"]:
+		for id: String in ["attack", "jump", "bar", "interact", "extra", "dash", "stomp", "brace"]:
 			layout.move(id, corner, area)
 			layout.set_size(id, TouchLayout.LARGEST)
 		await _frames(1)
@@ -405,6 +450,31 @@ func _test_saved_keys() -> void:
 	Comfort.load_dict({})
 
 
+## 真的游戏里：升到了等级键才出来，按下去开始转圈，变成丧尸全收起来。
+func _try_skills(game: RefCounted) -> void:
+	var hud: Hud = game.main.hud
+	var state: GameState = game.main.state
+	_check(["dash", "stomp", "brace"].all(func(id: String) -> bool: return not hud.button("skill:" + id).is_visible_in_tree()), "刚开局没有技能键")
+	state.extra_xp = Hero.LEVELS[Skills.ALL["stomp"]["level"] - 1]
+	await _frames()
+	_check(hud.button("skill:dash").is_visible_in_tree() and hud.button("skill:stomp").is_visible_in_tree() and not hud.button("skill:brace").is_visible_in_tree(), "8 级有两个键")
+	await game._tap(hud.button("skill:stomp"))
+	await _frames()
+	_check(state.skills.left("stomp") > 0.0 and hud.button("skill:stomp")._count != "" and hud.button("skill:dash")._count == "", "按一下震开就放出来，键上开始数冷却")
+	_check(range(1, Hero.LEVELS.size() + 1).all(func(level: int) -> bool: return "、".join(Skills.learns(level) + Array(Gear.learns(level).map(Gear.name_of), TYPE_STRING, "", null)).length() <= 18), "装备页那行“几级学会”一行写得下")
+	await game._seconds(1.5)
+	await game._tap(hud.button("skill:dash"))
+	await _frames()
+	_check(state.skills.left("dash") > 0.0 and hud.button("skill:dash")._count == str(int(Skills.ALL["dash"]["wait"])), "急闪也按得出来：%s" % hud.button("skill:dash")._count)
+	state.is_zombie = true
+	await _frames()
+	_check(not hud.button("skill:dash").is_visible_in_tree(), "变成丧尸就没有技能键")
+	state.is_zombie = false
+	state.skills.rest()
+	state.extra_xp = 0
+	await game._seconds(1.0)
+
+
 ## 在真的游戏里走一遍：标题页进去调，背包页也能进去，调完马上生效，重开还在。
 func _test_key_page() -> void:
 	var game: RefCounted = load("res://tests/game_test.gd").new()
@@ -433,6 +503,7 @@ func _test_key_page() -> void:
 	await game._tap(hud.dialog_button(0))
 	await game._seconds(0.5)
 	_check(hud.button("attack").get_global_rect().is_equal_approx(wanted), "游戏里的攻击键就在调好的地方：%s，要 %s" % [hud.button("attack").get_global_rect(), wanted])
+	await _try_skills(game)
 	# 游戏里从背包进去，在空白处划动能试视角。
 	await game._menu("bag")
 	await game._tap(hud.bag_panel.keys_button())

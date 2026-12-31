@@ -7,10 +7,12 @@ attack.svg  battle-axe
 bag.svg  backpack
 boss.svg  daemon-skull
 box.svg  cardboard-box
+brace.svg  muscle-up
 build.svg  spanner
 camp.svg  camping-tent
 car.svg  caravan
 craft.svg  anvil
+dash.svg  sprint
 decorate.svg  sofa
 drive.svg  steering-wheel
 exit.svg  exit-door
@@ -33,6 +35,7 @@ map.svg  treasure-map
 medkit.svg  first-aid-kit
 part.svg  auto-repair
 perk.svg  bleeding-heart
+stomp.svg  boot-stomp
 swap.svg  cycle
 vest.svg  leather-vest
 weapon.svg  crossed-swords

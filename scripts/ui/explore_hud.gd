@@ -13,10 +13,14 @@ signal swap_pressed
 ## 点了底部第几格。
 signal slot_pressed(index: int)
 signal jump_pressed
+## 点了哪个技能。还没好也会发，由外面说为什么不能用。
+signal skill_pressed(id: String)
 
 @onready var stick: StickArea = %Stick
 ## 屏幕底部中间那排快捷格。
 @onready var bar: Hotbar = %Bar
+## 围在攻击键左上方的三个技能键，学会一个才出现一个。
+@onready var _skills: Dictionary[String, SkillKey] = {"dash": %Dash, "stomp": %Stomp, "brace": %Brace}
 
 
 func _ready() -> void:
@@ -27,6 +31,8 @@ func _ready() -> void:
 	%Swap.pressed.connect(swap_pressed.emit)
 	%Jump.pressed.connect(jump_pressed.emit)
 	bar.slot_pressed.connect(slot_pressed.emit)
+	for id in _skills:
+		_skills[id].pressed.connect(skill_pressed.emit.bind(id))
 	%Light.pressed.connect(func() -> void:
 		set_flashlight(not %Light.active)
 		flashlight_toggled.emit(%Light.active))
@@ -72,10 +78,20 @@ func set_extra(actions: Array[UiAction]) -> void:
 	set_actions(%Extra, actions, Vector2(120, 120), 22, 54, TouchButton.Shape.ROUND)
 
 
+## 学会了的技能，没在里面的键就不出现。空的是全收起来，例如站在炮台后面。
+func set_skills(list: Array[UiSkill]) -> void:
+	for id in _skills:
+		var at := list.find_custom(func(skill: UiSkill) -> bool: return skill.id == id)
+		_skills[id].visible = at >= 0
+		if at >= 0:
+			_skills[id].show_skill(list[at])
+
+
 ## 拾取键按左上角算位置，字长了往右边长。
 func _key_groups() -> Array[KeyGroup]:
 	return [KeyGroup.make("bar", "快捷栏", [bar], Vector2(0.5, 1.0)), KeyGroup.make("interact", "拾取", [$Prompt], Vector2.ZERO),
-		KeyGroup.make("attack", "攻击", [%Attack]), KeyGroup.make("jump", "跳", [%Jump, %Swap]), KeyGroup.make("extra", "开车", [%Extra], Vector2.ONE)]
+		KeyGroup.make("attack", "攻击", [%Attack]), KeyGroup.make("jump", "跳", [%Jump, %Swap]), KeyGroup.make("extra", "开车", [%Extra], Vector2.ONE),
+		KeyGroup.make("dash", "急闪", [%Dash]), KeyGroup.make("stomp", "震开", [%Stomp]), KeyGroup.make("brace", "硬撑", [%Brace])]
 
 
 func attack_button() -> TouchButton:
@@ -92,6 +108,11 @@ func swap_button() -> TouchButton:
 
 func jump_button() -> TouchButton:
 	return %Jump
+
+
+## 没有这个技能返回 null。
+func skill_button(id: String) -> SkillKey:
+	return _skills.get(id)
 
 
 func light_button() -> TouchButton:

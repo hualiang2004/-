@@ -57,6 +57,8 @@ const _SAVING_RANGE := 7.0
 ## 夜里隔几秒多冒出一只游荡的，头一夜最多多出几只、以后最多几只。
 const _TRICKLE_SECONDS := 6.0
 ## 地上的酸水和火隔几秒烫一下。
+## 上下差这么多就不在一层上，急闪撞不着，震开也够不到。
+const _LEVEL := 1.5
 const _POOL_TICK := 0.5
 const _TRICKLE_LIMIT := Vector2i(5, 12)
 ## 爆炸和酸液伤到车有多重。
@@ -113,6 +115,8 @@ var _spawn_left := 0.0
 var _trickle_left := 0.0
 var _random := RandomNumberGenerator.new()
 var _attack_left := 0.0
+## 第几下，急闪和震开会把正在挥的那一下作废。
+var _swing := 0
 var _ammo_debt := 0.0
 ## 这一下是玩家亲手打的，不是炮台和队友。
 var _mine := false
@@ -495,8 +499,42 @@ func player_attack() -> bool:
 	if target != null:
 		player.face(target.position)
 	# 等手挥下来再算打中。
-	get_tree().create_timer(_attack_left * HIT_AT, false).timeout.connect(_land_swing)
+	get_tree().create_timer(_attack_left * HIT_AT, false).timeout.connect(_land_swing.bind(_swing))
 	return true
+
+
+## 正在挥的那一下不算了，seconds 秒里也不能再出手。
+func break_swing(seconds: float) -> void:
+	_swing += 1
+	_attack_left = seconds
+
+
+## 人冲到丧尸跟前就停住，擦着边的滑过去。move 是想走的这一步，返回真正能走的。
+func slide_past(from: Vector3, move: Vector3) -> Vector3:
+	for foe in foes:
+		var way := (foe.position - from) * Vector3(1, 0, 1)
+		if not foe.alive or absf(foe.position.y - from.y) > _LEVEL or way.length() < 0.01:
+			continue
+		var into := move.dot(way.normalized())
+		if into > 0.0 and way.length() - foe.radius - 0.3 < into:
+			move -= way.normalized() * into
+	return move
+
+
+## 跺一脚：身边的小丧尸退开、晕一会儿，大块头只停一下，首领没反应。声音会把远一点的引来。
+func stomp(at: Vector3) -> void:
+	var info := Skills.ALL["stomp"]
+	noise(at, info["noise"])
+	for foe in foes:
+		var way := (foe.position - at) * Vector3(1, 0, 1)
+		if not foe.alive or foe is Boss or foe is MireSac or foe.kind in Skills.STEADY or absf(foe.position.y - at.y) > _LEVEL:
+			continue
+		if way.length() - foe.radius > info["reach"] or not can_see(at + Vector3.UP * 1.1, foe.chest()):
+			continue
+		if foe.kind in Skills.HEAVY:
+			foe.daze(info["heavy"])
+		else:
+			foe.throw_back(way if way.length() > 0.01 else player.facing(), info["push"], info["daze"])
 
 
 ## 枪能不能打到东西，用来决定准星和提示。
@@ -727,8 +765,8 @@ func _explode(at: Vector3, amount: float, hurts_us: bool) -> void:
 		camp.splash(at, Foes.BURST_REACH, amount * 2.0)
 
 
-func _land_swing() -> void:
-	if state == null or not player.is_outside() or player.is_high():
+func _land_swing(swing := _swing) -> void:
+	if swing != _swing or state == null or not player.is_outside() or player.is_high():
 		return
 	var weapon := state.weapon()
 	var amount := state.melee_damage()

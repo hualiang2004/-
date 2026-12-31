@@ -190,6 +190,8 @@ var _sway: BodySway
 var _kicked := true
 ## 首领才有的招式，别人是空的。
 var _boss: BossActs
+## 主角的技能，变成丧尸时不用。
+var _skills: HeroSkills
 ## 急停的动作演到第几秒，负数是没在急停。
 var _halting := -1.0
 var _halt_weight := 0.0
@@ -252,6 +254,11 @@ func set_look(look: String) -> void:
 	_dress()
 	if _look["arms"] != "":
 		take_arms()
+	if title == "hero" and _skills == null:
+		_skills = HeroSkills.new()
+	elif title != "hero" and _skills != null:
+		rage(0.0)
+		_skills.stop()
 	if title == "hero" and _sway == null:
 		_sway = BodySway.new(_skeleton)
 	elif _sway != null:
@@ -270,6 +277,9 @@ static func _paint(title: String) -> ShaderMaterial:
 	if not _paints.has(title):
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scripts/shaders/hero.gdshader") if title in _SOFT else preload("res://scripts/shaders/person.gdshader")
+		if title == "hero":
+			paint.shader = preload("res://scripts/shaders/hero_rage.gdshader")
+			paint.set_shader_parameter("veins", preload("res://assets/people/hero_veins.png"))
 		paint.set_shader_parameter("look", load("res://assets/people/%s.png" % title))
 		_paints[title] = paint
 		_light(title)
@@ -438,6 +448,30 @@ func stand(on_ground: bool) -> void:
 		_sway.grounded = on_ground
 
 
+## 主角放技能，title 是 dash、stomp、brace，时间见 HeroSkills。way 是世界里往哪冲，只有 dash 用；人朝哪边不会变。正在挥的那一下会断掉。
+func cast(title: String, way := Vector3.ZERO) -> void:
+	if _skills == null or _look["models"][0] != "hero":
+		return
+	_skills.start(self, title, way)
+	_swing_left = 0.0
+	_skip = 0
+
+
+## 硬撑时眼睛和血管亮多少，0 到 1，每帧给也行。
+func rage(amount: float) -> void:
+	if _skills != null:
+		_skills.rage(self, _paint("hero"), amount)
+
+
+## 按动作本来的快慢放一个动作，上半身和腿各占几成。
+func play_split(title: String, time: float, weight: float, legs: float) -> void:
+	_play(title, time, legs, _HIPS, _SPINE)
+	_play(title, time, weight, _SPINE, _LEG[0])
+	_play(title, time, legs, _LEG[0], _ARM[1])
+	_play(title, time, weight, _ARM[1], _LEG[1])
+	_play(title, time, legs, _LEG[1], _BONES)
+
+
 ## 首领出招。摆满 windup 秒的那一刻正好打中，之后自己收招；空字符串是马上收。别的角色调用没有效果，下面三个也一样。
 func act(title: String, windup := 1.0) -> void:
 	if _boss != null:
@@ -505,8 +539,11 @@ func animate(delta: float, speed: float) -> void:
 	var lively: bool = _sway != null and _look["models"][0] == "hero" and is_inside_tree() and is_visible_in_tree() and not pose in [Pose.SIT, Pose.LIE] and not pose in _CHORES
 	if lively:
 		_sway.watch(self, delta)
+		if _skills.is_dashing():
+			_sway.hush()
 	elif _sway != null:
 		_sway.rest()
+		_skills.stop()
 	_walk(delta)
 	if pose != _posed:
 		# 换架势也要有个过程。
@@ -528,6 +565,9 @@ func animate(delta: float, speed: float) -> void:
 		RaiderActs.lower_arms(self)
 	if _boss != null:
 		_boss.play(self, delta)
+	if lively:
+		_skills.pant(_turns, _clock)
+		_skills.play(self, delta, smoothstep(0.3, 1.4, _speed))
 	_react(delta)
 	if lively:
 		_hips = _sway.bend(self, _turns, _hips, _busy(), delta)

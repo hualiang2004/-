@@ -22,6 +22,7 @@ func run() -> void:
 	await tree.process_frame
 	_test_tools()
 	_test_sway()
+	_test_skills()
 	await _test_ragdoll()
 	await _test_hunched_fall()
 	_test_undead()
@@ -476,6 +477,96 @@ func _test_bosses() -> void:
 	plain.stun(1.0)
 	plain.hurt(2)
 	plain.free()
+
+
+## 主角三个技能：急闪刹住的那只脚踩死不滑，震开在说好的那一刻踩到地，硬撑时走路的腿不停；脚不进地，没有一帧跳过去。
+func _test_skills() -> void:
+	var step := 1.0 / 60.0
+	var problems: Array[String] = []
+	for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3(1, 0, -1).normalized()]:
+		var hero := _skilled()
+		hero.cast("dash", way)
+		var lead := "foot_R" if way.x > 0.5 or way.z > 0.5 else "foot_L"
+		var planted := Vector3.INF
+		var slid := 0.0
+		for i in 40:
+			var t := (i + 1) * step
+			hero.position = way * 3.6 * (1.0 - pow(1.0 - minf(t / HeroSkills.DASH_SECONDS, 1.0), 2.0))
+			_skill_frame(hero, step, 9.0 if t < HeroSkills.DASH_SECONDS else 0.0, "急闪", problems)
+			var at := hero.position + _joint(hero, lead)
+			if t > 0.31 and t < 0.42:
+				if planted == Vector3.INF:
+					planted = at
+				slid = maxf(slid, Vector2(at.x - planted.x, at.z - planted.z).length())
+		# 斜着冲是两套步子混出来的，松一点。
+		if slid > (0.10 if absf(way.x) < 0.1 or absf(way.z) < 0.1 else 0.25):
+			problems.append("往 %s 急闪时刹住的脚滑了 %.2f 米" % [way, slid])
+		hero.free()
+	var stomper := _skilled()
+	var rest := _joint(stomper, "foot_R").y
+	stomper.cast("stomp")
+	var high := 0.0
+	var landed := 9.0
+	for i in 50:
+		_skill_frame(stomper, step, 0.0, "震开", problems)
+		var y := _joint(stomper, "foot_R").y - rest
+		high = maxf(high, y)
+		if high > 0.25 and y < 0.04 and landed > 1.0:
+			landed = (i + 1) * step
+	if high < 0.30 or absf(landed - float(HeroSkills.MOVES["stomp"]["land"])) > 0.035:
+		problems.append("震开抬脚 %.2f 米，第 %.2f 秒落地" % [high, landed])
+	stomper.free()
+	var walker := _skilled()
+	for i in 40:
+		walker.animate(step, 4.5)
+	walker.cast("brace")
+	walker.rage(1.0)
+	var strides := Vector2(INF, -INF)
+	for i in 50:
+		_skill_frame(walker, step, 4.5, "", problems)
+		var z := _joint(walker, "foot_L").z
+		strides = Vector2(minf(strides.x, z), maxf(strides.y, z))
+	if strides.y - strides.x < 0.4:
+		problems.append("跑着硬撑时腿停了")
+	if walker._skills.raging() != 1.0:
+		problems.append("硬撑时没亮")
+	walker.set_look("zombie_hero")
+	walker.cast("stomp")
+	if walker._skills.is_playing() or walker._skills.raging() != 0.0:
+		problems.append("变成丧尸还在放技能")
+	walker.free()
+	_check(problems.is_empty(), "主角的三个技能：%s" % [problems])
+
+
+func _skilled() -> ActorModel:
+	var hero := ActorModel.new("hero")
+	tree.root.add_child(hero)
+	for i in 30:
+		hero.animate(1.0 / 60.0, 0.0)
+	return hero
+
+
+func _joint(hero: ActorModel, title: String) -> Vector3:
+	return hero._skeleton.get_bone_global_pose(hero._skeleton.find_bone(title)).origin
+
+
+## 走一帧，看脚有没有进地、骨头有没有一下子转过去。title 空着就只走不看。
+func _skill_frame(hero: ActorModel, step: float, speed: float, title: String, problems: Array[String]) -> void:
+	var bones := hero._skeleton
+	var before: Array[Quaternion] = []
+	for i in ActorModel._BONES:
+		before.append(bones.get_bone_pose_rotation(i))
+	hero.animate(step, speed)
+	if title == "" or problems.size() > 6:
+		return
+	for i in ActorModel._BONES:
+		var turned := rad_to_deg(before[i].angle_to(bones.get_bone_pose_rotation(i)))
+		if turned > 48.0:
+			problems.append("%s 时 %s 一帧转了 %d 度" % [title, bones.get_bone_name(i), turned])
+	for foot: String in ["foot_L", "foot_R"]:
+		if _joint(hero, foot).y < 0.02:
+			problems.append("%s 时 %s 踩进地里" % [title, foot])
+
 
 
 ## 菌母：泥堆一直不挪地方，菌须平时不扎进地里，横扫打中那一刻甩出去够得着五米，钻地时扎下去。

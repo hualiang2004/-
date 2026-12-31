@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/ui/compass.gd" id="compass"]
 [ext_resource type="Script" path="res://scripts/ui/crosshair.gd" id="crosshair"]
 [ext_resource type="Script" path="res://scripts/ui/touch_button.gd" id="touch_button"]
+[ext_resource type="Script" path="res://scripts/ui/skill_key.gd" id="skill_key"]
 
 [sub_resource type="StyleBoxEmpty" id="e"]
 
@@ -219,9 +220,69 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_right = -158.0
-offset_bottom = -288.0
+offset_right = -53.0
+offset_bottom = -416.0
 grow_horizontal = 0
 grow_vertical = 0
 alignment = 2
 theme_override_constants/separation = 12
+
+[node name="Dash" type="PanelContainer" parent="Keys"]
+unique_name_in_owner = true
+script = ExtResource("skill_key")
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -361.0
+offset_top = -267.0
+offset_right = -253.0
+offset_bottom = -159.0
+custom_minimum_size = Vector2(108, 108)
+shape = 1
+font_size = 22
+icon_size = 50
+visible = false
+
+[node name="Stomp" type="PanelContainer" parent="Keys"]
+unique_name_in_owner = true
+script = ExtResource("skill_key")
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -283.0
+offset_top = -355.0
+offset_right = -175.0
+offset_bottom = -247.0
+custom_minimum_size = Vector2(108, 108)
+shape = 1
+font_size = 22
+icon_size = 50
+visible = false
+
+[node name="Brace" type="PanelContainer" parent="Keys"]
+unique_name_in_owner = true
+script = ExtResource("skill_key")
+mouse_filter = 2
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -167.0
+offset_top = -379.0
+offset_right = -59.0
+offset_bottom = -271.0
+custom_minimum_size = Vector2(108, 108)
+shape = 1
+font_size = 22
+icon_size = 50
+visible = false
