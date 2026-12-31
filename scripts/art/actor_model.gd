@@ -203,8 +203,13 @@ var _boss: BossActs
 var _skills: HeroSkills
 ## 盾牌手顶着的门，别人是空的。
 var _shield: ShieldActs
+## 肩上扛着的尸体，没扛是空的。
+var _load: CorpseLoad
+## 甩手放下的动作还剩几秒。
+var _unload := 0.0
 ## 急停的动作演到第几秒，负数是没在急停。
 var _halting := -1.0
+var _falling: Tween
 var _halt_weight := 0.0
 ## 换动作的那一刻身体停在什么姿势，接下来从这个姿势慢慢过渡到新动作，不会一帧就跳过去。
 var _held: Array[Quaternion] = []
@@ -558,6 +563,128 @@ func _paint_boss(bright: float, wounds: float) -> void:
 	paint.set_shader_parameter("hurt", wounds)
 
 
+## 把一具尸体扛上肩，CorpseLoad.LIFT_SECONDS 秒扛稳。人要先走到旁边、朝着它。
+## body 是倒在地上的那个 ActorModel，扛着的时候位置由这里摆，别的地方别动它；手里的武器自己收起来。
+func take_up(body: ActorModel) -> void:
+	_load = CorpseLoad.new(body)
+	_hold_pose()
+
+
+func is_loaded() -> bool:
+	return _load != null
+
+
+## 立刻脱手，尸体顺着肩膀滑下来摔在脚边。返回放下的那具，它的节点就站在扛的人脚下。
+func put_down() -> ActorModel:
+	if _load == null:
+		return null
+	var body := _load.body if is_instance_valid(_load.body) else null
+	var tossed := _load.gone
+	_load = null
+	_hold_pose()
+	_unload = _clip("unload")["seconds"]
+	if body == null or tossed:
+		return null
+	# 落在右前方，不压着自己的脚。
+	body.collapse(global_basis.orthonormalized() * Vector3(1.1, -0.4, -0.5))
+	return body
+
+
+## 丢进榨油口，mouth 是口子正中的世界坐标。整个动作 CorpseLoad.TOSS_SECONDS 秒，完了 is_loaded() 变回 false，尸体藏起来，由外面收走。
+func toss_into(mouth: Vector3) -> void:
+	if _load != null and _load.stage == CorpseLoad.Stage.CARRY:
+		_load.toss(mouth)
+
+
+func skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+func shape() -> ArrayMesh:
+	return _mesh.mesh
+
+
+func is_beast() -> bool:
+	return _look["beast"]
+
+
+## 尸体躺在哪儿：胯骨底下的那点，世界坐标。摔出去以后和节点的位置不是一回事，提示和距离都按这个算。
+func body_spot() -> Vector3:
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_HIPS).origin
+
+
+## 直接摆成趴着的尸体，读档用。kind 挑一种趴法，normal 是脚下的坡。
+func lie_down(kind := 0, normal := Vector3.UP) -> void:
+	calm()
+	CorpseLoad.lay(self, kind, normal)
+
+
+## 停掉身上还没演完的倒地。
+func calm() -> void:
+	set_process(false)
+	_set_overlay(null)
+	if _falling != null and _falling.is_valid():
+		_falling.kill()
+	for child in get_children():
+		if child is Ragdoll:
+			child.queue_free()
+
+
+## 从现在的姿势软下去，摔稳了就一直躺着。
+func collapse(speed := Vector3.ZERO) -> void:
+	calm()
+	if not _look["beast"] and Ragdoll.fits(_skeleton):
+		add_child(Ragdoll.new(_skeleton, speed, Vector3.ZERO))
+		return
+	# 狼和挤不进物理名额的，直接滑到趴着的姿势。
+	var from: Array[Quaternion] = []
+	for i in _skeleton.get_bone_count():
+		from.append(_skeleton.get_bone_pose_rotation(i))
+	var at := _skeleton.get_bone_pose_position(_HIPS)
+	CorpseLoad.lay(self, randi() % 3, _ground())
+	var to: Array[Quaternion] = []
+	for i in from.size():
+		to.append(_skeleton.get_bone_pose_rotation(i))
+	var down := _skeleton.get_bone_pose_position(_HIPS)
+	down += Vector3(at.x, 0, at.z) - Vector3(down.x, 0, down.z) + global_basis.inverse() * Vector3(speed.x, 0, speed.z) * 0.35
+	var settle := func(t: float) -> void:
+		var spot := at.lerp(down, t)
+		spot.y = lerpf(at.y, down.y, t * t)
+		_skeleton.set_bone_pose_position(_HIPS, spot)
+		for i in from.size():
+			_skeleton.set_bone_pose_rotation(i, from[i].slerp(to[i], smoothstep(0.0, 1.0, t)))
+	settle.call(0.0)
+	_falling = create_tween()
+	_falling.tween_method(settle, 0.0, 1.0, 0.45)
+
+
+## 脚下的坡，探不到就当平地。
+func _ground() -> Vector3:
+	var from := global_position + Vector3.UP * 0.6
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1))
+	return hit["normal"] if not hit.is_empty() else Vector3.UP
+
+
+## 一只手够到世界里的 at，骨头都摆好以后才能用。side 0 是左手。
+func reach(side: int, at: Vector3, weight: float) -> void:
+	var bone := _ARM[side]
+	var upper := _skeleton.get_bone_rest(bone + 1).origin.length()
+	var fore := _skeleton.get_bone_rest(bone + 2).origin.length()
+	var to := _skeleton.global_transform.affine_inverse() * at - _skeleton.get_bone_global_pose(bone).origin
+	var far := clampf(to.length() - 0.07, 0.12, (upper + fore) * 0.985)
+	var way := to.normalized()
+	var along := (upper * upper - fore * fore + far * far) / (2.0 * far)
+	var pole := Vector3(-0.8 if side == 0 else 0.8, -1.0, 0.25)
+	pole = (pole - way * pole.dot(way)).normalized()
+	var elbow := way * along + pole * sqrt(maxf(upper * upper - along * along, 0.0))
+	for part: Array in [[bone, _skeleton.get_bone_parent(bone), elbow.normalized()], [bone + 1, bone, (way * far - elbow).normalized()]]:
+		var now := _skeleton.get_bone_global_pose(part[0]).basis.get_rotation_quaternion()
+		var rest := _skeleton.get_bone_rest(int(part[0]) + 1).origin.normalized()
+		var turned := Quaternion((now * rest).normalized(), part[2]) * now
+		var local := _skeleton.get_bone_global_pose(part[1]).basis.get_rotation_quaternion().inverse() * turned
+		_skeleton.set_bone_pose_rotation(part[0], _skeleton.get_bone_pose_rotation(part[0]).slerp(local, weight))
+
+
 ## speed 是移动速度，步子快慢跟着它变。
 func animate(delta: float, speed: float) -> void:
 	_late += delta
@@ -599,6 +726,12 @@ func animate(delta: float, speed: float) -> void:
 		RaiderActs.lean_out(self)
 	if _shield != null:
 		_shield.guard(self, delta)
+	if _load != null:
+		_shoulder()
+	elif _unload > 0.0:
+		_unload = maxf(_unload - delta, 0.0)
+		var fall: float = _clip("unload")["seconds"]
+		_play("unload", fall - _unload, smoothstep(0.0, 0.2, _unload / fall), _HIPS if _speed < 0.4 else _SPINE)
 	_strike(delta)
 	if _tool.has("muzzle"):
 		RaiderActs.lower_arms(self)
@@ -617,6 +750,9 @@ func animate(delta: float, speed: float) -> void:
 		_sway.dangle(delta)
 	if _boss != null:
 		_boss.carry(self)
+	if _load != null and (not _load.follow(self, delta) or _load.is_done()):
+		_load = null
+		_hold_pose()
 	_place_prop(delta)
 	_place_hand()
 	if _look["arms"] != "" and _tool.has("grip") and not pose in RaiderActs.FREE_HAND:
@@ -655,8 +791,9 @@ func _walk(delta: float) -> void:
 		if pose == Pose.SIT and not _look["whole"]:
 			_reach_arms(1.0, 0.55, 0.45, 0.10)
 		return
-	var walk := _clip(_look["walk"][0])
-	var run := _clip(_look["walk"][1])
+	var trudge := "" if _load == null else "carry_big" if _load.heavy else "carry"
+	var walk := _clip(_look["walk"][0] if trudge == "" else trudge + "_walk")
+	var run := _clip(_look["walk"][1] if trudge == "" else trudge + "_walk")
 	var shift: Vector2 = _look["shift"]
 	var moving := smoothstep(0.05, 0.7, _speed)
 	var running := smoothstep(shift.x, shift.y, _speed)
@@ -669,13 +806,13 @@ func _walk(delta: float) -> void:
 	var size := scale.y * (get_parent() as Node3D).scale.y if _look["undead"] and get_parent() is Node3D else 1.0
 	_stride = fposmod(_stride + delta * _speed / (length * size), 1.0)
 	if moving < 1.0:
-		_play(_tool.get("stance", "two") if _armed else _look["idle"], _clock)
+		_play(trudge if trudge != "" else _tool.get("stance", "two") if _armed else _look["idle"], _clock)
 	if moving > 0.0:
 		if running < 1.0:
 			_play(walk["name"], _stride * walk["seconds"], moving)
 		if running > 0.0:
 			_play(run["name"], _stride * run["seconds"], running if moving >= 1.0 else moving * running)
-			if _armed and _look["carry"] != "":
+			if _armed and _look["carry"] != "" and trudge == "":
 				_play(_look["carry"], _stride * run["seconds"], moving * running, _ARM[1], _LEG[1])
 	if _halting >= 0.0:
 		_halting += delta
@@ -703,6 +840,17 @@ func _walk(delta: float) -> void:
 	_tilt = lerpf(_tilt, clampf(turned * _speed * 0.008, -0.20, 0.20), 1.0 - exp(-delta * 7.0))
 	_turns[_HIPS] = Quaternion(Vector3.BACK, _tilt) * _turns[_HIPS]
 	_turns[_HEAD] = Quaternion(Vector3.BACK, -_tilt * 0.6) * _turns[_HEAD]
+
+
+## 扛着尸体的几段动作，盖在站和走的上面。
+func _shoulder() -> void:
+	var big := "_big" if _load.heavy else ""
+	match _load.stage:
+		CorpseLoad.Stage.LIFT:
+			_play("lift" + big, _load.age())
+		CorpseLoad.Stage.TOSS:
+			_play("toss" + big, _load.age())
+	_ease_pose(0.0)
 
 
 ## 从现在的姿势开始往新动作过渡。
@@ -748,7 +896,7 @@ func _leap() -> void:
 ## 上半身正忙着瞄准或者挥武器几成。
 func _busy() -> float:
 	var hit := smoothstep(0.0, 0.2, _swing_left / _swing_total) if _swing_left > 0.0 else 0.0
-	return maxf(hit * 0.7, _raised * 0.9)
+	return maxf(maxf(hit * 0.7, _raised * 0.9), 0.85 if _load != null else 0.0)
 
 
 ## 举枪、丧尸伸手。只管上半身，腿照走。
@@ -1180,21 +1328,27 @@ func flash(color: Color) -> void:
 
 
 ## 倒地，然后沉进地里。近处的人按真物理摔，狗、首领和远处的放倒地动作。
-func fall_down() -> void:
+## stay 是尸体留着让人扛：摔稳以后一直躺着，不沉进地里。
+func fall_down(stay := false) -> void:
 	set_process(false)
 	# 倒下以后不再每帧算动作，最后那一下的白光得自己灭。
 	create_tween().tween_callback(_set_overlay.bind(null)).set_delay(0.12)
 	var tween := create_tween()
+	_falling = tween
 	if _boss == null and not _look["beast"] and _rest_frames() == 0 and Ragdoll.fits(_skeleton):
 		# 最后那一下没打退，也顺着往后倒。
 		var push := _blow if _blow.length() > 0.5 else global_basis.z.normalized() * 0.8
 		add_child(Ragdoll.new(_skeleton, Vector3.ZERO, (push * 0.8 + Vector3.UP * 0.3).limit_length(4.5)))
 		tween.tween_interval(Ragdoll.SECONDS)
+		if stay:
+			return
 		tween.tween_property(self, "position:y", position.y - 0.6, 0.6)
 		return
 	_swing = _clip(_look["falls"].pick_random())
 	tween.tween_method(_topple, 0.0, 1.0, 0.75)
 	tween.tween_interval(1.3)
+	if stay:
+		return
 	# 菌母连着一大堆泥，得沉得深一点。
 	tween.tween_property(self, "position:y", position.y - (1.3 if _look["models"][0] == "mire_mother" else 0.6), 0.8)
 
