@@ -546,6 +546,16 @@ const MOUNTS: Dictionary[String, Array] = {
 		[Vector3(0, 0.15, 0), Vector3(0.04, 0.02, 0.98), Shapes.STEEL],
 		[Vector3(0, 0.05, 0), Vector3(0.80, 0.10, 0.40), Shapes.DARK_STEEL],
 	],
+	# 占位的，等美术的 mount_purifier。
+	"purifier": [
+		[Vector3(0, 0.10, 0), Vector3(0.90, 0.20, 0.80), Shapes.DARK_STEEL],
+		[Vector3(0, 0.52, 0), Vector3(0.52, 0.66, 0.52), Shapes.SPORE_GLOW, Shapes.ROD],
+		[Vector3(0, 0.24, 0), Vector3(0.64, 0.10, 0.64), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 0.88, 0), Vector3(0.64, 0.12, 0.64), Shapes.STEEL, Shapes.ROD],
+		[Vector3(0, 1.02, 0), Vector3(0.44, 0.22, 0.44), Shapes.DARK_STEEL, Shapes.CONE],
+		[Vector3(0.34, 0.50, 0), Vector3(0.10, 0.70, 0.10), Shapes.RUST, Shapes.ROD],
+		[Vector3(-0.34, 0.50, 0), Vector3(0.10, 0.70, 0.10), Shapes.RUST, Shapes.ROD],
+	],
 	"wind": [
 		[Vector3(0, 0.55, 0), Vector3(0.08, 1.10, 0.08), Shapes.STEEL],
 		[Vector3(0, 1.10, 0), Vector3(0.14, 0.14, 0.30), Shapes.DARK_STEEL],

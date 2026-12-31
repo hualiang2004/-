@@ -72,6 +72,7 @@ const FINDS: Dictionary[String, Dictionary] = {
 	"wreck_fire": {"name": "消防车壳", "where": "烂尾工地有一辆报废消防车，要电锯"},
 	"blast_plate": {"name": "防爆钢板", "where": "在生物研究所的仓库里"},
 	"ship_filter": {"name": "船用滤网", "where": "在毒雾沼泽搁浅的货轮里"},
+	"mire_nest": {"name": "净化塔的图纸", "where": "在沼泽巢穴的菌母身上"},
 }
 
 ## 车身。换车身时，家具照原样搬过去；车外的挂件和焊的部件拆下来，全额返还。
@@ -256,6 +257,8 @@ static var MOUNTS: Dictionary[String, Dictionary] = _priced_all({
 		"power": 2, "cost": {"scrap": 8, "plastic": 10, "parts": 6}, "car": 4},
 	"antenna": {"name": "天线", "note": "地图上看得见附近还没去过的地方", "fits": ["roof", "rear"],
 		"power": -1, "cost": {"scrap": 8, "plastic": 4, "electronics": 9}, "car": 4},
+	"purifier": {"name": "净化塔", "note": "停着车，周围十八米没有毒雾", "fits": ["roof"], "times": 1.0,
+		"power": -2, "cost": {"steel": 10, "electronics": 8, "glow_cap": 12}, "car": 5, "flag": "mire_nest"},
 	"lights": {"name": "探照灯", "note": "照亮前路，温馨度 +2", "fits": ["nose"],
 		"power": -1, "comfort": 2, "cost": {"glass": 8, "electronics": 6}, "car": 3},
 	"ram": {"name": "防撞刺", "note": "耐久 +30", "fits": ["nose"],

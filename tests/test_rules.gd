@@ -485,7 +485,8 @@ func _test_tech() -> void:
 			if not Catalog.MATERIALS.has(material):
 				problems.append("材料有误 " + id)
 	for id in Catalog.FINDS:
-		if not WorldMap.LANDMARKS.has(id):
+		# 净化塔的图纸在菌母身上，不摆在地上。
+		if not WorldMap.LANDMARKS.has(id) and id != Bosses.SIDE["mire_mother"]["flag"]:
 			problems.append("大件不在地图上 " + id)
 	for id in Tech.CAR_PARTS:
 		if Car.frame_parts(id).is_empty():

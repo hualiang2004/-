@@ -5,6 +5,9 @@ extends RefCounted
 
 const MASK := "gas_mask"
 const FILTER := "filter"
+## 车顶的净化塔，停着车时清掉周围几米的雾。
+const PURIFIER := "purifier"
+const CLEAR_REACH := 18.0
 ## 淡到这个数以下就当没有。
 const FAINT := 0.15
 ## 最浓的地方每秒涨多少感染。坐在车里只漏进来几成。
@@ -27,6 +30,8 @@ const HIDDEN_SIGHT := 0.5
 ## 蹚水走得多慢，水声传多远。
 const WADE := 0.6
 const WADE_NOISE := 15.0
+## 慢慢蹚，掠夺者只在这么近才听得见；丧尸照旧。
+const WADE_QUIET := 5.0
 
 
 static func has_mask_on(state: GameState) -> bool:

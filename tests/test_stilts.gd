@@ -1,15 +1,20 @@
 extends "res://tests/test_raiders.gd"
 ## 沼泽的木台寨子：外面七个、屋里睡五个；摸进去时屋里的不醒，哨子和枪响才起来；毒气桶；栈道上不排队；清掉以后的据点。
-## 环境变量 FIGHTS 是正面硬打几遍，RAID=fight 只打架，GEAR 换一件武器。
+## 环境变量 FIGHTS 是正面硬打几遍，RAID=fight 只打架、wade 只蹚水，GEAR 换一件武器。
 
 
 func run() -> void:
 	SaveFile.new(TEST_SAVE).erase()
 	await _start_game()
+	if OS.get_environment("RAID") == "wade":
+		await _test_wade()
+		_stop_game()
+		return
 	if OS.get_environment("RAID") != "fight":
 		await _test_asleep()
 		await _test_gas()
 		await _test_creep()
+		await _test_wade()
 	await _test_fights()
 	if OS.get_environment("RAID") != "fight":
 		await _test_cleared()
@@ -131,6 +136,26 @@ func _test_creep() -> void:
 			_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
 		_push_stick(Vector3.ZERO)
 		_check(clock - start < 89.0, "%s走得到大屋：%.0f 秒，停在 %s" % [way[0], clock - start, main.player.position])
+
+
+## 从北边蹚水靠近水边背对着的那个人：慢慢蹚他听不见，跑着蹚他就转过来。
+func _test_wade() -> void:
+	where = "北边蹚水："
+	for fast: bool in [false, true]:
+		await _arrive(Vector3(-481, 0, -44))
+		var man: Raider = main.hold.men[3]
+		var start := clock
+		while clock - start < 25.0 and main.player.position.distance_to(man.position) > 7.0 and man._heard_left <= 0.0:
+			var me := main.player.position
+			var path := main.world.grid.path(me, man.position)
+			var next := path[mini(2, path.size() - 1)] if not path.is_empty() else Vector2(man.position.x, man.position.z)
+			_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
+			if not fast:
+				_drag(0, STICK + Vector2(0, -TouchControls.STICK_RADIUS * 0.5), Vector2.ZERO)
+			await _frame()
+		var gap := main.player.position.distance_to(man.position)
+		_push_stick(Vector3.ZERO)
+		_check((fast or gap < 7.1) and (man._heard_left > 0.0) == fast, "%s蹚到 %.1f 米，那人%s" % ["跑着" if fast else "慢慢", gap, "听见了" if fast else "没听见"])
 
 
 func _raid() -> Array:

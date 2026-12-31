@@ -178,7 +178,7 @@ func _make_noise() -> void:
 		return
 	_noise_left = randf_range(_IDLE_NOISE.x, _IDLE_NOISE.y)
 	if not hunting:
-		var voice: Array = _VOICES[kind]
+		var voice: Array = _VOICES.get(kind, _VOICES["croaker"])
 		Sounds.play_at(voice[0], chest(), voice[1], 0.05)
 
 

@@ -418,6 +418,8 @@ func _look_around(delta: float) -> void:
 ## 毒雾：吸进去、罐子用掉多少，听见什么、看见什么。打开面板时停下。
 func _breathe(delta: float) -> void:
 	var here := Vector2(_focus().x, _focus().z)
+	var clean := Miasma.PURIFIER in state.build.mounted.values() and not driver.active
+	Mire.cleared = Vector3(car.position.x, car.position.z, Miasma.CLEAR_REACH) if clean else Vector3.ZERO
 	var thick := Mire.poison(here)
 	var outside := flow.is_on_foot()
 	battle.sight_share = Miasma.sight_share(thick) if outside else 1.0
@@ -1537,8 +1539,13 @@ func _check_infection() -> void:
 
 
 ## 首领倒下：只说拿到了什么，马上存一次。
-func _on_boss_fell(_id: String, things: Array[String]) -> void:
+func _on_boss_fell(id: String, things: Array[String]) -> void:
 	Sounds.play("win", -4.0)
+	if id == "mire_mother":
+		world.refresh_landmarks()
+		hud.show_toast("菌母死了，巢穴的雾散了\n拿到了净化塔的图纸")
+		_save()
+		return
 	var short := Bosses.missing(state)
 	var left := "五份血样齐了，合成机能启动了" if short.is_empty() else "疫苗还差 %d 份血样" % short.size()
 	hud.show_toast("拿到了" + "、".join(things.map(Bosses.title)) + ("" if state.flags.has("synth") else "\n" + left))

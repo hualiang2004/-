@@ -206,7 +206,7 @@ func choose(at: Vector3) -> void:
 	var text: String = ("特产：" + info["rich"] if zone >= 0 else "能找到：" + _finds(index)) if known else "走近了才看得清。"
 	for id in _bosses():
 		if _flat(Bosses.place(id), at) < 60.0:
-			text += "\n" + ("这一带的大家伙已经倒下了" if _state.felled.has(id) else "这一带有个难对付的大家伙，疫苗用得上它的" + Bosses.title("blood:" + id))
+			text += "\n" + ("这一带的大家伙已经倒下了" if Bosses.is_down(_state, id) else "这一带有个难对付的大家伙" + ("，疫苗用得上它的" + Bosses.title("blood:" + id) if Bosses.ALL.has(id) else ""))
 	if target != null and _flat(target, at) < 60.0:
 		text += "\n任务目标在这附近"
 	_words.text = text
@@ -372,7 +372,7 @@ func _draw_map() -> void:
 	for index in _places:
 		_mark("home" if index == WorldMap.home_index() else "camp", _spot_of(index), _GLOW)
 	for id in _bosses():
-		_mark("confirm" if _state.felled.has(id) else "boss", Bosses.place(id), UiTheme.DIM if _state.felled.has(id) else Color("ffe14a"))
+		_mark("confirm" if Bosses.is_down(_state, id) else "boss", Bosses.place(id), UiTheme.DIM if Bosses.is_down(_state, id) else Color("ffe14a"))
 	if _car != Vector3.INF:
 		_mark("car", _car, UiTheme.LIT)
 	if not _state.dropped.is_empty():

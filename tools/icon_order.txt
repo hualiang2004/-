@@ -39,6 +39,7 @@ mount:roof_box
 mount:solar
 mount:wind
 mount:antenna
+mount:purifier
 mount:lights
 mount:ram
 mount:awning

@@ -49,6 +49,10 @@ const NEST_CLOUD := 1
 const NEST_DRIFT := 1
 const NEST_FLAG := "mire_nest"
 static var nest_clear := false
+## 打破的菌囊旁边散开的几处：圆心 x、z 和半径，只对巢穴那片雾有用。照存档里的旗子设。
+static var holes: Array[Vector3] = []
+## 停着的车上净化塔清掉的一圈：圆心 x、z 和半径，半径是 0 就没有。
+static var cleared := Vector3.ZERO
 ## 打破的毒气桶冒出来的雾：圆心 x、z 和半径。只在主线程里改。
 static var puffs: Array[Vector3] = []
 
@@ -176,13 +180,24 @@ static func poison(at: Vector2) -> float:
 	var best := 0.0
 	for i in MIASMA.size():
 		if not (nest_clear and i == NEST_CLOUD):
-			best = maxf(best, _thick(MIASMA[i], at))
+			var thick := _thick(MIASMA[i], at)
+			for hole in holes if i == NEST_CLOUD else [] as Array[Vector3]:
+				thick *= smoothstep(hole.z * 0.75, hole.z, at.distance_to(Vector2(hole.x, hole.y)))
+			best = maxf(best, thick)
 	for i in DRIFTS.size():
 		if not (nest_clear and i == NEST_DRIFT):
 			best = maxf(best, DRIFT * _thick(DRIFTS[i], at))
 	for puff in puffs:
 		best = maxf(best, 1.0 - smoothstep(puff.z * 0.8, puff.z, at.distance_to(Vector2(puff.x, puff.y))))
+	if cleared.z > 0.0:
+		best *= smoothstep(cleared.z * 0.85, cleared.z + 3.0, at.distance_to(Vector2(cleared.x, cleared.y)))
 	return best
+
+
+## 菌母死了以后，巢穴那一带不再长出丧尸。
+static func is_calm(at: Vector3) -> bool:
+	var nest := MIASMA[NEST_CLOUD]
+	return nest_clear and Vector2(at.x - nest.x, at.z - nest.y).length() < nest.z
 
 
 static func _thick(cloud: Vector3, at: Vector2) -> float:

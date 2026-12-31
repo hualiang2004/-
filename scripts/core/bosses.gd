@@ -40,6 +40,32 @@ const ALL: Dictionary[String, Dictionary] = {
 		"moves": {"slam": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 2.8, "open": 2.0, "more": [0, 0, 1], "next": 0.8}, "shove": {"wind": 0.9, "power": 1.0}, "rip": {"wind": 1.5, "power": 0.0}}},
 }
 
+## 不进主线的首领：不掉血样，不算在“打倒过几个”里，打没打赢只看 flag 这面旗子。
+## 菌母长在沼泽巢穴正中，不会走。它的四招在 scripts/game/mire_mother.gd，near、far 从它身子边上算起。look 和 act 是借来的，等专门的模型。
+const SIDE: Dictionary[String, Dictionary] = {
+	"mire_mother": {"name": "菌母", "look": "croaker", "health": 11500.0, "speed": 0.0, "damage": 44.0, "bite": 8.0, "scale": 2.5, "guns": 0.15, "turn": 1.4, "flag": Mire.NEST_FLAG,
+		"leaves": {"crystals": {"blue": 6, "purple": 1}},
+		"moves": {"sweep": {"wind": 1.2, "power": 1.0, "near": 0.0, "far": 4.5, "act": "slam", "open": 2.0},
+			"burrow": {"wind": 0.9, "power": 0.8, "near": 4.5, "far": 16.5, "act": "slam", "more": [0, 0, 2], "next": 0.7},
+			"spore": {"wind": 1.0, "power": 0.5, "near": 6.5, "far": 18.5, "act": "spit"},
+			"call": {"wind": 1.5, "power": 0.0, "act": "slam"}}},
+	"mire_sac": {"name": "菌囊", "look": "walker", "health": 1500.0, "speed": 0.0, "damage": 0.0, "bite": 0.0, "scale": 1.0, "push": 0.0},
+}
+## 菌囊还在的时候，打菌母只剩几成。
+const LOCKED := 0.1
+## 破一个菌囊，菌母软下来几秒，那边几米内的雾散掉。旗子后面接第几个。
+const SOFT := 8.0
+const SAC_FLAG := "mire_sac"
+## 菌母发现人的距离；人离它这么远它就歇着，每秒长回几成血。
+const MOTHER_SIGHT := 15.0
+const MOTHER_REST := 40.0
+const MOTHER_HEALS := 0.01
+## 叫出来几只，同时最多几只；孢子团留下的雾多大一片、几秒。
+const MOTHER_CALLS := 3
+const MOTHER_CROWD := 4
+const SPORE_REACH := 3.2
+const SPORE_SECONDS := 6.0
+
 ## 主线走到这一步，提一句还缺谁的血样，地图上也标出来。可以先不打，启动合成机以前凑齐就行。
 const HINTS: Dictionary[String, String] = {"power": "croaker", "van": "oiler", "roof_kit": "alpha", "double": "alpha",
 	"old_trailer": "captain", "cooler": "captain", "plan_fire": "foreman", "wreck_fire": "foreman"}
@@ -51,6 +77,7 @@ const TIPS: Dictionary[String, String] = {
 	"oiler": "它越来越亮就快躲远，炸完那一下再上。",
 	"foreman": "别站着硬拼。等它砸空了，那几秒最疼。",
 	"zero": "背后的气罐最怕打，等它砸空绕过去。",
+	"mire_mother": "先打破三个菌囊它才怕疼，扫空了再上。",
 }
 ## 输给它一次，它的血少几成，最多少几成。
 const EASIER := 0.1
@@ -95,7 +122,26 @@ const TANKS := 1.8
 
 ## 守在哪里，地盘怎么摆见 Lairs。
 static func place(id: String) -> Vector3:
-	return WorldMap.LAIRS[id]
+	var nest := Mire.MIASMA[Mire.NEST_CLOUD]
+	return Vector3(nest.x, 0, nest.y) if SIDE.has(id) else WorldMap.LAIRS[id]
+
+
+static func info(id: String) -> Dictionary:
+	return SIDE[id] if SIDE.has(id) else ALL[id]
+
+
+## 是不是首领，菌囊不算。
+static func is_boss(id: String) -> bool:
+	return ALL.has(id) or SIDE.has(id) and SIDE[id].has("flag")
+
+
+static func is_down(state: GameState, id: String) -> bool:
+	return state.flags.has(SIDE[id]["flag"]) if SIDE.has(id) else state.felled.has(id)
+
+
+## 还剩几个菌囊没破。
+static func sacs(state: GameState) -> int:
+	return range(3).filter(func(i: int) -> bool: return not state.flags.has(SAC_FLAG + str(i))).size()
 
 
 ## 在自己地盘上等人的首领，打过的不再来。零号没有地盘，最后一夜才来。
@@ -123,7 +169,8 @@ static func known(state: GameState) -> Array[String]:
 	for step in HINTS:
 		if state.step >= Quests.index_of(step):
 			hinted.append(HINTS[step])
-	return ALL.keys().filter(func(id: String) -> bool: return id != "zero" and (state.met.has(id) or state.felled.has(id) or id in hinted))
+	return ALL.keys().filter(func(id: String) -> bool: return id != "zero" and (state.met.has(id) or state.felled.has(id) or id in hinted)) \
+		+ SIDE.keys().filter(func(id: String) -> bool: return state.met.has(id))
 
 
 ## 几个首领的名字连成一句。
@@ -133,7 +180,7 @@ static func names(ids: Array[String]) -> String:
 
 ## 倒在它手里一次，下回它的血少一些。零号另算，见 GameState.leniency()。
 static func lose_to(state: GameState, id: String) -> void:
-	if id != "zero" and ALL.has(id) and not state.felled.has(id):
+	if id != "zero" and is_boss(id) and not is_down(state, id):
 		state.boss_losses[id] = state.boss_losses.get(id, 0) + 1
 
 
@@ -152,6 +199,10 @@ static func health_scale(state: GameState, id: String) -> float:
 
 ## 打赢了：东西一定给，每个只给一次。返回给玩家看的几样东西的图标键。
 static func fell(state: GameState, id: String) -> Array[String]:
+	if SIDE.has(id):
+		state.flags[SIDE[id]["flag"]] = true
+		state.boss_losses.erase(id)
+		return []
 	if state.felled.has(id):
 		return []
 	state.felled[id] = true
@@ -226,7 +277,7 @@ static func to_dict(state: GameState) -> Dictionary:
 static func load_dict(state: GameState, data: Variant) -> void:
 	if not data is Dictionary:
 		return
-	for pair: Array in [["felled", state.felled, ALL], ["met", state.met, ALL], ["plans", state.plans, Gear.PLANS]]:
+	for pair: Array in [["felled", state.felled, ALL], ["met", state.met, ALL.merged(SIDE)], ["plans", state.plans, Gear.PLANS]]:
 		var saved: Variant = data.get(pair[0])
 		for id: Variant in saved if saved is Array else []:
 			if pair[2].has(str(id)):
@@ -237,7 +288,7 @@ static func load_dict(state: GameState, data: Variant) -> void:
 			state.gems[str(id)] = maxi(0, int(gems[id]))
 	var losses: Variant = data.get("losses")
 	for id: Variant in losses if losses is Dictionary else {}:
-		if ALL.has(str(id)) and not state.felled.has(str(id)):
+		if is_boss(str(id)) and not is_down(state, str(id)):
 			state.boss_losses[str(id)] = clampi(int(losses[id]), 0, 9)
 	# 抗体以前也是首领掉的，现在不掉了，手上有的照样用。
 	state.antibody = clampi(int(data.get("antibody", 0)), 0, 2)

@@ -21,6 +21,7 @@ const _SCRAPS: Dictionary[String, Array] = {
 	"alpha": [Color("4a4a52"), Color("8a8a90"), Color("8b1f22")],
 	"oiler": [Color("231d1a"), Color("e8781e"), Color("6b3a1c")],
 	"foreman": [Color("e2a11c"), Color("8c8578"), Color("8b1f22")],
+	"mire_mother": [Color("8fa24a"), Color("c9d86a"), Color("4a3b28")],
 	"zero": [Color("b8d8e8"), Color("e8f2f6"), Color("5d2440")],
 }
 
@@ -80,7 +81,7 @@ func follow(battle: Battle, camera: Camera3D) -> void:
 
 func _engage(foe: Boss, health: float) -> void:
 	_boss = foe
-	bar.open(Bosses.ALL[foe.kind]["name"], Portraits.face(foe.kind), health, foe.max_health)
+	bar.open(Bosses.info(foe.kind)["name"], Portraits.face(foe.kind), health, foe.max_health)
 
 
 ## 正在和谁打，没有是 null。

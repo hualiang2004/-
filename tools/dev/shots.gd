@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "mates_doctor": _mates_doctor, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_way": _mire_at.bind(Vector3(-600, 0.05, 42), Vector3(-592, 0, 29)), "stilts_gate": _stilts.bind(Vector3(-425, 0, 3), Vector3(-450, 0, 5), ""), "stilts_gas": _stilts.bind(Vector3(-471.5, 0, -3.4), Vector3(-481, 0, -1), "gas"), "stilts_bed": _stilts.bind(Vector3(-485.2, 0, 7.6), Vector3(-487, 0, 4), ""), "stilts_home": _stilts.bind(Vector3(-471.5, 0, 6), Vector3(-480, 0, 1), "home"), "mire_lurk": _mire_lurk,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "mates_doctor": _mates_doctor, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_way": _mire_at.bind(Vector3(-600, 0.05, 42), Vector3(-592, 0, 29)), "mother_far": _mother.bind(Vector3(0, 0, 13), ""), "mother_root": _mother.bind(Vector3(4, 0, 10), "burrow"), "mother_husk": _mother.bind(Vector3(3, 0, -13.5), "broken"), "stilts_gate": _stilts.bind(Vector3(-425, 0, 3), Vector3(-450, 0, 5), ""), "stilts_gas": _stilts.bind(Vector3(-471.5, 0, -3.4), Vector3(-481, 0, -1), "gas"), "stilts_bed": _stilts.bind(Vector3(-485.2, 0, 7.6), Vector3(-487, 0, 4), ""), "stilts_home": _stilts.bind(Vector3(-471.5, 0, 6), Vector3(-480, 0, 1), "home"), "mire_lurk": _mire_lurk,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -271,6 +271,37 @@ func _mire_road() -> void:
 	await _game._park_at(Vector3(-360, 0, 150))
 	await _game._menu("drive")
 	await _game._seconds(4.0)
+
+
+## 菌母。what：burrow 是菌须钻出来那一下，broken 是打破了北边的菌囊。
+func _mother(off: Vector3, what: String) -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	main.state.clock.hour = 10.0
+	main.state.armor[Miasma.MASK] = 0
+	Gear.wear(main.state, Miasma.MASK)
+	main.player.set_look(main.state)
+	await _game._park_at(Vector3(WorldMap.nearest_on_road(Vector3(-560, 0, -420), WorldMap.index_at(Vector3(-560, 0, -420)))))
+	main._step_outside()
+	main.flow.state = GameFlow.State.EXPLORING
+	await _game._until_ready()
+	var at := Vector3(-560, 0, -420) + off
+	_look_at(Vector3(at.x, main.world.height(at) + 0.05, at.z), Vector3(-560, 0, -420) if what != "broken" else Vector3(-560, 0, -430))
+	await _game._seconds(1.0)
+	for foe: Zombie in main.battle.foes:
+		if foe is MireMother:
+			foe.hunting = true
+			foe._rest = 99.0
+			if what == "burrow":
+				foe._begin("burrow", main.player.position + Vector3(-1.6, 0, -1.6), false)
+				await _game._seconds(0.95)
+			if what == "broken":
+				foe.lose_sac(0)
+	if what == "broken":
+		for foe: Zombie in main.battle.foes.duplicate():
+			if foe is MireSac and foe.number == 0:
+				main.battle.drop_out(foe)
+		await _game._seconds(4.0)
 
 
 ## 木台寨子。what：gas 打破一只毒气桶，home 是清掉以后。

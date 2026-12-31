@@ -186,7 +186,7 @@ func _roam(closest: float) -> void:
 			var id := cell.index * ZonePlan.ID_STEP + i
 			var spot := cell.plan.foes[i]
 			var away := spot.position.distance_to(here)
-			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT:
+			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT or Mire.is_calm(spot.position):
 				continue
 			var foe := _spawn(spot.kind, spot.position)
 			foe.set_meta("roam", id)
@@ -196,9 +196,22 @@ func _roam(closest: float) -> void:
 		var away := at.distance_to(here)
 		if away < _BOSS_NEAR and world.is_loaded(WorldMap.index_at(at)) and not foes.any(func(foe: Zombie) -> bool: return foe.kind == id):
 			_spawn(id, world.grid.way_out(at))
+	_grow_nest(here)
 	for foe in foes:
 		if foe is Boss and not state.met.has(foe.kind) and foe.position.distance_to(here) < Bosses.MEET and can_see(here + Vector3.UP * 1.2, foe.chest()):
 			state.met[foe.kind] = true
+
+
+## 沼泽巢穴里的菌母和没破的菌囊。打赢以后都没有了。
+func _grow_nest(here: Vector3) -> void:
+	var at := Bosses.place("mire_mother")
+	if Bosses.is_down(state, "mire_mother") or at.distance_to(here) > _BOSS_NEAR or not world.is_loaded(WorldMap.index_at(at)) \
+		or foes.any(func(foe: Zombie) -> bool: return foe is MireMother):
+		return
+	var mother: MireMother = _spawn("mire_mother", at)
+	mother.rotation.y = PI
+	for i in 3:
+		mother.set_sac(i, _add(MireSac.new(self, i, mother), MireSights.nest("sacs")[i].origin) if not state.flags.has(Bosses.SAC_FLAG + str(i)) else null)
 
 
 ## 正盯着人打的首领是谁，没有是空的。
@@ -376,10 +389,11 @@ func noise(at: Vector3, distance: float) -> void:
 			foe.alert()
 
 
-## 蹚水的哗啦声：丧尸会过来，掠夺者只是转头看。
+## 蹚水的哗啦声：丧尸会过来，掠夺者只是转头看。慢慢蹚的话掠夺者离得很近才听见。
 func splash(at: Vector3) -> void:
+	var quiet := hold != null and hold.pace < Raiders.SLOW
 	for foe in foes:
-		if foe.position.distance_to(at) < Miasma.WADE_NOISE:
+		if foe.position.distance_to(at) < (Miasma.WADE_QUIET if quiet and foe is Raider else Miasma.WADE_NOISE):
 			if foe is Raider:
 				(foe as Raider).hear(at)
 			elif not state.is_zombie:
@@ -427,6 +441,13 @@ func idle(delta: float) -> void:
 	for foe in foes:
 		if foe.alive and not foe is Boss:
 			foe.amble(delta)
+
+
+## 长在地里的大东西不让人走进去：把人往外推。
+func keep_out(at: Vector3, room: float) -> void:
+	var away := (player.position - at) * Vector3(1, 0, 1)
+	if player.is_outside() and not driving and away.length() < room + 0.3:
+		player.position += (away + Vector3(0.001, 0, 0)).normalized() * (room + 0.3 - away.length())
 
 
 ## 让挤在一起的丧尸散开。
@@ -874,6 +895,8 @@ func _kill(foe: Zombie) -> void:
 	if foe is Boss:
 		_drop_treasure(foe.kind, foe.chest())
 		return
+	if foe is MireSac:
+		return
 	_drop_crystals(foe)
 	if foe.kind == "bomber":
 		# 倒下以后过一小会儿才炸，来得及退开。
@@ -897,8 +920,9 @@ func _drop_treasure(id: String, from: Vector3) -> void:
 	_pools.clear()
 	var target: Node3D = player if player.is_outside() and not driving else car
 	var delay := 0.0
-	effects.collect(Shapes.model_mesh(Blood.sample(id)), from, target, 0.3)
-	var crystals: Dictionary = Bosses.ALL[id]["leaves"]["crystals"]
+	if Bosses.ALL.has(id):
+		effects.collect(Shapes.model_mesh(Blood.sample(id)), from, target, 0.3)
+	var crystals: Dictionary = Bosses.info(id)["leaves"]["crystals"]
 	for tier: String in crystals:
 		for i: int in crystals[tier]:
 			state.gain_crystal(tier)
@@ -980,7 +1004,7 @@ func post(kind: String, at: Vector3) -> Zombie:
 func _spawn(kind: String, at: Vector3) -> Zombie:
 	var night := is_night()
 	var tough := Foes.toughness(state.danger())
-	if Bosses.ALL.has(kind):
+	if Bosses.is_boss(kind):
 		# 首领不看天数和昼夜，看人物等级；上次没打过，这次带着伤。
 		tough = Bosses.health_scale(state, kind)
 	elif kind == "brute":
@@ -988,8 +1012,13 @@ func _spawn(kind: String, at: Vector3) -> Zombie:
 	elif night:
 		# 刚输过的话，今晚来的也弱一点。
 		tough *= Foes.NIGHT["health"] * (1.0 - state.leniency() * 0.12)
-	var elite := kind != "brute" and not Bosses.ALL.has(kind) and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
-	var foe := Boss.new(self, kind, tough) if Bosses.ALL.has(kind) else Zombie.new(self, kind, tough, elite)
+	var elite := kind != "brute" and not Bosses.is_boss(kind) and _random.randf() < (Foes.ELITE_NIGHT if night else Foes.ELITE_DAY)
+	if kind == "mire_mother":
+		return _add(MireMother.new(self, kind, tough), at)
+	return _add(Boss.new(self, kind, tough) if Bosses.is_boss(kind) else Zombie.new(self, kind, tough, elite), at)
+
+
+func _add(foe: Zombie, at: Vector3) -> Zombie:
 	add_child(foe)
 	foe.position = Vector3(at.x, world.height(at), at.z)
 	foe.home = foe.position
@@ -1070,7 +1099,7 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 
 ## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
 static func is_dozing(foe: Zombie) -> bool:
-	return (foe is Boss and not foe.raider or foe is Raider) and not foe.hunting
+	return (foe is Boss and not foe.raider or foe is Raider or foe is MireSac) and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。

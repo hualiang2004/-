@@ -974,6 +974,11 @@ func nearest_landmark(from: Vector3) -> String:
 ## 按任务进度决定哪些地点还在，掠夺者的营地该是哪一套摆设。
 func refresh_landmarks() -> void:
 	Mire.nest_clear = _state.flags.has(Mire.NEST_FLAG)
+	Mire.holes.clear()
+	for i in 3:
+		if _state.flags.has(Bosses.SAC_FLAG + str(i)):
+			var sac := MireSights.nest("sacs")[i].origin
+			Mire.holes.append(Vector3(sac.x, sac.z, 7.0))
 	for cell: Cell in _cells.values():
 		for i in cell.outfits.size():
 			_dress_up(cell, i)
