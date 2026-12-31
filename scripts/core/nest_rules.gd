@@ -42,6 +42,8 @@ const OIL := 10
 const POUR_SECONDS := 2.5
 const BURN_SECONDS := 20.0
 const BURN_SHARE := 0.6
+## 关着大门烧，屋里的丧尸让烟熏着，烧完一共掉几成血。门开着就没有。
+const SMOKE_SHARE := 0.5
 ## 火光和响声传多远。
 const FIRE_NOISE := 60.0
 ## 火边多近会烫着，人每秒掉多少血，丧尸身上还要烧几秒。

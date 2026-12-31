@@ -11,6 +11,8 @@ const _LEAVE := 100.0
 const _HANDY := 1.5
 const _SLIDE := 3.2 ## 门一秒滑几米
 const _SPREAD := 0.12 ## 火沿着油往里烧，隔几秒着一处
+## 火和烟隔几秒算一次伤。
+const _BEAT := 0.5
 
 var id := "wash"
 var state: GameState:
@@ -400,7 +402,7 @@ func _burn(delta: float) -> void:
 	_light.light_energy = 3.0 * low + 0.4 * sin(since * 13.0)
 	_burn_beat -= delta
 	if _burn_beat <= 0.0:
-		_burn_beat = 0.5
+		_burn_beat = _BEAT
 		_scorch()
 	# 火烧到巢穴脚下才疼，从那时起匀着烧掉六成。
 	if heart != null and _flames.size() == _oil.size():
@@ -414,10 +416,15 @@ func _burn(delta: float) -> void:
 
 func _scorch() -> void:
 	for foe: Zombie in battle.foes.duplicate():
-		if foe.alive and foe != heart and _is_in_fire(foe.position, foe.radius):
+		if not foe.alive or foe == heart:
+			continue
+		if _is_in_fire(foe.position, foe.radius):
 			foe.burning = maxf(foe.burning, NestRules.FIRE_STICKS)
+		# 大门关着，屋里全是烟，没站在火边的也一直掉血。
+		if _solid and is_inside(foe.position):
+			battle.damage(foe, foe.max_health * NestRules.SMOKE_SHARE * _BEAT / NestRules.BURN_SECONDS, Vector3.ZERO, true)
 	if player.is_outside() and not battle.driving and not player.is_airborne() and _is_in_fire(player.position, 0.0):
-		battle.player_hurt(NestRules.FIRE_HURTS * 0.5)
+		battle.player_hurt(NestRules.FIRE_HURTS * _BEAT)
 
 
 func _is_in_fire(at: Vector3, room: float) -> bool:

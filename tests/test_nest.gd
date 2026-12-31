@@ -10,7 +10,8 @@ func run() -> void:
 	await _start_game()
 	var only := OS.get_environment("NEST")
 	if only == "last":
-		await _test_oil()
+		await _test_smoke()
+		await _test_turned()
 		await _test_quiet()
 	if only in ["", "rules"]:
 		await _test_still()
@@ -19,6 +20,8 @@ func run() -> void:
 		await _test_door()
 		await _test_spit()
 		await _test_oil()
+		await _test_smoke()
+		await _test_turned()
 		await _test_quiet()
 	for way: String in ["front", "sneak", "oil"]:
 		if not only in ["", way]:
@@ -275,6 +278,51 @@ func _test_oil() -> void:
 	_check(absf(lair._health - 1200.0 * (1.0 - NestRules.BURN_SHARE)) < 40.0, "烧掉六成血，剩 %.0f" % lair._health)
 	_check(lair.sleepers.size() < 12 or lair.sleepers.values().any(func(one: Sleeper) -> bool: return one.health < one.max_health), "屋里的也烧着了")
 	_check(lair._flames.is_empty() and lair._oil.is_empty(), "火灭了，油没了")
+
+
+## 关着大门烧，屋里没站在火边的也掉血；开着就没有。
+func _test_smoke() -> void:
+	where = "闷烧："
+	for shut: bool in [true, false]:
+		await _arrive(_here(8.0, 40.0))
+		_clear_yard()
+		var lair := main.lair
+		lair.shut = shut
+		await _seconds(1.5)
+		_check(lair._solid == shut, "大门关没关")
+		for one: Sleeper in lair.sleepers.values():
+			main.battle.drop_out(one)
+		# 贴着侧墙根站一只，火只在中间那一溜。
+		var foe := main.battle.post("washer", _here(-3.9, -13.5))
+		foe.daze(60.0)
+		main.state.flags["wash_oil"] = true
+		lair._put_oil()
+		_check(lair._oil.all(func(at: Vector3) -> bool: return at.distance_to(foe.position) > NestRules.FIRE_REACH + 0.6), "它不在火边")
+		lair._ignite()
+		await _endure(NestRules.BURN_SECONDS * 0.5)
+		var lost := 1.0 - foe.health / foe.max_health
+		_check(absf(lost - (NestRules.SMOKE_SHARE * 0.5 if shut else 0.0)) < 0.05, "%s烧一半，它掉了 %.2f" % ["关着门" if shut else "开着门", lost])
+		await _endure(NestRules.BURN_SECONDS * 0.5 + 1.0)
+		main.battle.drop_out(foe)
+		lair.shut = false
+
+
+## 人变成丧尸，别的都当是同类，巢穴里的照咬。
+func _test_turned() -> void:
+	where = "变成丧尸："
+	await _arrive(_here(0.0, 30.0))
+	_clear_yard()
+	main.state.turn_into_zombie()
+	for kind: String in ["walker", "washer"]:
+		main.state.health = main.state.max_health()
+		var foe := main.battle.post(kind, _here(0.0, 27.5))
+		foe.alert()
+		await _seconds(4.0)
+		var bitten := main.state.health < main.state.max_health() - 1.0
+		_check(bitten == (kind == "washer"), "%s %s" % [kind, "咬了" if bitten else "没咬"])
+		main.battle.drop_out(foe)
+	main.state.is_zombie = false
+	main.state.infection = 0.0
 
 
 func _test_quiet() -> void:
