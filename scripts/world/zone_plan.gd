@@ -438,6 +438,7 @@ func _fill_wild() -> void:
 	LateRoad.new(self).settle()
 	JobSites.new(self).settle()
 	Grade.new(self).settle()
+	RoadSites.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。

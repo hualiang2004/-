@@ -33,6 +33,10 @@ var burning := 0.0
 var radius := 0.35
 ## 一开始待在哪里。
 var home := Vector3.ZERO
+## 跟着一大群赶路，要走到哪里，路过什么都不看；挨了打才停下。INF 是没有。见 Wayside。
+var heading := Vector3.INF
+## 闲着时围着这里转，伸手去够。INF 是没有。
+var lure := Vector3.INF
 
 var _battle: Battle
 var _info: Dictionary
@@ -92,6 +96,19 @@ func chest() -> Vector3:
 
 func alert() -> void:
 	hunting = true
+	heading = Vector3.INF
+
+
+func is_marching() -> bool:
+	return heading != Vector3.INF
+
+
+## 跟着大群往前走，不看人也不看车。
+func _march(delta: float) -> void:
+	hunting = false
+	var left := _flat(heading)
+	if left > 0.6:
+		_walk_to(heading, left, delta)
 
 
 func tick(delta: float) -> void:
@@ -120,7 +137,10 @@ func tick(delta: float) -> void:
 		_land()
 		_model.animate(delta, 0.0)
 		return
-	_think(delta)
+	if is_marching():
+		_march(delta)
+	else:
+		_think(delta)
 	_model.animate(delta, minf((position - before).length() / maxf(delta, 0.001), 4.0))
 
 
@@ -134,7 +154,9 @@ func amble(delta: float) -> void:
 	hurt_left -= delta
 	stunned = maxf(0.0, stunned - delta)
 	var before := position
-	if stunned <= 0.0:
+	if stunned <= 0.0 and is_marching():
+		_march(delta)
+	elif stunned <= 0.0:
 		if _battle.car.distance_to(position) < _KEEP_OFF:
 			_wander = ((position - _battle.car.nearest_point(position)) * Vector3(1, 0, 1)).normalized()
 			_wander_left = 2.0
@@ -162,7 +184,7 @@ func _think(delta: float) -> void:
 		and gap < (60.0 if raider and not raids_car else (_GIVE_UP if hunting else sight * _battle.sight_share))
 	# 开着车经过，或者夜里人躲在车里，附近的丧尸会朝车扑过来。
 	var sees_car := raids_car or not outside and (_battle.driving or night or high) and not _battle.state.is_zombie \
-		and car_gap < (_GIVE_UP if hunting else sight + 4.0)
+		and not _battle.hush and car_gap < (_GIVE_UP if hunting else sight + 4.0)
 	var man := _battle.raider_near(position, sight)
 	if man != null and (not sees_player or _flat(man.position) < gap):
 		hunting = true
@@ -396,6 +418,8 @@ func damage() -> float:
 
 
 func speed() -> float:
+	if is_marching():
+		return Roadside.HERD_PACE
 	return _info["speed"] * (Foes.NIGHT["speed"] if _battle.is_night() else 1.0) * (0.5 if spiked else 1.0)
 
 
@@ -416,6 +440,8 @@ func daze(seconds: float) -> void:
 
 ## 挨了一下，实际掉多少血。push 是从哪边打来的，pierce 无视护甲，mine 是玩家亲手打的。
 func take(amount: float, _push_from: Vector3, pierce: bool, _mine: bool) -> float:
+	if is_marching():
+		alert()
 	return amount if pierce else armored(amount)
 
 
@@ -476,6 +502,9 @@ func _walk_to(target: Vector3, distance: float, delta: float) -> void:
 
 
 func _stroll(delta: float) -> void:
+	if lure != Vector3.INF:
+		_paw(delta)
+		return
 	_wander_left -= delta
 	if _wander_left <= 0.0:
 		_wander_left = randf_range(1.5, 5.0)
@@ -483,6 +512,19 @@ func _stroll(delta: float) -> void:
 	if _wander != Vector3.ZERO:
 		_step(_wander * 0.5 * delta)
 		_face(position + _wander, delta)
+
+
+## 够不着的东西就在上面：围过去，隔一会儿伸手抓一把。
+func _paw(delta: float) -> void:
+	var left := _flat(lure)
+	if left > 2.4 or _battle.world.grid.is_free(position + (lure - position).normalized() * WalkGrid.CELL) and left > 1.2:
+		_walk_to(lure, left, delta)
+		return
+	_face(lure, delta)
+	_wander_left -= delta
+	if _wander_left <= 0.0:
+		_wander_left = randf_range(1.4, 4.0)
+		_model.swing(0.9)
 
 
 ## 走一步，撞到东西就贴着滑过去。
