@@ -147,7 +147,6 @@ func _stair(stair: Array) -> void:
 		_part(Vector3(at.x, (stair[5] + at.y + 1.15) * 0.5, at.z), Vector3(0.09, at.y + 1.15 - stair[5], 0.09), _S.STEEL.darkened(0.15), _S.ROD)
 	for y: float in [0.55, 1.05]:
 		_beam(a + Vector3(-1.15, y, 0), b + Vector3(-1.15, y, 0), 0.07, _S.STEEL.darkened(0.1))
-	_beam(Vector3(a.x - 1.15, stair[5], a.z), Vector3(a.x - 1.15, a.y, b.z), 0.06, _S.RUST)
 
 
 ## 石壁上撑着的木板和圆木，还有几堆碎石。
