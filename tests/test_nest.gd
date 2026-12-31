@@ -32,7 +32,7 @@ func run() -> void:
 			_hold_attack(false)
 			_push_stick(Vector3.ZERO)
 			won += int(result.begins_with("赢"))
-			print("  %s%s，生命 %.0f，急救包剩 %d" % [where, result, main.state.health, main.state.supplies["medkit"]])
+			print("  %s%s，生命 %.0f，急救包剩 %d%s" % [where, result, main.state.health, main.state.supplies["medkit"], "，打到一半变成了丧尸" if main.state.is_zombie else ""])
 			if not result.begins_with("赢"):
 				await _seconds(1.0)
 				await _until_ready()
@@ -403,7 +403,7 @@ func _hold_out(seconds: float) -> void:
 func _battle_step() -> void:
 	if main.hud.is_dialog_open():
 		await _close_dialogs()
-	if main.state.health < main.state.max_health() * 0.4 and main.state.supplies["medkit"] > 0:
+	if (main.state.health < main.state.max_health() * 0.4 or main.state.infection > 80.0) and not main.state.is_zombie and main.state.supplies["medkit"] > 0:
 		main._on_action("medkit")
 	var foe := _closest_awake(6.0)
 	if foe != null:
