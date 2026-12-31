@@ -7,6 +7,13 @@ import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from yard import *
 RUSTY='metal:8a4a26'; TAR='plain:17130f'; SLUDGE='plain:2a1d10'; BRICK='stone:9a5a44'; ROPE='cloth:c8a868'; COPPER='metal:b8703c'; OIL='glow:e0901c'; TANK='paint:4c6b5a'; BONE='paint:e6dcc0'; OCHRE='paint:c98a2a'
 MZ=-.28; OZ=.45
+class Lean:
+    """省面：细的板条不倒角，圆的少分几段，远近都看不出来。"""
+    def __init__(s,m,thin,cut): s.m,s.thin,s.cut=m,thin,cut
+    def __getattr__(s,k): return getattr(s.m,k)
+    def b(s,size,at,mt,rot=(0,0,0),bev=.012,seg=1,**k): s.m.b(size,at,mt,rot=rot,bev=0 if min(size)<s.thin else bev,seg=1,**k)
+    def c(s,r,h,at,mt,rot=(0,0,0),r2=None,n=12,bev=.008): s.m.c(r,h,at,mt,rot=rot,r2=r2,n=max(5,round(n*s.cut)) if r<.2 else n,bev=bev if r>.12 else 0)
+    def t(s,pts,r,mt,n=6): s.m.t(pts,r,mt,n=max(4,round(n*s.cut)))
 def lathe(m,at,pts,mt,n=16,wob=0,seed=1,double=True):
     """绕竖轴转出来的薄壳，pts 是 (半径, 高)；wob 是边缘砸得多歪。"""
     r=random.Random(seed); w=[r.uniform(-1,1)*wob for _ in range(n)]; x,y,z=at
@@ -73,6 +80,7 @@ def hopper(m,y0,y1,R0,R1,mt,trim,n=4,turn=PI/4):
     for i in range(n): m.sheet(lambda u,v:tuple(V(c(R0,i,y0)).lerp(V(c(R0,i+1,y0)),u).lerp(V(c(R1,i,y1)).lerp(V(c(R1,i+1,y1)),u),v)),mt,4,2,double=True); m.t([c(R1,i,y1),c(R1,i+1,y1)],.022,trim,n=6); m.t([c(R0,i,y0),c(R1,i,y1)],.016,trim,n=5)
 def home_extractor_2(m):
     """2 级：工字钢架子、马达带皮带轮，螺杆往下拧。"""
+    m=Lean(m,.06,.8)
     for z in(-.70,.16):
         for x in(-.40,.40): m.b((.075,.86,.075),(x,.45,z),RED,bev=.010); m.b((.14,.025,.14),(x,.013,z),IRON,bev=.005)
         m.b((.86,.075,.075),(0,.86,z),RED,bev=.010); m.b((.86,.05,.05),(0,.16,z),RED,bev=.008)
@@ -111,6 +119,7 @@ def yard_extractor_screw(m):
     for i in range(8): a=i*PI/4; spike(m,(math.cos(a)*.19,-.69,math.sin(a)*.19),(math.cos(a)*.19,-.76,math.sin(a)*.19),.024)
 def home_extractor_3(m):
     """3 级：卡车头改的整机。大灯当眼、水箱格栅当牙，液压口盖，两根活塞，大油表和高玻璃筒。"""
+    m=Lean(m,.07,.72)
     # 底座和机身。
     m.b((.94,.12,1.46),(0,.09,0),IRON,bev=.02); hazard(m,(.02,.07,1.42),(.475,.095,0),16); [m.c(.07,.06,(x,.03,z),INK,n=10) for x in(-.38,.38) for z in(-.62,.62)]
     m.b((.74,.60,.80),(-.02,.45,MZ),OCHRE,bev=.05,seg=2); m.b((.76,.06,.82),(-.02,.72,MZ),IRON,bev=.01)
