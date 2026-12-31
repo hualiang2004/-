@@ -1076,7 +1076,8 @@ func night_waves() -> Array[int]:
 		strength = maxi(mini(strength, 4), strength - spare)
 	if bigger > 0:
 		# 刚换上消防车那几夜也一只一只加，第一次就有一半机会守得住。
-		strength = mini(strength, maxi(_FIRE_FROM, threat - 3))
+		# 连着输的那几只从封顶以后再减，不然封顶一挡就等于没减。
+		strength = mini(strength, maxi(_FIRE_FROM, threat - 3) - leniency())
 	# 头一波只来一半，听见动静还来得及收拾，真正凶的在后半夜。
 	# 头一回守车，最后一波也少一只。
 	return [maxi(2, ceili(strength * 0.5)), strength, strength + (2 if danger() > 0 else 1)]
