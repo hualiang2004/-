@@ -679,7 +679,7 @@ func has(id: String) -> bool:
 ## 只看造不造得起，不看位置。
 func craft_problem(id: String) -> String:
 	if Catalog.is_found_item(id):
-		return "这是捡来的，造不了"
+		return "这是人家送的，造不了" if Catalog.FACILITIES[id].has("gift") else "这是捡来的，造不了"
 	if Catalog.is_machine(id) and owns(id):
 		return "已经有一台了，在“工坊”里升级" if has(id) else "已经有一台了，在背包里"
 	return _build_problem(Catalog.FACILITIES[id])

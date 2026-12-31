@@ -32,6 +32,8 @@ var _cough_left := 0.0
 var spot := Vector3.INF
 var spot_face := Vector3.FORWARD
 var blocks := Raiders.BLOCKS
+## 不冲人，去砸门，见 Posse。
+var chore := false
 
 var _heard := Vector3.INF
 var _heard_left := 0.0
@@ -240,6 +242,9 @@ func _fight(delta: float) -> void:
 	if _near_prey(delta) != null and (not hold.can_be_hit() or _flat(_prey.position) < _flat(hold.aim_at()) or _flat(_prey.position) < 2.5):
 		_fight_prey(delta)
 		return
+	if chore:
+		_break_in(delta)
+		return
 	if not hold.can_be_hit():
 		_model.pose = ActorModel.Pose.NORMAL
 		return
@@ -274,6 +279,19 @@ func _fight(delta: float) -> void:
 			_walk_to(target, far, delta)
 		_:
 			_take_place(delta)
+
+
+## 走到门前，一下一下砸。
+func _break_in(delta: float) -> void:
+	var door := (hold as Posse).door_at(self)
+	var far := _flat(door)
+	_model.pose = ActorModel.Pose.NORMAL
+	if far > 0.7:
+		_walk_to(door, far, delta)
+		return
+	_face(door + Vector3.LEFT * 2.0, delta * 1.4)
+	if _rest <= 0.0:
+		_begin("hack", _info["windup"], door + Vector3.LEFT * 2.0)
 
 
 ## 够得着了：歇够了就砍，没歇够就举刀挡着。
@@ -471,6 +489,9 @@ func _wind_up(delta: float) -> void:
 func _hack() -> void:
 	if _prey != null and is_instance_valid(_prey) and _prey.alive and _flat(_prey.position) < _info["reach"] + 0.5:
 		hold.brawl(_prey, damage() * _info["foe"], _prey.position - position)
+		return
+	if chore:
+		(hold as Posse).door_struck(self, damage())
 		return
 	if hold.is_at_car():
 		if _battle.car.distance_to(position) < _info["reach"] + 0.9:

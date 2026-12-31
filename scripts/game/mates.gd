@@ -77,6 +77,8 @@ var battle: Battle
 ## 车在开，或者改造界面开着。
 var driving := false
 var hidden := false
+## 顺路捎着的人，坐在凳子上，不占床也不吃饭。没有是空的，见 Errands。
+var guest := ""
 
 var _ones: Dictionary[String, One] = {}
 var _grid := AStarGrid2D.new()
@@ -135,11 +137,11 @@ func _guard_cold() -> void:
 
 func tick(delta: float) -> void:
 	_guard_cold()
-	for id in state.crew:
+	for id: String in state.crew.keys() + ([guest] if guest != "" else []):
 		if not _ones.has(id):
 			_board(id)
 	for id in _ones.keys():
-		if not state.crew.has(id):
+		if not state.crew.has(id) and id != guest:
 			_ones[id].model.queue_free()
 			_ones.erase(id)
 			continue
@@ -273,6 +275,13 @@ func _place_for(it: One) -> Array:
 	for other in _ones:
 		if other < it.id and _ones[other].mode == Mode.INSIDE and _ones[other].goal.size() == 5:
 			_kept.append([_ones[other].goal[0], _ones[other].goal[4]])
+	if it.id == guest:
+		var stool := _open_floor(0, Vector3(state.build.room(0).size.x * 0.3, 0, state.build.room(0).size.z * 0.35))
+		if it.model.get_node_or_null("Stool") == null:
+			var seat_model := Shapes.model([[Vector3(0, 0.21, 0.04), Vector3(0.36, 0.42, 0.36), Shapes.WOOD, Shapes.ROD]])
+			seat_model.name = "Stool"
+			it.model.add_child(seat_model)
+		return [0, stool, PI, ActorModel.Pose.REST, stool]
 	var hour := state.clock.hour
 	var lying := state.clock.is_night() or Crew.is_resting(state, it.id)
 	if lying:

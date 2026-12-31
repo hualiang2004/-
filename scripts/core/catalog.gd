@@ -408,6 +408,10 @@ static var FACILITIES: Dictionary[String, Dictionary] = _priced_all({
 	"globe": {"name": "地球仪", "on": "small", "note": "捡来的，温馨度 +4", "comfort": 4, "found": true},
 	"arcade": {"name": "街机", "use": "play", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
 	"neon": {"name": "霓虹招牌", "use": "lamp", "note": "捡来的，温馨度 +6", "comfort": 6, "found": true},
+	# 据点派的活给的，每样只有一件，见 Jobs。
+	"boy_drawing": {"name": "少年画的画", "on": "wall", "note": "收费站的少年画的，上面有你的车", "comfort": 2, "found": true, "gift": true},
+	"lin_cushion": {"name": "林婶的坐垫", "on": "small", "note": "一针一针缝的，塞得很厚", "comfort": 2, "found": true, "gift": true},
+	"boss_keys": {"name": "一串车钥匙", "on": "wall", "note": "收费站头目腰上那串，哪把都没用了", "comfort": 2, "found": true, "gift": true},
 })
 
 

@@ -63,7 +63,8 @@ func _show_route() -> void:
 
 ## 自己开车时，显示标记的地方或者任务目标有多远。
 func _show_goal() -> void:
-	var target: Variant = _main.state.pin if _main.state.pin != Vector3.INF else _main._target_position()
+	var errand: Variant = _main.state.jobs.target()
+	var target: Variant = _main.state.pin if _main.state.pin != Vector3.INF else errand if errand != null else _main._target_position()
 	if target == null:
 		_main.hud.set_route(-1.0, UiData.Poi.NONE, "", 0.0, _main.driver.speed)
 		return
@@ -110,6 +111,9 @@ func _show_walk() -> void:
 		bearings["home"] = _bearing(Shop.at("bay"))
 	if target != null:
 		bearings["goal"] = _bearing(target)
+	var errand: Variant = _main.state.jobs.target()
+	if errand != null:
+		bearings["job"] = _bearing(errand)
 	if _main.state.pin != Vector3.INF:
 		bearings["pin"] = _bearing(_main.state.pin)
 	if not _main.state.dropped.is_empty():

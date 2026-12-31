@@ -6,7 +6,7 @@ extends Control
 const _NAMES: Dictionary[int, String] = {0: "北", 45: "东北", 90: "东", 135: "东南", 180: "南", 225: "西南", 270: "西", 315: "西北"}
 const _MARKS: Dictionary[String, Array] = {
 	"home": ["home", UiTheme.TAG], "goal": ["place", UiTheme.ACCENT],
-	"pin": ["place", UiTheme.GOOD], "bag": ["bag", UiTheme.DANGER]}
+	"pin": ["place", UiTheme.GOOD], "job": ["place", UiTheme.TAG], "bag": ["bag", UiTheme.DANGER]}
 ## 每度占多少像素。
 const _SCALE := 5.0
 ## 白线离顶上多远。线下面留给小图标，下一行字从图标下面开始。
