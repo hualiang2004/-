@@ -1397,7 +1397,7 @@ func _test_miasma() -> void:
 	state.infection = 100.0
 	hold_breath.call(1.0, false, 5.0)
 	_check(state.infection == 100.0 and not Miasma.has_mask_on(state), "丧尸不怕雾")
-	_check(state.build.craft_problem(Miasma.FILTER) != "", "没有船用滤网造不了过滤器")
+	_check(CarBuild.new().craft_problem(Miasma.FILTER) != "", "没有船用滤网造不了过滤器")
 	state.is_zombie = false
 	for id: String in {"herb": 3, "glass": 1}:
 		state.build.materials[id] = 5
