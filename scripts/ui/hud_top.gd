@@ -64,6 +64,11 @@ func objective_label() -> Label:
 	return _quest_text
 
 
+## 左边这一列现在排到多低。支线有两行时会长下来，下面的东西要让开。
+func left_bottom() -> float:
+	return _left.position.y + _left.get_combined_minimum_size().y
+
+
 func show_field(field: StringName) -> void:
 	match field:
 		&"level", &"xp", &"xp_need":

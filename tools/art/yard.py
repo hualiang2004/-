@@ -105,4 +105,32 @@ def yard_haul_log(m):
 def yard_spatula(m):
     """小满翻锅用的铲子，握在原点，往 +z 伸。"""
     m.t([(0,0,-.06),(0,0,.07)],.013,DARK,n=7); m.t([(0,0,.06),(0,.01,.24)],.006,STEEL,n=5); m.b((.075,.005,.10),(0,.012,.285),STEEL,rot=(.10,0,0),bev=.002)
+def job_lamp(m,on):
+    """据点门口的黄灯，有活才亮：轮胎里灌了水泥插一根水管，弯头上吊一盏带铁网的罩灯，杆上系着黄布条。灯朝 +z。"""
+    r=random.Random(3); T='rubber:26262a'; P='metal:6f6a5e'; Y='paint:d9a23a'
+    m.t([(math.cos(i*2*PI/18)*.25,.105,math.sin(i*2*PI/18)*.25) for i in range(19)],.105,T,n=8); m.c(.20,.13,(0,.075,0),'stone:8b857a',n=16)
+    [m.b((.05,.05,.03),(math.cos(a)*.345,.105,math.sin(a)*.345),T,rot=(0,-a,0),bev=0) for a in [i*2*PI/16 for i in range(16)]]
+    m.t([(0,.10,0),(.012,1.2,0),(0,2.42,0),(0,2.56,.05),(0,2.62,.17),(0,2.62,.42)],.030,P,n=8); [m.c(.040,.05,(q,y,0),RUST,n=8,bev=.006) for q,y in((.010,.92),(.004,1.92))]
+    m.t([(0,2.18,.0),(0,2.40,.16),(0,2.60,.30)],.012,IRON,n=5)
+    # 罩灯：铁皮罩、灯座、玻璃灯泡和外面的铁网。
+    m.t([(0,2.61,.42),(0,2.55,.42)],.012,IRON,n=5); m.c(.055,.09,(0,2.51,.42),IRON,r2=.040,n=10); m.c(.215,.10,(0,2.42,.42),Y,r2=.065,n=16,bev=.004); m.c(.205,.006,(0,2.372,.42),'paint:efe2bd',n=16,bev=0)
+    m.o(.098,(0,2.315,.42),'glow:ffb52e' if on else 'plain:8a6a2c',sc=(1,1.12,1)); 
+    [m.t([(math.cos(a)*q,y,.42+math.sin(a)*q) for q,y in((.112,2.37),(.124,2.31),(.098,2.235),(.0,2.195))],.0055,IRON,n=4) for a in [i*PI/3 for i in range(6)]]; m.t([(math.cos(i*PI/7)*.122,2.31,.42+math.sin(i*PI/7)*.122) for i in range(15)],.0055,IRON,n=4)
+    # 电线顺着杆子绕下来，接到脚边一只旧电瓶上。
+    m.t([(.0,2.50,.40),(.03,2.56,.20),(.036,2.40,.02),(-.030,2.0,.03),(.040,1.6,.02),(-.022,1.2,.034),(.045,.8,.018),(.02,.35,.06),(.18,.24,.22),(.33,.27,.24)],.008,INK,n=4)
+    m.b((.24,.20,.16),(.44,.10,.24),COAL,bev=.010); m.b((.25,.025,.17),(.44,.205,.24),'paint:7a2f26',bev=.004); [m.c(.014,.04,(.44+q*.07,.235,.24),BRASS,n=8) for q in(-1,1)]; m.b((.13,.07,.004),(.44,.105,.322),Y,bev=0)
+    # 黄布条打了结，被风吹向一边。
+    m.t([(math.cos(i*PI/4)*.040+.005,1.62+.010*(i%2),math.sin(i*PI/4)*.040) for i in range(9)],.014,'cloth:e2ad2f',n=5)
+    for q,l in((0,.42),(1,.30)): m.sheet(lambda u,v:(.03+u*l,1.62-q*.03-u*u*.22-(v-.5)*.075*(1-u*.35),.035+.045*math.sin(u*6+q*2)),'cloth:e2ad2f',nx=8,nz=2,double=True)
+def kerchief(m,a,b):
+    """招手用的黄头巾，攥在原点往下垂；分成 a 到 b 两截，接缝在 -0.20。"""
+    w=lambda t:.035+.30*min(1,t*1.5)**.8*(1-.25*t); y=lambda t:.03-t*.47; fold=lambda u,t:.030*math.sin(u*7+.6)*min(1,t*2.2)
+    off=.20 if a>0 else 0
+    m.sheet(lambda u,v:(lambda t:((u-.5)*w(t),y(t)+off-.05*abs(u-.5)*t,fold(u,t)))(a+(b-a)*v),'cloth:e8b22c',nx=8,nz=5,double=True)
+    for i in range(3): t=(.62,.80,.93)[i]; a<=t<=b and [m.sheet(lambda u,v:(q*w(t)+(u-.5)*.022,y(t)+off-.05*abs(q)*t+(v-.5)*.022,fold(q+.5,t)+s*.004),'cloth:f6ecd0',nx=1,nz=1,double=True) for q in(-.33,-.11,.11,.33) for s in(-1,1)]
+    if a==0: m.o(.030,(0,.0,0),'cloth:e8b22c',sc=(1,1.1,1),n=1)
+def yard_kerchief(m): kerchief(m,0,.49)
+def yard_kerchief_b(m): kerchief(m,.488,1)
+def yard_job_lamp(m): job_lamp(m,False)
+def yard_job_lamp_on(m): job_lamp(m,True)
 if __name__=='__main__': run(globals())

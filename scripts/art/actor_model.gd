@@ -129,8 +129,8 @@ const _WEAPON_SCALE := 0.86
 ## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
 ## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
 ## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。GRIND 站在桌边捣药，左手托着石臼。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND }
-const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND]
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND, WAVE }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND, Pose.WAVE]
 
 var pose := Pose.NORMAL
 ## COVER 时往哪边探身：-1 左，1 右，0 缩回去。探出去就端起弩瞄准。慢慢变才不会一下子跳过去。
@@ -139,6 +139,8 @@ var _posed := Pose.NORMAL
 ## 扛着的木头或手里的锅铲，摆那几种架势时才有。
 var _prop: MeshInstance3D
 var _prop_for := Pose.NORMAL
+var _fist := Vector3.ZERO ## 招手时上一帧拳头在哪，头巾往反方向飘
+var _drag := Vector2.ZERO ## 头巾上下两截各歪了多少
 ## 手里的东西挂在这里，自身 +Z 是武器前方。
 var hand := Node3D.new()
 
@@ -578,7 +580,7 @@ func animate(delta: float, speed: float) -> void:
 		_sway.dangle(delta)
 	if _boss != null:
 		_boss.carry(self)
-	_place_prop()
+	_place_prop(delta)
 	_place_hand()
 	if _look["arms"] != "" and _tool.has("grip") and not pose in RaiderActs.FREE_HAND:
 		if not _swing.get("name", "") == "h_reload" or _swing_left <= 0.0:
@@ -754,6 +756,8 @@ func _do_chore() -> void:
 			_bend_arm(0, 0.42, 1.05, 1.25)
 			_bend_arm(1, 0.62 + 0.16 * pound, 1.05, 1.30 + 0.10 * pound)
 			_turns[_HEAD] = Quaternion(Vector3.RIGHT, -0.32 + 0.03 * breath) * _turns[_HEAD]
+		Pose.WAVE:
+			_wave()
 		Pose.HAUL:
 			# 右肩扛着，右手往上扶住，身子往左让一点。
 			_bend_arm(1, 1.05, 0.62, 1.75)
@@ -777,6 +781,21 @@ func _do_chore() -> void:
 			_bend(_HEAD, lerpf(-0.16, 0.10, push), 0.10 * sin(_clock * 0.7) * (1.0 - push))
 
 
+## 朝车招手：右手攥一条黄头巾举过头顶大幅度地摆，摆四下放下来歇一会儿，再来。身子跟着手晃，头歪向手那边。
+func _wave() -> void:
+	var beat := fposmod(_clock, 4.6)
+	var up := smoothstep(0.0, 0.45, beat) * (1.0 - smoothstep(3.1, 3.8, beat))
+	# 小臂比大臂慢半拍，手腕又比小臂慢半拍，甩起来才软。
+	var swing := func(late: float) -> float: return sin((beat - 0.35 - late) * TAU * 1.45) * up
+	var side: Quaternion = Quaternion(Vector3.RIGHT, 0.22) * Quaternion(Vector3.BACK, 1.84 + 0.16 * swing.call(0.0))
+	_turns[_ARM[1]] = _turns[_ARM[1]].slerp(side, up)
+	_turns[_FORE[1]] = _turns[_FORE[1]].slerp(Quaternion(Vector3.BACK, 0.34 + 0.46 * swing.call(0.07)), up)
+	_turns[_HAND[1]] = _turns[_HAND[1]].slerp(Quaternion(Vector3.BACK, 0.34 * swing.call(0.15)), up)
+	_turns[_SPINE] = Quaternion(Vector3.BACK, 0.05 * up + 0.035 * swing.call(0.03)) * _turns[_SPINE]
+	_turns[_CHEST] = Quaternion(Vector3.BACK, 0.04 * up + 0.03 * swing.call(0.05)) * Quaternion(Vector3.RIGHT, 0.05 * up) * _turns[_CHEST]
+	_turns[_HEAD] = Quaternion(Vector3.BACK, -0.10 * up - 0.03 * swing.call(0.08)) * Quaternion(Vector3.RIGHT, 0.06 * up) * _turns[_HEAD]
+
+
 ## 一根骨头从摆正的样子往前抬 ahead，再往左右歪 aside。
 func _bend(bone: int, ahead: float, aside: float) -> void:
 	_turns[bone] = Quaternion(Vector3.BACK, aside) * Quaternion(Vector3.RIGHT, ahead)
@@ -792,7 +811,7 @@ func _bend_arm(side: int, ahead: float, inward: float, flex: float) -> void:
 
 
 ## 扛着的木头架在右肩上，锅铲握在右手里。
-func _place_prop() -> void:
+func _place_prop(delta: float) -> void:
 	if _prop_for != pose:
 		_prop_for = pose
 		if _prop != null:
@@ -800,6 +819,11 @@ func _place_prop() -> void:
 			_prop = null
 		if pose == Pose.HAUL or pose == Pose.COOK:
 			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_haul_log" if pose == Pose.HAUL else "yard_spatula"))
+		elif pose == Pose.WAVE:
+			# 头巾分上下两截，下半截再慢一拍，甩起来是弯的。
+			_prop = Shapes.add_mesh(_skeleton, Sculpts.mesh("yard_kerchief"))
+			Shapes.add_mesh(_prop, Sculpts.mesh("yard_kerchief_b")).position = Vector3(0, -0.20, 0)
+			_drag = Vector2.ZERO
 		elif pose == Pose.GRIND:
 			_prop = Shapes.add_mesh(_skeleton, Shapes.model_mesh([[Vector3(0, 0.045, 0), Vector3(0.12, 0.09, 0.12), Shapes.STEEL, Shapes.ROD], [Vector3(0, 0.092, 0), Vector3(0.10, 0.01, 0.10), Shapes.LEAF, Shapes.ROD]]))
 			Shapes.add_mesh(_prop, Shapes.model_mesh([[Vector3(0, 0.12, 0), Vector3(0.035, 0.20, 0.035), Shapes.WOOD, Shapes.ROD]]))
@@ -809,6 +833,15 @@ func _place_prop() -> void:
 		var chest := _skeleton.get_bone_global_pose(_CHEST)
 		var shoulder := _skeleton.get_bone_global_pose(_ARM[1]).origin
 		_prop.transform = Transform3D(chest.basis * Basis(Vector3.RIGHT, 0.10), shoulder + chest.basis * Vector3(-0.03, 0.17, 0.02))
+	elif pose == Pose.WAVE:
+		var fist := _grip().origin
+		var sideways := clampf((fist.x - _fist.x) / maxf(delta, 0.001), -2.6, 2.6)
+		_fist = fist
+		var ease := 1.0 - exp(-delta * 9.0)
+		_drag.x = lerpf(_drag.x, -sideways * 0.50, ease)
+		_drag.y = lerpf(_drag.y, _drag.x, ease * 0.8)
+		_prop.transform = Transform3D(Basis(Vector3.BACK, _drag.x), fist)
+		(_prop.get_child(0) as Node3D).rotation.z = _drag.y * 1.3 - _drag.x * 0.5
 	elif pose == Pose.GRIND:
 		var left := _skeleton.get_bone_global_pose(_HAND[0]).origin
 		var right := _skeleton.get_bone_global_pose(_HAND[1]).origin

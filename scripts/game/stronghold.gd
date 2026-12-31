@@ -52,6 +52,7 @@ var _order_left := 0.0
 var _far_for := 0.0
 var _folk: Array[ActorModel] = []
 var _folk_stage := ""
+var _lamp: Node3D
 var _was := Vector3.INF
 ## 车这会儿往哪边开、多快，弩手按它提前瞄。
 var _car_was := Vector3.INF
@@ -68,16 +69,27 @@ func _init(camp := "toll") -> void:
 
 static func closest(holds: Array[Stronghold], at: Vector3) -> Stronghold:
 	var best := holds[0]
+	var nearest := INF
 	for each in holds:
-		if each.center().distance_squared_to(at) < best.center().distance_squared_to(at):
+		# 正打着的那一伙算得近一些：来抢收费站的人和收费站在同一个地方。
+		var far := each.center().distance_to(at) - (60.0 if each.alarmed else 0.0)
+		if each.is_here() and far < nearest:
+			nearest = far
 			best = each
 	return best
+
+
+## 场上有没有这一伙。营地一直在，接了活才来的见 Posse。
+func is_here() -> bool:
+	return true
 
 
 ## 站位。寨子的写在 MireSights 里，写的是台面的高度，除了瞭望台都换成从地面算。
 func _points(kind: String) -> Array[Transform3D]:
 	if id == "toll":
 		return RaiderCamps.points(id, kind)
+	if id != "stilts":
+		return JobSites.points(id, kind)
 	var result := MireSights.stilts("herd" if kind == "wander" else kind)
 	for i in result.size():
 		if result[i].origin.y < 2.0:
@@ -233,16 +245,26 @@ func _send_off() -> void:
 func _fill() -> void:
 	var crew := Raiders.CREWS[id]
 	for i in crew.size():
-		if state.flags.has("%s_down%d" % [id, i]) or men.any(func(man: Raider) -> bool: return man.number == i):
-			continue
-		var man := Raider.new(battle, crew[i][0], self, i)
-		man.post = _points(crew[i][1])[crew[i][2]]
-		man.high = man.post.origin.y - world.height(man.post.origin) > 2.0
-		man.sleeper = crew[i][1] == "asleep"
-		battle.enlist(man, man.post.origin)
-		var way := man.post.basis.z
-		man.rotation.y = atan2(-way.x, -way.z)
-		men.append(man)
+		if not _is_gone(i) and not men.any(func(man: Raider) -> bool: return man.number == i):
+			_enlist(i)
+
+
+## 第几个倒下过、跑掉了，或者这回没来。
+func _is_gone(number: int) -> bool:
+	return state.flags.has("%s_down%d" % [id, number])
+
+
+func _enlist(number: int) -> Raider:
+	var row: Array = Raiders.CREWS[id][number]
+	var man := Raider.new(battle, row[0], self, number)
+	man.post = _points(row[1])[row[2]]
+	man.high = man.post.origin.y - world.height(man.post.origin) > 2.0
+	man.sleeper = row[1] == "asleep"
+	battle.enlist(man, man.post.origin)
+	var way := man.post.basis.z
+	man.rotation.y = atan2(-way.x, -way.z)
+	men.append(man)
+	return man
 
 
 ## 外头那几只白天晚上都在。人就在跟前时不凭空冒出来。
@@ -625,7 +647,7 @@ func blow(drum: int) -> void:
 		return
 	var at := world.spot(drum).position
 	world.remove_spot(drum)
-	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE)
+	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE, info.get("drum", Raiders.DRUM_DAMAGE))
 	battle.noise(at, 40.0)
 	for other in _spots("blast_drum"):
 		if world.spot(other).position.distance_to(at) < Raiders.DRUM_REACH:
@@ -665,15 +687,27 @@ func _show_folk(far: float, delta: float) -> void:
 		_drop_folk()
 		return
 	var stage := "home" if is_home() else "free" if state.flags.has(id + "_cage") else "caged"
+	var offer := state.jobs.offer(state, id)
+	# 等着人来接活的站到门口招手；少年走丢了就不在；打起来都躲进去了。
+	var boy_out := "boy" in [offer, state.jobs.now]
+	var hiding := state.jobs.now == "raid" and state.jobs.step in ["wait", "fight"]
+	if is_home() and state.jobs.camp() in ["", id]:
+		stage += "%s%s%s" % [offer, boy_out, hiding]
 	if stage != _folk_stage:
 		_drop_folk()
 		_folk_stage = stage
 		if is_home():
 			var looks: Array[String] = ["folk_woman", "folk_boy", "folk_old"]
 			var spots := _points("resident")
+			_put_lamp(offer != "")
 			for i in spots.size():
-				var way := spots[i].basis.z
-				_put_folk(looks[i], spots[i].origin, atan2(-way.x, -way.z))
+				if hiding or boy_out and id == "toll" and looks[i] == "folk_boy":
+					continue
+				var spot := JobSites.WAVERS[id] if i == 0 and offer != "" else spots[i]
+				var way := spot.basis.z
+				_put_folk(looks[i], spot.origin, atan2(-way.x, -way.z))
+			if offer != "":
+				_folk[0].pose = ActorModel.Pose.WAVE
 		else:
 			var cage := _points("cage")[0]
 			for side: float in [-1.0, 1.0] if id == "toll" else [1.0]:
@@ -692,7 +726,21 @@ func _put_folk(look: String, at: Vector3, yaw: float) -> void:
 	_folk.append(one)
 
 
+## 门口的灯：有活时亮着黄的。
+func _put_lamp(lit: bool) -> void:
+	if state.jobs.next(id) == "" and state.jobs.camp() != id:
+		return
+	_lamp = JobLamp.new(lit)
+	add_child(_lamp)
+	_lamp.rotation.y = JobSites.WAVERS[id].basis.get_euler().y
+	_lamp.position = JobSites.WAVERS[id].origin + Vector3(-0.4, 0, -1.1)
+	_lamp.position.y = world.height(_lamp.position)
+
+
 func _drop_folk() -> void:
+	if _lamp != null:
+		_lamp.queue_free()
+		_lamp = null
 	for one in _folk:
 		one.queue_free()
 	_folk.clear()

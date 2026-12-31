@@ -296,6 +296,9 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0.10, 0.86, 0.10), Vector3(0.28, 0.24, 0.28), Shapes.DARK_LEAF, Shapes.BALL],
 		[Vector3(-0.06, 1.34, -0.08), Vector3(0.28, 0.26, 0.28), Shapes.DARK_LEAF, Shapes.BALL],
 	],
+	"lin_cushion": [
+		[Vector3(0, 0.06, 0), Vector3(0.42, 0.12, 0.42), Shapes.CLOTH],
+	],
 	"cat_bed": [
 		[Vector3(0, 0.07, 0), Vector3(0.52, 0.14, 0.52), Shapes.WOOD, Shapes.ROD],
 		[Vector3(0, 0.13, 0), Vector3(0.42, 0.06, 0.42), Shapes.CREAM, Shapes.ROD],
@@ -330,6 +333,15 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0.032, -0.12, -0.10), Vector3(0.01, 0.13, 0.19), Shapes.SKIN, Shapes.SLAB],
 		[Vector3(0.015, -0.11, 0.15), Vector3(0.03, 0.22, 0.17), Shapes.DARK_WOOD],
 		[Vector3(0.032, -0.11, 0.15), Vector3(0.01, 0.17, 0.12), Shapes.CREAM, Shapes.SLAB],
+	],
+	# 据点的人送的三件，样子在 tools/art/homeware.py。
+	"boy_drawing": [
+		[Vector3(0.012, 0, 0), Vector3(0.024, 0.30, 0.42), Shapes.CREAM, Shapes.SLAB],
+		[Vector3(0.026, -0.03, 0.02), Vector3(0.006, 0.08, 0.20), Shapes.ORANGE, Shapes.SLAB],
+	],
+	"boss_keys": [
+		[Vector3(0.01, 0.135, 0), Vector3(0.02, 0.06, 0.15), Shapes.DARK_WOOD],
+		[Vector3(0.04, 0.00, 0), Vector3(0.04, 0.24, 0.18), Shapes.STEEL, Shapes.SLAB],
 	],
 	"clock": [
 		[Vector3(0.02, 0, 0), Vector3(0.34, 0.04, 0.34), Shapes.DARK_WOOD, Shapes.ROD, Vector3(0, 0, 90)],
