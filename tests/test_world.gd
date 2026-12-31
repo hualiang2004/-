@@ -180,6 +180,7 @@ func _test_sights() -> void:
 		for site: Array in Sights.WHERE[cell]:
 			lands[WorldMap.land(index)] = lands.get(WorldMap.land(index), 0) + 1
 			var pose := Transform3D(Basis(Vector3.UP, deg_to_rad(site[3])), plan.origin + Vector3(site[1], 0, site[2]))
+			pose.origin.y = plan.height(pose.origin)
 			var box := pose * AABB(Vector3(-Sights.SIZE.x * 0.5, 0, -Sights.SIZE.y * 0.5), Vector3(Sights.SIZE.x, 1, Sights.SIZE.y))
 			var here := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return box.has_point(spot.position + Vector3.UP * 0.5))
 			var stuff := 0

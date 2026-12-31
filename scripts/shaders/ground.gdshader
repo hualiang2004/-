@@ -23,12 +23,14 @@ uniform vec3 sky_tint : source_color = vec3(0.6);
 varying vec3 place;
 varying vec3 slope;
 varying float path;
+varying float paved; // 抬起来的马路，见 Grade
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	slope = MODEL_NORMAL_MATRIX * NORMAL;
 	// 顶点色 r 是 0 的地方是小路。没写顶点色的网格读出来是 1，就是没有路。
 	path = 1.0 - COLOR.r;
+	paved = 1.0 - COLOR.g;
 }
 
 float along(vec2 p, vec2 way) {
@@ -142,7 +144,7 @@ void fragment() {
 	// 马路：旧柏油板，边上被沙子盖住，标线磨掉了一半。
 	EMISSION = vec3(0.0);
 	float off = road_distance(at - middle, int(way.r * 255.0 + 0.5));
-	if (off < road_half + 3.4 && !raised) {
+	if (off < road_half + 3.4 && (!raised || paved > 0.5)) {
 		float ragged = (mid.r - 0.5) * 2.4 + (sand.b - 0.5) * 1.6;
 		if (way.g < 0.5) {
 			// 土路：踩白的路面，两道深一点的车辙，中间剩一溜草。
