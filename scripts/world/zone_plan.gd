@@ -144,6 +144,7 @@ class Spot:
 	var prop: String
 	var position: Vector3
 	var yaw: float ## 角度
+	var lean := Basis.IDENTITY ## 停在坡路上的跟着路面歪，见 Grade
 	var loot_seed: int
 	var hidden := "" ## 藏在里面的装饰
 	var fixed := false ## 造第一辆车要用的，拆了不会再长出来
@@ -436,6 +437,7 @@ func _fill_wild() -> void:
 	RaiderCamps.new(self).settle()
 	LateRoad.new(self).settle()
 	JobSites.new(self).settle()
+	Grade.new(self).settle()
 
 
 ## 摆好以后整个搬到世界里的位置。
@@ -495,9 +497,9 @@ func spot(id: int) -> Spot:
 	return spots[id % ID_STEP]
 
 
-## 世界坐标的一点有多高：坡叠在平地的起伏上。
+## 世界坐标的一点有多高：坡叠在平地的起伏上，再叠上抬起来的马路。
 func lift(at: Vector2) -> float:
-	return mound(at) + Ground.swell(at)
+	return mound(at) + Ground.swell(at) + Grade.lift(at)
 
 
 ## 看得见的地面有多高。木台和栈道是摆上去的木头，底下还是水和泥。
@@ -506,7 +508,7 @@ func seen_lift(at: Vector2) -> float:
 	for hill in hills:
 		if not hill is Mire.Pad:
 			best = maxf(best, hill.lift(at))
-	return best + Ground.swell(at)
+	return best + Ground.swell(at) + Grade.lift(at)
 
 
 ## 只算坡，平地的起伏不算，坡外面是 0。
