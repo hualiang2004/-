@@ -387,7 +387,7 @@ static func _prepare(draft: Draft) -> void:
 	draft.crops = Landscape.sow(plan.crops)
 	draft.marks = Marks.build(plan.marks)
 	if plan.relief != null or not plan.hills.is_empty():
-		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.seen_lift, true, plan.worn, Grade.carries)
+		draft.hills = Landscape.raise_ground(WorldMap.area(plan.index), Relief.STEP, plan.seen_lift, true, plan.tint)
 		draft.banks = plan.banks()
 		if plan.relief != null:
 			draft.slopes = ConcavePolygonShape3D.new()
@@ -623,6 +623,11 @@ func _assemble(draft: Draft, budget: float) -> void:
 		Landscape.add_grass(fresh.body, draft.index, draft.grass)
 		Landscape.add_reeds(fresh.body, draft.reeds)
 	var cell := draft.cell
+	# 换了样子才露出来的，先不摆。
+	var hidden: Array[int] = []
+	for outfit in plan.outfits:
+		if not _state.flags.has(outfit.flag):
+			hidden.append_array(outfit.only_after)
 	while draft.placed < plan.spots.size():
 		if (Time.get_ticks_usec() - began) * 0.001 > budget:
 			return
@@ -630,6 +635,9 @@ func _assemble(draft: Draft, budget: float) -> void:
 		draft.placed += 1
 		if draft.skip.has(spot.id):
 			_leave_chippings(cell, spot)
+			continue
+		if hidden.has(spot.id):
+			_forget_spot(cell, spot)
 			continue
 		if _state.taken.has(spot.id):
 			_forget_spot(cell, spot)
@@ -1011,6 +1019,12 @@ func _dress_up(cell: Cell, which: int) -> void:
 	if now == 1:
 		for id in outfit.only_before:
 			_clear_spot(cell, cell.plan.spot(id))
+		for id in outfit.only_after:
+			if not cell.models.has(id) and not _state.taken.has(id):
+				var spot := cell.plan.spot(id)
+				if not Props.ALL[spot.prop].get("walk", false):
+					cell.patch.block(spot.foot(), 1, grid.moving())
+				_add_spot(cell, spot, true)
 
 
 func _block_dress(cell: Cell, dress: ZonePlan.Dress, change: int) -> void:

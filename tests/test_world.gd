@@ -14,6 +14,7 @@ func run() -> void:
 	_test_mines()
 	_test_lumber()
 	_test_camps()
+	_test_yard()
 	_test_mire()
 	_test_interiors()
 
@@ -390,6 +391,9 @@ func _test_ground() -> void:
 	for index in WorldMap.count():
 		var plan := ZonePlan.new(index)
 		var low := 0.0
+		# 矿坑的地是另外挖的，不照底图的起伏。
+		if Yard.touches(index):
+			continue
 		for block in plan.decor + plan.walls.filter(func(wall: ZonePlan.Block) -> bool: return wall.shape != Shapes.BALL):
 			var at := Vector2(block.box.get_center().x, block.box.get_center().z)
 			if plan.mound(at) <= 0.0:
@@ -420,7 +424,8 @@ func _test_mines() -> void:
 			_check(plan.mines.size() == 3, "%s有 %d 片" % [name, plan.mines.size()])
 		elif Summits.WHERE.has(cell):
 			_check(plan.mines.size() >= 2, "%s山脚下有 %d 片" % [name, plan.mines.size()])
-		var veins := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return spot.prop.begins_with("vein_"))
+		# 营地清掉才露出来的另外算，见 _test_yard。
+		var veins := plan.spots.filter(func(spot: ZonePlan.Spot) -> bool: return spot.prop.begins_with("vein_") and not plan.outfits.any(func(outfit: ZonePlan.Outfit) -> bool: return spot.id in outfit.only_after))
 		var grid := _grid_of(plan)
 		# 从马路或者隔壁几格走过来，山脊两边各有各的来路。
 		var ways: Array = [Vector3(-58, 0, 0), Vector3(58, 0, 0), Vector3(0, 0, -73), Vector3(0, 0, 73)].map(func(edge: Vector3) -> Vector3: return plan.origin + edge)
@@ -486,23 +491,56 @@ func _test_camps() -> void:
 			var patch := WalkGrid.Patch.new(plan.index)
 			plan.obstruct(patch)
 			for spot in plan.spots:
-				if not Props.ALL[spot.prop].get("walk", false) and not (home and spot.id in plan.outfits[0].only_before):
+				if not Props.ALL[spot.prop].get("walk", false) and spot.id not in (plan.outfits[0].only_before if home else plan.outfits[0].only_after):
 					patch.block(spot.foot(), 1)
 			for wall in dress.walls:
 				patch.block(Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z), 1)
 			grid.add_patch(plan.index, patch)
 			var hole := RaiderCamps.points(id, "gap")[1].origin
-			for kind: String in ["guard", "boss", "bow", "cover", "flank", "gap", "loot", "fee", "wander"] if not home else ["resident", "loot", "gate"]:
+			for kind: String in ["guard", "boss", "bow", "cover", "flank", "gap", "loot", "fee", "wander", "rope"].filter(func(kind: String) -> bool: return camp["points"].has(kind)) if not home else ["resident", "loot", "gate"]:
 				for pose in RaiderCamps.points(id, kind):
 					var at := pose.origin
-					if at.y > 1.0:
+					# 收费站的棚顶上不去，矿坑的台阶上得去。
+					if id == "toll" and at.y > 1.0:
 						continue
 					_check(grid.is_free(at), "%s的 %s 站得下 (%.1f, %.1f)" % [name, kind, at.x - plan.origin.x, at.z - plan.origin.z])
 					var path := grid.path(at, hole)
-					_check(not path.is_empty() and path[-1].distance_to(Vector2(hole.x, hole.z)) < 0.8, "%s的 %s 走得到西边的破口 (%.1f, %.1f)" % [name, kind, at.x - plan.origin.x, at.z - plan.origin.z])
-			for z in range(-40, 41, 2):
+					_check(not path.is_empty() and path[-1].distance_to(Vector2(hole.x, hole.z)) < 0.8, "%s的 %s 走得到另一条进路 (%.1f, %.1f)" % [name, kind, at.x - plan.origin.x, at.z - plan.origin.z])
+			for z in range(-40, 41, 2) if id == "toll" else []:
 				for x: float in [-1.6, 0.0, 1.6]:
 					_check(grid.is_free(Vector3(gate.x + 7.0 + x, 0, gate.z + z)), "%s前面的路让得开车 (%.1f, %d)" % [name, x, z])
+
+
+## 占矿的营地：站位的高低和地面对得上，坡道车下得去，台阶只能从坡道和斜梯上，清掉以后六处矿才露出来。
+func _test_yard() -> void:
+	var plan := ZonePlan.new(WorldMap.index_of(RaiderCamps.ALL["yard"]["cell"]))
+	for kind: String in RaiderCamps.ALL["yard"]["points"]:
+		if kind != "wander":
+			for pose in RaiderCamps.points("yard", kind):
+				_check(absf(pose.origin.y - plan.height(pose.origin)) < 0.12, "矿坑的 %s 站在地上：%.1f，地面 %.1f" % [kind, pose.origin.y, plan.height(pose.origin)])
+	var steep := 0.0
+	for x: float in [-1.5, 0.0, 1.5]:
+		for z in range(-46, 6):
+			var at := Vector3(Yard.MIDDLE.x + (Yard.RAMP.x + Yard.RAMP.y) * 0.5 + x, 0, Yard.MIDDLE.y + z)
+			var there := ZonePlan.new(WorldMap.index_at(at)) if z == -46 or z == -36 else null
+			var ground := there if there != null else plan
+			if WorldMap.index_at(at) == ground.index:
+				steep = maxf(steep, rad_to_deg(atan(absf(ground.height(at + Vector3(0, 0, 0.5)) - ground.height(at - Vector3(0, 0, 0.5))))))
+	_check(steep > 5.0 and steep < 16.0, "坡道最陡 %.0f 度，车下得去" % steep)
+	var floor := Yard.MIDDLE + Vector2(0, 5)
+	var open := plan.relief.open_from(floor)
+	for at: Vector2 in [Vector2(-24, 0), Vector2(6, -12), Vector2(17, -4), Vector2(0, 18), Vector2(-28, 0), Vector2(12, -19), Vector2(25, 4), Vector2(0, 24), Vector2(0, 32)]:
+		_check(open.has(plan.relief.slot(Yard.MIDDLE + at)), "从坑底走得到台阶上的 %s" % at)
+	for step: Array in [[Vector2(-10, 13), Vector2(-10, 18)], [Vector2(0, 18), Vector2(0, 24)], [Vector2(8, -6), Vector2(8, -12)], [Vector2(0, 24), Vector2(0, 32)]]:
+		var tall := plan.relief.at(Yard.MIDDLE + step[1]) - plan.relief.at(Yard.MIDDLE + step[0])
+		_check(tall > 2.5 and tall < 2.7, "台阶一级高 %.1f 米" % tall)
+	var veins: Dictionary[String, int] = {}
+	for id in plan.outfits[0].only_after:
+		var spot := plan.spot(id)
+		veins[spot.prop] = veins.get(spot.prop, 0) + 1
+		_check(absf(spot.position.y - plan.height(spot.position)) < 0.05, "露出来的 %s 站在地上" % spot.prop)
+		_check(not plan.outfits[0].after.walls.any(func(wall: ZonePlan.Block) -> bool: return Rect2(wall.box.position.x, wall.box.position.z, wall.box.size.x, wall.box.size.z).intersects(spot.foot())), "露出来的 %s 没被挡住" % spot.prop)
+	_check(veins == {"vein_copper": 3, "vein_sulfur": 3}, "清掉以后露出三处铜、三处硫磺：%s" % veins)
 
 
 ## 沼泽：老格子的编号不变，毒雾伤不到马路上的车，栈道和木台上站得住人，寨子里的站位都走得到。

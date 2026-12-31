@@ -22,6 +22,7 @@ const _GROUPS: Dictionary[String, String] = {
 	"climb": "res://tests/test_climb.gd",
 	"slope": "res://tests/test_slope.gd",
 	"grade": "res://tests/test_grade.gd",
+	"yard": "res://tests/test_yard.gd",
 }
 
 

@@ -292,6 +292,8 @@ func _goals(plan: ZonePlan) -> Array[Vector2]:
 			result.append(Vector2(WorldMap.LAIRS[id].x, WorldMap.LAIRS[id].z))
 	for site: Array in Sights.WHERE.get(WorldMap.cell(plan.index), []) + ZonePlan.SITES.get(WorldMap.cell(plan.index), []):
 		result.append(Vector2(plan.origin.x + site[1], plan.origin.z + site[2]))
+	if WorldMap.index_at(Vector3(Yard.FOOT.x, 0, Yard.FOOT.y)) == plan.index:
+		result.append(Yard.FOOT)
 	for hill in plan.hills:
 		if hill is Peak:
 			result.append(Vector2(hill.trail[0].x, hill.trail[0].z))
