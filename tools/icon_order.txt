@@ -11,6 +11,7 @@ armor:cloth_coat
 armor:pot_helmet
 armor:tire_vest
 armor:weld_mask
+armor:gas_mask
 armor:tin_plate
 armor:riot_helmet
 armor:riot_suit
@@ -49,9 +50,11 @@ facility:table
 facility:bookshelf
 facility:stove
 facility:lamp
+facility:glow_lamp
 facility:kitchen
 facility:fridge
 facility:water
+facility:filter
 facility:planter
 facility:grinder
 facility:furnace
@@ -161,6 +164,7 @@ part:coil
 supply:bag
 supply:ammo
 supply:medkit
+supply:herb_medkit
 supply:serum
 supply:fuel
 supply:repair
@@ -212,6 +216,8 @@ tool:forge
 tool:straw
 tool:frame
 material:stone
+material:herb
+material:glow_cap
 material:steel
 material:scrap
 material:wood

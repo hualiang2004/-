@@ -17,6 +17,7 @@ func run() -> void:
 	_test_factory()
 	_test_rigs()
 	_test_crew()
+	_test_miasma()
 	_test_orders()
 	_test_upgrades()
 	_test_placement_rules()
@@ -848,7 +849,7 @@ func _test_gear() -> void:
 	state.is_zombie = false
 	Gear.take_off(state, "head")
 	Gear.take_off(state, "body")
-	_check(Gear.totals(state)["damage"] == 0.0 and state.armor.size() == 7, "脱下来还在包里")
+	_check(Gear.totals(state)["damage"] == 0.0 and state.armor.size() == Gear.ARMOR.size(), "脱下来还在包里")
 	Weapon.forging = true
 	# 没学会的种类炉子里出不来，只会变成短棍，也不是枪。
 	state = _settled()
@@ -1355,6 +1356,67 @@ func _test_factory() -> void:
 
 ## 锯木架和钻机：立在展开的营地里，只采车边真的树和矿，料直接进料堆。
 ## 伙伴：一人一张床，每天吃一份，没得吃慢一半，热饭只管当天，存得下来。
+func _test_miasma() -> void:
+	where = "毒雾："
+	var state := GameState.new()
+	state.build = _van()
+	state.supplies["serum"] = 1
+	var hold_breath := func(thick: float, in_car: bool, seconds: float) -> void:
+		for i in roundi(seconds * 10.0):
+			Miasma.breathe(state, thick, in_car, 0.1)
+	hold_breath.call(0.14, false, 60.0)
+	_check(state.infection == 0.0, "很淡的地方没事")
+	hold_breath.call(1.0, false, 50.0)
+	_check(is_equal_approx(state.infection, 50.0), "不戴面罩，最浓处一秒涨一点，现在 %.1f" % state.infection)
+	state.infection = 0.0
+	hold_breath.call(1.0, true, 40.0)
+	_check(is_equal_approx(state.infection, 10.0), "车里漏进来四分之一")
+	state.infection = 0.0
+	state.worn["body"] = "riot_suit"
+	state.armor["riot_suit"] = 3
+	hold_breath.call(1.0, false, 10.0)
+	_check(is_equal_approx(state.infection, 10.0), "护甲挡不住雾")
+	state.infection = 0.0
+	state.armor[Miasma.MASK] = 0
+	Gear.wear(state, Miasma.MASK)
+	hold_breath.call(1.0, false, 285.0)
+	_check(state.infection == 0.0 and state.canister < 0.06 and Miasma.strain(state, 1.0) > 0.8, "戴着面罩最浓处撑得住近五分钟，快空时喘得厉害")
+	var again := GameState.from_dict(_through_json(state.to_dict()))
+	_check(absf(again.canister - state.canister) < 0.001 and Miasma.has_mask_on(again), "罐子剩多少存得住")
+	hold_breath.call(1.0, false, 25.0)
+	_check(state.canister == 0.0 and state.infection > 8.0, "空了就和没戴一样")
+	hold_breath.call(0.0, false, 30.0)
+	_check(absf(state.canister - 0.5) < 0.01, "离开雾一分钟补满")
+	state.build.placed.append(Placement.new(Miasma.FILTER, Vector3(0, 0, 1), 0.0))
+	state.infection = 40.0
+	hold_breath.call(1.0, true, 10.0)
+	_check(is_equal_approx(state.canister, 1.0) and is_equal_approx(state.infection, 35.0), "装了过滤器的车里，雾里也能补罐子、退感染")
+	hold_breath.call(1.0, true, 60.0)
+	_check(is_equal_approx(state.infection, Miasma.CLEAN_TO), "退到 20 为止")
+	state.is_zombie = true
+	state.infection = 100.0
+	hold_breath.call(1.0, false, 5.0)
+	_check(state.infection == 100.0 and not Miasma.has_mask_on(state), "丧尸不怕雾")
+	_check(state.build.craft_problem(Miasma.FILTER) != "", "没有船用滤网造不了过滤器")
+	state.is_zombie = false
+	for id: String in {"herb": 3, "glass": 1}:
+		state.build.materials[id] = 5
+	state.supplies["medkit"] = 0
+	_check(state.make("herb_medkit") and state.supplies["medkit"] == 1 and state.build.materials["herb"] == 2, "三份药草做一个急救包")
+	var old := state.to_dict()
+	old.erase("canister")
+	(old["car"]["materials"] as Dictionary).erase("herb")
+	again = GameState.from_dict(_through_json(old))
+	_check(again.canister == 1.0 and again.build.materials["herb"] == 0, "老存档照样读得进来")
+	for lot in 3:
+		var tree := ZonePlan.Spot.new()
+		tree.prop = "fallen_trunk"
+		tree.id = 900000 + lot
+		_check(not state.flags.has("mire_road"), "三棵树没锯完，路不算通")
+		state.take_spot(tree)
+	_check(state.flags.has("mire_road") and state.taken[900000] == -1, "三棵都锯开，路就通了，不再长回来")
+
+
 func _test_crew() -> void:
 	where = "伙伴："
 	var state := GameState.new()
