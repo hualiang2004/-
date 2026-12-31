@@ -16,13 +16,6 @@ var _to_call := false
 func _init(battle: Battle, id: String, tough := 1.0) -> void:
 	super(battle, id, tough)
 	radius = 1.5
-	# 占位的外形半截埋在土里，等美术的 mire_mother。
-	_model.position.y = -0.25
-	var parts: Array = [[Vector3(0, 0.12, 0), Vector3(1.9, 0.6, 1.9), Color(0.25, 0.21, 0.15), Shapes.BALL]]
-	for i in 9:
-		var way := Vector2.from_angle(TAU * i / 9.0 + 0.2)
-		parts.append([Vector3(way.x * 0.85, 0.12, way.y * 0.85), Vector3(0.28, 0.34, 0.7), Color(0.42, 0.44, 0.24), Shapes.BALL, Vector3(0, rad_to_deg(PI * 0.5 - way.angle()), 0)])
-	add_child(Shapes.model(parts))
 
 
 ## 第 index 个菌囊，已经破了的给空的，留一个瘪掉的壳。
@@ -195,10 +188,3 @@ func _land_move(move: String) -> void:
 			var here := _battle.foes.filter(func(foe: Zombie) -> bool: return foe.alive and foe.has_meta("called")).size()
 			_battle.call_help(self, "walker", mini(Bosses.MOTHER_CALLS, Bosses.MOTHER_CROWD - here))
 
-
-## 菌母的外形还没有专门的受伤样子，血掉一层只叫一声。
-func _change_looks() -> void:
-	var now := Bosses.STAGES.filter(func(share: float) -> bool: return health < max_health * share).size()
-	if now > stage and stunned <= 0.0 and _windup == "":
-		stage += 1
-		_show_stage()

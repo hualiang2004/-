@@ -21,23 +21,9 @@ func _init(battle: Battle, index: int, mother: MireMother) -> void:
 	add_child(_shell)
 
 
-## 占位的外形，等美术的 yard_spore_sac。broken 是打破以后瘪下去的样子。
+## broken 是打破以后瘪下去的样子。
 static func husk(broken: bool) -> MeshInstance3D:
-	var skin := Color(0.56, 0.60, 0.32)
-	var parts: Array = []
-	if broken:
-		parts.append([Vector3(0, 0.16, 0), Vector3(1.7, 0.34, 1.6), skin.darkened(0.35), Shapes.BALL])
-		for i in 5:
-			var way := Vector2.from_angle(TAU * i / 5.0) * 0.6
-			parts.append([Vector3(way.x, 0.34, way.y), Vector3(0.42, 0.5, 0.42), skin.darkened(0.2), Shapes.CONE])
-		return Shapes.model(parts)
-	parts.append([Vector3(0, 0.86, 0), Vector3(1.5, 1.7, 1.5), skin, Shapes.BALL])
-	parts.append([Vector3(0, 1.66, 0), Vector3(0.5, 0.34, 0.5), Shapes.SOUR_GLOW, Shapes.BALL])
-	for i in 7:
-		var way := Vector2.from_angle(TAU * i / 7.0)
-		parts.append([Vector3(way.x * 0.62, 0.55 + 0.4 * (i % 3), way.y * 0.62), Vector3.ONE * 0.34, Shapes.SOUR_GLOW, Shapes.BALL])
-		parts.append([Vector3(way.x * 0.8, 0.12, way.y * 0.8), Vector3(0.36, 0.3, 0.36), skin.darkened(0.4), Shapes.BALL])
-	return Shapes.model(parts)
+	return Shapes.model([Sculpts.part("yard_spore_sac_b" if broken else "yard_spore_sac")])
 
 
 func tick(delta: float) -> void:

@@ -30,11 +30,7 @@ func _init(effects: Effects, at: Vector3, seconds: float) -> void:
 			mud.append([Vector3(sin(bend) * away, 0.405 * sqrt(maxf(0.0, 1.0 - pow(away / 1.2, 2.0))), cos(bend) * away), Vector3(0.11 - step * 0.02, 0.10, 0.36), _GLOW, Shapes.SLAB, Vector3(rad_to_deg(atan(away * 0.32)), rad_to_deg(turn), 0)])
 	_mound = Shapes.model(mud)
 	add_child(_mound)
-	# 占位的外形，等美术的 yard_mire_root。
-	var parts: Array = [[Vector3(0, _TALL * 0.5, 0), Vector3(0.7, _TALL, 0.7), Color(0.42, 0.44, 0.24), Shapes.CONE]]
-	for i in 5:
-		parts.append([Vector3(0.2 * cos(i * 2.4), 0.25 + i * 0.32, 0.2 * sin(i * 2.4)), Vector3.ONE * (0.22 - i * 0.025), Shapes.SOUR_GLOW, Shapes.BALL])
-	_root = Shapes.model(parts)
+	_root = Shapes.model([Sculpts.part("yard_mire_root")])
 	add_child(_root)
 	_root.position.y = -_TALL
 	_mound.scale = Vector3(0.7, 0.3, 0.7)

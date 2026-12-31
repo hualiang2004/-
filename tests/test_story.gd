@@ -485,10 +485,7 @@ func _stay_alive() -> bool:
 		await _spend_night()
 		return false
 	if state.health < state.max_health() - 55.0 and state.supplies["medkit"] > 0 and not state.is_zombie:
-		await _reveal("supply:medkit")
-		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
-		if not state.is_zombie:
-			await _menu("medkit")
+		await _use_medkit()
 	if state.food < 40.0 and state.supplies["food"] > 0:
 		await _reveal("supply:food")
 		await _tap(main.hud.button("food"))
@@ -1165,10 +1162,7 @@ func _duel(id: String) -> bool:
 		if main.switching or not main.flow.is_on_foot() or main.hud.is_dialog_open():
 			break
 		if state.health < 45.0 and state.supplies["medkit"] > 0:
-			await _reveal("supply:medkit")
-			# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
-			if not state.is_zombie:
-				await _menu("medkit")
+			await _use_medkit()
 		var boss: Boss = null
 		for foe in main.battle.foes:
 			if foe.kind == id and foe.alive:
@@ -1217,6 +1211,13 @@ func _open_relief() -> void:
 		await _close_dialogs()
 
 
+func _use_medkit() -> void:
+	await _reveal("supply:medkit")
+	# 翻快捷栏的工夫可能正好变成丧尸，或者昏倒、车被拆烂弹出对话框，那就先不用。
+	if not main.state.is_zombie and main.flow.is_on_foot() and not main.hud.is_dialog_open() and not main.switching:
+		await _menu("medkit")
+
+
 ## 攒两个急救包，把伤养好。
 func _rest_up() -> void:
 	var state := main.state
@@ -1232,10 +1233,7 @@ func _rest_up() -> void:
 		await _tap(main.hud.build_panel.button("done"))
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:
 		await _go_outside()
-		await _reveal("supply:medkit")
-		# 翻快捷栏的工夫可能正好变成丧尸，那就没有急救包可用了。
-		if not state.is_zombie:
-			await _menu("medkit")
+		await _use_medkit()
 
 
 func _cure() -> void:
