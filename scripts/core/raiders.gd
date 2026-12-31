@@ -16,10 +16,20 @@ const KINDS: Dictionary[String, Dictionary] = {
 ## 谁站哪儿：[种类, 站位名, 第几个]。站位见 RaiderCamps。
 const CREWS: Dictionary[String, Array] = {
 	"toll": [["raider_bow", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "loot", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0]],
+	# 前七个在外面，后五个在大屋里睡觉。
+	"stilts": [["raider_blade", "guard", 0], ["raider_blade", "guard", 1], ["raider_blade", "guard", 2], ["raider_blade", "guard", 3], ["raider_bow", "bow", 0], ["raider_bow", "bow", 1], ["raider_boss", "boss", 0],
+		["raider_blade", "asleep", 0], ["raider_blade", "asleep", 1], ["raider_blade", "asleep", 2], ["raider_bow", "asleep", 3], ["raider_bow", "asleep", 4]],
+}
+## 各座营地不一样的：叫什么、血和伤害是收费站的几倍、同时冲几个、跑出多远算跑掉、据点能护住多远的车、站位和零碎离头目最远多少、清掉给什么。
+const CAMPS: Dictionary[String, Dictionary] = {
+	"toll": {"name": "收费站", "health": 1.0, "damage": 1.0, "rushers": 2, "give_up": 48.0, "shelter": 40.0, "wide": 40.0,
+		"loot": {"materials": {"steel": 15, "parts": 10}, "supplies": {"ammo": 30, "medkit": 2, "fuel": 20}, "plan": "toll_bow"}},
+	"stilts": {"name": "木台寨子", "health": 1.25, "damage": 1.15, "rushers": 3, "give_up": 70.0, "shelter": 135.0, "wide": 48.0,
+		"loot": {"materials": {"steel": 25, "parts": 18, "herb": 10}, "supplies": {"ammo": 50, "fuel": 30}}},
 }
 
 ## 营地外头几处总有丧尸晃荡，可以引进来。打掉的不再补，站位见 RaiderCamps 的 wander。
-const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4]}
+const STRAYS: Dictionary[String, Array] = {"toll": [0, 1, 2, 3, 4], "stilts": [0, 1, 2, 3, 4]}
 
 # ---- 看见和听见 ----
 
@@ -46,8 +56,8 @@ const BOSS_STAB := 0.4
 const BLOCKS := 3
 const OPEN_SECONDS := 1.2
 const BLOCKED := 0.15
-## 同时冲上来最多几个。
-const RUSHERS := 2
+## 站在窄栈道上时，同时只冲上来几个。
+const RUSH_NARROW := 1
 ## 拿刀的血少于几成，退到掩体后面缠绷带，几秒缠好，回几成血。每人一次，追上去打断就白缠。
 const PATCH_AT := 0.4
 const PATCH_SECONDS := 5.0
@@ -65,8 +75,7 @@ const STAY_SECONDS := 5.0
 ## 头目倒下后，血少于几成的扔下武器；多久没人理就自己跑。
 const YIELD_AT := 0.3
 const YIELD_SECONDS := 10.0
-## 跑出营地多远、多久就不打了，回去的人伤也好了。
-const GIVE_UP := 48.0
+## 跑出营地多久就不打了，回去的人伤也好了。
 const GIVE_UP_SECONDS := 8.0
 
 # ---- 油桶和大门 ----
@@ -78,20 +87,29 @@ const DRUM_FUSE := 1.0
 const GATE_HITS := 3
 const GATE_HURT := 14.0
 
+# ---- 毒气桶 ----
+
+## 打破以后毒雾盖多大一片、冒几秒。没戴面罩的掠夺者在里面咳得不能还手，每秒掉几滴血。
+const GAS_REACH := 5.0
+const GAS_SECONDS := 12.0
+const GAS_HURT := 8.0
+const GAS_CHOKE := 0.4
+## 睡着的人，跑到这么近才吵得醒。
+const EARS_ASLEEP := 2.0
+
 # ---- 过路费和清掉以后 ----
 
 const FEE := {"fuel": 10, "food": 2}
-const LOOT := {"materials": {"steel": 15, "parts": 10}, "supplies": {"ammo": 30, "medkit": 2, "fuel": 20}, "plan": "toll_bow"}
 ## 离开多远再回来，或者睡过一觉，就有人住进来了。
 const MOVE_IN := 150.0
-## 停在据点多近，夜里没有零散的丧尸摸过来。
-const SHELTER := 40.0
 ## 据点每天换的：给什么、拿什么。
 const TRADES: Array[Array] = [
 	[{"wood": 30}, {"parts": 4}], [{"food": 2}, {"ammo": 24}], [{"medkit": 1}, {"parts": 6, "steel": 2}],
 	[{"cloth": 16}, {"ammo": 16}], [{"stone": 30}, {"steel": 3}], [{"food": 3}, {"electronics": 4}],
 ]
 const OFFERS := 2
+## 寨子的人每天都换血清，别的照上面轮着来。编号接在后面。
+const SERUM_TRADE: Array = [{"herb": 4, "glow_cap": 3}, {"serum": 1}]
 ## 帮忙给林婶捎一箱罐头。
 const ERRAND_PAY := {"materials": {"steel": 8, "electronics": 8}, "supplies": {"medkit": 1, "fuel": 10}}
 
@@ -126,19 +144,29 @@ static func clear(state: GameState, camp: String) -> String:
 	state.flags[camp + "_clear"] = true
 	for i in CREWS[camp].size():
 		state.flags.erase("%s_down%d" % [camp, i])
-	state.build.gain(LOOT["materials"])
-	state.gain_supplies(LOOT["supplies"])
-	state.plans[LOOT["plan"]] = true
-	return "%s，%s，%s的图纸" % [Catalog.describe(LOOT["materials"]), GameState.describe_supplies(LOOT["supplies"]), Gear.PLANS[LOOT["plan"]]["name"]]
+	var loot: Dictionary = CAMPS[camp]["loot"]
+	state.build.gain(loot["materials"])
+	state.gain_supplies(loot["supplies"])
+	var text := "%s，%s" % [Catalog.describe(loot["materials"]), GameState.describe_supplies(loot["supplies"])]
+	if loot.has("plan"):
+		state.plans[loot["plan"]] = true
+		text += "，%s的图纸" % Gear.PLANS[loot["plan"]]["name"]
+	return text
 
 
 # ---- 据点的买卖 ----
 
+static func deal(index: int) -> Array:
+	return SERUM_TRADE if index == TRADES.size() else TRADES[index]
+
+
 ## 今天换哪几样，同一天看几次都一样。
-static func offers(day: int) -> Array[int]:
+static func offers(day: int, camp := "toll") -> Array[int]:
 	var result: Array[int] = []
 	for i in OFFERS:
-		result.append((day * OFFERS + i) % TRADES.size())
+		result.append((day * OFFERS + i + (1 if camp == "stilts" else 0)) % TRADES.size())
+	if camp == "stilts":
+		result[0] = TRADES.size()
 	return result
 
 
@@ -161,8 +189,8 @@ static func describe(amounts: Dictionary) -> String:
 static func trade_problem(state: GameState, index: int) -> String:
 	if traded(state, index):
 		return "今天换过了"
-	for id: String in TRADES[index][0]:
-		if _have(state, id) < TRADES[index][0][id]:
+	for id: String in deal(index)[0]:
+		if _have(state, id) < deal(index)[0][id]:
 			return "%s不够" % title(id)
 	return ""
 
@@ -172,12 +200,12 @@ static func trade(state: GameState, index: int) -> void:
 		if key.begins_with("trade") and not key.begins_with("trade%d_" % state.clock.day):
 			state.flags.erase(key)
 	state.flags["trade%d_%d" % [state.clock.day, index]] = true
-	for id: String in TRADES[index][0]:
+	for id: String in deal(index)[0]:
 		if state.supplies.has(id):
-			state.supplies[id] -= TRADES[index][0][id]
+			state.supplies[id] -= deal(index)[0][id]
 		else:
-			state.build.materials[id] -= TRADES[index][0][id]
-	_give(state, TRADES[index][1])
+			state.build.materials[id] -= deal(index)[0][id]
+	_give(state, deal(index)[1])
 
 
 static func _give(state: GameState, amounts: Dictionary) -> void:

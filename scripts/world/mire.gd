@@ -49,6 +49,8 @@ const NEST_CLOUD := 1
 const NEST_DRIFT := 1
 const NEST_FLAG := "mire_nest"
 static var nest_clear := false
+## 打破的毒气桶冒出来的雾：圆心 x、z 和半径。只在主线程里改。
+static var puffs: Array[Vector3] = []
 
 ## 每一格挨着哪些水洼、干地、栈道和木台，先挑好，免得每个点都从头比。
 static var _near: Dictionary[int, Array] = {}
@@ -155,6 +157,12 @@ static func deck(at: Vector2, index: int) -> float:
 	return up
 
 
+## 站在窄栈道上，不在木台上。
+static func is_walk(at: Vector2) -> bool:
+	return at.x < -300.0 and walks.any(func(walk: PackedVector2Array) -> bool: return off_walk(at, walk) < WALK_HALF) \
+		and not PADS.any(func(pad: Array) -> bool: return (pad[0] as Rect2).has_point(at))
+
+
 static func has_deck(index: int) -> bool:
 	var area := WorldMap.area(index).grow(-4.0)
 	return not near(index)[3].is_empty() and near(index)[3].any(func(pad: Array) -> bool: return area.intersects(pad[0])) \
@@ -172,6 +180,8 @@ static func poison(at: Vector2) -> float:
 	for i in DRIFTS.size():
 		if not (nest_clear and i == NEST_DRIFT):
 			best = maxf(best, DRIFT * _thick(DRIFTS[i], at))
+	for puff in puffs:
+		best = maxf(best, 1.0 - smoothstep(puff.z * 0.8, puff.z, at.distance_to(Vector2(puff.x, puff.y))))
 	return best
 
 

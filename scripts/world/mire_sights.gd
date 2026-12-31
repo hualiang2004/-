@@ -6,7 +6,7 @@ extends RaiderCamps
 
 const _HERE: Dictionary[String, Vector2] = {
 	"camp": Vector2(-481, 5), "ship": Vector2(-590, 264), "town": Vector2(-392, 262), "birds": Vector2(-440, -300),
-	"doctor": Vector2(-409, 114), "nest": Vector2(-560, -420), "slide": Vector2(-360, -470), "warning": Vector2(-318, 150)}
+	"doctor": Vector2(-409, 114), "nest": Vector2(-560, -420), "slide": Vector2(-360, -470), "warning": Vector2(-318, 150), "way_in": Vector2(-592, 29)}
 ## 寨子清掉以后设上的旗子，设完调 World.refresh_landmarks，就换成有人住的样子。
 const HOME := "stilts_home"
 ## 木台寨子里人站哪儿、躲哪儿，世界坐标，写法同 RaiderCamps.ALL：x、离地多高、z、脸朝哪边。
@@ -259,6 +259,10 @@ func _camp() -> void:
 	_plan._plot = _at(_GATE)
 	_raised(0.85, func() -> void: _tower(Vector2(-2.6, -4.0)))
 	_put("blast_drum", Vector2(2.0, 5.4))
+	_plan._plot = Transform3D.IDENTITY
+	for gas in stilts("gas"):
+		_plan._plot = _at(Vector2(gas.origin.x, gas.origin.z))
+		_put("gas_drum", Vector2.ZERO, gas.origin.z * 40.0)
 	for i in range(drums, _plan.spots.size()):
 		outfit.only_before.append(_plan.spots[i].id)
 	# 北台晾着鱼。
@@ -834,6 +838,22 @@ func _warning() -> void:
 		_wall(Vector3(side[0].x, 1.4, side[0].y), Vector3(0.4, 2.8, 2.4), _S.WOOD, false)
 	_put("barrel", Vector2(3.0, -9.6))
 	_put("suitcase", Vector2(-6.0, 9.6), 30)
+
+
+## 菌林隔着深水，从马路边走不过去。栈道口立一根高杆子挑着灯，木牌指着栈道，底下长着一小丛荧光菌。
+func _way_in() -> void:
+	var pose := _pose(Vector2.ZERO, -60.0)
+	_piece(pose, Vector3(0, 2.0, 0), Vector3(0.18, 4.0, 0.18), _BARK, Basis.IDENTITY, _S.ROD)
+	_piece(pose, Vector3(0.35, 3.86, 0), Vector3(0.9, 0.09, 0.09), _BARK)
+	_piece(pose, Vector3(0.68, 3.46, 0), Vector3(0.34, 0.46, 0.34), _S.WARM_GLOW)
+	_piece(pose, Vector3(0.68, 3.76, 0), Vector3(0.52, 0.16, 0.52), _S.DARK_STEEL, Basis.IDENTITY, _S.CONE)
+	_piece(pose, Vector3(0.42, 2.25, 0.12), Vector3(1.7, 0.56, 0.08), _S.YELLOW.darkened(0.1))
+	_piece(pose, Vector3(1.36, 2.25, 0.12), Vector3(0.42, 0.42, 0.075), _S.YELLOW.darkened(0.1), Basis(Vector3.BACK, PI * 0.25))
+	# 牌子上画着一朵会发光的菌子。
+	_piece(pose, Vector3(0.30, 2.17, 0.17), Vector3(0.10, 0.28, 0.04), _S.CREAM)
+	_piece(pose, Vector3(0.30, 2.34, 0.18), Vector3(0.44, 0.20, 0.05), _S.SPORE_GLOW, Basis.IDENTITY, _S.BALL)
+	_model("glow_cap_b", Transform3D(Basis.from_scale(Vector3.ONE * 0.3), Vector3(-0.5, 0, -0.4)))
+	_wall(Vector3(0, 1.4, 0), Vector3(0.3, 2.8, 0.3), _S.WOOD, false)
 
 
 ## 每格散着几丛药草，长在水边；水里露着几截枯木，漂着睡莲。

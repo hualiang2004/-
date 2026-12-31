@@ -98,7 +98,11 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var hold := Stronghold.new()
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts")]
+## 离人最近的那座营地。
+var hold: Stronghold:
+	get:
+		return battle.hold
 var mask := MaskView.new()
 
 
@@ -200,17 +204,18 @@ func _ready() -> void:
 	mates.battle = battle
 	add_child(mates)
 	battle.mate_out = mates.out_position
-	hold.car = car
-	hold.world = world
-	hold.battle = battle
-	hold.effects = effects
-	add_child(hold)
-	battle.hold = hold
+	battle.holds = holds
+	for each in holds:
+		each.car = car
+		each.world = world
+		each.battle = battle
+		each.effects = effects
+		add_child(each)
+		each.said.connect(hud.show_toast)
+		each.fee_due.connect(_on_fee_due)
+		each.cleared.connect(_on_hold_cleared.bind(each))
 	add_child(mask)
 	player.splashed.connect(func() -> void: battle.splash(player.position))
-	hold.said.connect(hud.show_toast)
-	hold.fee_due.connect(_on_fee_due)
-	hold.cleared.connect(_on_hold_cleared)
 	mates.said.connect(hud.show_toast)
 	mates.felled.connect(_on_mate_felled)
 	mates.brought.connect(_on_mate_brought)
@@ -222,7 +227,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates, hold]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -334,7 +339,8 @@ func _process(delta: float) -> void:
 		mates.driving = flow.state in [GameFlow.State.DRIVING, GameFlow.State.CRUISING]
 		mates.hidden = flow.state in [GameFlow.State.BUILDING, GameFlow.State.GUNNING]
 		mates.tick(delta)
-		hold.tick(delta)
+		for each in holds:
+			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
 	shop.tick(delta, player.position)
 	cart.visible = flow.is_on_foot() and state.has_cart() and not player.is_resting()
@@ -1095,7 +1101,7 @@ func _salvage(delta: float) -> void:
 
 ## 砍中一下，掉下来的那几份马上飞进背包，旁边弹出得到了什么。最后一下连壳一起拆走。
 func _earn(spot: ZonePlan.Spot) -> void:
-	if spot.prop == "blast_drum":
+	if spot.prop in ["blast_drum", "gas_drum"]:
 		hold.light(spot.id)
 		_stop_salvage()
 		return
@@ -1337,9 +1343,9 @@ func _on_fee_due() -> void:
 			hold.refuse()], ["停在这儿", func() -> void: driver.route.clear()]])
 
 
-func _on_hold_cleared(loot: String) -> void:
+func _on_hold_cleared(loot: String, camp: Stronghold) -> void:
 	Sounds.play("win", -2.0)
-	hud.show_alert("收费站拿下来了")
+	hud.show_alert("%s拿下来了" % camp.info["name"])
 	hud.show_toast("搜出来%s\n笼子里还关着人" % loot)
 	_save()
 
@@ -1359,8 +1365,11 @@ func _use_hold() -> void:
 	if man != null:
 		hold.let_go(man)
 	elif hold.near_cage(player.position):
-		state.flags[Stronghold.ID + "_cage"] = true
+		state.flags[hold.id + "_cage"] = true
 		Sounds.play("open")
+		if hold.id == "stilts":
+			hud.show_dialog("笼子里的人", "“他们让我趟水去采药，采不够就不给饭……\n这台子结实，四面都是水，丧尸上不来。我去把走散的人找回来，往后这儿就是我们的家。\n药草和那种会发光的菌子，你有多的就拿来，我们会做血清。”", [["保重", func() -> void: _save()]])
+			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
 	else:
 		_open_trade()
@@ -1369,8 +1378,8 @@ func _use_hold() -> void:
 ## 据点每天换两样，另外有一趟捎东西的活。
 func _open_trade() -> void:
 	var options: Array = []
-	for index in Raiders.offers(state.clock.day):
-		var deal: Array = Raiders.TRADES[index]
+	for index in Raiders.offers(state.clock.day, hold.id):
+		var deal := Raiders.deal(index)
 		options.append(["%s换%s" % [Raiders.describe(deal[0]), Raiders.describe(deal[1])], func() -> void:
 			var short := Raiders.trade_problem(state, index)
 			if short != "":
@@ -1380,12 +1389,15 @@ func _open_trade() -> void:
 			Sounds.play("pickup")
 			hud.show_toast("换到%s" % Raiders.describe(deal[1]))
 			_save()])
-	if not state.flags.has("errand") and not state.flags.has("errand_done"):
+	if hold.id == "toll" and not state.flags.has("errand") and not state.flags.has("errand_done"):
 		options.append(["帮忙捎一箱罐头", func() -> void:
 			state.flags["errand"] = true
 			hud.show_toast("罐头装上车了，送去绿谷农场给林婶")
 			_save()])
 	options.append(["走了", func() -> void: pass])
+	if hold.id == "stilts":
+		hud.show_dialog("寨子里的人", "“上来坐，水边的鱼刚晾好。车停路边就行，夜里我们有人望着。\n今天能换这些，换完明天再来。”", options)
+		return
 	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
 
@@ -1680,10 +1692,11 @@ func _on_dawn() -> void:
 	if flow.state == GameFlow.State.IN_CAR:
 		battle.calm()
 	var lines := state.finish_night(not flow.is_on_foot())
-	if hold.is_cleared() and not state.flags.has("toll_news"):
+	if holds[0].is_cleared() and not state.flags.has("toll_news"):
 		state.flags["toll_news"] = true
 		lines.append("收音机里说：“收费站那帮人散了，路通了。”")
-	hold.move_in()
+	for each in holds:
+		each.move_in()
 	if fell:
 		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
 	shop.refresh()

@@ -20,6 +20,14 @@ var high := false
 var aware := 0.0
 ## 知道有人来了。
 var awake := false
+## 睡在铺上的，sleeper 是本来就在睡，asleep 是这会儿睡着。
+var sleeper := false:
+	set(value):
+		sleeper = value
+		asleep = value
+var asleep := false
+var _choke_left := 0.0
+var _cough_left := 0.0
 ## 正躲着的掩体或者要绕去的地方，没有是 INF。
 var spot := Vector3.INF
 var spot_face := Vector3.FORWARD
@@ -46,7 +54,7 @@ var moved := 0
 
 
 func _init(battle: Battle, foe_kind: String, camp: Stronghold, index: int) -> void:
-	super(battle, foe_kind)
+	super(battle, foe_kind, camp.info["health"])
 	hold = camp
 	number = index
 	_model.pose = ActorModel.Pose.NORMAL
@@ -65,12 +73,14 @@ func speed() -> float:
 
 
 func damage() -> float:
-	return _info["damage"]
+	return _info["damage"] * hold.info["damage"]
 
 
 ## 听见动静：离得近的直接知道，远的转过来看。
 func alert() -> void:
 	if not is_out():
+		if asleep:
+			hold.rouse()
 		hold.wake(self)
 
 
@@ -85,6 +95,7 @@ func wake_up() -> void:
 		return
 	awake = true
 	hunting = true
+	_get_up()
 	_rest = randf_range(0.2, 0.8)
 	role = Role.SHOOT if kind == "raider_bow" else Role.COVER
 
@@ -106,7 +117,36 @@ func tick(delta: float) -> void:
 	_block_back -= delta
 	if _block_back <= 0.0:
 		blocks = Raiders.BLOCKS
-	super(delta)
+	_choke(delta)
+	if alive:
+		super(delta)
+
+
+## 从铺上起来。
+func _get_up() -> void:
+	if asleep:
+		asleep = false
+		_model.transform = Transform3D.IDENTITY
+
+
+func is_choking() -> bool:
+	return _choke_left > 0.0
+
+
+## 站在浓雾里又没戴面罩：咳得直不起腰，不还手，一直掉血。头目自己戴着面罩。
+func _choke(delta: float) -> void:
+	_choke_left -= delta
+	if not alive or high or kind == "raider_boss" or Mire.poison(Vector2(position.x, position.z)) < Raiders.GAS_CHOKE:
+		return
+	_choke_left = 0.3
+	_cough_left -= delta
+	if _cough_left > 0.0:
+		return
+	_cough_left = 1.0
+	if randf() < 0.6:
+		Sounds.play_at("cough", chest(), -2.0, 0.12)
+	_get_up()
+	_battle.damage(self, Raiders.GAS_HURT, Vector3.ZERO, true)
 
 
 ## 白天人坐在车里时，没打起来就照样站岗。
@@ -123,6 +163,15 @@ func daze(seconds: float) -> void:
 func _think(delta: float) -> void:
 	if _down_left > 0.0:
 		_climb_down(delta)
+		return
+	if is_choking() and not is_out():
+		_windup = ""
+		_model.pose = ActorModel.Pose.COVER
+		_model.lean = 0.0
+		return
+	if asleep:
+		_model.pose = ActorModel.Pose.LIE
+		_model.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.30, -0.8))
 		return
 	if _windup != "":
 		_wind_up(delta)
@@ -178,6 +227,9 @@ func _go_back(delta: float) -> void:
 	if far < 0.7 or high:
 		role = Role.GUARD
 		health = max_health
+		if sleeper:
+			sleeper = true
+			rotation.y = atan2(-post.basis.z.x, -post.basis.z.z)
 		return
 	_walk_to(post.origin, far, delta)
 
@@ -433,6 +485,8 @@ func _hack() -> void:
 
 func take(amount: float, from: Vector3, pierce: bool, mine: bool) -> float:
 	var way := (from * Vector3(1, 0, 1)).normalized()
+	if asleep and mine and not _battle.shooting:
+		return health + 1.0
 	var front := way != Vector3.ZERO and way.dot(-basis.z.normalized()) < -0.35
 	if role == Role.GUARD and not awake and mine and not front and way != Vector3.ZERO and not _battle.shooting:
 		# 背后偷袭。
@@ -448,7 +502,7 @@ func take(amount: float, from: Vector3, pierce: bool, mine: bool) -> float:
 	if role == Role.PATCH and mine and _flat(spot) < 0.7:
 		# 正缠着挨了一下，白缠了。
 		role = Role.RUSH
-	if front and mine and not pierce and not _battle.shooting and is_blade() and awake and stunned <= 0.0 and _windup == "" and blocks > 0:
+	if front and mine and not pierce and not _battle.shooting and is_blade() and awake and stunned <= 0.0 and _windup == "" and blocks > 0 and not is_choking():
 		blocks -= 1
 		_block_back = 5.0
 		Sounds.play_at("clank", chest(), 0.0, 0.1)

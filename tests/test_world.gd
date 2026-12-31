@@ -534,10 +534,10 @@ func _test_mire() -> void:
 			if not plans.has(index):
 				plans[index] = ZonePlan.new(index)
 			_check(at.y > 2.0 or absf(plans[index].height(at) - at.y) < 0.25, "寨子的 %s 脚底是实的 %s，台面 %.2f" % [kind, at, plans[index].height(at)])
-			_check(at.y > 2.0 or kind == "cage" or _waded(_wade_mire(), Rect2(at.x, at.z, 0.01, 0.01)), "寨子的 %s 走得到 %s" % [kind, at])
+			_check(at.y > 2.0 or kind in ["cage", "gas"] or _waded(_wade_mire(), Rect2(at.x, at.z, 0.01, 0.01)), "寨子的 %s 走得到 %s" % [kind, at])
 	# 两套摆设里都从正门走得到，毒气桶离掩体两到四米。
 	var camp := plans[WorldMap.index_of(Vector2i(-2, 5))]
-	_check(camp.outfits.size() == 1 and camp.outfits[0].flag == MireSights.HOME and camp.outfits[0].only_before.size() == 3, "寨子有两套摆设，三只油桶清掉就没了")
+	_check(camp.outfits.size() == 1 and camp.outfits[0].flag == MireSights.HOME and camp.outfits[0].only_before.size() == 6, "寨子有两套摆设，三只油桶、三只毒气桶清掉就没了")
 	for dress: ZonePlan.Dress in [camp.outfits[0].before, camp.outfits[0].after]:
 		var home: bool = dress == camp.outfits[0].after
 		var grid := WalkGrid.new()
@@ -556,7 +556,7 @@ func _test_mire() -> void:
 				if at.y > 2.0:
 					continue
 				var path := grid.path(gate, at)
-				_check(grid.is_free(at) and not path.is_empty() and path[-1].distance_to(Vector2(at.x, at.z)) < 0.8, "寨子%s的 %s 从正门走得到 %s" % ["（据点）" if home else "", kind, at])
+				_check((grid.is_free(at) or kind == "gas") and not path.is_empty() and path[-1].distance_to(Vector2(at.x, at.z)) < (1.6 if kind == "gas" else 0.8), "寨子%s的 %s 从正门走得到 %s" % ["（据点）" if home else "", kind, at])
 	for gas in MireSights.stilts("gas"):
 		var near: float = MireSights.stilts("cover").map(func(pose: Transform3D) -> float: return pose.origin.distance_to(gas.origin)).min()
 		_check(near >= 2.0 and near <= 4.0, "毒气桶 %s 离掩体 %.1f 米" % [gas.origin, near])

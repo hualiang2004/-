@@ -319,6 +319,9 @@ const ALL: Dictionary[String, Dictionary] = {
 		"parts": [[Vector3(0, 0.457, 0), Vector3(0.608, 0.915, 0.608), Color(0.78, 0.13, 0.08), "barrel"],
 			[Vector3(0, 0.50, 0), Vector3(0.625, 0.15, 0.625), _S.YELLOW, _S.ROD], [Vector3(0, 0.50, 0), Vector3(0.632, 0.05, 0.632), _S.BLACK, _S.ROD]]},
 	# ---- 沼泽 ----
+	# 打破了往外冒毒雾，见 Stronghold.vent。
+	"gas_drum": {"name": "毒气桶", "noise": 9, "cost": {"scrap": 3}, "comps": [],
+		"parts": [[Vector3(0.091, 0.592, -0.035), Vector3(0.782, 1.181, 0.901), Color.WHITE, "yard_gas_drum"]]},
 	# 横在路上的大树，要电锯。躺着的一头朝 +X，枝条已经被人砍掉了。
 	"fallen_trunk": {"name": "倒下的大树", "noise": 18, "cost": {"wood": 26}, "comps": [],
 		"parts": [[Vector3(0, 0.62, 0), Vector3(1.24, 12.0, 1.24), Color(0.30, 0.23, 0.16), _S.ROD, Vector3(0, 0, 90)],
@@ -379,7 +382,7 @@ const TOOL: Dictionary[String, int] = {
 ## 矿敲到一半裂开，敲完剩一地碎块，等着长回来。后面接 _b、_c 是那两种样子的模型。
 const VEINS: Dictionary[String, String] = {"vein_stone": "ore_stone", "vein_iron": "ore_iron", "vein_copper": "ore_copper", "vein_sulfur": "ore_sulfur"}
 ## 要用镐子敲的，油桶是凿开，路牌是刨出来。
-const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant", "barrel", "blast_drum", "stop_sign"]
+const MINED: Array[String] = ["ore", "vein_stone", "vein_iron", "vein_copper", "vein_sulfur", "rubble", "bricks", "toilet", "sink", "bathtub", "hydrant", "barrel", "blast_drum", "gas_drum", "stop_sign"]
 ## 要用扳手拆的。
 const WRENCH: Array[String] = ["sedan", "pickup", "dead_sedan", "dead_pickup"]
 

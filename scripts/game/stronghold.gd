@@ -1,14 +1,13 @@
 class_name Stronghold
 extends Node3D
 ## 掠夺者占着的营地：谁在站岗、谁喊人、谁冲谁绕、过路费、油桶、清掉以后住进来的人。
-## 一个人怎么打见 Raider，数值见 Raiders，站位和掩体见 RaiderCamps。样板只有路边收费站一座。
+## 一个人怎么打见 Raider，数值见 Raiders，站位和掩体见 RaiderCamps 和 MireSights。
+## 每座营地一个，id 见 Raiders.CAMPS。
 
 signal said(text: String)
 ## 车开到收费的地方了。
 signal fee_due
 signal cleared(loot: String)
-
-const ID := "toll"
 
 const _COME := 75.0
 const _LEAVE := 100.0
@@ -24,6 +23,8 @@ class Bolt:
 	var by: Raider
 
 
+var id := "toll"
+var info: Dictionary
 var state: GameState:
 	set(value):
 		state = value
@@ -40,6 +41,9 @@ var alarmed := false
 var paid := false
 
 var men: Array[Raider] = []
+var _center := Vector3.ZERO
+## 打破了的毒气桶剩下的壳。
+var _shells: Array[Node3D] = []
 var _bolts: Array[Bolt] = []
 ## 点着了的油桶：[编号, 还剩几秒]。
 var _fuses: Array[Array] = []
@@ -54,6 +58,31 @@ var _car_was := Vector3.INF
 var _car_pace := Vector3.ZERO
 ## 外头晃荡的丧尸：第几处 -> 哪一只。
 var _strays: Dictionary[int, Zombie] = {}
+
+
+func _init(camp := "toll") -> void:
+	id = camp
+	info = Raiders.CAMPS[camp]
+	_center = _points("boss")[0].origin
+
+
+static func closest(holds: Array[Stronghold], at: Vector3) -> Stronghold:
+	var best := holds[0]
+	for each in holds:
+		if each.center().distance_squared_to(at) < best.center().distance_squared_to(at):
+			best = each
+	return best
+
+
+## 站位。寨子的写在 MireSights 里，写的是台面的高度，除了瞭望台都换成从地面算。
+func _points(kind: String) -> Array[Transform3D]:
+	if id == "toll":
+		return RaiderCamps.points(id, kind)
+	var result := MireSights.stilts("herd" if kind == "wander" else kind)
+	for i in result.size():
+		if result[i].origin.y < 2.0:
+			result[i].origin.y = 0.0
+	return result
 
 
 func _forget() -> void:
@@ -73,7 +102,7 @@ func _forget() -> void:
 # ---- 地方 ----
 
 func center() -> Vector3:
-	return RaiderCamps.points(ID, "boss")[0].origin
+	return _center
 
 
 func _here() -> Vector3:
@@ -81,22 +110,22 @@ func _here() -> Vector3:
 
 
 func is_cleared() -> bool:
-	return state.flags.has(ID + "_clear")
+	return state.flags.has(id + "_clear")
 
 
 ## 住上人了。
 func is_home() -> bool:
-	return state.flags.has(ID + "_home")
+	return state.flags.has(id + "_home")
 
 
 ## 车停在据点旁边，夜里没有零散的摸过来。
 func shelters(at: Vector3) -> bool:
-	return is_home() and at.distance_to(center()) < Raiders.SHELTER
+	return is_home() and at.distance_to(center()) < info["shelter"]
 
 
 ## 正打着，人坐在车里时外面也不停。
 func is_fighting() -> bool:
-	return alarmed and _here().distance_to(center()) < Raiders.GIVE_UP + 12.0
+	return alarmed and _here().distance_to(center()) < info["give_up"] + 12.0
 
 
 ## 人在外面走着，才有得看见。
@@ -106,7 +135,7 @@ func can_be_seen() -> bool:
 
 ## 喊起来以后，人和车都打。
 func can_be_hit() -> bool:
-	return alarmed and not state.is_zombie and _here().distance_to(center()) < Raiders.GIVE_UP + 12.0
+	return alarmed and not state.is_zombie and _here().distance_to(center()) < info["give_up"] + 12.0
 
 
 func is_at_car() -> bool:
@@ -134,11 +163,11 @@ func aim_at() -> Vector3:
 
 
 func is_stopping_car() -> bool:
-	return battle.driving and not alarmed and not paid and car.position.distance_to(_fee_at()) < 34.0
+	return id == "toll" and battle.driving and not alarmed and not paid and car.position.distance_to(_fee_at()) < 34.0
 
 
 func _fee_at() -> Vector3:
-	return RaiderCamps.points(ID, "fee")[0].origin
+	return _points("fee")[0].origin
 
 
 # ---- 每帧 ----
@@ -179,7 +208,7 @@ func tick(delta: float) -> void:
 		if alarmed:
 			_give_orders()
 	if alarmed:
-		_far_for = _far_for + delta if far > Raiders.GIVE_UP else 0.0
+		_far_for = _far_for + delta if far > info["give_up"] else 0.0
 		if _far_for > Raiders.GIVE_UP_SECONDS:
 			_stand_down()
 
@@ -189,6 +218,9 @@ func _send_off() -> void:
 		if is_instance_valid(_strays[spot]) and _strays[spot] in battle.foes:
 			battle.drop_out(_strays[spot])
 	_strays.clear()
+	for shell in _shells:
+		shell.queue_free()
+	_shells.clear()
 	for man in men:
 		battle.drop_out(man)
 	men.clear()
@@ -199,13 +231,14 @@ func _send_off() -> void:
 
 ## 缺的人补到自己的岗上，倒下过的不再回来。
 func _fill() -> void:
-	var crew := Raiders.CREWS[ID]
+	var crew := Raiders.CREWS[id]
 	for i in crew.size():
-		if state.flags.has("%s_down%d" % [ID, i]) or men.any(func(man: Raider) -> bool: return man.number == i):
+		if state.flags.has("%s_down%d" % [id, i]) or men.any(func(man: Raider) -> bool: return man.number == i):
 			continue
 		var man := Raider.new(battle, crew[i][0], self, i)
-		man.post = RaiderCamps.points(ID, crew[i][1])[crew[i][2]]
+		man.post = _points(crew[i][1])[crew[i][2]]
 		man.high = man.post.origin.y - world.height(man.post.origin) > 2.0
+		man.sleeper = crew[i][1] == "asleep"
 		battle.enlist(man, man.post.origin)
 		var way := man.post.basis.z
 		man.rotation.y = atan2(-way.x, -way.z)
@@ -214,9 +247,9 @@ func _fill() -> void:
 
 ## 外头那几只白天晚上都在。人就在跟前时不凭空冒出来。
 func _fill_strays() -> void:
-	var spots := RaiderCamps.points(ID, "wander")
-	for i: int in Raiders.STRAYS[ID]:
-		if _strays.has(i) or state.flags.has("%s_stray%d" % [ID, i]) or spots[i].origin.distance_to(_here()) < 22.0:
+	var spots := _points("wander")
+	for i: int in Raiders.STRAYS[id]:
+		if _strays.has(i) or state.flags.has("%s_stray%d" % [id, i]) or spots[i].origin.distance_to(_here()) < 22.0:
 			continue
 		_strays[i] = battle.post("walker", spots[i].origin)
 
@@ -227,10 +260,10 @@ func _watch_strays() -> void:
 		var foe: Variant = _strays[i]
 		if not is_instance_valid(foe) or not foe in battle.foes:
 			if is_instance_valid(foe) and not (foe as Zombie).alive:
-				state.flags["%s_stray%d" % [ID, i]] = true
+				state.flags["%s_stray%d" % [id, i]] = true
 			_strays.erase(i)
 		elif not (foe as Zombie).alive:
-			state.flags["%s_stray%d" % [ID, i]] = true
+			state.flags["%s_stray%d" % [id, i]] = true
 			_strays.erase(i)
 
 
@@ -240,11 +273,14 @@ func _watch_player(delta: float) -> void:
 	if _was != Vector3.INF and delta > 0.0:
 		pace = lerpf(pace, minf(8.0, Vector2(at.x - _was.x, at.z - _was.z).length() / delta), minf(1.0, delta * 6.0))
 	_was = at
-	if alarmed or not can_be_seen() or pace < 3.4:
+	if not can_be_seen() or pace < 3.4:
 		return
 	for man in men:
+		# 营地大，一头打起来另一头可能还没听见，跑到跟前照样惊动。
+		if man.awake:
+			continue
 		var away := man.position.distance_to(at)
-		if away < Raiders.EARS_CLOSE:
+		if away < (Raiders.EARS_ASLEEP if man.asleep else Raiders.EARS_CLOSE):
 			shout(man)
 			return
 		if away < Raiders.EARS:
@@ -268,7 +304,7 @@ func wake(man: Raider) -> void:
 
 ## 打起来以后再喊一嗓子，附近还站着的听见就来。
 func call_near(man: Raider) -> void:
-	if men.any(func(other: Raider) -> bool: return not other.awake and not other.is_out() and other.position.distance_to(man.position) < Raiders.SHOUT):
+	if men.any(func(other: Raider) -> bool: return not other.awake and not other.asleep and not other.is_out() and other.position.distance_to(man.position) < Raiders.SHOUT):
 		shout(man)
 
 
@@ -283,9 +319,17 @@ func _raise(at: Vector3, reach: float) -> void:
 		_far_for = 0.0
 		_open_gate()
 	for man in men:
-		if man.position.distance_to(at) < reach:
+		# 睡着的听不见喊，哨子、枪响和油桶才吵得醒。
+		if man.position.distance_to(at) < reach and (not man.asleep or reach > 900.0):
 			man.wake_up()
 	_order_left = 0.0
+
+
+## 枪响了，屋里睡觉的全爬起来。
+func rouse() -> void:
+	for man in men:
+		if man.asleep:
+			man.wake_up()
 
 
 func has_sleepers() -> bool:
@@ -301,9 +345,9 @@ func _stand_down() -> void:
 
 ## 他们自己要冲出来，大门就从里面撞开了。
 func _open_gate() -> void:
-	for id in _spots("camp_gate"):
-		var spot := world.spot(id)
-		world.remove_spot(id)
+	for gate in _spots("camp_gate"):
+		var spot := world.spot(gate)
+		world.remove_spot(gate)
 		effects.burst(spot.position + Vector3.UP, Shapes.RUST, 8, 0.16)
 		Sounds.play_at("bang2", spot.position, 0.0)
 
@@ -311,7 +355,7 @@ func _open_gate() -> void:
 func _spots(prop: String) -> Array[int]:
 	var result: Array[int] = []
 	for spot in world.standing_spots():
-		if spot.prop == prop and spot.position.distance_to(center()) < 40.0:
+		if spot.prop == prop and spot.position.distance_to(center()) < info["wide"]:
 			result.append(spot.id)
 	return result
 
@@ -323,9 +367,10 @@ func _give_orders() -> void:
 	var blades: Array[Raider] = men.filter(func(man: Raider) -> bool: return man.is_blade() and man.awake and not man.is_out() and man.role != Raider.Role.PATCH)
 	var target := aim_at()
 	blades.sort_custom(func(a: Raider, b: Raider) -> bool: return _eager(a, target) < _eager(b, target))
+	var most: int = Raiders.RUSH_NARROW if not is_at_car() and Mire.is_walk(Vector2(target.x, target.z)) else info["rushers"]
 	for i in blades.size():
 		var man := blades[i]
-		if i < Raiders.RUSHERS:
+		if i < most:
 			man.role = Raider.Role.RUSH
 			man.spot = Vector3.INF
 		elif man.role != Raider.Role.FLANK or man.spot == Vector3.INF or not _is_beside(man.spot, target):
@@ -350,7 +395,7 @@ func _find_flank(man: Raider, target: Vector3) -> bool:
 	var facing := (-car.basis.z if is_at_car() else battle.player.facing()) * Vector3(1, 0, 1)
 	var best := INF
 	for kind: String in ["flank", "cover"]:
-		for spot in RaiderCamps.points(ID, kind):
+		for spot in _points(kind):
 			if not _is_beside(spot.origin, target) or _is_taken(spot.origin, man):
 				continue
 			# 越在背后越好，绕得太远的不要。
@@ -367,7 +412,7 @@ func find_cover(man: Raider) -> bool:
 	var target := aim_at()
 	var best := INF
 	var chosen := Transform3D.IDENTITY
-	for spot in RaiderCamps.points(ID, "cover"):
+	for spot in _points("cover"):
 		var far := spot.origin.distance_to(target)
 		if far < Raiders.TOO_CLOSE + 1.0 or far > 24.0 or _is_taken(spot.origin, man) or spot.origin.distance_to(man.spot) < 0.5:
 			continue
@@ -401,7 +446,7 @@ func tower_foot(man: Raider) -> Vector3:
 func way_off(from: Vector3) -> Vector3:
 	var best := Vector3.ZERO
 	var most := -INF
-	for spot in RaiderCamps.points(ID, "wander"):
+	for spot in _points("wander"):
 		var gain := spot.origin.distance_to(_here()) - spot.origin.distance_to(from) * 0.5
 		if gain > most:
 			most = gain
@@ -412,7 +457,7 @@ func way_off(from: Vector3) -> Vector3:
 # ---- 倒下、投降、跑掉 ----
 
 func fell(man: Raider) -> void:
-	state.flags["%s_down%d" % [ID, man.number]] = true
+	state.flags["%s_down%d" % [id, man.number]] = true
 	men.erase(man)
 	if man.kind == "raider_boss":
 		for other in men:
@@ -423,7 +468,7 @@ func fell(man: Raider) -> void:
 
 ## 跑掉了，或者被放走了。
 func gone(man: Raider) -> void:
-	state.flags["%s_down%d" % [ID, man.number]] = true
+	state.flags["%s_down%d" % [id, man.number]] = true
 	men.erase(man)
 	battle.drop_out(man)
 	_check_clear()
@@ -447,16 +492,18 @@ func let_go(man: Raider) -> void:
 func _check_clear() -> void:
 	if is_cleared() or men.any(func(man: Raider) -> bool: return is_instance_valid(man) and man.alive and man.role != Raider.Role.FLEE):
 		return
-	for i in Raiders.CREWS[ID].size():
-		if not state.flags.has("%s_down%d" % [ID, i]) and not men.any(func(man: Raider) -> bool: return man.number == i):
+	for i in Raiders.CREWS[id].size():
+		if not state.flags.has("%s_down%d" % [id, i]) and not men.any(func(man: Raider) -> bool: return man.number == i):
 			return
 	alarmed = false
-	cleared.emit(Raiders.clear(state, ID))
+	cleared.emit(Raiders.clear(state, id))
 
 
 # ---- 过路费 ----
 
 func _ask_fee() -> void:
+	if id != "toll":
+		return
 	var away := car.position.distance_to(_fee_at())
 	if away > 60.0:
 		_asked = false
@@ -505,7 +552,7 @@ func _run_bolts(delta: float) -> void:
 
 
 func _bolt_hits(bolt: Bolt, from: Vector3, to: Vector3) -> bool:
-	var amount: float = Raiders.KINDS["raider_bow"]["damage"]
+	var amount: float = Raiders.KINDS["raider_bow"]["damage"] * info["damage"]
 	var player := battle.player
 	if not is_at_car():
 		var middle := player.position + Vector3.UP * 0.9
@@ -538,21 +585,27 @@ func brawl(foe: Zombie, amount: float, push: Vector3) -> void:
 # ---- 油桶 ----
 
 ## 砍了一下，嘶嘶响一会儿就炸，来得及退开。
-func light(id: int) -> void:
-	if _fuses.any(func(fuse: Array) -> bool: return fuse[0] == id):
+func light(drum: int) -> void:
+	if world.spot(drum).prop == "gas_drum":
+		vent(drum)
 		return
-	_fuses.append([id, Raiders.DRUM_FUSE])
-	Sounds.play_at("flame", world.spot(id).position, 2.0)
+	if _fuses.any(func(fuse: Array) -> bool: return fuse[0] == drum):
+		return
+	_fuses.append([drum, Raiders.DRUM_FUSE])
+	Sounds.play_at("flame", world.spot(drum).position, 2.0)
 
 
 ## 子弹擦过油桶，当场就炸。返回打没打着。
 func shot_through(from: Vector3, to: Vector3) -> bool:
 	if from.distance_to(center()) > 60.0:
 		return false
-	for id in _spots("blast_drum"):
-		var middle := world.spot(id).position + Vector3.UP * 0.6
+	for drum in _spots("blast_drum") + _spots("gas_drum"):
+		var middle := world.spot(drum).position + Vector3.UP * 0.6
 		if Geometry3D.get_closest_point_to_segment(middle, from, to).distance_to(middle) < 0.55:
-			blow(id)
+			if world.spot(drum).prop == "gas_drum":
+				vent(drum)
+			else:
+				blow(drum)
 			return true
 	return false
 
@@ -567,16 +620,41 @@ func _run_fuses(delta: float) -> void:
 			blow(fuse[0])
 
 
-func blow(id: int) -> void:
-	if not world.has_spot(id):
+func blow(drum: int) -> void:
+	if not world.has_spot(drum):
 		return
-	var at := world.spot(id).position
-	world.remove_spot(id)
+	var at := world.spot(drum).position
+	world.remove_spot(drum)
 	battle.blow_up(at, Raiders.DRUM_REACH, Raiders.DRUM_DAMAGE)
 	battle.noise(at, 40.0)
 	for other in _spots("blast_drum"):
 		if world.spot(other).position.distance_to(at) < Raiders.DRUM_REACH:
 			_fuses.append([other, 0.25])
+	for other in _spots("gas_drum"):
+		if world.spot(other).position.distance_to(at) < Raiders.DRUM_REACH:
+			vent(other)
+
+
+# ---- 毒气桶 ----
+
+## 打破了，往外冒毒雾。浓度算在 Mire.poison 里，谁都躲不开，戴着面罩才没事。
+func vent(drum: int) -> void:
+	if not world.has_spot(drum):
+		return
+	var at := world.spot(drum).position
+	world.remove_spot(drum)
+	Sounds.play_at("bang2", at, 0.0)
+	Sounds.play_at("flame", at, 2.0)
+	effects.burst(at + Vector3.UP * 0.6, Color(0.55, 0.60, 0.16), 10, 0.14)
+	var cloud := GasCloud.new(Raiders.GAS_REACH, Raiders.GAS_SECONDS)
+	cloud.position = Vector3(at.x, world.height(at), at.z)
+	add_child(cloud)
+	var shell := Shapes.add_mesh(self, Sculpts.mesh("yard_gas_drum_b"))
+	shell.position = cloud.position
+	_shells.append(shell)
+	battle.noise(at, 14.0)
+
+
 
 
 # ---- 住上人以后 ----
@@ -586,19 +664,19 @@ func _show_folk(far: float, delta: float) -> void:
 	if far > _LEAVE or not world.is_loaded(WorldMap.index_at(center())):
 		_drop_folk()
 		return
-	var stage := "home" if is_home() else "free" if state.flags.has(ID + "_cage") else "caged"
+	var stage := "home" if is_home() else "free" if state.flags.has(id + "_cage") else "caged"
 	if stage != _folk_stage:
 		_drop_folk()
 		_folk_stage = stage
 		if is_home():
 			var looks: Array[String] = ["folk_woman", "folk_boy", "folk_old"]
-			var spots := RaiderCamps.points(ID, "resident")
+			var spots := _points("resident")
 			for i in spots.size():
 				var way := spots[i].basis.z
 				_put_folk(looks[i], spots[i].origin, atan2(-way.x, -way.z))
 		else:
-			var cage := RaiderCamps.points(ID, "cage")[0]
-			for side: float in [-1.0, 1.0]:
+			var cage := _points("cage")[0]
+			for side: float in [-1.0, 1.0] if id == "toll" else [1.0]:
 				var at := Vector3(side * 0.75, 0, 2.4) if stage == "free" else Vector3(side * 0.7, 0.16, 0.3)
 				_put_folk("folk_old" if side < 0.0 else "folk_woman", cage * at, cage.basis.get_euler().y + PI)
 	for one in _folk:
@@ -623,7 +701,7 @@ func _drop_folk() -> void:
 
 func move_in() -> void:
 	if is_cleared() and not is_home():
-		state.flags[ID + "_home"] = true
+		state.flags[id + "_home"] = true
 		world.refresh_landmarks()
 
 
@@ -634,4 +712,4 @@ func near_folk(at: Vector3) -> bool:
 
 ## 笼子开没开，人在不在跟前。
 func near_cage(at: Vector3) -> bool:
-	return is_cleared() and not is_home() and not state.flags.has(ID + "_cage") and at.distance_to(RaiderCamps.points(ID, "cage")[0].origin) < 3.2
+	return is_cleared() and not is_home() and not state.flags.has(id + "_cage") and at.distance_to(_points("cage")[0].origin) < 3.2

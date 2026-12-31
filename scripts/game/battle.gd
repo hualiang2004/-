@@ -81,7 +81,11 @@ var mate_out := Callable()
 ## 玩家站在浓雾里时，丧尸和掠夺者看得见平时几成远。
 var sight_share := 1.0
 ## 掠夺者的营地。
-var hold: Stronghold
+var holds: Array[Stronghold] = []
+## 离这儿最近的那座营地。
+var hold: Stronghold:
+	get:
+		return Stronghold.closest(holds, focus()) if not holds.is_empty() else null
 ## 掠夺者和丧尸自己打起来了，倒下的不算玩家的，也不掉东西。
 var brawling := false
 
