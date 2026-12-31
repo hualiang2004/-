@@ -72,6 +72,7 @@
 | `scripts/core/components.gd` | 部件的外形和属性 |
 | `scripts/core/weapon.gd` | 部件能变成哪些武器，品质、词条和强化的数值 |
 | `scripts/core/hero.gd` | 晶体和人物属性，**调成长快慢改这里** |
+| `scripts/core/skills.gd` | 主角的急闪、震开、硬撑：等级、冷却和全部数值。试玩想只开一个，改 `Skills.enabled` |
 | `scripts/core/day_clock.gd` | 一天多长，几点天黑 |
 | `scripts/core/car_build.gd`、`placement.gd` | 车的改造和车内摆放的规则 |
 | `scripts/game/camp.gd`、`gunner.gd` | 车外营地的展开、挡路和挨打；自己操作炮台 |
@@ -92,6 +93,7 @@
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星，炮台哑火时冒烟垂头 |
 | `scripts/core/raiders.gd`、`scripts/game/raider.gd`、`scripts/game/stronghold.gd` | 掠夺者的数值和过路费；一个人怎么打；整座营地怎么配合 |
+| `scripts/game/caster.gd` | 技能什么时候能放、按时辰出力，动作和尘土从这里交给美术 |
 | `scripts/game/mire_mother.gd`、`mire_sac.gd`、`mire_root.gd` | 菌母怎么出招、菌囊、地下钻出来的菌须，数值在 `Bosses.SIDE` |
 | `scripts/core/miasma.gd`、`scripts/game/mask_view.gd` | 毒雾涨多少感染、面罩的罐子和过滤器；在雾里喘气、镜片起雾 |
 | `scripts/core/bosses.gd`、`scripts/game/boss.gd` | 首领的数值和掉落；首领的招式和破绽，**调首领难度改前一个** |
@@ -124,7 +126,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- climb` 或 `-- slope` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb` 或 `-- slope` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
@@ -137,6 +139,7 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 - `stilts` 看沼泽寨子里睡觉的什么时候醒、毒气桶、三条路走不走得通和换血清，再正面打一遍（环境变量同上）。
 - `mother` 看菌囊、菌母的每一招、走远了长血、打赢以后散雾和净化塔，再让会躲的机器人和站着硬拼的各打一遍（环境变量 `FIGHTS`、`MOTHER=fight`、`REACT` 是反应慢几秒）。
 - `mire` 走一遍毒雾沼泽：大树挡路、没戴面罩撑多久、戴着去货轮来回罐子剩几成（环境变量 `MIRE=trip` 这样只跑一段，名字见文件里的 `_test_`）。
+- `skills` 看主角三个技能：冲多远、撞上东西怎么停、震得动谁、减多少伤、冷却和存档。
 - `boss` 让一个会躲的和一个硬拼的机器人各打一遍五个首领，打印打了多久、挨了几下（环境变量 `BOSS` 只打一个）。
 
 ## 素材许可

@@ -23,6 +23,8 @@ const _LEAP_NEAR := 0.6
 const _LEAP_LATE := -2.5
 ## 量落点时离地这么高，坡面本身才不算挡路。
 const _LEAP_SKIM := 0.15
+## 急闪前面这么远的地方比脚下低这么多，就是台子边或者悬崖边。
+const _EDGE := Vector2(0.45, 0.6)
 const _TURN_SPEED := 12.0
 ## 抡家伙的时候整下都站不稳，一边退一边打甩不开几只围上来的。打首领时只慢到打中为止，留出躲招的余地。
 const _SWING_WALK := 0.3
@@ -48,6 +50,10 @@ var shelter: ZonePlan.Roof
 var ground := 0.0
 ## 蹚水时走得慢，1 是干地。
 var wade := 1.0
+## 硬撑时走得快，过后走得慢，1 是平常。
+var pace := 1.0
+## 急闪撞上丧尸时能走多少，见 Battle.slide_past。
+var crowd := Callable()
 ## 问别处的地面有多高，见 World.height。没接上就当是平地。
 var surface := Callable()
 
@@ -74,6 +80,12 @@ var _leap_from := Vector3.ZERO
 var _leap_to := Vector3.ZERO
 var _leap_span := 0.0
 var _leap_time := 0.0
+## 急闪：往哪边、一共冲多远、要几秒、还剩几秒。_rooted 是跺脚前站着不动的那一会儿。
+var _dash_way := Vector3.ZERO
+var _dash_reach := 0.0
+var _dash_span := 1.0
+var _dash_left := 0.0
+var _rooted := 0.0
 ## 镜头抬高了几成。
 var _lifted := 0.0
 ## 镜头换成屋里的样子换了几成，现在离人多远。
@@ -268,13 +280,37 @@ func view_pitch() -> float:
 
 ## 跳一下。车里、躺着、还没落地都跳不了，返回跳起来没有。
 func jump() -> bool:
-	if _inside or _resting or is_airborne() or not is_on_floor():
+	if _inside or _resting or is_airborne() or not is_on_floor() or is_dashing() or _rooted > 0.0:
 		return false
 	_rise = _JUMP_SPEED
 	_air = 0.001
 	Sounds.play("swing", -12.0, 0.2)
 	_try_leap()
 	return true
+
+
+## 推着摇杆就是推的方向，没推就是身后，急闪用。
+func heading() -> Vector3:
+	return _direction().normalized() if is_moving() else -facing()
+
+
+## 朝 way 冲出去，seconds 秒走完 meters 米，前快后慢。撞墙、撞上丧尸、到了台子边都会停。
+func dash(way: Vector3, meters: float, seconds: float) -> void:
+	_dash_way = way
+	_dash_reach = meters
+	_dash_span = seconds
+	_dash_left = seconds
+	_swing_left = 0.0
+
+
+func is_dashing() -> bool:
+	return _dash_left > 0.0
+
+
+## 站着不动这么久。
+func stand_still(seconds: float) -> void:
+	_rooted = seconds
+	_swing_left = 0.0
 
 
 func is_airborne() -> bool:
@@ -366,6 +402,8 @@ func _fly(delta: float) -> void:
 
 
 func _drop_down() -> void:
+	_dash_left = 0.0
+	_rooted = 0.0
 	_air = 0.0
 	_rise = 0.0
 	_leap_span = 0.0
@@ -466,9 +504,37 @@ func _physics_process(delta: float) -> void:
 		# 身子前倾和腿的动作按这个快慢来。
 		velocity = (_leap_to - _leap_from) / _leap_span
 		return
-	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * wade * (_swing_walk if _swing_left > 0.0 else 1.0))
+	var horizontal := _direction() * (_INSIDE_SPEED if _inside else _WALK_SPEED * wade * pace * (_swing_walk if _swing_left > 0.0 else 1.0))
+	_rooted -= delta
+	if _rooted > 0.0:
+		horizontal = Vector3.ZERO
+	elif is_dashing():
+		horizontal = _rush(delta)
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	move_and_slide()
+
+
+## 急闪这一拍走多快：从平均的一倍半降到一半，加起来正好那么远。
+func _rush(delta: float) -> Vector3:
+	var step := minf(delta, _dash_left)
+	var gone := 1.0 - (_dash_left - step * 0.5) / _dash_span
+	_dash_left -= delta
+	var move := _dash_way * _dash_reach / _dash_span * (1.5 - gone) * step
+	if crowd.is_valid():
+		move = crowd.call(position, move)
+	if _is_edge(move):
+		_dash_left = 0.0
+		return Vector3.ZERO
+	return move / delta
+
+
+## 再往前就要踩空了。
+func _is_edge(move: Vector3) -> bool:
+	if move.length() < 0.001:
+		return false
+	var spot := position + move + move.normalized() * _EDGE.x
+	var query := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 1.0, spot + Vector3.DOWN * _EDGE.y, collision_mask)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _direction() -> Vector3:

@@ -71,6 +71,7 @@ const RECIPES: Dictionary[String, Dictionary] = {
 var build := CarBuild.new()
 var factory := Factory.new(build)
 var hero := Hero.new()
+var skills := Skills.new()
 var clock := DayClock.new()
 ## 背在身上的垃圾，物件编号。
 var bag: Array[String] = []
@@ -453,7 +454,7 @@ func gun_power() -> float:
 
 
 func swing_seconds() -> float:
-	return (0.78 if is_zombie else weapon().swing_seconds()) / (1.0 + hero.bonus("speed"))
+	return (0.78 if is_zombie else weapon().swing_seconds()) / ((1.0 + hero.bonus("speed")) * (1.0 + skills.haste()))
 
 
 ## 用做得出的最好的工具拆完这件东西要几秒。
@@ -823,7 +824,7 @@ func mend_fence(amount: float) -> void:
 func hurt(damage: float, bite: float, acid := false) -> void:
 	var home := build.is_home()
 	var cut := Gear.totals(self)
-	health = maxf(0.0, health - damage * (1.0 if home else EARLY_DAMAGE) * (1.0 - cut["damage"]) * (Gear.acid_share(self) if acid else 1.0))
+	health = maxf(0.0, health - damage * (1.0 if home else EARLY_DAMAGE) * (1.0 - cut["damage"]) * (Gear.acid_share(self) if acid else 1.0) * skills.hurt_share())
 	if not is_zombie:
 		var worse := infection + bite * (1.0 if home else EARLY_BITE) * maxf(0.2, (1.0 - hero.bonus("will")) * (1.0 - cut["infection"]))
 		infection = maxf(infection, minf(infection_cap(), worse))
@@ -851,6 +852,7 @@ func use_serum() -> bool:
 func turn_into_zombie() -> void:
 	is_zombie = true
 	infection = TURN_AT
+	skills.drop()
 	health = max_health()
 
 
@@ -909,6 +911,8 @@ func finish_night(in_car := true) -> Array[String]:
 		threat = maxi(threat, mini(threat + 1, THREAT_CAPS[build.car_level - 1]))
 	door = DOOR_HEALTH
 	vigor = home_rest(in_car)
+	if in_car:
+		skills.rest()
 	if _regrow() > 0:
 		lines.append("一些树和废品又长了出来")
 	var kitchen := _has("kitchen") or _has("water")
@@ -1110,7 +1114,7 @@ func to_dict() -> Dictionary:
 		"trail": trail.to_array() if not build.wagons().is_empty() else [],
 		"wagons_at": wagons_at.map(func(pose: Transform3D) -> Array: return [pose.origin.x, pose.origin.z, pose.basis.get_euler().y]),
 		"step": Quests.STEPS[step]["id"], "flags": flags.keys(), "nights": nights, "beaten": beaten, "siege_losses": siege_losses, "kills": kills,
-		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
+		"salvaged": salvaged, "hero": hero.to_dict(), "skills": skills.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence, "crew": crew, "hot_meal": hot_meal,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
 		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "relief": [relief.x, relief.z] if relief != Vector3.INF else [], "door": door, "vigor": vigor, "threat": threat,
@@ -1176,6 +1180,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.gain_lin_furnace()
 	state.turret_weapon = clampi(int(data.get("turret", -1)), -1, state.weapons.size() - 1)
 	state.hero.load_dict(data.get("hero"))
+	state.skills.load_dict(data.get("skills"))
 	state.clock.hour = fposmod(float(data.get("hour", 8.0)), 24.0)
 	state.clock.day = maxi(1, int(data.get("day", int(data.get("nights", 0)) + 1)))
 	state.waves_done = maxi(0, int(data.get("waves", 0)))
