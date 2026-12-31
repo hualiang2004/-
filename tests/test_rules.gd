@@ -256,6 +256,22 @@ func _test_losing_streak() -> void:
 	_check(state.relief == door, "守住以后又连输两回，还会有一只")
 
 
+## 换上消防车以后，每多连输一夜，来的总数都要更少。
+func _test_softer_after_loss() -> void:
+	var state := GameState.new()
+	state.build.car_level = 6
+	for threat in range(10, 14):
+		state.threat = threat
+		var totals: Array[int] = []
+		for lost in 4:
+			state.beaten = lost
+			totals.append(state.night_waves().reduce(func(sum: int, count: int) -> int: return sum + count, 0))
+		_check(range(3).all(func(i: int) -> bool: return totals[i + 1] < totals[i]), "第 %d 档，连输零到三夜来的总数：%s" % [threat, totals])
+	state.threat = 10
+	state.beaten = 0
+	_check(state.night_waves() == [4, 7, 9], "头一次碰到的夜不变：%s" % [state.night_waves()])
+
+
 ## 守输了说得出原因：谁砸的，最缺的一两样。
 func _test_guard_log() -> void:
 	var state := _settled()
@@ -343,6 +359,7 @@ func _test_foes() -> void:
 	state.wreck_car()
 	_check(state.night_waves()[-1] < later[-1] and state.beaten == 1, "没守住的话，下一夜会少来一些")
 	_test_losing_streak()
+	_test_softer_after_loss()
 	state.siege = true
 	state.build.materials["scrap"] = 40
 	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")
