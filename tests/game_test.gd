@@ -135,7 +135,8 @@ func _menu(id: String) -> void:
 	while main.hud.button(id) == null and clock < end:
 		await _frame()
 	if main.hud.button(id) == null:
-		_check(false, "找不到按钮 %s：%s，弹窗 %s" % [id, GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open()])
+		_check(false, "找不到按钮 %s：%s，弹窗 %s，快捷栏第 %d 格，露出第 %d 排" % [id, GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open(),
+			main.state.quick.find(main.state, "supply:" + id), main.hud.ui.explore.bar.row])
 		return
 	await _tap(main.hud.button(id))
 
@@ -172,9 +173,11 @@ func _take_tool(prop: String) -> void:
 ## 那样东西在另一排的话，点箭头翻过去。
 ## 快捷栏隔 0.15 秒才更新一次，刚换了武器或者刚病重时它会自己翻到那一排，先等它翻完再看。
 func _reveal(key: String) -> void:
-	await _seconds(0.2)
 	var bar := main.hud.ui.explore.bar
-	if bar.slot(main.state.quick.find(main.state, key)) == null:
+	for i in 3:
+		await _seconds(0.2)
+		if bar.slot(main.state.quick.find(main.state, key)) != null:
+			return
 		await _tap(bar.flip_button())
 
 

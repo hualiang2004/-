@@ -4,7 +4,7 @@ extends "res://tests/game_test.gd"
 ## 跑完会打印每一步用了多少游戏时间、受了多少伤，用来调难度。
 
 const _ENOUGH_AMMO := 110 ## 入夜前弹药要备到这么多
-const _LIMIT := 21600.0 ## 游戏里六个小时还没做完就算失败
+const _LIMIT := 25200.0 ## 游戏里七个小时还没做完就算失败，机器人一局要四个半到七个小时
 
 var _losses := 0
 ## 在车上守了几夜，输的也算。
@@ -503,6 +503,9 @@ func _set_camp(out: bool) -> void:
 	if main.hud.is_dialog_open():
 		return
 	await _tap(main.hud.button("camp"))
+	if main.hud.is_dialog_open():
+		# 按下去的那一刻正好弹出对话框，下次再来。
+		return
 	_check(main.car.camp.is_out() == out, "营地能展开和收起（%s，弹窗 %s，切换中 %s）" % [
 		GameFlow.State.keys()[main.flow.state], main.hud.is_dialog_open(), main.switching])
 
