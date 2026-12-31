@@ -40,6 +40,21 @@ func _init(at_level := 1) -> void:
 	level = at_level
 
 
+## 整台停着的样子拆成零件，写法见 Shapes，给图标和蓝光预览。
+static func parts(at_level: int) -> Array:
+	var one := Extractor.new(at_level)
+	var result: Array = []
+	for part: MeshInstance3D in one.get_children():
+		if part == one._oil:
+			continue
+		var box := part.mesh.get_aabb()
+		var turn := part.basis.orthonormalized()
+		var title := part.mesh.resource_path.get_file().get_basename()
+		result.append([part.position + turn * box.get_center(), box.size, Color.WHITE, title, turn])
+	one.free()
+	return result
+
+
 ## 吞下一具：口子敞开，整台一沉一晃。
 func gulp() -> void:
 	_gulping = _GULP
