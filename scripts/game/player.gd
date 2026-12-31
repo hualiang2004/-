@@ -40,6 +40,7 @@ const _OUTSIDE_RADIUS := 0.3
 const _INSIDE_RADIUS := 0.2
 ## 连着几拍走不动就算卡住了。
 const _STUCK := 4
+const _PUSH_SECONDS := 0.22
 
 @export var controls: TouchControls
 
@@ -68,6 +69,9 @@ var _pitch := 0.0
 var _shape := CapsuleShape3D.new()
 ## 想走却一点没动，连着几拍了。
 var _stuck := 0
+## 正被人顶着往后退：一秒几米，还剩几秒。
+var _pushed := Vector3.ZERO
+var _push_left := 0.0
 var _collider := CollisionShape3D.new()
 var _arm := SpringArm3D.new()
 var _camera := Camera3D.new()
@@ -516,6 +520,9 @@ func _physics_process(delta: float) -> void:
 		horizontal = Vector3.ZERO
 	elif is_dashing():
 		horizontal = _rush(delta)
+	_push_left -= delta
+	if _push_left > 0.0:
+		horizontal = _pushed
 	velocity = Vector3(horizontal.x, velocity.y - _GRAVITY * delta, horizontal.z)
 	var from := position
 	move_and_slide()
@@ -524,6 +531,12 @@ func _physics_process(delta: float) -> void:
 	if _stuck >= _STUCK:
 		_stuck = 0
 		position.y += 0.01
+
+
+## 被顶退 meters 米，挡着东西就停。
+func push_back(way: Vector3, meters: float) -> void:
+	_pushed = (way * Vector3(1, 0, 1)).normalized() * meters / _PUSH_SECONDS
+	_push_left = _PUSH_SECONDS
 
 
 ## 急闪这一拍走多快：从平均的两倍慢慢降到零，加起来正好那么远。脚步的动作照这条曲线配的，见 HeroSkills。

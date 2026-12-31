@@ -32,6 +32,8 @@ const MAX_AWAY := 4.0 * 3600.0
 const FORGE_PARTS := Vector2i(3, 6)
 ## 拆过的东西过几夜长回来：地里长的快，屋里的家具慢。
 const REGROW_NIGHTS := 3
+## 占矿营地坑里那六处矿长得慢。
+const PIT_NIGHTS := 5
 const RESTOCK_NIGHTS := 6
 ## 夜里最凶到哪一档，看车几级：料攒得慢、多过了几夜，不会被越来越凶的尸潮甩在后面。换大车才接着变难。
 const THREAT_CAPS: Array[int] = [0, 2, 3, 5, 8, 99, 99]
@@ -549,7 +551,8 @@ func take_spot(spot: ZonePlan.Spot) -> void:
 		# 两辆都切开，隧道才算通。
 		flags["tunnel" if flags.has("tunnel_half") else "tunnel_half"] = true
 	cut.erase(spot.id)
-	taken[spot.id] = -1 if gone else nights + (REGROW_NIGHTS if spot.prop in Props.RAW else RESTOCK_NIGHTS)
+	var pit := Props.VEINS.has(spot.prop) and Yard.pit().has_point(Vector2(spot.position.x, spot.position.z))
+	taken[spot.id] = -1 if gone else nights + (PIT_NIGHTS if pit else REGROW_NIGHTS if spot.prop in Props.RAW else RESTOCK_NIGHTS)
 
 
 ## 一件东西总共能掰下来什么，按掰的先后排：[哪一类, 编号, 几个]。木头石头全是散料；

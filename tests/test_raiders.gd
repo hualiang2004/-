@@ -6,6 +6,8 @@ var _alert_max := 0
 ## 正面打从哪儿走进去。
 var _fight_from := Vector3(360, 0.05, -15)
 var _flanked := 0
+## 看见抬手以后多久才反应过来。平常 0.33 秒，和手快的真人差不多；REACT 可以改慢。
+var _react := float(OS.get_environment("REACT")) if OS.has_environment("REACT") else 0.33
 var _covers := 0
 
 
@@ -283,7 +285,7 @@ func _test_fights() -> void:
 		var result: Array = await _raid()
 		won += int(result[0] == "赢")
 		print("%s%s，%.0f 秒，倒了 %d 次，剩 %d 人，急救包剩 %d，弩手换掩体 %d 次，从侧后方来 %d 次" % ([where] + result + [_covers, _flanked]))
-		_check(_covers > 0, "弩手换过掩体")
+		_check(_covers > 0 or main.hold.id != "toll", "弩手换过掩体")
 	print("  %d 遍赢 %d 遍" % [rounds, won])
 
 
@@ -348,8 +350,9 @@ func _play(hold: Stronghold, _smart: bool) -> void:
 	var gap := way.length()
 	way = way.normalized()
 	for man in hold.men:
-		# 反应慢三分之一秒，和手快的真人差不多。
-		if man._windup == "hack" and man._info["windup"] - man._windup_left > 0.33 and man.position.distance_to(me) < 2.4:
+		if man == target and _go_round(man, me):
+			return
+		if man._windup == "hack" and man._info["windup"] - man._windup_left > _react and man.position.distance_to(me) < 2.4:
 			_hold_attack(false)
 			_push_stick(_way_back(((me - man.position) * Vector3(1, 0, 1)).normalized()))
 			return
@@ -365,6 +368,11 @@ func _play(hold: Stronghold, _smart: bool) -> void:
 	var path := main.world.grid.path(me, target.position)
 	var next := path[mini(2, path.size() - 1)] if not path.is_empty() else Vector2(target.position.x, target.position.z)
 	_push_stick(Vector3(next.x - me.x, 0, next.y - me.z))
+
+
+## 盾牌手另有打法，见 test_quarry。返回 true 是这一拍已经走好了。
+func _go_round(_man: Raider, _me: Vector3) -> bool:
+	return false
 
 
 # ---- 投降和据点 ----

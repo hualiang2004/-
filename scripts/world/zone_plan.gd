@@ -438,6 +438,8 @@ func _fill_wild() -> void:
 	LateRoad.new(self).settle()
 	JobSites.new(self).settle()
 	Grade.new(self).settle()
+	YardSights.new(self).settle()
+	TimberSights.new(self).settle()
 	RoadSites.new(self).settle()
 
 
@@ -500,7 +502,7 @@ func spot(id: int) -> Spot:
 
 ## 世界坐标的一点有多高：坡叠在平地的起伏上，再叠上抬起来的马路。
 func lift(at: Vector2) -> float:
-	return mound(at) + Ground.swell(at) + Grade.lift(at)
+	return Timber.shape(at, Yard.shape(at, mound(at) + Ground.swell(at) + Grade.lift(at)))
 
 
 ## 看得见的地面有多高。木台和栈道是摆上去的木头，底下还是水和泥。
@@ -509,7 +511,8 @@ func seen_lift(at: Vector2) -> float:
 	for hill in hills:
 		if not hill is Mire.Pad:
 			best = maxf(best, hill.lift(at))
-	return best + Ground.swell(at) + Grade.lift(at)
+	# 营地里踩秃的平地薄薄铺一层，不然露出来的是底下大地上的草。
+	return maxf(Timber.shape(at, Yard.shape(at, best + Ground.swell(at) + Grade.lift(at))), 0.02 if Yard.dug(at) or Timber.worn(at) > 0.0 else 0.0)
 
 
 ## 只算坡，平地的起伏不算，坡外面是 0。
@@ -531,6 +534,11 @@ func worn(at: Vector2) -> float:
 	for hill in hills:
 		best = maxf(best, hill.worn(at))
 	return best
+
+
+## 地面网格的顶点色。红 0 是踩出来的小路，绿 0 是能画上马路的坡，蓝 0 是挖出来的坑，坑壁照实际多陡露石头。
+func tint(at: Vector2) -> Color:
+	return Color(1.0 - maxf(worn(at), maxf(Yard.worn(at), Timber.worn(at))), 0.0 if Grade.carries(at) else 1.0, 0.0 if Yard.dug(at) else 1.0)
 
 
 ## 不管山上挖没挖洞，原来该有多高。隧道顶上用。

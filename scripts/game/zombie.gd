@@ -496,9 +496,14 @@ func _walk_to(target: Vector3, distance: float, delta: float) -> void:
 		if goal.distance_to(Vector2(position.x, position.z)) < 0.4:
 			_path.remove_at(0)
 	var direction := Vector3(goal.x - position.x, 0, goal.y - position.z).normalized()
-	direction = (direction + _battle.spacing(self)).limit_length(1.0)
+	direction = (direction + _apart(direction)).limit_length(1.0)
 	_step(direction * speed() * delta)
 	_face(position + direction, delta)
+
+
+## 挤着别人时往旁边让多少。
+func _apart(_way: Vector3) -> Vector3:
+	return _battle.spacing(self)
 
 
 func _stroll(delta: float) -> void:

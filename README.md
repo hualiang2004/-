@@ -93,6 +93,8 @@
 | `scripts/game/wagons.gd`、`scripts/core/trail.gd` | 车厢沿着车走过的路跟着走 |
 | `scripts/game/dread.gd` | 夜里的动静：虫鸣、嚎叫、眼睛、脚步，砸车时车晃灯闪，车快烂时冒烟掉火星，炮台哑火时冒烟垂头 |
 | `scripts/core/jobs.gd`、`scripts/game/errands.gd`、`scripts/game/posse.gd`、`scripts/world/job_sites.gd` | 据点派的活：规则和数值；场上怎么演；路障和来抢的人；场地 |
+| `scripts/game/quarry.gd`、`scripts/game/pit_works.gd` | 占矿的营地：钻机声、柴油机、矿石斗；会动会响的机器 |
+| `scripts/game/log_yard.gd`、`scripts/game/log_works.gd` | 木料堆：埋伏、捕兽夹、滚木；滚下坡的原木 |
 | `scripts/core/roadside.gd`、`scripts/game/wayside.gd`、`scripts/world/road_sites.gd` | 路上的突发事件：什么时候来、箱子和谢礼；场上怎么演；能放的 18 段路 |
 | `scripts/core/raiders.gd`、`scripts/game/raider.gd`、`scripts/game/stronghold.gd` | 掠夺者的数值和过路费；一个人怎么打；整座营地怎么配合 |
 | `scripts/game/caster.gd` | 技能什么时候能放、按时辰出力，动作和尘土从这里交给美术 |
@@ -128,7 +130,7 @@ godot --headless --path . --import
 godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 ```
 
-结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope` 或 `-- grade` 只跑一组，几组可以同时运行：
+结尾加 `-- rules`、`-- world`、`-- art`、`-- ui`、`-- touch`、`-- mates`、`-- raiders`、`-- quarry`、`-- ambush`、`-- jobs`、`-- wayside`、`-- stilts`、`-- mother`、`-- mire`、`-- tow`、`-- story`、`-- late`、`-- end`、`-- boss`、`-- skills`、`-- climb`、`-- slope`、`-- grade`、`-- yard` 或 `-- timber` 只跑一组，几组可以同时运行：
 
 - `rules` 只测规则和清单。
 - `world` 测整张地图走得通、马路都连着；`art` 测外形齐全、图标没过期、模型没超面数。
@@ -138,6 +140,8 @@ godot --headless --fixed-fps 30 --path . --script res://tests/run_tests.gd
 - `story` 让机器人从家里醒来玩到开着小屋守住第一波尸潮，`late` 从住进小屋玩到换面包车，`end` 从隧道玩到结局（环境变量 `STORY_SEED` 换一局），并打印每一步花的时间和受的伤，调难度时看它。
 - `mates` 看小满和大山怎么上车、睡觉，让大山出门砍几趟树（环境变量 `TRIPS` 是几趟）。
 - `jobs` 看据点派的活：规则、每一步存档、找少年、送病人、守大门（环境变量 `JOB=boy`、`patient` 或 `raid` 只跑一件，`FIGHTS` 是每件几遍）。
+- `quarry` 看占矿的营地：钻机声盖不盖得住、柴油机骗人、矿石斗、盾牌手，斜梯、坡道和正面各走一遍（环境变量 `QUARRY=rules`、`sneak`、`drive` 或 `fight` 只跑一样，`FIGHTS` 是几遍，`REACT` 是机器人反应慢几秒）。
+- `ambush` 看木料堆：走到火堆边和动箱子才有人出来、捕兽夹、滚木、引丧尸、清掉以后，从后山和正门各打一遍（环境变量 `AMBUSH=rules`、`hill` 或 `fire` 只跑一样，`STAY=1` 是站在火堆边硬打，不退回大门，`FIGHTS`、`REACT` 同上）。
 - `wayside` 看路上的突发事件：什么时候来、存档、货车、被围的人、过路的尸群（环境变量 `EVENT=truck`、`siege` 或 `herd` 只跑一件，`FIGHTS` 是几遍，`CRATES` 是撬几个箱子）。
 - `raiders` 看收费站的岗哨、过路费、投降和据点，再正面打一遍（环境变量 `FIGHTS` 是几遍，`RAID=fight` 只打架，`SEED` 换一种开局）。
 - `stilts` 看沼泽寨子里睡觉的什么时候醒、毒气桶、三条路走不走得通和换血清，再正面打一遍（环境变量同上）。
