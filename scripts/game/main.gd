@@ -1145,11 +1145,12 @@ func _near_relief() -> bool:
 
 ## 还没见过林婶，就只有一张没署名的纸条。
 func _open_relief() -> void:
+	var box := state.relief_box()
 	state.take_relief()
 	Sounds.play("open")
 	_show_relief()
 	hud.show_dialog("林婶留的箱子" if state.flags.has("met_lin") else "没署名的纸条",
-		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(GameState.RELIEF), [["收下", func() -> void: _save()]])
+		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(box), [["收下", func() -> void: _save()]])
 
 
 # ---- 拆东西 ----

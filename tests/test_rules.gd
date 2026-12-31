@@ -244,6 +244,12 @@ func _test_losing_streak() -> void:
 	_check(state.supplies["ammo"] == ammo + 90 and state.supplies["medkit"] == medkits + 2, "箱子里有弹药和急救包")
 	state = GameState.from_dict(_through_json(state.to_dict()))
 	_check(state.relief == Vector3.INF, "开过的箱子读档后不会再来")
+	var given: Array[int] = []
+	for level in range(4, 8):
+		state.build.car_level = level
+		given.append(state.relief_box()["ammo"])
+	state.build.car_level = 3
+	_check(given == [90, 120, 150, 150] and state.relief_box()["medkit"] == 2, "车越大箱子里弹药越多：%s" % [given])
 	state.wreck_car(door)
 	state.wreck_car(door)
 	_check(state.relief == Vector3.INF, "接着再输也没有第二只")
