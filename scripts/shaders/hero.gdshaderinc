@@ -5,6 +5,8 @@ uniform sampler2D look : source_color, filter_linear_mipmap;
 uniform vec3 edge = vec3(0.0);
 // 变成丧尸以后夜里多出来的一层冷光。
 uniform float moon = 0.0;
+// 日头照得到几成。待在窗户糊死的黑屋子里时调低，不然人在暗处自己发亮。
+uniform float sunlit = 1.0;
 // 暗部的颜色和亮暗交界有多柔。
 const vec3 SHADE = vec3(0.46, 0.38, 0.42);
 const float SOFT = 0.62;
@@ -81,7 +83,7 @@ void light() {
 	float lit = smoothstep(-SOFT, SOFT, dot(NORMAL, LIGHT));
 	if (LIGHT_IS_DIRECTIONAL) {
 		lit *= mix(0.45, 1.0, ATTENUATION);
-		DIFFUSE_LIGHT += mix(SHADE * 0.55, vec3(1.0), lit) * LIGHT_COLOR / PI;
+		DIFFUSE_LIGHT += mix(SHADE * 0.55, vec3(1.0), lit) * sunlit * LIGHT_COLOR / PI;
 	} else {
 		DIFFUSE_LIGHT += lit * ATTENUATION * LIGHT_COLOR / PI;
 	}
