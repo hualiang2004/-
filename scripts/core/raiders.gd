@@ -159,6 +159,8 @@ const AMBUSH_WHISTLE := 1.0
 const AMBUSH_SIGHT := 0.35
 ## 有丧尸摸到一个人跟前，多远以内的同伙都跳出来打。
 const AMBUSH_HELP := 16.0
+## 悄悄放倒一个，这么近还有同伙就听见闷响，头目吹哨。滚木响着、开枪时不算。
+const AMBUSH_THUD := 5.0
 ## 捕兽夹：踩中掉多少血、站住几秒、多大一圈、夹上那一声多远的人听见。
 const TRAP_DAMAGE := 12.0
 const TRAP_HOLD := 2.0

@@ -17,6 +17,7 @@ func run() -> void:
 		await _test_bait()
 		await _test_traps()
 		await _test_logs()
+		await _test_thud()
 		await _test_lure()
 		await _test_settled()
 	if only in ["", "hill"]:
@@ -195,6 +196,28 @@ func _test_logs() -> void:
 
 
 ## 带着一群丧尸从营地西边绕过去，藏着的自己跳出来打。
+func _test_thud() -> void:
+	where = "闷响："
+	await _arrive(_at(-13.8, 33.0, 5.8))
+	var hold := _yard()
+	# 谁身边 5 米内没有同伙，谁就是落单的。
+	var near := func(man: Raider) -> int:
+		return hold.men.filter(func(other: Raider) -> bool: return other != man and other.position.distance_to(man.position) < Raiders.AMBUSH_THUD).size()
+	var lone: Array[Raider] = hold.men.filter(func(man: Raider) -> bool: return not man.is_chief() and near.call(man) == 0)
+	_check(lone.size() >= 1 and lone.size() <= 2, "落单的有 %d 个" % lone.size())
+	if lone.is_empty():
+		return
+	main.battle.damage(lone[0], 9999.0, Vector3.ZERO)
+	await _seconds(Raiders.AMBUSH_WHISTLE + 0.4)
+	_check(hold.men.size() == 6 and not hold.alarmed, "放倒落单的，没人听见")
+	var paired: Array[Raider] = hold.men.filter(func(man: Raider) -> bool: return not man.is_chief() and near.call(man) > 0)
+	main.battle.damage(paired[0], 9999.0, Vector3.ZERO)
+	await _seconds(0.3)
+	_check(not hold.alarmed and hold._whistled >= 0.0, "放倒身边有同伙的，头目吹哨")
+	await _seconds(Raiders.AMBUSH_WHISTLE + 0.3)
+	_check(hold.alarmed and hold.men.size() == 5, "剩下的全出来了")
+
+
 func _test_lure() -> void:
 	where = "引丧尸："
 	await _arrive(_at(-24, -14))
