@@ -15,6 +15,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"hero": {"models": ["hero"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.0, 3.2), "idle": "breathe", "halt": "halt", "claws": ["punch", "punch_b", "punch", "punch_c"], "tuck": 0.0},
 	"lin": {"models": ["lin"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"can": {"models": ["can"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
+	"baizhi": {"models": ["baizhi"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"folk_old": {"models": ["folk_old"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"folk_woman": {"models": ["folk_woman"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
 	"folk_boy": {"models": ["folk_boy"], "whole": true, "walk": ["stroll", "jog"], "shift": Vector2(1.5, 2.8), "idle": "breathe", "carry": "tote", "tuck": 0.0},
@@ -42,9 +43,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
-const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss"]
+const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
 ## 首领，招式和破损见 BossActs。
 const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
 const _DEFAULT := {
@@ -63,6 +64,8 @@ const GEAR: Dictionary[String, Dictionary] = {
 	"pot_helmet": {"slot": "head", "off": ["hair", "goggles"]},
 	"tire_vest": {"slot": "body", "off": ["vest", "tire", "sheet", "mask"]},
 	"weld_mask": {"slot": "head", "off": ["goggles"]},
+	# 胸前挂的那只戴到脸上去了。
+	"gas_mask": {"slot": "head", "off": ["goggles", "mask"]},
 	"tin_plate": {"slot": "body", "off": ["vest", "tire", "sheet", "mask"]},
 	"riot_helmet": {"slot": "head", "off": ["hair", "goggles"]},
 	"riot_suit": {"slot": "body", "off": ["shirt", "fore", "vest", "tire", "sheet", "mask", "knee"]},

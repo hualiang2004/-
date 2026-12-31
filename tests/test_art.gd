@@ -158,7 +158,7 @@ func _test_gear() -> void:
 	if not actor._gear.is_empty() or actor._mesh.mesh != whole:
 		problems.append("脱不下来")
 	actor.free()
-	_check(problems.is_empty(), "七件防具都能穿能脱：%s" % [problems])
+	_check(problems.is_empty(), "每件防具都能穿能脱：%s" % [problems])
 
 
 ## 九件工具拿得起来，干活时左手扶在工具上，一下接一下不跳帧，停手以后姿势收得回去；矿点敲之前、敲裂、敲碎占地一样大。
