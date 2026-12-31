@@ -6,12 +6,12 @@ H_LIGHT=((-.14,-.10,.52),(.5,-1,.1)); H_FREE=((.26,-.86,-.02),(.6,-.4,-1)); UPHO
 def steps(name,stretch,drop,sway,lean,bend,free,title):
     """腿从动作库里拿，步子放大 stretch 倍；free(t 0..1) 给出两只手"""
     c,end=M.AR.clip(name); p=M.AR.world(c,'root',np.array([0,end]),{})[1]; pace=abs(p[1][2]-p[0][2])/end*M.K*stretch; q=M.take(M.A,name); n=len(q[1])-1; feet={s:M.fk(q,'foot'+s) for s,_ in SIDE}; k0=int(np.argmin(feet['_L'][:n,2]))
-    low=min(feet[s][:,1].min() for s in feet); mx=q[1][:n,0]; my=q[1][:n,1]; F=[]
+    low=min(feet[s][:,1].min() for s in feet); my=q[1][:n,1]; F=[]
     for i in range(n+1):
-        k=(k0+i)%n; a=2*np.pi*i/n; fe={}
+        k=(k0+i)%n; a=2*np.pi*i/n; fe={}; air=min(feet[s][k][1] for s,_ in SIDE)-low # 扛着东西腾不了空，总有一只脚踩着地
         for s,g in SIDE:
-            f=feet[s][k].copy(); f[2]*=stretch; f[0]=HOME[s][0]+(f[0]-HOME[s][0])*.4; f[1]=low+(f[1]-low)*.72; T=q[3][IX['foot'+s]][k]*FOOT[s].inv(); heel=-np.degrees(T.as_euler('YXZ')[1]); fe[s]=(f,heel*.85,7)
-        side=np.interp(0,[0],[0])+sway*np.cos(a+.35) # 左脚踩着时身子压到左边
+            f=feet[s][k].copy(); f[2]*=stretch; f[0]=HOME[s][0]+(f[0]-HOME[s][0])*.4; f[1]=low+(f[1]-low-air)*.72; T=q[3][IX['foot'+s]][k]*FOOT[s].inv(); heel=-np.degrees(T.as_euler('YXZ')[1]); fe[s]=(f,heel*.85,7)
+        side=sway*np.cos(a+.35) # 左脚踩着时身子压到左边
         H=np.array([-side,drop+(my[k]-my.mean())*.75,0]); roll=np.degrees(side)*.9; twist=5*np.cos(a)
         F.append(body(H,(lean[0],lean[1]-roll,twist*.6),(bend[0]+1.6*np.cos(2*a+.6),bend[1]+roll*.6,-twist),(-lean[0]*.2+3,0),fe,free(a),.75,.12))
     M.put(title,[(np.array([x for _,x in F]),np.array([h for h,_ in F]),q[2],None)],True,0,pace)
