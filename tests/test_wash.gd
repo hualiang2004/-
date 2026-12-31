@@ -13,6 +13,8 @@ func run() -> void:
 	# 睡着的都站在空地上，离走的那条道够远，彼此不挤。
 	var asleep := Nests.points("wash", "doze") + Nests.points("wash", "huddle")
 	_check(asleep.size() == 12, "睡着 %d 只" % asleep.size())
+	var kinds := Nests.kinds("wash", "doze") + Nests.kinds("wash", "huddle")
+	_check([kinds.count("washer"), kinds.count("scrubber"), kinds.count("wiper")] == [5, 3, 4], "洗车工、滚刷人、擦车工各有几只 %s" % [kinds])
 	var close := INF
 	for sleeper in asleep:
 		_check(_is_free(sleeper.origin, 0.3), "睡在 %s 不碰墙和家具" % (Nests.pose("wash").affine_inverse() * sleeper.origin))

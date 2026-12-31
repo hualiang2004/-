@@ -11,8 +11,9 @@ const ALL: Dictionary[String, Dictionary] = {
 			# x、z、脸朝哪边（0 朝门外，90 朝 +X，180 朝里）
 			"nest": [[-0.4, -26.8, 0]],
 			# 睡着的：第一间三只，第二间五只，最里面四只。doze 站着打盹，huddle 蹲在墙根。
-			"doze": [[-3.9, -6.3, 70], [3.8, -8.0, 200], [3.9, -10.2, -40], [-3.9, -16.6, 120], [2.2, -14.6, 10], [-3.7, -20.4, 60], [3.9, -24.4, -80]],
-			"huddle": [[-4.1, -2.4, 90], [4.2, -14.4, -90], [-1.3, -17.2, 0], [-4.1, -23.4, 90], [-3.4, -25.9, 40]],
+			# 最后一项是哪一种：washer 洗车工，scrubber 滚刷人，wiper 擦车工。
+			"doze": [[-3.9, -6.3, 70, "washer"], [3.8, -8.0, 200, "wiper"], [3.9, -10.2, -40, "wiper"], [2.2, -14.6, 10, "washer"], [-3.7, -20.4, 60, "washer"], [3.9, -24.4, -80, "wiper"]],
+			"huddle": [[-4.1, -2.4, 90, "washer"], [4.2, -14.4, -90, "scrubber"], [-4.0, -15.0, 90, "scrubber"], [-1.3, -17.2, 0, "wiper"], [-4.1, -23.4, 90, "scrubber"], [-3.4, -25.9, 40, "washer"]],
 			# 大门：门板关上时在哪儿，人在里外两边站哪儿够得着。
 			"door": [[0.0, 0.0, 0]],
 			"handle": [[1.3, 1.0, 180], [1.3, -1.0, 0]],
@@ -58,6 +59,14 @@ func _sweep(area: Rect2) -> void:
 	_plan.details = _plan.details.filter(func(part: Array) -> bool: return out.call(part[0]))
 	_plan.walls = _plan.walls.filter(func(block: ZonePlan.Block) -> bool: return out.call(block.box.get_center()))
 	_plan.decor = _plan.decor.filter(func(block: ZonePlan.Block) -> bool: return out.call(block.box.get_center()))
+
+
+## 跟 points 一个顺序，睡着的各是哪一种。
+static func kinds(id: String, kind: String) -> Array[String]:
+	var result: Array[String] = []
+	for spot: Array in ALL[id]["points"][kind]:
+		result.append(spot[3])
+	return result
 
 
 ## 三副样子的开关：前两副换着穿，第三副是后来才添上的。work 画活的和死的都有的东西，按 _dead 分。

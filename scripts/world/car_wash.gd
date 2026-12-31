@@ -56,6 +56,10 @@ func settle() -> void:
 	# 屋里的零碎走近才画。
 	var kept := _plan.details.size()
 	_floor_inside()
+	_washing_line(-7.4, 2.75)
+	_washing_line(-21.6, 2.8)
+	_wet_sign(Vector2(-1.7, -1.7), 25.0)
+	_wet_sign(Vector2(0.3, -9.9), 140.0, true)
 	_first()
 	_second()
 	_third()
@@ -389,8 +393,95 @@ func _third() -> void:
 	_part(Vector3(4.0, 2.3, -26.0), Vector3(1.0, 0.5, 1.0), _S.RUST.darkened(0.3), _S.BALL)
 	_beam(Vector3(4.0, 2.4, -26.0), Vector3(4.0, 3.6, -26.0), 0.22, _S.RUST.darkened(0.3))
 	_wall(Vector3(4.0, 1.2, -26.0), Vector3(1.1, 2.4, 1.1), _S.RUST, false)
+	# 倒了的蜡桶，黄蜡淌了一地又干了。
+	_part(Vector3(-2.2, 0.30, -19.4), Vector3(0.58, 0.90, 0.58), _S.YELLOW.darkened(0.3), _S.ROD, Vector3(90, 35, 0))
+	_part(Vector3(-1.5, 0.045, -19.9), Vector3(1.7, 0.03, 1.2), _S.YELLOW.darkened(0.45), _S.ROD, Vector3(0, 40, 0))
 	_bones(Vector2(-1.2, -23.6), 1.5, 8)
 	_skull(Vector2(1.9, -24.4), -20.0, 1.0)
+
+
+# ---- 泡沫、水管和擦车的家伙 ----
+
+## 一堆泡沫，大泡挤着小泡，发黄发绿；巢穴死了就塌成薄薄一层。
+func _foam(at: Vector2, reach: float, many: int, up := 0.0) -> void:
+	for i in many:
+		var way := Vector2.from_angle(i * 2.39996 + _random.randf_range(-0.3, 0.3)) * reach * sqrt((i + 0.3) / many)
+		var size := lerpf(0.42, 0.13, float(i) / many) * _random.randf_range(0.7, 1.25)
+		var tone: Color = [Color(0.80, 0.80, 0.70), Color(0.70, 0.74, 0.60), Color(0.86, 0.82, 0.76)][i % 3]
+		if _dead:
+			tone = tone.darkened(0.35)
+		_part(Vector3(at.x + way.x, up + size * (0.06 if _dead else 0.28), at.y + way.y), Vector3(size, size * (0.2 if _dead else 0.8), size), tone, _S.BALL)
+
+
+## 高压水管从顶上的管子垂下来，拖到睡着的那只脚边，断口还在冒泡。
+func _hose(from: Vector3, to: Vector2) -> void:
+	var foot := Vector2(from.x, from.z).lerp(to, 0.35)
+	var last := from
+	for i in range(1, 9):
+		var t := i / 8.0
+		var flat := Vector2(from.x, from.z).lerp(foot, t * t)
+		var next := Vector3(flat.x, lerpf(from.y, 0.06, 1.0 - pow(1.0 - t, 1.6)), flat.y)
+		_beam(last, next, 0.07, _S.BLACK)
+		last = next
+	var side := (to - foot).orthogonal().normalized() * 0.28
+	var line := _curve([foot, foot.lerp(to, 0.35) + side, foot.lerp(to, 0.7) - side, to])
+	for i in line.size() - 1:
+		_beam(Vector3(line[i].x, 0.06, line[i].y), Vector3(line[i + 1].x, 0.06, line[i + 1].y), 0.07, _S.BLACK)
+	for i in 3:
+		_part(from + Vector3(0, -0.04 + i * 0.04, 0), Vector3(0.18, 0.05, 0.18), _S.YELLOW.darkened(0.2), _S.ROD)
+
+
+## 每一种丧尸脚边的东西。它们走了、死了，东西还扔在那儿。
+func _leavings() -> void:
+	for kind: String in ["doze", "huddle"]:
+		for spot: Array in ALL["wash"]["points"][kind]:
+			var at := Vector2(spot[0], spot[1])
+			var in_way := Vector2.from_angle(deg_to_rad(90.0 - spot[2]))
+			match spot[3]:
+				"washer":
+					_foam(at + in_way * 0.35, 0.85, 26)
+					_hose(Vector3(signf(at.x) * 4.3, 3.25, at.y + 0.9), at)
+				"scrubber":
+					# 掉下来的毛条，红一根蓝一根。
+					for i in 14:
+						var where := at + Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(0.2, 0.95)
+						_part(Vector3(where.x, 0.05, where.y), Vector3(0.07, 0.04, _random.randf_range(0.35, 0.8)), _BRISTLES[i % 2], _S.SLAB, Vector3(0, _random.randf() * 180.0, 0))
+					_foam(at, 0.6, 9)
+				"wiper":
+					# 湿抹布和刮水板。
+					for i in 4:
+						var where := at + Vector2.from_angle(i * 1.7) * _random.randf_range(0.4, 0.8)
+						_part(Vector3(where.x, 0.06, where.y), Vector3(0.46, 0.05, 0.34), [_S.YELLOW, _S.CREAM, _STRIPE][i % 3].darkened(0.25), _S.BALL, Vector3(0, _random.randf() * 180.0, 0))
+					var board := _pose(at + in_way * 0.75, _random.randf() * 360.0)
+					_piece(board, Vector3(0, 0.07, 0), Vector3(0.62, 0.05, 0.07), _S.BLACK)
+					_piece(board, Vector3(0, 0.07, 0.32), Vector3(0.05, 0.05, 0.62), _S.STEEL)
+					_foam(at, 0.55, 8)
+	# 门口往外淌的一溜，老远先看见泡沫。
+	for spill: Vector3 in [Vector3(-0.5, -1.2, 0.9), Vector3(0.5, 1.4, 0.8), Vector3(1.6, 3.2, 0.7), Vector3(-0.6, 5.0, 0.5), Vector3(2.4, -2.9, 1.0), Vector3(1.2, -6.4, 0.8), Vector3(0.0, -10.4, 0.9), Vector3(0.6, -24.6, 1.0)]:
+		_foam(Vector2(spill.x, spill.y), spill.z, 22)
+
+
+## 横在两面墙之间的绳子，晾着擦车布，滴着水。一头高一头低。
+func _washing_line(z: float, high: float) -> void:
+	_beam(Vector3(-4.6, high, z), Vector3(4.6, high + 0.2, z), 0.025, _S.CREAM)
+	for i in 9:
+		var x := -3.9 + i * 0.95 + _random.randf_range(-0.15, 0.15)
+		if absf(x) < 0.7 or i % 4 == 2:
+			continue
+		var long := _random.randf_range(0.45, 0.8)
+		_part(Vector3(x, high + 0.1 - long * 0.5, z), Vector3(0.52, long, 0.03), [_S.YELLOW, _S.CREAM, _STRIPE, _BAND][i % 4].darkened(0.2), _S.SLAB, Vector3(0, 0, _random.randf_range(-5, 5)))
+
+
+## 小心地滑的黄牌子。
+func _wet_sign(at: Vector2, yaw: float, fallen := false) -> void:
+	var pose := _pose(at, yaw)
+	if fallen:
+		pose = pose.translated(Vector3(0, 0.06, 0)) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
+	for side: float in [-1.0, 1.0]:
+		var lean := Basis(Vector3.RIGHT, -side * 0.24)
+		_piece(pose, Vector3(0, 0.36, side * 0.10), Vector3(0.36, 0.74, 0.03), _S.YELLOW, lean)
+		_piece(pose, Vector3(0, 0.40, side * 0.125), Vector3(0.05, 0.28, 0.03), _S.BLACK, lean)
+		_piece(pose, Vector3(0, 0.20, side * 0.165), Vector3(0.05, 0.05, 0.03), _S.BLACK, lean)
 
 
 # ---- 菌：活的一副，死的一副 ----
@@ -401,6 +492,7 @@ func _growth() -> void:
 	_model("yard_nest_b" if _dead else "yard_nest", at)
 	if not _dead:
 		_model("yard_nest_heart", at.translated_local(Hive.HEART))
+	_leavings()
 	for line in _INSIDE:
 		_vein(line, 1.25, 0.8)
 	for line in _OUTSIDE:
