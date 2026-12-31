@@ -262,8 +262,8 @@ for sd,e in(('_L','l'),('_R','r')):
     for f,g in(('ring','grip'),('pinky','grip'),('middle','grip'),('index','index'),('thumb','thumb')): MAPB[f'{f}_04_leaf_{e}']=g+'3'+sd
 def group(n):
     for pre,g in(('Male_Ranger_Arms_Bracer','fore'),('Male_Ranger_Arms','shirt'),('Male_Ranger_Body_Belt','belt'),('Male_Ranger_Body','vest'),('Male_Ranger_Legs','pants'),('Male_Ranger_Feet','boot'),('Hair','hair'),('Face','head'),('scarf','scarf'),('tail','tail'),('strap','goggles'),('fr','goggles'),('le','goggles'),('Sphere','goggles'),
-        ('tyre','tire'),('sp','tire'),('sb','tire'),('bolt','tire'),('tstrap','tire'),('sh','sheet'),('rv','sheet'),('va','fore'),('vs','fore'),('kn','knee'),('ks','knee'),('kr','knee'),('skull','belt'),('horn','belt'),('eye','belt'),('ch','belt'),('pouch','belt'),('pf','belt'),('w','belt'),
-        ('mask','mask'),('fl0','mask'),('fl1','mask'),('fl-','mask'),('fm','mask'),('valve','mask'),('ms','mask'),('rag','rag')):
+        ('tyre','tire'),('sp','tire'),('sb','tire'),('bolt','tire'),('tstrap','tire'),('sh','sheet'),('rv','sheet'),('valve','mask'),('va','fore'),('vs','fore'),('kn','knee'),('ks','knee'),('kr','knee'),('skull','belt'),('horn','belt'),('eye','belt'),('ch','belt'),('pouch','belt'),('pf','belt'),('w','belt'),
+        ('mask','mask'),('fl0','mask'),('fl1','mask'),('fl-','mask'),('fm','mask'),('ms','mask'),('rag','rag')):
         if n.startswith(pre): return g
     return 'pack'
 CELL=json.load(open(WORK+'/t/atlas.json')); dg=bpy.context.evaluated_depsgraph_get()
