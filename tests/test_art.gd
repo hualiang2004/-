@@ -5,6 +5,7 @@ extends "res://tests/test_case.gd"
 const _MAX_TRIANGLES := 4500
 ## 主角全场只有一个，又离镜头最近，做得细，远了有四级减面。
 const _HERO_TRIANGLES := 30000
+const _MOTHER_TRIANGLES := 23500
 ## 队友最多一两个，丧尸一来一群，也都有减面。
 const _MATE_TRIANGLES := 11000
 const _FOE_TRIANGLES := 8500
@@ -76,6 +77,9 @@ func _people_budget(look: String, info: Dictionary) -> int:
 		return _MAX_TRIANGLES
 	if look.contains("hero"):
 		return _HERO_TRIANGLES
+	if look == "mire_mother":
+		# 三种破损的菌伞都算在里面，同时只画一种；全图就这一只。
+		return _MOTHER_TRIANGLES
 	return _FOE_TRIANGLES if info.get("undead", false) else _MATE_TRIANGLES
 
 
@@ -421,7 +425,7 @@ func _doll(actor: ActorModel) -> Ragdoll:
 	return null
 
 
-## 六个首领：每招都能演完，三档破损都换得了样子，要害的位置在身上。
+## 首领：每招都能演完，三档破损都换得了样子，要害的位置在身上。
 func _test_bosses() -> void:
 	var problems: Array[String] = []
 	for kind in ActorModel.BOSSES:
@@ -457,7 +461,7 @@ func _test_bosses() -> void:
 			if actor.anchor(spot).distance_to(Vector3(0, 0.8, 0)) > 0.8:
 				problems.append("%s 的 %s 不在身上：%s" % [kind, spot, actor.anchor(spot)])
 		actor.free()
-	_check(problems.is_empty(), "六个首领的招式、破损和要害：%s" % [problems])
+	_check(problems.is_empty(), "首领的招式、破损和要害：%s" % [problems])
 	var wide: Array[String] = []
 	for kind in ActorModel.BOSSES:
 		var bust := ActorModel.portrait(kind)
@@ -466,11 +470,45 @@ func _test_bosses() -> void:
 			wide.append("%s %s" % [kind, box])
 		bust.free()
 	_check(wide.is_empty(), "首领的头像在正中间：%s" % [wide])
+	_test_mire_mother()
 	var plain := ActorModel.new("walker")
 	plain.act("smash")
 	plain.stun(1.0)
 	plain.hurt(2)
 	plain.free()
+
+
+## 菌母：泥堆一直不挪地方，菌须平时不扎进地里，横扫打中那一刻甩出去够得着五米，钻地时扎下去。
+func _test_mire_mother() -> void:
+	var mother := ActorModel.new("mire_mother")
+	tree.root.add_child(mother)
+	var bones := mother._skeleton
+	var tip := bones.find_bone("whip%d" % BossActs._WHIP)
+	var problems: Array[String] = []
+	for i in 60:
+		mother.animate(1.0 / 30.0, 0.0)
+	if bones.get_bone_global_pose(tip).origin.y < 0.0:
+		problems.append("平时菌须扎进了地里")
+	var home := bones.get_bone_global_pose(bones.find_bone("mound")).origin
+	var far := 0.0
+	var deep := 1.0
+	for title: String in ["sweep", "burrow"]:
+		mother.act(title, 0.9)
+		for i in 80:
+			mother.animate(1.0 / 60.0, 0.0)
+			var at := bones.get_bone_global_pose(tip).origin
+			if title == "sweep" and i >= 48 and i <= 66:
+				far = maxf(far, Vector2(at.x, at.z).length() * 3.0)
+			if title == "burrow":
+				deep = minf(deep, at.y)
+			if not at.is_finite() or bones.get_bone_global_pose(bones.find_bone("mound")).origin.distance_to(home) > 0.01:
+				problems.append("%s 时泥堆挪了或者菌须甩飞了" % title)
+	if far < 3.6 or far > 5.6:
+		problems.append("横扫甩出去 %.1f 米" % far)
+	if deep > 0.0:
+		problems.append("钻地时没扎下去，最低 %.2f" % deep)
+	mother.free()
+	_check(problems.is_empty(), "菌母的泥堆和菌须：%s" % [problems])
 
 
 ## 首领掉的武器按图纸有自己的样子，不超面数。
@@ -587,7 +625,8 @@ func _test_blood() -> void:
 		if tube.get_center().x < last + 0.15 or not frame.encloses(tube):
 			wrong.append("%s 的试管 %s" % [id, tube])
 		last = tube.get_center().x
-	_check(ActorModel.BOSSES.all(func(id: String) -> bool: return id in Blood.ORDER and Blood.TINTS.has(id)) and Blood.ORDER.size() == ActorModel.BOSSES.size(), "六个首领各有一份血样")
+	# 菌母不掉血样，疫苗只要主线那六份。
+	_check(ActorModel.BOSSES.all(func(id: String) -> bool: return id == "mire_mother" or id in Blood.ORDER and Blood.TINTS.has(id)) and Blood.ORDER.size() == ActorModel.BOSSES.size() - 1, "六个首领各有一份血样")
 	_check(wrong.is_empty() and Blood.rack([]).size() == 1 and Blood.rack(["alpha", "zero"]).size() == 3, "血样大小合适，试管对得上架子：%s" % [wrong])
 
 

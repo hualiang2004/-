@@ -1,4 +1,4 @@
-"""毒雾沼泽的摆设：车用过滤器，寨子里的毒气桶（完好和打破两种）。python3 tools/art/swamp.py 输出文件夹 [名字…]
+"""毒雾沼泽的摆设：车用过滤器，寨子里的毒气桶、巢穴里的菌囊（各有完好和打破两种），菌母从地下钻出来的菌须，车顶的净化塔。python3 tools/art/swamp.py 输出文件夹 [名字…]
 坐标和 homeware.py 一样，原点在地面正中，正面朝 +x。
 """
 import sys; sys.path.insert(0,__file__.rsplit('/',1)[0])
@@ -67,4 +67,65 @@ def yard_gas_drum_b(m):
     m.c(.262,.018,(.42,.06,.18),BILED,rot=(.12,0,.22),n=16); skull(m,.50,.12,-.16,.085); puddle(m,.12,.56,3)
     r=random.Random(9)
     for i in range(9): a=r.uniform(0,2*PI); m.o(r.uniform(.03,.065),(math.cos(a)*r.uniform(.05,.2),.37,math.sin(a)*.16),GOO,sc=(1,.8,1),n=1)
+FLESH='plain:9aa05a'; FLESHD='plain:6d5a5e'; VEIN='plain:5a3658'; ROOTS='plain:7a6248'; WHIPS='plain:744858'; EGGS='glow:dcff5a'
+def bag(m,R,H,mt,seed=0,cut=1.,nx=22,ny=12,dent=0.):
+    """一只皮口袋：底下大上头小，表面坑坑洼洼。cut 是只留下面几成。返回表面上一点的算法。"""
+    f=lambda a,v:(lambda q,k:(math.cos(a)*q*k,H*(v+.02*math.sin(4*a+seed)*v),math.sin(a)*q*k))(R*(math.sin(math.pi*min(1,.10+.90*v))**.62*(1-.18*v)),1+.055*math.sin(5*a+v*7+seed)+.035*math.sin(9*a-v*11)-dent*v*(.5+.5*math.sin(3*a)))
+    m.sheet(lambda u,v:f(u*2*PI,v*cut),mt,nx,ny,double=cut<1); return f
+def feet(m,n,r0,r1,seed,mt=ROOTS,h=.30,w=.075):
+    """底下扒着地的根。"""
+    q=random.Random(seed)
+    for i in range(n): a=(i+q.uniform(-.25,.25))*2*PI/n; b=a+q.uniform(-.35,.35); L=r1*q.uniform(.85,1.12); m.t([(math.cos(a)*r0,h,math.sin(a)*r0),(math.cos(a)*(r0+.12),h*.55,math.sin(a)*(r0+.12)),(math.cos(b)*L*.82,.07,math.sin(b)*L*.82),(math.cos(b)*L,.0,math.sin(b)*L)],[w,w*.9,w*.62,w*.16],mt,n=7)
+def cap(m,at,r,h,mt=VIOLET):
+    x,y,z=at; m.t([(x,y,z),(x,y+h,z)],[r*.34,r*.22],'plain:cfc6a4',n=6); m.o(r,(x,y+h,z),mt,sc=(1,.55,1),n=2)
+def yard_spore_sac(m):
+    """菌囊，占地半径 0.8，高 1.75。一只胀得透亮的皮口袋，爬满紫筋，顶上几个冒雾的气孔。"""
+    f=bag(m,.74,1.52,FLESH,1)
+    m.sheet(lambda u,v:(lambda p:(p[0]*1.03,p[1],p[2]*1.03))(f(u*2*PI,v*(.30+.10*math.sin(u*2*PI*6)))),FLESHD,30,5); feet(m,9,.52,1.02,2)
+    for i in range(7): # 紫筋从底下往上爬，越往上越细
+        a=i*2*PI/7+.3; m.t([(lambda p:(p[0]*1.035,p[1],p[2]*1.035))(f(a+.22*math.sin(v*9+i),v)) for v in(.06,.20,.34,.48,.62,.76)],[.034,.030,.025,.020,.014,.005],VEIN,n=5)
+    q=random.Random(4)
+    for i in range(15): a=i*2.4; v=.20+.55*((i*.37)%1); p=f(a,v); r=q.uniform(.065,.145)*(1.1-.4*v); m.o(r,p,EGGS,sc=(1,1.05,1),n=2); m.c(r*.98,.022,p,FLESHD,rot=(math.sin(a)*PI/2,0,-math.cos(a)*PI/2),n=12,bev=0) if i%3==0 else None
+    for x,z,h,r,l in((0,0,.30,.17,.0),(.27,.10,.20,.115,.35),(-.20,.20,.22,.12,-.3),(-.10,-.27,.18,.11,-.1)): # 气孔，喇叭口
+        y=1.42-.35*(x*x+z*z); d=(x*.45,z*.45); m.t([(x,y-.10,z),(x+d[0]*.3,y+h*.5,z+d[1]*.3),(x+d[0],y+h,z+d[1])],[r*.95,r*.62,r*.92],FLESHD,n=10); m.o(r*.78,(x+d[0],y+h-.005,z+d[1]),EGGS,sc=(1,.30,1),n=2)
+    for a,r,k in((.3,.80,.10),(.75,.86,.07),(2.3,.82,.09),(3.9,.84,.11),(4.3,.92,.07),(5.4,.83,.08)): cap(m,(math.cos(a)*r,.02,math.sin(a)*r),k,k*2.0,VIOLET if k>.075 else EGGS)
+def yard_spore_sac_b(m):
+    """打破以后：皮瘪下去摊在地上，边上撕成一条条，里头的浆流了一地。"""
+    bag(m,.80,.95,FLESHD,1,cut=.34,dent=.2); feet(m,9,.52,1.02,2,h=.20); m.c(.56,.03,(0,.17,0),GOO,n=16,bev=0)
+    for i in range(10): # 撕开的皮往外翻，耷拉到地上
+        a=i*2*PI/10+.15; c,s=math.cos(a),math.sin(a); L=(.34,.22,.40,.28,.18,.38,.25,.33,.20,.36)[i]; w=.17
+        m.sheet(lambda u,v,c=c,s=s,L=L:(lambda R,t:(c*R-s*t,.31+.16*math.sin(v*2.6)-.34*v*v*(L/.4),s*R+c*t))(.66+L*v,(u-.5)*2*w*(1-.80*v)),FLESH if i%2 else FLESHD,3,5,double=True)
+    for i in range(5): a=i*2*PI/5+.5; m.t([(math.cos(a)*.40,.16,math.sin(a)*.40),(math.cos(a)*.52,.42,math.sin(a)*.52),(math.cos(a+.15)*.44,.62+.12*(i%2),math.sin(a+.15)*.44)],[.045,.032,.006],'plain:d8caa0',n=6)
+    puddle(m,.55,.52,3); puddle(m,-.62,.36,7)
+    for a,r,k in((.3,.92,.10),(2.3,.90,.09),(3.9,.94,.11)): cap(m,(math.cos(a)*r,.02,math.sin(a)*r),k,k*2.0)
+    q=random.Random(9); [m.o(q.uniform(.03,.07),(math.cos(i*2.4)*q.uniform(.1,.45),.19,math.sin(i*2.4)*q.uniform(.1,.45)),EGGS,sc=(1,.8,1),n=1) for i in range(9)]
+def yard_mire_root(m):
+    """菌母从人脚底下钻出来的菌须，高 2.2，和它右手那根一个样：紫皮、倒刺、脓包，尖上一根骨钩。"""
+    P=lambda t:V((.20*math.sin(t*4.2)*t**.6,2.02*t,.14*math.sin(t*5.5+1)*t)); R=lambda t:.27*(1-t)**.72+.045; n=22
+    m.t([tuple(P(i/n)) for i in range(n+1)],[R(i/n)*(1.07 if i%2 else .93) for i in range(n+1)],WHIPS,n=10)
+    for j in range(3): m.t([tuple(P(i/20)+V((math.cos(i*.62+j*2.1),0,math.sin(i*.62+j*2.1)))*R(i/20)*1.02) for i in range(20)],[.044-.0018*i for i in range(20)],ROOTS,n=5)
+    for i in range(16):
+        t=.10+.82*i/15; a=i*2.4; d=V((math.cos(a),.25,math.sin(a))); p=P(t)+d*R(t)*.85; k=1-.45*t
+        if i%2: m.t([tuple(p),tuple(p+d*.16*k+V((0,.05,0))),tuple(p+d*.25*k+V((0,.16*k,0)))],[.042*k,.026*k,.003],'plain:d8caa0',n=6)
+        else: m.o(.092*k,tuple(p),EGGS,n=2)
+    e=P(1); m.t([tuple(e-V((0,.06,0))),tuple(e+V((.0,.08,0))),tuple(e+V((-.07,.17,0))),tuple(e+V((-.19,.18,0)))],[.055,.066,.040,.004],'plain:d8caa0',n=8)
+    for i in range(7): a=i*2*PI/7+.4; L=(.42,.60,.36,.52,.44,.62,.38)[i]; m.t([(math.cos(a)*.16,.02,math.sin(a)*.16),(math.cos(a)*.30,.24+.10*(i%3),math.sin(a)*.30),(math.cos(a+.2)*(.30+L*.35),.30+L*.6,math.sin(a+.2)*(.30+L*.35))],[.060,.040,.006],WHIPS if i%2 else ROOTS,n=6)
+def mount_purifier(m):
+    """车顶的净化塔，占地 0.9×0.8，高 1.15。菌母喉囊里的发光浆装进大玻璃罐，两边的风扇把毒雾抽进来，顶上的烟囱帽吐干净的气。"""
+    m.b((.90,.08,.78),(0,.04,0),IRON,bev=.012); hazard(m,(.012,.055,.70),(.455,.045,0),12)
+    for a in(-1,1):
+        for b in(-1,1): m.c(.022,.80,(a*.265,.50,b*.265),STEEL,n=8); m.c(.036,.03,(a*.265,.915,b*.265),BRASS,n=6,bev=0)
+    m.c(.300,.09,(0,.125,0),SHIPD,n=18); m.c(.262,.06,(0,.20,0),BRASS,n=18); m.c(.225,.56,(0,.50,0),'glow:7be0b0',n=18,bev=0)
+    for y in(.36,.50,.64): ring(m,(0,y,0),.232,.012,IRON,n=20)
+    for i in range(8): a=i*2*PI/8+.39; m.c(.011,.56,(math.cos(a)*.236,.50,math.sin(a)*.236),IRON,n=5,bev=0)
+    m.c(.262,.06,(0,.80,0),BRASS,n=18); m.c(.300,.07,(0,.86,0),SHIP,n=18); bolts(m,.302,[(.86,z) for z in(-.12,0,.12)],.012,STEEL)
+    m.c(.215,.10,(0,.94,0),SHIP,r2=.115,n=16,bev=0); m.c(.105,.10,(0,1.02,0),STEEL,n=12); m.c(.190,.035,(0,1.085,0),SHIPD,r2=.030,n=14,bev=0); [m.c(.007,.09,(math.cos(a)*.10,1.05,math.sin(a)*.10),BRASS,n=5,bev=0) for a in(i*PI/2 for i in range(4))]
+    for q in(-1,1): # 两边抽气的风扇
+        m.c(.175,.10,(-.02,.36,q*.335),SHIP,rot=(PI/2,0,0),n=16); m.c(.145,.104,(-.02,.36,q*.337),INK,rot=(PI/2,0,0),n=16,bev=0); m.c(.036,.115,(-.02,.36,q*.340),BRASS,rot=(PI/2,0,0),n=8)
+        for i in range(5): a=i*2*PI/5; m.b((.052,.115,.010),(-.02+math.sin(a)*.082,.36+math.cos(a)*.082,q*.385),STEEL,rot=(q*.25,0,-a),bev=0)
+        for i in range(3): a=i*PI/3; m.b((.300,.008,.008),(-.02,.36,q*.396),IRON,rot=(0,0,a),bev=0)
+        hose(m,[(-.02,.52,q*.335),(-.02,.68,q*.350),(-.02,.80,q*.330),(0,.86,q*.27)],.040,INK,n=8,k=6)
+    # 前面的表盘和阀门，后面两只滤罐。
+    m.b((.05,.17,.24),(.335,.21,0),SHIPD,bev=.010); dial(m,.362,.235,-.055,.042); dial(m,.362,.235,.055,.042); m.c(.012,.02,(.364,.155,0),GREEN_ON,rot=(0,0,PI/2),n=8)
+    for q in(-1,1): m.c(.080,.34,(-.350,.26,q*.12),MUSTARD.replace('cloth','paint'),n=12); m.c(.050,.04,(-.350,.45,q*.12),STEEL,n=10); m.t([(-.350,.46,q*.12),(-.350,.56,q*.12),(-.24,.60,q*.09)],.018,BRASS,n=6); m.c(.083,.03,(-.350,.20,q*.12),INK,n=12,bev=0)
 if __name__=='__main__': run(globals())

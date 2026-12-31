@@ -40,14 +40,15 @@ const LOOKS: Dictionary[String, Dictionary] = {
 	"alpha": {"models": ["alpha"], "walk": ["wolf_walk", "wolf_run"], "shift": Vector2(1.2, 2.6), "idle": "wolf_idle", "claws": ["wolf_bite"], "hits": ["wolf_hit"], "falls": ["wolf_die"], "beast": true},
 	"oiler": {"models": ["oiler"], "walk": ["stomp", "stomp"], "claws": ["claw"], "stoop": 0.05, "tilt": 0.16, "reach": Vector2(0.90, 1.10), "tuck": 0.05},
 	"foreman": {"models": ["foreman"], "walk": ["shamble", "stomp"], "claws": ["slash"], "stoop": 0.16, "tilt": -0.12, "reach": Vector2(0.60, 2.40), "tuck": 0.04},
+	"mire_mother": {"models": ["mire_mother"], "whole": true, "walk": ["stroll", "stroll"], "idle": "breathe", "claws": ["reap"], "tuck": 0.0, "grasp": 0.0},
 	"zero": {"models": ["zero"], "walk": ["stomp", "stomp"], "claws": ["slash", "claw"], "stoop": 0.14, "reach": Vector2(1.10, 1.00), "tuck": -0.14},
 }
 ## 活人，夜里不用多勾那层冷光。
 const _ALIVE: Array[String] = ["hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss"]
 ## 照新主角的身材重做过的人，材质用 hero.gdshader。
-const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute"]
+const _SOFT: Array[String] = ["hero", "zombie_hero", "lin", "can", "xiaoman", "dashan", "baizhi", "folk_old", "folk_woman", "folk_boy", "raider_blade", "raider_bow", "raider_boss", "walker", "walker_b", "worker", "runner", "spitter", "screamer", "bomber", "riot", "fat", "brute", "mire_mother"]
 ## 首领，招式和破损见 BossActs。
-const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero"]
+const BOSSES: Array[String] = ["captain", "croaker", "alpha", "oiler", "foreman", "zero", "mire_mother"]
 const _DEFAULT := {
 	"walk": ["walk", "run"], "shift": Vector2(1.5, 3.2), "idle": "idle", "claws": ["punch"], "hits": ["hit", "hit_b"], "falls": ["die", "die_b"],
 	"stoop": 0.0, "tilt": 0.0, "reach": Vector2(0.12, 0.02), "tuck": 0.24, "halt": "", "carry": "", "beast": false,
@@ -259,7 +260,7 @@ func set_look(look: String) -> void:
 	if _boss != null:
 		# 一次只有一只，材质自己拿一份，亮度和伤口才能单独变。
 		var paint: ShaderMaterial = _paint(title).duplicate()
-		paint.shader = preload("res://scripts/shaders/boss.gdshader")
+		paint.shader = preload("res://scripts/shaders/boss_soft.gdshader") if title in _SOFT else preload("res://scripts/shaders/boss.gdshader")
 		_paints["boss"] = paint
 		_mesh.material_override = paint
 		hurt(0)
@@ -328,7 +329,7 @@ static func portrait(look: String) -> MeshInstance3D:
 	person.mesh = load("res://assets/people/%s.res" % title)
 	if title in BOSSES:
 		var off := BossActs.new(title).hidden()
-		off.append_array(["grip", "shield_0", "shield_1", "shield_2", "beam"])
+		off.append_array(["grip", "shield_0", "shield_1", "shield_2", "beam", "whip"])
 		# 重新归整一遍，去掉的那几块才不会还占着外框。
 		var tidy := SurfaceTool.new()
 		tidy.create_from(_without(title, off), 0)
@@ -1061,11 +1062,14 @@ func fall_down() -> void:
 	_swing = _clip(_look["falls"].pick_random())
 	tween.tween_method(_topple, 0.0, 1.0, 0.75)
 	tween.tween_interval(1.3)
-	tween.tween_property(self, "position:y", position.y - 0.6, 0.8)
+	# 菌母连着一大堆泥，得沉得深一点。
+	tween.tween_property(self, "position:y", position.y - (1.3 if _look["models"][0] == "mire_mother" else 0.6), 0.8)
 
 
 func _topple(t: float) -> void:
 	_play(_swing["name"], t * _swing["seconds"], smoothstep(0.0, 0.2, t))
+	if _boss != null:
+		_boss.topple(self, t)
 	for i in _count:
 		_skeleton.set_bone_pose_rotation(i, _turns[i])
 	_skeleton.set_bone_pose_position(_HIPS, _hips_rest + _hips)
