@@ -1379,14 +1379,14 @@ func _test_miasma() -> void:
 	state.infection = 0.0
 	state.armor[Miasma.MASK] = 0
 	Gear.wear(state, Miasma.MASK)
-	hold_breath.call(1.0, false, 285.0)
-	_check(state.infection == 0.0 and state.canister < 0.06 and Miasma.strain(state, 1.0) > 0.8, "戴着面罩最浓处撑得住近五分钟，快空时喘得厉害")
+	hold_breath.call(1.0, false, Miasma.LAST * 0.95)
+	_check(state.infection == 0.0 and state.canister < 0.06 and Miasma.strain(state, 1.0) > 0.8, "戴着面罩最浓处撑得住近两分半，快空时喘得厉害")
 	var again := GameState.from_dict(_through_json(state.to_dict()))
 	_check(absf(again.canister - state.canister) < 0.001 and Miasma.has_mask_on(again), "罐子剩多少存得住")
 	hold_breath.call(1.0, false, 25.0)
 	_check(state.canister == 0.0 and state.infection > 8.0, "空了就和没戴一样")
-	hold_breath.call(0.0, false, 30.0)
-	_check(absf(state.canister - 0.5) < 0.01, "离开雾一分钟补满")
+	hold_breath.call(0.0, false, Miasma.AIR_FILL * 0.5)
+	_check(absf(state.canister - 0.5) < 0.01, "离开雾 45 秒补满")
 	state.build.placed.append(Placement.new(Miasma.FILTER, Vector3(0, 0, 1), 0.0))
 	state.infection = 40.0
 	hold_breath.call(1.0, true, 10.0)

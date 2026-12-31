@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_lurk": _mire_lurk,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -245,6 +245,26 @@ func _mire(left: float, masked: bool) -> void:
 
 func _mire_doctor() -> void:
 	await _mire_at(Vector3(-404.2, 0.7, 126.6), Vector3(-404.0, 0, 122.0))
+
+
+## 开车进小镇路口那片雾。
+func _mire_road() -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	main.state.clock.hour = 10.0
+	await _game._park_at(Vector3(-360, 0, 150))
+	await _game._menu("drive")
+	await _game._seconds(4.0)
+
+
+## 站在小镇街上，雾里有东西走过来。
+func _mire_lurk() -> void:
+	await _mire(0.6, true)
+	var main: Node = _game.main
+	var me: Vector3 = main.player.position
+	for i in 3:
+		main.battle.post("walker", me + Vector3(-2.0 + i * 2.6, 0, 6.0 + i * 5.0))
+	await _game._seconds(0.3)
 
 
 func _mire_at(at: Vector3, to: Vector3) -> void:

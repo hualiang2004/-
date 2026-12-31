@@ -24,16 +24,17 @@ static func show_light(haze: Color, night: float) -> void:
 
 ## 巢穴的首领打赢以后，那片雾几秒里矮下去、散掉。
 func _process(delta: float) -> void:
-	var part := get_child(Mire.NEST_CLOUD) as Node3D
-	part.scale.y = move_toward(part.scale.y, 0.01 if Mire.nest_clear else 1.0, delta / 6.0)
-	part.visible = part.scale.y > 0.02
+	for index: int in [Mire.NEST_CLOUD, Mire.MIASMA.size() + Mire.NEST_DRIFT]:
+		var part := get_child(index) as Node3D
+		part.scale.y = move_toward(part.scale.y, 0.01 if Mire.nest_clear else 1.0, delta / 6.0)
+		part.visible = part.scale.y > 0.02
 
 
 func _ready() -> void:
 	var dice := RandomNumberGenerator.new()
 	var card := QuadMesh.new()
 	card.size = Vector2.ONE
-	for cloud in Mire.MIASMA:
+	for cloud: Vector3 in Mire.MIASMA + Mire.DRIFTS:
 		dice.seed = int(cloud.x * 7.0 + cloud.y)
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D

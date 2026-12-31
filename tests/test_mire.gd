@@ -25,6 +25,7 @@ func run() -> void:
 	await _test_trip()
 	await _test_gather()
 	await _test_hidden()
+	await _test_lurkers()
 	_stop_game()
 
 
@@ -160,13 +161,13 @@ func _test_trip() -> void:
 	await _seconds(0.3)
 	await _close_dialogs()
 	_check(state.flags.has("ship_filter"), "滤网拿到了")
-	# 在里面翻两分半钟东西。
-	for i in 150:
+	# 船舱里的东西搜空要这么久。
+	for i in 45:
 		await _seconds(1.0)
 		main.battle.clear()
 	var back := await _walk(_STOP, 3.0, 150.0)
-	print("  去 %.0f 秒，罐子剩 %d%%；翻两分半钟再回来 %.0f 秒，走出雾时剩 %d%%，感染 %.0f" % [there, half * 100, back, _least * 100, state.infection])
-	_check(_least > 0.1 and _least < 0.45 and state.infection < 1.0, "来回够用，又不宽裕：%.2f" % _least)
+	print("  去 %.0f 秒，罐子剩 %d%%；搜 45 秒再回来 %.0f 秒，走出雾时剩 %d%%，感染 %.0f" % [there, half * 100, back, _least * 100, state.infection])
+	_check(_least > 0.3 and _least < 0.75 and state.infection < 1.0, "来回够用，又不宽裕：%.2f" % _least)
 	for id: String in ["steel", "plastic"]:
 		state.build.materials[id] = 40
 	state.build.mounted["roof1"] = "solar"
@@ -218,3 +219,44 @@ func _test_hidden() -> void:
 	_check(foe.hunting, "蹚水声听得见")
 	await _land(Vector3(-566, 0, 160))
 	_check(main.player.wade == 1.0, "岸上照常走")
+
+
+## 雾里躲着的都在，走得到，走近了才看得见人。
+func _test_lurkers() -> void:
+	where = "雾里的丧尸："
+	for c: int in [0, 1, 2, 3]:
+		var cloud := Mire.MIASMA[c]
+		var middle := Vector3(cloud.x, 0, cloud.y)
+		var mine := Mire.LURKERS.filter(func(each: Array) -> bool: return Vector2(each[1], each[2]).distance_to(Vector2(cloud.x, cloud.y)) < cloud.z)
+		_check(mine.size() == [5, 6, 7, 5][c], "第 %d 片雾里 %d 只" % [c, mine.size()])
+		await _land(middle)
+		await _seconds(0.5)
+		var grid := main.world.grid
+		for each: Array in mine:
+			var at := Vector3(each[1], 0, each[2])
+			var way := grid.path(at, main.player.position)
+			_check(grid.is_free(at) and not way.is_empty() and way[-1].distance_to(Vector2(main.player.position.x, main.player.position.z)) < 1.0 and Mire.poison(Vector2(at.x, at.z)) > 0.5, "%s %s 走得到人跟前" % [each[0], at])
+		# 从马路那头走过来：一路摆出来，站在雾边上谁也没发现人。
+		var from: Vector3 = [Vector3(-560, 0, -136), Vector3(-478, 0, -322), Vector3(-392, 0, 170), _STOP][c]
+		await _land(from)
+		await _walk_quiet(middle, cloud.z * 0.9)
+		var there := main.battle.foes.filter(func(foe: Zombie) -> bool: return mine.any(func(each: Array) -> bool: return foe.home.distance_to(Vector3(each[1], foe.home.y, each[2])) < 1.0))
+		print("  第 %d 片：雾边上看，摆出来 %d 只，场上一共 %d，追人的 %d" % [c, there.size(), main.battle.foes.size(), there.filter(func(foe: Zombie) -> bool: return foe.hunting).size()])
+		_check(there.size() >= mine.size() - 2, "走到雾边上都摆出来了：%d" % there.size())
+	main.battle.clear()
+
+
+## 照常走过去，不清丧尸。
+func _walk_quiet(to: Vector3, near: float) -> void:
+	var start := clock
+	while clock - start < 90.0:
+		await _frame()
+		main.state.health = main.state.max_health()
+		var me := main.player.position
+		if Vector2(me.x - to.x, me.z - to.z).length() < near:
+			break
+		var way := main.world.grid.path(me, to)
+		while way.size() > 1 and Vector2(me.x, me.z).distance_to(way[0]) < 0.7:
+			way.remove_at(0)
+		_push_stick(Vector3(way[0].x - me.x, 0, way[0].y - me.z) if not way.is_empty() else (to - me) * Vector3(1, 0, 1))
+	_push_stick(Vector3.ZERO)

@@ -512,6 +512,7 @@ func _test_mire() -> void:
 			_check(false, "第 %d 格的编号对不上 %s" % [index, there])
 	_check(WorldMap.count() == 98 and WorldMap.EDITION == 4, "地图扩了 18 格，旧存档照样能用")
 	var thick := 0.0
+	var clear := 0.0
 	for index in WorldMap.count():
 		if WorldMap.land(index) != Water.BOG:
 			continue
@@ -519,8 +520,11 @@ func _test_mire() -> void:
 		for x in range(-59, 60, 3):
 			for z in range(-74, 75, 3):
 				if WorldMap.road_distance(at + Vector3(x, 0, z)) < 6.0:
-					thick = maxf(thick, Mire.poison(Vector2(at.x + x, at.z + z)))
-	_check(thick < 0.5, "马路上的毒雾最浓 %.2f，开车路过没事" % thick)
+					var here := Vector2(at.x + x, at.z + z)
+					thick = maxf(thick, Mire.poison(here))
+					if Mire.DRIFTS.all(func(drift: Vector3) -> bool: return here.distance_to(Vector2(drift.x, drift.y)) > drift.z + 7.0):
+						clear = maxf(clear, Mire.poison(here))
+	_check(thick > 0.5 and thick <= Mire.DRIFT and clear < 0.5, "马路上两个路口的毒雾最浓 %.2f，别处 %.2f" % [thick, clear])
 	_check(Mire.poison(Vector2(-560, -420)) > 0.95 and Mire.poison(Vector2(-406, 116)) < 0.05, "巢穴里毒雾最浓，采药人的船屋没有")
 	var plans: Dictionary[int, ZonePlan] = {}
 	for kind in MireSights.STILTS:

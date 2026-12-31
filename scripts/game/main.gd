@@ -1832,7 +1832,7 @@ func _talk_to_herbalist() -> void:
 	Gear.wear(state, Miasma.MASK)
 	player.set_look(state)
 	Sounds.play("pickup")
-	hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。罐子撑五分钟，雾浓就快些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
+	hud.show_dialog("采药人", "“你就这么喘着气走进来的？……嗓子疼不疼？\n这个拿着，戴上。雾最浓的地方，罐子撑两分半，淡些就久些。离开雾，它自己会透干净。”\n\n她把一个防毒面罩扣在你脸上。", [["谢谢", func() -> void: _save()]])
 
 
 ## 小满躲在加油站的冷库里，外面的打完才敢开门。

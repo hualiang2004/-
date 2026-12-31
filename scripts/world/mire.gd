@@ -33,8 +33,20 @@ const _PAD_EDGE := 1.0
 ## 毒雾总不散的几处：圆心和半径。
 const MIASMA: Array[Vector3] = [Vector3(-556, -62, 52), Vector3(-560, -420, 62), Vector3(-394, 266, 48), Vector3(-592, 264, 50), Vector3(-486, -340, 40)]
 
-## 巢穴那片雾是第几片。首领打赢以后散掉，nest_clear 由 World.refresh_landmarks 照存档里的旗子设。
+## 漫过马路的两片：小镇路口和去巢穴的路口。只有 DRIFT 这么浓，开过去眼前一白，停在里面过夜才吃亏。
+const DRIFTS: Array[Vector3] = [Vector3(-360, 150, 47), Vector3(-360, -300, 47)]
+const DRIFT := 0.6
+
+## 躲在雾里的丧尸：[种类, x, z]。屋里、船舱里、树和菌子后面，走近了才看得见。都走得到，浓度都过一半。
+const LURKERS: Array[Array] = [
+	["walker", -382.3, 264.3], ["runner", -402.8, 253.3], ["walker", -382.3, 240.1], ["walker", -396.8, 270.8], ["fat", -409.8, 270.1], ["walker", -404.2, 282.4], ["runner", -389.3, 251.3],
+	["runner", -602.4, 260.5], ["walker", -585.1, 262.9], ["walker", -587.9, 276.5], ["spitter", -575.2, 272.3], ["walker", -611.4, 270.3],
+	["walker", -567.2, -55.3], ["spitter", -552.2, -74.5], ["walker", -545.8, -49.9], ["runner", -541.7, -35.9], ["walker", -568.0, -68.7],
+	["walker", -548.3, -430.1], ["runner", -573.6, -410.3], ["walker", -558.1, -440.3], ["walker", -565.3, -397.9], ["spitter", -545.6, -444.3], ["runner", -553.0, -393.7]]
+
+## 巢穴那片雾是第几片，去巢穴的路口那片跟着它散。首领打赢以后散掉，nest_clear 由 World.refresh_landmarks 照存档里的旗子设。
 const NEST_CLOUD := 1
+const NEST_DRIFT := 1
 const NEST_FLAG := "mire_nest"
 static var nest_clear := false
 
@@ -149,14 +161,19 @@ static func has_deck(index: int) -> bool:
 		or near(index)[2].any(func(walk: PackedVector2Array) -> bool: return Array(walk).any(func(at: Vector2) -> bool: return area.has_point(at)))
 
 
-## 这一点的毒雾有多浓，0 是没有，1 是待久了要出事。马路上永远不到一半，开车路过是安全的。
+## 这一点的毒雾有多浓，0 是没有，1 是待久了要出事。马路上只有 DRIFTS 两处漫过来，开车路过沾不了多少。
 static func poison(at: Vector2) -> float:
 	if at.x > -300.0:
 		return 0.0
 	var best := 0.0
 	for i in MIASMA.size():
-		if nest_clear and i == NEST_CLOUD:
-			continue
-		var cloud := MIASMA[i]
-		best = maxf(best, 1.0 - smoothstep(cloud.z * 0.55, cloud.z, at.distance_to(Vector2(cloud.x, cloud.y)) + Hill.rough(at * 0.7) * 7.0))
+		if not (nest_clear and i == NEST_CLOUD):
+			best = maxf(best, _thick(MIASMA[i], at))
+	for i in DRIFTS.size():
+		if not (nest_clear and i == NEST_DRIFT):
+			best = maxf(best, DRIFT * _thick(DRIFTS[i], at))
 	return best
+
+
+static func _thick(cloud: Vector3, at: Vector2) -> float:
+	return 1.0 - smoothstep(cloud.z * 0.55, cloud.z, at.distance_to(Vector2(cloud.x, cloud.y)) + Hill.rough(at * 0.7) * 7.0)

@@ -11,8 +11,8 @@ const FAINT := 0.15
 const HARM := 1.0
 const LEAK := 0.25
 ## 罐子在最浓的地方够用几秒，没有雾的地方几秒补满，装了过滤器的车里几秒补满。
-const LAST := 300.0
-const AIR_FILL := 60.0
+const LAST := 150.0
+const AIR_FILL := 45.0
 const CAR_FILL := 20.0
 ## 装了过滤器的车里每秒退多少感染，退到多少为止。
 const CLEAN := 0.5

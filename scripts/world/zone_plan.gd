@@ -471,6 +471,14 @@ func _shift() -> void:
 		roof.pose = move * roof.pose
 	for foe in foes:
 		foe.position += origin
+	# 雾里躲着的，坐标本来就是世界的，放最后，前面的编号不变。
+	for lurker: Array in Mire.LURKERS:
+		var at := Vector3(lurker[1], 0, lurker[2])
+		if WorldMap.index_at(at) == index:
+			var foe := Foe.new()
+			foe.kind = lurker[0]
+			foe.position = at
+			foes.append(foe)
 	for pillar in pillars:
 		pillar.foot += origin
 	for i in lookouts.size():
