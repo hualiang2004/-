@@ -450,6 +450,31 @@ func _test_saved_keys() -> void:
 	Comfort.load_dict({})
 
 
+## 真的游戏里：升到了等级键才出来，按下去开始转圈，变成丧尸全收起来。
+func _try_skills(game: RefCounted) -> void:
+	var hud: Hud = game.main.hud
+	var state: GameState = game.main.state
+	_check(["dash", "stomp", "brace"].all(func(id: String) -> bool: return not hud.button("skill:" + id).is_visible_in_tree()), "刚开局没有技能键")
+	state.extra_xp = Hero.LEVELS[Skills.ALL["stomp"]["level"] - 1]
+	await _frames()
+	_check(hud.button("skill:dash").is_visible_in_tree() and hud.button("skill:stomp").is_visible_in_tree() and not hud.button("skill:brace").is_visible_in_tree(), "8 级有两个键")
+	await game._tap(hud.button("skill:stomp"))
+	await _frames()
+	_check(state.skills.left("stomp") > 0.0 and hud.button("skill:stomp")._count != "" and hud.button("skill:dash")._count == "", "按一下震开就放出来，键上开始数冷却")
+	_check(range(1, Hero.LEVELS.size() + 1).all(func(level: int) -> bool: return "、".join(Skills.learns(level) + Array(Gear.learns(level).map(Gear.name_of), TYPE_STRING, "", null)).length() <= 18), "装备页那行“几级学会”一行写得下")
+	await game._seconds(1.5)
+	await game._tap(hud.button("skill:dash"))
+	await _frames()
+	_check(state.skills.left("dash") > 0.0 and hud.button("skill:dash")._count == "12", "急闪也按得出来：%s" % hud.button("skill:dash")._count)
+	state.is_zombie = true
+	await _frames()
+	_check(not hud.button("skill:dash").is_visible_in_tree(), "变成丧尸就没有技能键")
+	state.is_zombie = false
+	state.skills.rest()
+	state.extra_xp = 0
+	await game._seconds(1.0)
+
+
 ## 在真的游戏里走一遍：标题页进去调，背包页也能进去，调完马上生效，重开还在。
 func _test_key_page() -> void:
 	var game: RefCounted = load("res://tests/game_test.gd").new()
@@ -478,6 +503,7 @@ func _test_key_page() -> void:
 	await game._tap(hud.dialog_button(0))
 	await game._seconds(0.5)
 	_check(hud.button("attack").get_global_rect().is_equal_approx(wanted), "游戏里的攻击键就在调好的地方：%s，要 %s" % [hud.button("attack").get_global_rect(), wanted])
+	await _try_skills(game)
 	# 游戏里从背包进去，在空白处划动能试视角。
 	await game._menu("bag")
 	await game._tap(hud.bag_panel.keys_button())

@@ -402,8 +402,9 @@ func _draw_news() -> void:
 	var level := state.hero_level()
 	var next := ""
 	for step in range(level + 1, Hero.LEVELS.size() + 1):
-		if not Gear.learns(step).is_empty():
-			next = "人物 %d 级学会：%s" % [step, "、".join(Gear.learns(step).map(Gear.name_of))]
+		var news := Skills.learns(step) + Array(Gear.learns(step).map(Gear.name_of), TYPE_STRING, "", null)
+		if not news.is_empty():
+			next = "人物 %d 级学会：%s" % [step, "、".join(news)]
 			break
 	UiTheme.draw_text(_news, Vector2(0, 88), next if next != "" else "全都学会了", 28, UiTheme.DIM)
 	_news.draw_rect(Rect2(0, _news.size.y - 2.0, _news.size.x, 2.0), Color(UiTheme.LINE, 0.28))

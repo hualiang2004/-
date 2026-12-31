@@ -49,6 +49,7 @@ func refresh(now := false) -> void:
 			_show_walk()
 		GameFlow.State.GUNNING:
 			_main.hud.show_walk("离开炮台", "", 0.0, false, _main.gunner.slot)
+			_main.hud.show_skills([])
 			_main.hud.set_way_back(0.0, -1.0)
 			_main.hud.set_cross(_main.gunner.slot != "", _main.gunner.slot != "" and _main.gunner.aimed_at() != null)
 
@@ -100,6 +101,7 @@ func _show_walk() -> void:
 		aim = foe.chest()
 	var wanted := _wanted(_main.world.spot(near).prop if near >= 0 else "")
 	_main.hud.show_walk(_main._context_text(), title, ratio, _main._near_car(), "", BagPanel.item_of(_main.state, wanted) if wanted != "" else null)
+	_main.hud.show_skills(_skills())
 	var seen: bool = aim != null and not camera.is_position_behind(aim)
 	_main.hud.set_cross(seen, foe != null, camera.unproject_position(aim) if seen else null)
 	var target: Variant = _main._target_position()
@@ -115,6 +117,29 @@ func _show_walk() -> void:
 	var has_car := _main.state.build.stage != CarBuild.Stage.PARTS
 	_main.hud.set_way_back(_bearing(_main.car.position), _main.car.distance_to(_main.player.position) if has_car else -1.0, -rad_to_deg(_main.player.view_yaw()), bearings)
 	_main.hud.set_marker(camera, target, 0.0 if target == null else _main._flat_distance(target, _main.player.position))
+
+
+## 学会了的技能现在什么样。变成丧尸时一个都用不了，全收起来。
+func _skills() -> Array[UiSkill]:
+	var list: Array[UiSkill] = []
+	var state := _main.state
+	if state.is_zombie:
+		return list
+	for id: String in Skills.ALL:
+		if not state.skills.knows(state, id):
+			continue
+		var info: Dictionary = Skills.ALL[id]
+		var skill := UiSkill.make(id, info["name"])
+		skill.left = state.skills.left(id)
+		skill.wait = info["wait"]
+		skill.usable = _main.skill_problem(id) == ""
+		if info.has("seconds"):
+			skill.running = state.skills.bracing
+			skill.seconds = info["seconds"]
+		if info.has("infection"):
+			skill.note = "感染 +%d" % info["infection"]
+		list.append(skill)
+	return list
 
 
 ## 那里在镜头正前方的左边还是右边，单位是度，隔两度才变一次，免得一直重画。
