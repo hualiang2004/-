@@ -22,9 +22,6 @@ const _RAILS: Array[Vector2] = [Vector2(82, 130), Vector2(166, 230)]
 const _RAIL_OUT := 8.3
 const _POST := 4.0
 
-## 没抬以前的高低。
-var _before: Relief
-
 
 ## 世界坐标的一点抬了多少米。
 static func lift(at: Vector2) -> float:
@@ -77,38 +74,11 @@ func _init(plan: ZonePlan) -> void:
 func settle() -> void:
 	if not touches(_plan.index):
 		return
-	_before = _plan.relief
-	_plan.relief = Relief.new(WorldMap.area(_plan.index), _plan.lift)
+	_reground()
 	for spot in _plan.spots:
-		spot.position.y += _up(spot.position)
 		if not Lands.TREES.has(spot.prop):
 			spot.lean = _lean(spot)
-	for block in _plan.walls + _plan.decor:
-		block.box.position.y += _up(block.box.get_center())
-	for part: Array in _plan.details:
-		part[0].y += _up(part[0])
-	for thing in _plan.scenery:
-		thing[1].origin.y += _up(thing[1].origin)
-	for foe in _plan.foes:
-		foe.position.y += _up(foe.position)
-	for roof in _plan.roofs:
-		roof.pose.origin.y += _up(roof.pose.origin)
-	for i in _plan.reeds.size():
-		_plan.reeds[i].origin.y += _up(_plan.reeds[i].origin)
-	for i in _plan.mines.size():
-		_plan.mines[i].y += _up(_plan.mines[i])
-	for i in _plan.lookouts.size():
-		_plan.lookouts[i].y += _up(_plan.lookouts[i])
-	for mark in _plan.marks:
-		for i in mark.points.size():
-			mark.points[i].y += _up(mark.points[i])
 	_rails()
-
-
-## 格子坐标的一点抬了多少。照人踩的那份高低算，东西才不悬空。
-func _up(at: Vector3) -> float:
-	var here := Vector2(at.x + _plan.origin.x, at.z + _plan.origin.z)
-	return _plan.relief.at(here) - (_before.at(here) if _before != null else Ground.swell(here))
 
 
 ## 路上的废车跟着路面歪；路牌、灯杆还是直的。

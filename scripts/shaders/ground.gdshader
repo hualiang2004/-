@@ -24,6 +24,8 @@ varying vec3 place;
 varying vec3 slope;
 varying float path;
 varying float paved; // 抬起来的马路，见 Grade
+varying float dug; // 挖出来的坑，见 Yard
+varying vec3 seen;
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -31,6 +33,8 @@ void vertex() {
 	// 顶点色 r 是 0 的地方是小路。没写顶点色的网格读出来是 1，就是没有路。
 	path = 1.0 - COLOR.r;
 	paved = 1.0 - COLOR.g;
+	dug = 1.0 - COLOR.b;
+	seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 float along(vec2 p, vec2 way) {
@@ -117,6 +121,11 @@ void fragment() {
 	}
 
 	vec3 normal = normalize(slope);
+	// 挖出来的坑壁棱角分明，按面算朝哪边。
+	if (dug > 0.5) {
+		vec3 face = normalize(cross(dFdx(seen), dFdy(seen)));
+		normal = normalize((INV_VIEW_MATRIX * vec4(face * sign(dot(face, VIEW)), 0.0)).xyz);
+	}
 	bool raised = place.y > 0.03;
 	// 小路踩白了，中间没有草，两边有车辙。
 	float trodden = smoothstep(0.30, 0.62, track + (sand.b - 0.5) * 0.5 + (mid.r - 0.5) * 0.30);

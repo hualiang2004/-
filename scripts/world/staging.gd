@@ -7,6 +7,8 @@ const _S := preload("res://scripts/art/shapes.gd")
 
 const _BONE := Color(0.86, 0.82, 0.70)
 const _SOOT := Color(0.12, 0.10, 0.09)
+const _FRESH := Color(0.86, 0.66, 0.40) ## 刚锯开的木头
+const _TIMBER := Color(0.42, 0.287, 0.168) ## 木头色调暗三成
 ## 印子离地多高，刚好盖过人行道和水泥地面。
 const _MARK := 0.05
 
@@ -48,6 +50,37 @@ func _claim(area: Rect2, away: Vector2) -> void:
 	for foe in _plan.foes:
 		if area.grow(8.0).has_point(Vector2(foe.position.x, foe.position.z)):
 			foe.position = Vector3(area.get_center().x + away.x, foe.position.y, area.get_center().y + away.y)
+
+
+## 地面的样子改了：重新量高低，已经摆好的东西跟着抬高或者放低，编号不变。照人踩的那份高低算，东西才不悬空。
+func _reground() -> void:
+	var before := _plan.relief
+	_plan.relief = Relief.new(WorldMap.area(_plan.index), _plan.lift)
+	var here := Vector2(_plan.origin.x, _plan.origin.z)
+	var up := func(at: Vector3) -> float:
+		var spot := Vector2(at.x, at.z) + here
+		return _plan.relief.at(spot) - (before.at(spot) if before != null else Ground.swell(spot))
+	for spot in _plan.spots:
+		spot.position.y += up.call(spot.position)
+	for block in _plan.walls + _plan.decor:
+		block.box.position.y += up.call(block.box.get_center())
+	for part: Array in _plan.details:
+		part[0].y += up.call(part[0])
+	for thing in _plan.scenery:
+		thing[1].origin.y += up.call(thing[1].origin)
+	for foe in _plan.foes:
+		foe.position.y += up.call(foe.position)
+	for roof in _plan.roofs:
+		roof.pose.origin.y += up.call(roof.pose.origin)
+	for i in _plan.reeds.size():
+		_plan.reeds[i].origin.y += up.call(_plan.reeds[i].origin)
+	for i in _plan.mines.size():
+		_plan.mines[i].y += up.call(_plan.mines[i])
+	for i in _plan.lookouts.size():
+		_plan.lookouts[i].y += up.call(_plan.lookouts[i])
+	for mark in _plan.marks:
+		for i in mark.points.size():
+			mark.points[i].y += up.call(mark.points[i])
 
 
 # ---- 小零件 ----
@@ -247,3 +280,10 @@ func _beam(from: Vector3, to: Vector3, thick: float, tone: Color) -> void:
 	var up := (to - from).normalized()
 	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
 	_piece(Transform3D(Basis(side, up, side.cross(up)), (from + to) * 0.5), Vector3.ZERO, Vector3(thick, from.distance_to(to), thick), tone, Basis.IDENTITY, _S.ROD)
+
+
+## 一根原木，两头是新茬。
+func _log(at: Vector3, long: float, thick: float, turn: Vector3) -> void:
+	var shade := _random.randf_range(0.86, 1.14)
+	_part(at, Vector3(thick, long, thick), Color(_TIMBER.r * shade, _TIMBER.g * shade, _TIMBER.b * shade), _S.ROD, turn)
+	_part(at, Vector3(thick * 0.82, long + 0.05, thick * 0.82), _FRESH, _S.ROD, turn)

@@ -35,7 +35,7 @@ const _LINES: Dictionary[String, Array] = {
 
 const _FILLED: Array[String] = [
 	"attack", "bag", "boss", "box", "brace", "build", "camp", "car", "craft", "dash", "decorate", "drive", "exit", "factory", "fuel", "grow", "gun", "hand", "helmet",
-	"hero", "home", "hp", "hull", "hunger", "infection", "job", "jump", "light", "lock", "map", "medkit", "part", "perk", "stilts", "stomp", "swap", "toll", "vest", "weapon"]
+	"hero", "home", "hp", "hull", "hunger", "infection", "job", "jump", "light", "lock", "map", "medkit", "part", "perk", "stilts", "stomp", "swap", "toll", "vest", "weapon", "yard"]
 
 static var _pictures: Dictionary[String, Texture2D] = {}
 

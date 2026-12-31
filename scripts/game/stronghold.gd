@@ -86,8 +86,12 @@ func is_here() -> bool:
 
 ## 站位。寨子的写在 MireSights 里，写的是台面的高度，除了瞭望台都换成从地面算。
 func _points(kind: String) -> Array[Transform3D]:
-	if id == "toll":
-		return RaiderCamps.points(id, kind)
+	if RaiderCamps.ALL.has(id):
+		var spots := RaiderCamps.points(id, kind)
+		for i in spots.size() if id != "toll" else 0:
+			# 矿坑和坡是地面自己高起来的，高低都问地面。
+			spots[i].origin.y = 0.0
+		return spots
 	if id != "stilts":
 		return JobSites.points(id, kind)
 	var result := MireSights.stilts("herd" if kind == "wander" else kind)
@@ -289,13 +293,23 @@ func _watch_strays() -> void:
 			_strays.erase(i)
 
 
+## 机器响着，别的声音都盖过去了。
+func is_loud() -> bool:
+	return false
+
+
+## 站岗的看得到平常的几成远。
+func eyesight() -> float:
+	return 1.0
+
+
 ## 人走多快、跑步声有没有人听见。
 func _watch_player(delta: float) -> void:
 	var at := battle.player.position
 	if _was != Vector3.INF and delta > 0.0:
 		pace = lerpf(pace, minf(8.0, Vector2(at.x - _was.x, at.z - _was.z).length() / delta), minf(1.0, delta * 6.0))
 	_was = at
-	if not can_be_seen() or pace < 3.4:
+	if not can_be_seen() or pace < 3.4 or is_loud():
 		return
 	for man in men:
 		# 营地大，一头打起来另一头可能还没听见，跑到跟前照样惊动。
@@ -309,6 +323,15 @@ func _watch_player(delta: float) -> void:
 			man.hear(at)
 
 
+## 跟前有没有机关能动，按钮上写什么，见 Quarry。
+func handy(_at: Vector3) -> String:
+	return ""
+
+
+func use(_at: Vector3) -> void:
+	pass
+
+
 # ---- 喊人 ----
 
 ## 有人看见了，喊一嗓子，附近的都知道了。
@@ -316,7 +339,7 @@ func shout(man: Raider) -> void:
 	if not is_instance_valid(man) or not man.alive or man.is_out():
 		return
 	Sounds.play_at("bang3", man.chest(), 4.0, 0.05)
-	_raise(man.position, Raiders.SHOUT)
+	_raise(man.position, Raiders.SHOUT_LOUD if is_loud() else Raiders.SHOUT)
 	man.wake_up()
 
 
@@ -326,7 +349,7 @@ func wake(man: Raider) -> void:
 
 ## 打起来以后再喊一嗓子，附近还站着的听见就来。
 func call_near(man: Raider) -> void:
-	if men.any(func(other: Raider) -> bool: return not other.awake and not other.asleep and not other.is_out() and other.position.distance_to(man.position) < Raiders.SHOUT):
+	if men.any(func(other: Raider) -> bool: return not other.awake and not other.asleep and not other.is_out() and other.position.distance_to(man.position) < (Raiders.SHOUT_LOUD if is_loud() else Raiders.SHOUT)):
 		shout(man)
 
 
@@ -481,7 +504,7 @@ func way_off(from: Vector3) -> Vector3:
 func fell(man: Raider) -> void:
 	state.flags["%s_down%d" % [id, man.number]] = true
 	men.erase(man)
-	if man.kind == "raider_boss":
+	if man.is_chief():
 		for other in men:
 			if other.health < other.max_health * Raiders.YIELD_AT and not other.is_out():
 				other.give_up()
@@ -760,4 +783,4 @@ func near_folk(at: Vector3) -> bool:
 
 ## 笼子开没开，人在不在跟前。
 func near_cage(at: Vector3) -> bool:
-	return is_cleared() and not is_home() and not state.flags.has(id + "_cage") and at.distance_to(_points("cage")[0].origin) < 3.2
+	return is_cleared() and not is_home() and not state.flags.has(id + "_cage") and Vector2(at.x - _points("cage")[0].origin.x, at.z - _points("cage")[0].origin.z).length() < 3.2
