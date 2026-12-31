@@ -136,6 +136,11 @@ def main():
     beat = lambda: tone(0.16, 78, 44) * decay(0.16, 16)
     save("brace", place(1.25, [(0, puff(0.30, 4) * 0.8), (0.31, roar * 1.5), (0.36, (smooth(noise(0.5), 5) - smooth(noise(0.5), 30)) * decay(0.5, 6) * 0.7), (0.30, beat() * 1.2), (0.78, beat()), (0.98, beat() * 0.7)]), 0.75)
 
+    # 巢穴的心跳：一声沉闷的“嘣”，像隔着厚肉擂一面大鼓。起音是软的，没有脆响；手机喇叭放不出最低的那层，靠压出来的一两百赫兹泛音听见。
+    drum = np.tanh((tone(0.60, 92, 46) * decay(0.60, 7.5) + tone(0.60, 176, 104) * decay(0.60, 11) * 0.85) * np.minimum(t(0.60) * 90, 1) * 2.2)
+    hide = smooth(smooth(noise(0.30), 60), 60) * decay(0.30, 15) * 3.0
+    save("heart", smooth(place(0.95, [(0, drum), (0, hide), (0.11, smooth(drum, 40) * 0.30), (0.21, smooth(drum, 60) * 0.14)]), 14), 0.9)
+
 
 if __name__ == "__main__":
     main()

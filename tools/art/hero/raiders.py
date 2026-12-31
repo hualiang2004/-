@@ -192,5 +192,165 @@ def raider_boss(): # 头目：两米多高的收费站长。帽子小一号扣�
         c=sockets(c,P,M,s,'2a1214'); by=M['BADEYE']; d=np.hypot(X_-W*.034*K,Y-(s.eye+.001)*K); c=np.where(by[...,None],rgb('e8dcb0')*(.80+.25*k)[...,None],c); c=mix(c,'a8281e',.8*sm(.030,.010,abs(noise3(P,34,65,2)-.5))*sm(.006,.016,d)*by); c=mix(c,'b8901c',.95*sm(.0150,.0125,d)*by*fr); c=mix(c,'120808',sm(.0070,.0052,d)*by*fr); c=mix(c,'8a2a26',.6*sm(.046,.026,d)*sk*fr)
         c=stamp(c,X_,Y,sk&fr&(Y<1.36)&(ax<.16),k2,-W*.03,1.16,.085,turn=8); c=scar(c,X_,Y,f,-W*.055,E+.045,-W*.020,E-.075,.0032); c=scar(c,X_,Y,sk&fr&(ax<.14),W*.06,1.24,-W*.05,1.02,.0045); c=mix(c,'5a1614',.55*sm(.030,.016,np.hypot(X_/1.3,Y-(s.mouth-.012)*K))*f); return np.dstack([c,a])
     s.bake('raider_boss',{**SIZE,**BODY,'SKIN':500,'CLOTH':420,'COAT':250,'FUR':90,'CAPB':120,'CAPT':110,'HUB':110,'BLUE':24,'RAG':70,'TUM':90,'BADEYE':64,'BONE':8},paint,fingers=True)
+def chunk(s,n,c,r,m,bone,seed=1,turn=None,rough=.30): # 一块有棱有角的石头
+    R_=np.random.RandomState(seed); b=bmesh.new(); bmesh.ops.create_icosphere(b,subdivisions=1,radius=1.); E=Euler(turn if turn else tuple(R_.rand(3)*6)).to_matrix(); me=bpy.data.meshes.new(n)
+    for v in b.verts: v.co*=1-rough*R_.rand()
+    b.to_mesh(me); b.free(); w=me.uv_layers.new(name='UVMap'); base=[v.co.copy() for v in me.vertices]
+    for l in me.loops: q=base[l.vertex_index].normalized(); w.data[l.index].uv=(.5+.48*q.x*(1 if q.y<0 else .55),.5+.48*q.z)
+    for v,q in zip(me.vertices,base): v.co=Vector(c)+E@Vector((q.x*r[0],q.y*r[1],q.z*r[2]))
+    me.update(); return s.add(n,me,m,bone,False)
+def hug(s,pts,off=.012,n=6): # 一条带子贴着身子走：在几个点之间补密，每一点从外面往身子中线照，落在碰到的第一层上
+    from mathutils.bvhtree import BVHTree
+    vs,fs=[],[]
+    for o in s.obs: k=len(vs); vs+=[v.co.copy() for v in o.data.vertices]; fs+=[[k+i for i in p.vertices] for p in o.data.polygons]
+    tree=BVHTree.FromPolygons(vs,fs); P=[Vector(p) for p in pts]; out=[]
+    for i in range(len(P)-1):
+        for j in range(n+(i==len(P)-2)):
+            c=P[i].lerp(P[i+1],j/n); ax=Vector((0,.02,c.z)); d=(c-ax).normalized(); hit=tree.ray_cast(ax+d*.55,-d)[0]; out.append(tuple((hit if hit else c)+d*off))
+    return out
+def hardhat(s,m,lamp=(0,),top=.170,k=1.,tip=0.): # 矿工帽：圆顶三道筋，前檐，额头上的矿灯
+    x,y,z=0.,0.,s.eye-.062; r=(.132*k,.156*k); cz=z+top-.052; dome(s,'hat',(x,y+.004,cz),r,.128*k,m,nu=20,nv=5)
+    for g in(-1,0,1): s.tube(f'rib{g}',[(x+g*.040*k,y+.004-r[1]*1.02*math.cos(t)*(1-.10*abs(g)),cz+.130*k*math.sin(t)*(1-.09*abs(g))) for t in np.linspace(.18,math.pi-.18,9)],.0095,m,'Head',5)
+    s.add('brim',s.grid(lambda u,v:(x+(r[0]*.98+(.022+.012*max(0,math.cos(u*T)))*v)*math.sin(u*T),y+.004-(r[1]*.98+(.020+.050*max(0,math.cos(u*T))**2)*v)*math.cos(u*T),cz+.004-.012*v),24,2),m,'Head')
+    for i,g in enumerate(lamp):
+        c=Vector((x+g,y-.150*k+abs(g)*.35,cz+.056*k)); s.tube(f'lampb{i}',[tuple(c+Vector((0,.030,0))),tuple(c+Vector((0,-.020,.002))),tuple(c+Vector((0,-.034,.003)))],[.030,.036,.041],'STEEL','Head',10); s.tube(f'lamp{i}',[tuple(c+Vector((0,-.030,.003))),tuple(c+Vector((0,-.039,.003)))],[.034,.030],'LAMP','Head',10)
+    s.solid('LAMP','ffd890')
+def raider_shield(): # 盾牌手：正常人，可是又肥又脏。剃秃的头皮上烂着疮，中间一排抹了发胶的黄绿尖刺头；一只眼缝死，一只眼上铆着圆镜片；鼻子割没了，铁撑子把嘴扯开，露着烂牙淌口水。光着大肚子，一道钉书钉钉住的口子，带刺铁丝勒进肉里；背后两罐绿药水顺着管子打进脖子。盾是另做的，见 ../raiders.py 的 raid_door
+    s=gang('Male',('Legs','Feet'),{'Feet':.085,'Legs':.9}); s.curl=.95; q=s.side; s.head(gape=26,hollow=.6,ratio=.36,keep=lambda c:c.z>.93); brow(s,1.2); s.solid('TOOTH','8a7634'); R_=np.random.RandomState(6); E,Mo=s.eye,s.mouth
+    for v in s.face.data.vertices: # 鼻子削平，剩一个坑
+        c=v.co; k_=math.exp(-(c.x/.017)**2-((c.z-(Mo+.037))/.017)**2)*(c.y<-.07); c.y+=.026*k_
+    s.bighead(1.12)
+    thick(s,{'pelvis':1.42,'spine_01':1.56,'spine_02':1.50,'spine_03':1.34,'neck_01':1.70,'clavicle':1.30,'upperarm':1.55,'lowerarm':1.42,'hand':1.22,'thigh':1.36,'calf':1.24,'foot':1.10},lambda X,Yy,Q:(0,-.150*math.exp(-((Q-1.10)/.125)**2-(X/.19)**2)*(Yy<.02),.030*math.exp(-((Q-1.53)/.05)**2)*(.05<abs(X)<.16)))
+    # 刺头：五根又高又尖，两边各补几根短的，根上发黑。
+    for i,t in enumerate(np.linspace(.42,2.15,6)): p=lambda R,g=0.:(g,.020-R*.150*math.cos(t+.35),E+.050+R*.125*math.sin(t+.35)); h=(1.95,2.25,2.35,2.25,2.05,1.80)[i]; s.tube(f'mo{i}',[p(.80),p(1.10),p(1.0+(h-1)*.6),p(h)],[.036,.031,.019,.001],'SPIKE','Head',6)
+    # 缝死的那只眼上三道线，另一只铆着圆镜片，四颗螺丝拧在骨头里。
+    c=Vector((-q*.038,-.140,E+.004)); s.tube('mono',[tuple(c+Vector((0,.026,0))),tuple(c),tuple(c+Vector((-q*.003,-.018,0)))],[.036,.039,.033],'IRON','Head',12); s.tube('lens',[tuple(c+Vector((-q*.002,-.010,0))),tuple(c+Vector((-q*.003,-.021,0)))],[.029,.023],'LENS','Head',12); s.solid('LENS','ff7a1c')
+    e_=Vector((q*.036,-.122,E+.003)); ball(s,'lidb',tuple(e_),(.026,.017,.020),'FLAP','Head',8,5)
+    for j in range(4): x_=(j-1.5)*.011; s.tube(f'sew{j}',[tuple(e_+Vector((x_,-.0135,.014))),tuple(e_+Vector((x_+.002,-.0200,0))),tuple(e_+Vector((x_-.001,-.0135,-.014)))],.0024,'BLACK','Head',4)
+    s.tube('sewl',[tuple(e_+Vector((x_,-.0172*math.sqrt(max(0,1-(x_/.026)**2))-.001,-.002-.10*abs(x_)))) for x_ in np.linspace(-.023,.023,7)],.0030,'BLACK','Head',4)
+    for j in range(4): a=j*T/4+.6; b=c+Vector((.041*math.cos(a),.004,.041*math.sin(a))); s.tube(f'scr{j}',[tuple(b+Vector((0,.012,0))),tuple(b+Vector((0,-.012,0)))],.0085,'STEEL','Head',6)
+    # 铁撑子：嘴边一圈铁框，左右两只钩子把嘴角往后扯，皮带勒过后脑勺。
+    m_=Mo-.016; s.tube('gag',[(.046*math.sin(t),-.124-.030*max(0,1-abs(math.sin(t))**2.2),m_+.040*math.cos(t)) for t in np.linspace(0,T,19)],.0078,'STEEL','Head',5)
+    for w in(-1,1):
+        s.tube(f'hook{w}',[(w*.046,-.128,m_+.004),(w*.070,-.118,m_+.012),(w*.104,-.070,m_+.026),(w*.118,-.010,m_+.040)],[.010,.008,.009,.012],'STEEL','Head',5); s.tube(f'st{w}',[(w*.118,-.012,m_+.040),(w*.112,.060,m_+.060),(w*.070,.135,m_+.075),(0,.160,m_+.080)],.012,'BLACK','Head',4)
+        for i in range(2): z_=E+.030-.022*i; s.tube(f'pin{w}{i}',[(w*.082,-.085,z_),(w*.108,-.052,z_-.006),(w*.106,-.030,z_-.004)],.0035,'STEEL','Head',4) # 颧骨上别着别针
+    for i,(x_,L) in enumerate(((-.030,.105),(.008,.150),(.031,.075))): s.tube(f'dr{i}',[(x_,-.146,m_-.034),(x_*1.05,-.158,m_-.034-L*.5),(x_*1.05,-.156,m_-.034-L*.9),(x_*1.05,-.156,m_-.034-L)],[.0065,.0030,.0062,.001],'DROOL','Head',5)
+    s.solid('DROOL','b9c25a')
+    # 脓包：头皮、脸、脖子、肩膀、肚子，一窝一窝。
+    spots=[(q*.062,-.095,E+.052,.017,'Head'),(q*.082,-.062,E+.066,.021,'Head'),(q*.052,-.118,E+.034,.011,'Head'),(q*.080,-.092,Mo+.010,.015,'Head'),(q*.070,-.106,Mo-.012,.010,'Head'),(-q*.078,-.050,E+.075,.018,'Head'),(-q*.080,-.092,Mo+.006,.012,'Head'),(q*.100,.030,E+.030,.022,'Head'),(q*.092,-.045,E-.150,.030,'neck_01'),(q*.118,.010,E-.130,.024,'neck_01'),(-q*.085,-.055,E-.158,.020,'neck_01')]
+    for i,(x_,y_,z_,r,b) in enumerate(spots): ball(s,f'boil{i}',(x_*.965,y_*.965,z_),(r*.86,r*.86,r*(.70+.1*(i%3))),'BOIL',b,7,4)
+    for i,(x_,z_,r) in enumerate(((q*.115,1.20,.030),(q*.150,1.165,.022),(q*.095,1.155,.018),(-q*.125,1.06,.026),(-q*.095,1.035,.017),(q*.140,1.385,.026),(q*.112,1.405,.017),(-q*.150,1.30,.020),(q*.030,1.25,.014))): p=hug(s,[(x_,-.30,z_),(x_,-.30,z_)],-.004,1)[0]; ball(s,f'bel{i}',p,(r,r,r*.95),'BOIL','spine_03' if z_>1.27 else 'spine_01',7,4)
+    # 带刺铁丝：勒着肚子两道，右胳膊一道。
+    def wire(n,pts,bone,step=2):
+        s.tube(n,pts,.0062,'WIRE',bone,3)
+        for i in range(1,len(pts)-1,step): p=Vector(pts[i]); d=(Vector(pts[i+1])-Vector(pts[i-1])).normalized(); o=(p-Vector((p.x*.2,.02+(p.y-.02)*.2,p.z))); o=(o-d*o.dot(d)).normalized(); s.tube(f'{n}b{i}',[tuple(p-d*.012-o*.004),tuple(p+o*.026+d*.010)],[.0045,.001],'WIRE',bone,3)
+    for i,(z_,tl) in enumerate(((1.255,.030),(1.035,-.022))): wire(f'wi{i}',hug(s,[(.4*math.sin(t),.02-.4*math.cos(t),z_+tl*math.sin(t*2+i)) for t in np.linspace(0,T,19)],.002,1),'spine_02' if i==0 else 'pelvis')
+    g=along(s,'upperarm_l','lowerarm_l'); wire('wa',[g(.18+.62*i/20,.092*math.cos(i*T/6.6),.092*math.sin(i*T/6.6)) for i in range(21)],'upperarm_l')
+    # 右肩半只轮胎，钉穿了五根道钉；左肩一只生锈的消音器盖。
+    a=s.J('upperarm_r'); w=1 if a.x>0 else -1
+    for j,(R0,rr,off) in enumerate(((.140,.056,.030),(.124,.048,.118))): s.tube(f'sh{j}',[(a.x+w*(off+.02*math.cos(t)),a.y-R0*math.cos(t),a.z-.030*j+R0*.92*math.sin(t)) for t in np.linspace(-.45,math.pi+.45,10)],[rr*.55]+[rr]*8+[rr*.55],'TIRE','upperarm_r' if j else 'clavicle_r',6)
+    for i,t in enumerate(np.linspace(.35,2.8,5)): d=Vector((w*.35,-math.cos(t),.92*math.sin(t))).normalized(); p=Vector((a.x+w*.055,a.y-.150*math.cos(t),a.z+.145*math.sin(t))); s.tube(f'rs{i}',[tuple(p),tuple(p+d*.085),tuple(p+d*(.17+.03*(i%2)))],[.017,.014,.001],'WIRE','clavicle_r',5)
+    # 背上两只药罐，绿水发着光，管子从肩上绕过来扎进脖子。
+    for w in(-1,1):
+        x_=w*.085; s.tube(f'tk{w}',[(x_,.235,1.10),(x_,.235,1.115),(x_,.235,1.42),(x_,.235,1.435)],[.060,.070,.070,.060],'GOO','spine_03',8)
+        for z_ in(1.105,1.265,1.425): s.tube(f'tr{w}{z_}',[(x_,.235,z_-.016),(x_,.235,z_+.016)],.078,'IRON','spine_03',8)
+        s.tube(f'cap{w}',[(x_,.235,1.43),(x_,.235,1.475),(x_,.235,1.50)],[.040,.034,.020],'STEEL','spine_03',8)
+        s.tube(f'hs{w}',[(x_,.235,1.49),(w*.130,.200,1.590),(w*.165,.080,1.615),(w*.150,-.045,1.575),(w*.105,-.085,1.545),(w*.070,-.070,1.550)],[.015]*5+[.010],'HOSE','spine_03',6); s.tube(f'nd{w}',[(w*.088,-.082,1.548),(w*.060,-.062,1.552)],[.022,.016],'STEEL','spine_03',6)
+    s.solid('GOO','4f8f14'); s.solid('HOSE','6f9a26')
+    # 脖子上一串割下来的耳朵和指头；腰上一条宽皮带，挂着两只丧尸手。
+    ne=lambda t:(.180*math.sin(t),-.066-.175*max(0,math.cos(t))**.8,1.475-.115*max(0,math.cos(t))**1.2); s.tube('neck',hug(s,[ne(t) for t in np.linspace(-1.35,1.35,13)],.008,1),.006,'BLACK','spine_03',4)
+    for i,t in enumerate(np.linspace(-.75,.75,7)):
+        p=Vector(hug(s,[ne(t),ne(t)],.016,1)[0]); m='DEAD' if i%2 else 'FLAP'
+        if i%2: s.tube(f'fin{i}',[tuple(p+Vector((0,0,.004))),tuple(p+Vector((0,-.004,-.030))),tuple(p+Vector((.003,-.002,-.062)))],[.010,.011,.006],m,'spine_03',5)
+        else: s.box(f'ear{i}',tuple(p+Vector((0,-.004,-.026))),(.017,.006,.027),m,'spine_03',(0,(i-3)*9,0),.25)
+    bl=hug(s,[(.4*math.sin(t),.02-.4*math.cos(t),.985-.030*max(0,math.cos(t))) for t in np.linspace(0,T,17)],.006,1); s.tube('belt',bl,.026,'BLACK','pelvis',5); [s.tube(f'stud{i}',[bl[i],tuple(Vector(bl[i])+(Vector(bl[i])-Vector((0,.02,bl[i][2]))).normalized()*.050)],[.013,.002],'STEEL','pelvis',4) for i in range(16)]
+    for w,L in((q,1.),(-q,.85)):
+        b=Vector((w*.135,-.175,.955)); s.tube(f'hr{w}',[tuple(b+Vector((0,.01,.03))),tuple(b)],.006,'BLACK','pelvis',4); s.tube(f'hw{w}',[tuple(b+Vector((0,0,.004))),tuple(b+Vector((0,-.006,-.050*L))),tuple(b+Vector((0,-.010,-.105*L)))],[.024,.019,.029],'DEAD','pelvis',7)
+        for i in range(4): o=(i-1.5)*.015; s.tube(f'hf{w}{i}',[tuple(b+Vector((o,-.010,-.100*L))),tuple(b+Vector((o*1.5,-.024,-.145*L))),tuple(b+Vector((o*1.6,-.012,-.180*L)))],[.0095,.0085,.004],'DEAD','pelvis',4)
+    # 前面一块油腻的围裙片，小腿上绑着割开的轮胎皮。
+    ribbon(s,'apron',[(0,-.225,.965),(0,-.245,.84),(0,-.230,.70),(q*.01,-.205,.58)],.215,'FLAP','pelvis')
+    for e in('l','r'):
+        c=s.J('calf_'+e); f=s.J('foot_'+e); s.add('shin'+e,s.grid(lambda u,v,c=c,f=f:((lambda p,t:(p.x+.086*math.sin(t),p.y-.012-.100*math.cos(t),p.z))(c.lerp(f,-.12+.86*v),(u-.5)*2.5)),6,4),'TIRE','calf_'+e)
+        for i in range(3): p=c.lerp(f,.02+.24*i); s.tube(f'sn{e}{i}',[(p.x,p.y-.100,p.z),(p.x,p.y-.165,p.z+.012)],[.013,.001],'WIRE','calf_'+e,5)
+    for m in('TIRE','SPIKE','BOIL','DEAD','FLAP','WIRE'): s.tex[m]=np.ones((128,128,4))
+    def paint(img,P,n,M,J):
+        c,a,k,k2,X_,Y,Z=base(img,P,M); fr=Z<0; ax=abs(X_); sk=M['SKIN']; Ey=E*K; f=sk&fr&(Y>(Mo-.09)*K)
+        for p,h in(('Legs','3c3a34'),('Boots','2a211c'),('1','2a201c'),('2','2a201c')): c=coat(c,M,p,h,k)
+        c=mix(c,'4a1210',.8*sm(.54,.62,noise3(P,11,84))*M['Legs']*(Y>.45)); c=worn(c,P,M,k,k2)*1.10
+        c=flesh(c,P,M,k,k2,'b9a47c','5a4630',raw='a8382c',vein='5c4a6a',veins=.42); c=mix(c,'8a8a3c',.42*sm(.50,.68,noise3(P,7,85))*sk); c=mix(c,'a02c24',.62*sm(.60,.70,noise3(P,20,86))*sk); c=mix(c,'2c2018',.60*sm(.56,.74,noise3(P,10,87))*sk) # 发黄的皮，一片片红疹，再糊一层油泥
+        # 头皮：青茬、烂疮、结痂。
+        sc=sk&(Y>Ey+.030); c=mix(c,'5a5244',.35*sc); so=sm(.565,.60,noise3(P,26,88)); c=mix(c,'c8b450',.9*so*sc); c=mix(c,'7a1a14',.9*sm(.60,.635,noise3(P,26,88))*sc)
+        c=sockets(c,P,M,s,'3a1014',.036,.014)
+        # 缝死的眼：一道黑缝，几道粗线，周围肿得发紫；另一边流着锈水。
+        dx=X_-q*.034*K*1.12; ey=np.hypot(dx/1.3,Y-Ey); lid=(sk|M['EYES'])&fr; c=mix(c,'8a5a5c',.95*sm(.026,.018,ey)*lid); c=mix(c,'140808',sm(.0032,.0018,abs(Y-Ey+.10*dx))*(abs(dx)<.026)*lid); c=mix(c,'140c0a',((abs(((dx/.0095)%1)-.5)<.14)&(abs(Y-Ey+.10*dx)<.0105)&(abs(dx)<.026))*1.*lid); c=mix(c,'b8a83c',.85*sm(.006,.002,abs(dx+.006))*(Y<Ey-.004)*(Y>Ey-.045)*f*(k2>.38))
+        c=mix(c,'7a3414',.85*sm(.011,.004,abs(X_+q*.040*K*1.12+.004*np.sin(Y*160)))*(Y<Ey-.020)*(Y>Ey-.085)*f)
+        nz=np.hypot(X_/.95,(Y-(Mo+.037)*K)/1.25); c=mix(c,'8a2018',.95*sm(.026,.017,nz)*f); c=mix(c,'0e0404',sm(.0135,.0095,np.hypot((ax-.0065)/.8,(Y-(Mo+.036)*K)/1.35)*1.4)*f) # 鼻子的窟窿
+        d=np.hypot(X_/1.25,Y-(Mo-.024)*K); c=mix(c,'8a1c16',.85*sm(.052,.034,d)*f); c=mix(c,'8f8a3a',.6*sm(.012,.004,ax-.01)*(Y<(Mo-.05)*K)*f)
+        # 肚子上的口子：竖一道，钉书钉横着钉；胸口拿刀刻的一道道计数。
+        c=scar(c,X_,Y,sk&fr&(Y<1.36),-q*.035,1.235,q*.030,.985,.0075,'c23a30',False); st=sk&fr&(abs(((Y-1.0)/.030)%1-.5)<.10)&(abs(X_-(-q*.035+(1.235-Y)/.25*q*.065))<.026)&(Y>.985)&(Y<1.235); c=np.where(st[...,None],rgb('c8ccd0'),c)
+        for i in range(5): c=scar(c,X_,Y,sk&fr&(Y<1.44),-q*(.050+.018*i),1.385,-q*(.054+.018*i),1.325,.0032,'b03028',False)
+        c=mix(c,'6a100c',.75*sm(.018,.004,abs(Y-1.250-.03*np.sin(X_*9)))*sk*(ax<.35)*sm(.3,.6,k2)); c=stamp(c,X_,Y,sk&(Z>.05),k2,0,1.2,.10)
+        hd=sk&(ax>.55); c=mix(c,'5a0e0c',.75*hd*sm(.35,.6,k)) # 手上的血
+        t=M['TIRE']; u=np.arctan2(X_,-Z); tr=(np.sin(u*34+np.where((Y*42)%1>.5,1.6,0))>.35)|(((Y*21)%1)<.10); c=np.where(t[...,None],np.where(tr[...,None],rgb('17181a'),rgb('3a3b3e'))*(.8+.45*k)[...,None],c); c=mix(c,'6a5a44',.55*sm(.55,.70,k2)*t); c=mix(c,'5a1210',.7*sm(.60,.68,noise3(P,13,89))*t)
+        sp=M['SPIKE']; hh=np.clip((np.hypot(Y-(E+.05)*K,Z-.02)-.14)/.16,0,1); c=np.where(sp[...,None],(rgb('1c2210')*(1-sm(.0,.45,hh)[...,None])+rgb('c6f02c')*sm(.0,.45,hh)[...,None])*(.72+.5*noise3(P,90,90,1))[...,None],c)
+        b=M['BOIL']; ny=n[...,1]*0+np.clip(-n[...,2],0,1); c=np.where(b[...,None],rgb('b04a3c')*(.75+.4*k)[...,None],c); c=mix(c,'d8cc6a',.95*sm(.78,.94,ny)*b); c=mix(c,'f4eeb4',.8*sm(.965,.99,ny)*b); c=mix(c,'5a1a18',.5*sm(.35,.1,ny)*b)
+        dd=M['DEAD']; c=np.where(dd[...,None],rgb('7f8a62')*(.62+.55*k)[...,None],c); c=mix(c,'4a2030',.7*sm(.55,.66,k2)*dd); c=mix(c,'7a100c',.95*(sm(.925,.945,Y)*(Y<1.0)+sm(1.385,1.40,Y))*dd)
+        fl=M['FLAP']; c=np.where(fl[...,None],rgb('b58a68')*(.55+.6*k)[...,None],c); c=mix(c,'5a1410',.8*sm(.52,.64,noise3(P,14,91))*fl); se=fl&(Y<1.0)&(abs(np.sin(X_*31+Y*9))<.10); c=np.where(se[...,None],rgb('2a1a12'),c); a[fl&(Y<.60)&(Y<.575+.05*(k-.5)+.03*np.sin(X_*70))]=0
+        wr=M['WIRE']; c=np.where(wr[...,None],rgb('6a5a4e')*(.6+.7*k)[...,None],c); c=mix(c,'8a3a1a',.8*sm(.48,.60,k2)*wr)
+        a[M['LENS']]=.75; a[M['GOO']]=.75; return np.dstack([c,a])
+    s.bake('raider_shield',{**SIZE,**BODY,'SKIN':540,'CLOTH':380,'TIRE':190,'LENS':16,'GOO':12,'HOSE':8,'DROOL':8,'SPIKE':96,'BOIL':100,'DEAD':90,'FLAP':110,'WIRE':70},paint,fingers=True)
+
+def raider_miner(): # 占矿的头目：两米多的老矿工，右胳膊从拳头到肩膀长满石头硬壳，缝里露着红肉和铜绿，一直爬上脖子盖住半边脸和一只眼睛；裂开的矿工帽，大胡子编着铁环，皮围裙，胸前一排炸药
+    s=gang('Male',('Legs','Feet'),{'Feet':.085,'Legs':.9}); s.curl=.85; q=s.side; s.head(gape=16,hollow=.45,ratio=.40,keep=lambda c:c.z>.93); brow(s,1.4); s.bighead(1.10); s.solid('TOOTH','b09a5c'); W=-q; R_=np.random.RandomState(12)
+    thick(s,{'pelvis':1.36,'spine_01':1.50,'spine_02':1.52,'spine_03':1.52,'neck_01':1.85,'clavicle_r':1.65,'clavicle_l':1.40,'upperarm_r':1.95,'lowerarm_r':2.10,'hand_r':1.60,'upperarm_l':1.72,'lowerarm_l':1.62,'hand_l':1.35,'thigh':1.48,'calf':1.36,'foot':1.20},lambda X,Yy,Q:(0,-.060*math.exp(-((Q-1.12)/.14)**2-(X/.21)**2)*(Yy<.02),.036*math.exp(-((Q-1.53)/.05)**2)*(.05<abs(X)<.18)))
+    # 石头胳膊：小臂一层硬壳，外面一块块岩石；拳头是一整坨；往上到肩膀、脖子，越来越碎。
+    sh,el,wr=s.J('upperarm_r'),s.J('lowerarm_r'),s.J('hand_r'); d=(wr-el).normalized(); e1=Vector((0,1,0)); e1=(e1-d*e1.dot(d)).normalized(); e2=d.cross(e1); L=(wr-el).length
+    s.tube('core',[tuple(el+d*L*t) for t in(-.05,.15,.45,.80,1.05,1.30)],[.085,.118,.128,.122,.118,.090],'FLESH','lowerarm_r',10)
+    k_=0
+    for t,n_,R0,r0 in((.06,4,.085,.088),(.36,5,.105,.108),(.68,5,.115,.116),(.98,5,.105,.104)):
+        for i in range(n_):
+            a=(i+.5*(k_%2)+.25*R_.rand())*T/n_; o=e1*math.cos(a)+e2*math.sin(a); r=r0*(.82+.36*R_.rand()); chunk(s,f'rk{k_}{i}',tuple(el+d*L*t+o*R0),(r,r*.90,r*1.15),'ROCK' if (i+k_)%3 else 'ROCK2','lowerarm_r',100*k_+i,rough=.22)
+        k_+=1
+    f=wr+d*.115 # 拳头
+    chunk(s,'fist',tuple(f),(.165,.150,.170),'ROCK','hand_r',7,(0,0,0),.10)
+    for i in range(7): a=i*2.4; v=1-2*(i+.5)/7; o=(e1*math.cos(a)+e2*math.sin(a))*math.sqrt(1-v*v)-d*v*.9; r=.092+.030*R_.rand(); chunk(s,f'fk{i}',tuple(f+o*.105),(r,r*.9,r),'ROCK' if i%3 else 'ROCK2','hand_r',40+i,rough=.20)
+    for i,(a,l) in enumerate(((.2,.115),(1.15,.090),(-.9,.095),(2.4,.075),(3.4,.080))): o=(e1*math.cos(a)+e2*math.sin(a)); p=f+o*.10+d*.055; s.tube(f'cr{i}',[tuple(p),tuple(p+(o*.55+d*.75)*l*.7),tuple(p+(o*.60+d*.80)*l*1.35)],[.034,.026,.003],'ORE','hand_r',5) # 拳头上扎出来的铜矿
+    for i,(t,a,l) in enumerate(((.25,.3,.085),(.62,-.4,.100),(.86,1.3,.075),(.45,2.5,.065))): o=(e1*math.cos(a)+e2*math.sin(a)); p=el+d*L*t+o*.135; s.tube(f'co{i}',[tuple(p),tuple(p+o*l*.6),tuple(p+(o-d*.35)*l*1.25)],[.028,.022,.002],'ORE','lowerarm_r',5)
+    u=(el-sh); ul=u.length; u.normalize(); g1=(Vector((0,-1,.4))-u*Vector((0,-1,.4)).dot(u)).normalized(); g2=u.cross(g1)
+    for i in range(10): t=.98-.95*(i/9)**1.0; a=i*2.4; o=g1*math.cos(a)+g2*math.sin(a); r=(.094-.022*(1-t))*(.85+.3*R_.rand()); chunk(s,f'uk{i}',tuple(sh+u*ul*t+o*(.098+.010*t)),(r,r*.8,r),'ROCK' if i%3 else 'ROCK2','upperarm_r',200+i,rough=.22)
+    for i,(x_,y_,z_,r,b) in enumerate(((.215,-.020,1.570,.105,'clavicle_r'),(.165,.060,1.590,.085,'clavicle_r'),(.160,-.080,1.545,.078,'clavicle_r'),(.115,.010,1.600,.046,'clavicle_r'),(.120,-.115,1.500,.040,'spine_03'),(.165,-.110,1.465,.046,'spine_03'),(.175,-.105,1.385,.034,'spine_03'),(.095,-.140,1.440,.026,'spine_03'),(.140,.120,1.520,.050,'spine_03'),(.092,-.030,s.eye-.170,.036,'neck_01'),(.100,.020,s.eye-.130,.036,'neck_01'),(.072,-.075,s.eye-.175,.026,'neck_01'))): chunk(s,f'sk{i}',(W*x_,y_,z_),(r,r*.85,r*.8),'ROCK',b,300+i)
+    for i,(x_,y_,dz,r) in enumerate(((.088,-.050,-.075,.050),(.098,-.030,-.005,.052),(.072,-.100,-.050,.042),(.056,-.122,.008,.044),(.082,-.085,.040,.046),(.040,-.132,.040,.030),(.062,-.100,-.100,.032),(.034,-.140,-.020,.020))): chunk(s,f'hk{i}',(W*x_,y_,s.eye+dz),(r,r*.62,r),'ROCK' if i%3 else 'ROCK2','Head',400+i,rough=.18)
+    s.tube('co9',[(W*.085,-.080,s.eye+.030),(W*.115,-.105,s.eye+.062),(W*.128,-.110,s.eye+.092)],[.020,.015,.002],'ORE','Head',5)
+    # 帽子和胡子：胡子三股辫，每股套一只铁环。
+    hardhat(s,'HAT',lamp=(-W*.034,),k=1.03)
+    for i,(x0,l) in enumerate(((-W*.062,.17),(-W*.030,.25),(.004*W,.22),(W*.034,.13))):
+        y0=-.128+abs(x0)*.55; z0=s.mouth-.050; P_=[(x0*.9,y0+.030,z0+.030),(x0,y0-.016,z0-.010),(x0*1.05,y0-.034,z0-l*.45),(x0*.95,y0-.040,z0-l*.80),(x0,y0-.036,z0-l)]; s.tube(f'be{i}',P_,[.020,.034,.027,.022,.004],'BEARD','Head',6); s.tube(f'bn{i}',[P_[3],tuple(Vector(P_[3])+Vector((0,.001,.022)))],.028,'STEEL','Head',7)
+    for g in(-1,1): s.tube(f'mu{g}',[(0,-.150,s.mouth+.020),(g*.032,-.150,s.mouth+.012),(g*.060,-.128,s.mouth-.014),(g*.074,-.112,s.mouth-.048)],[.012,.017,.014,.003],'BEARD','Head',5)
+    # 皮围裙，只挡前面；上半截由两条皮带吊着。
+    skirt(s,'apron',1.05,.50,(.240,.240),(.310,.318),'APR',26,6,flare=.55,ruff=.010); o=s.obs[-1]; b=bmesh.new(); b.from_mesh(o.data); bmesh.ops.delete(b,geom=[f_ for f_ in b.faces if f_.calc_center_median().y>.02],context='FACES'); b.to_mesh(o.data); b.free()
+    bib=lambda u,v:((u-.5)*(.30-.09*v),-.236-.018*v-.010*math.cos((u-.5)*5)+.55*(u-.5)**2+.075*v**2.2,1.04+.31*v); s.add('bib',s.grid(bib,8,6),'APR','spine_02')
+    for g in(-1,1): s.tube(f'st{g}',hug(s,[(g*.100,-.18,1.330),(g*.120,-.14,1.440),(g*.125,-.08,1.530)],.006,4)+[(g*.125,.02,1.610)]+hug(s,[(g*.115,.13,1.540),(g*.060,.20,1.250)],.006,5),.016,'BLACK','spine_03',5)
+    # 横挎一条炸药带，六根，引线拧在一起；背后背着镐头。
+    way=hug(s,[(q*.170,-.14,1.430),(q*.040,-.25,1.300),(-q*.170,-.16,1.130)],.012,8); s.tube('tb',way,.015,'BLACK','spine_03',5)
+    for i in range(6): c=Vector(way[2+2*i])+Vector((0,-.022,0)); s.tube(f'tnt{i}',[tuple(c+Vector((0,.0,-.052))),tuple(c+Vector((0,0,.052)))],.0205,'TNT','spine_03',7); s.tube(f'fu{i}',[tuple(c+Vector((0,0,.050))),tuple(c+Vector((.006,-.012,.075))),tuple(c+Vector((q*.020,-.010,.090)))],.0035,'ROPE','spine_03',3)
+    s.tube('ph',[(-.21*q,.215,1.02),(.17*q,.250,1.66)],.018,'WOODB','spine_03',7); a=Vector((.17*q,.250,1.63)); s.tube('pk',[tuple(a+Vector((-.23*q,.0,.155))),tuple(a+Vector((-.10*q,0,.085))),tuple(a),tuple(a+Vector((.09*q,0,-.085))),tuple(a+Vector((.16*q,0,-.215)))],[.003,.022,.032,.022,.003],'STEEL','spine_03',6)
+    s.solid('BEARD','4a3a30'); s.solid('ROPE','8a7046'); s.solid('WOODB','8a6238'); s.solid('ORE','2f9a86'); s.tex['TNT']=np.ones((24,24,4)); knot(s,'l','upperarm_l',.55,.116)
+    for e in('l','r'): pads(s,'IRON',e)
+    s.tube('rope',[(.236*math.sin(t),.012-.232*math.cos(t),1.045+.008*math.sin(t*3)) for t in np.linspace(0,T,25)],.013,'ROPE','pelvis',5); s.tube('rope2',[(-q*.09,-.245,1.045),(-q*.10,-.275,.97),(-q*.085,-.270,.86)],[.012,.011,.014],'ROPE','pelvis',5)
+    for m in('RAG','HAT','ROCK','ROCK2','FLESH','APR','ORE'): s.tex[m]=np.ones((160,160,4))
+    def paint(img,P,n,M,J):
+        c,a,k,k2,X_,Y,Z=base(img,P,M); ax=abs(X_); fr=Z<0; sk=M['SKIN']; V=-W; E=s.eye*K; f_=sk&fr&(Y>(s.mouth-.09)*K); cu='3fae96'
+        for p,h in(('Legs','3e4248'),('Boots','2c221e'),('1','241c1a'),('2','241c1a')): c=coat(c,M,p,h,k)
+        c=worn(c,P,M,k,k2)*1.12; c=flesh(c,P,M,k,k2,'b48468','44261e',veins=.32); arm=sm(.10,.21,X_*V)*sk*(Y>1.0)
+        c=c*(1-.6*arm[...,None])+(rgb('8a4a40')*(.6+.6*k)[...,None])*.6*arm[...,None]; c=mix(c,'6a655c',.9*sm(.50,.56,noise3(P,20,91,2)+.16*(arm-.5))*sm(.05,.12,X_*V)*sk*(Y>1.12)) # 皮肉往石头里变的那一圈
+        c=mix(c,'2a221e',.55*sm(.50,.64,noise3(P,11,92))*sk); c=sockets(c,P,M,s,'140c0c'); c=scar(c,X_,Y,sk&fr,-W*.02,1.20,-W*.12,1.06,.0045); c=scar(c,X_,Y,f_,-W*.022,E+.055,-W*.056,E-.055,.0030); c=stamp(c,X_,Y,sk&fr,k2,-W*.095,1.235,.070,turn=-10*W)
+        fl=M['FLESH']; c=np.where(fl[...,None],rgb('7a1f1c')*(.55+.8*k)[...,None],c); c=mix(c,'c8503a',.6*sm(.60,.72,k2)*fl)
+        rk=M['ROCK']|M['ROCK2']; g_=noise3(P,26,93,3); c=np.where(rk[...,None],(rgb('5c564e')+(rgb('a0978a')-rgb('5c564e'))*sm(.30,.70,g_)[...,None])*(.72+.42*np.clip(n[...,1]*.6+.5,0,1))[...,None],c); v_=sm(.022,.006,abs(noise3(P,15,94,2)-.5)); c=np.where(M['ROCK2'][...,None],c*np.array([.62,.60,.60]),c); c=mix(c,cu,.85*v_*rk); c=mix(c,'2c2824',.8*sm(.018,.006,abs(noise3(P,12,95,2)-.46))*rk)
+        o_=M['ORE']; c=np.where(o_[...,None],(rgb('1f7a6c')+(rgb('74dcc0')-rgb('1f7a6c'))*k2[...,None])*(.8+.4*k)[...,None],c)
+        h=M['HAT']; c=np.where(h[...,None],rgb('8c2f22')*(.70+.45*k)[...,None],c); c=mix(c,'8a7a60',.75*sm(.55,.66,noise3(P,24,96))*h); cr=sm(.0045,.0015,abs(X_-W*.03-.018*np.sin(Y*120)))*h*fr*(Y>(s.eye+.075)*K); c=mix(c,'120c0a',cr)
+        ap=M['APR']; c=np.where(ap[...,None],rgb('6a4428')*(.62+.62*k)[...,None],c); c=mix(c,'2a1a12',.7*sm(.55,.70,k2)*ap); c=mix(c,'8a7a62',.5*sm(.70,.45,Y)*ap); c=stamp(c,X_,Y,ap,k2,.03,.72,.105,turn=12); a[ap&(Y<.475+.03*np.sin(X_*60)+.05*(k2-.5))]=0
+        tn=M['TNT']; c=np.where(tn[...,None],rgb('b02a1e')*(.8+.35*k)[...,None],c); r=M['RAG']; c=np.where(r[...,None],rgb(RED)*(.68+.55*k)[...,None],c)
+        a[M['LAMP']]=.75; return np.dstack([c,a])
+    s.bake('raider_miner',{**SIZE,**BODY,'SKIN':500,'CLOTH':400,'HAT':170,'ROCK':150,'ROCK2':120,'FLESH':80,'APR':210,'TNT':24,'ORE':48,'BEARD':8,'ROPE':8,'WOODB':8,'LAMP':12,'RAG':70},paint,fingers=True)
 if __name__=='__main__':
     for n in sys.argv[1:]: globals()[n]()
