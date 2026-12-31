@@ -226,6 +226,36 @@ func _test_night_kinds() -> void:
 	_check(state.night_kind() == "" and state.night_waves().size() == 5, "最后一夜不受影响")
 
 
+## 连着输：头一夜照旧抢，第二夜起不抢，车剩八成，早上门口有一只箱子，一轮只有一次。
+func _test_losing_streak() -> void:
+	var state := GameState.new()
+	state.build.car_level = 3
+	var door := Vector3(4, 0, 6)
+	state.build.materials["scrap"] = 40
+	_check(state.wreck_car(door) == {"scrap": 10} and is_equal_approx(state.car_health, state.build.durability() * 0.6) and state.relief == Vector3.INF, "头一回输照旧被抢，车剩六成，没有箱子")
+	_check(state.wake_health() == 40.0, "头一回输，醒来四十生命")
+	_check(state.wreck_car(door).is_empty() and state.build.materials["scrap"] == 30 and is_equal_approx(state.car_health, state.build.durability() * 0.8), "第二回不抢了，车剩八成")
+	_check(state.relief == door and is_equal_approx(state.wake_health(), state.max_health() * 0.6) and state.wake_health(true) == 40.0, "门口有箱子，醒来有六成生命，守合成机的照旧")
+	state = GameState.from_dict(_through_json(state.to_dict()))
+	_check(state.relief == door, "没开的箱子读档后还在")
+	var ammo: int = state.supplies["ammo"]
+	var medkits: int = state.supplies["medkit"]
+	state.take_relief()
+	_check(state.supplies["ammo"] == ammo + 90 and state.supplies["medkit"] == medkits + 2, "箱子里有弹药和急救包")
+	state = GameState.from_dict(_through_json(state.to_dict()))
+	_check(state.relief == Vector3.INF, "开过的箱子读档后不会再来")
+	state.wreck_car(door)
+	state.wreck_car(door)
+	_check(state.relief == Vector3.INF, "接着再输也没有第二只")
+	state.finish_night()
+	state.wreck_car(door)
+	_check(state.relief == Vector3.INF, "守住以后重新算，输一回没有")
+	state.siege = true
+	_check(state.wreck_car(door).is_empty() and is_equal_approx(state.car_health, state.build.durability() * 0.6) and state.relief == Vector3.INF, "守合成机输了还是老样子")
+	state.wreck_car(door)
+	_check(state.relief == door, "守住以后又连输两回，还会有一只")
+
+
 ## 守输了说得出原因：谁砸的，最缺的一两样。
 func _test_guard_log() -> void:
 	var state := _settled()
@@ -312,6 +342,7 @@ func _test_foes() -> void:
 	_check(later[-1] > first[-1], "一夜比一夜多")
 	state.wreck_car()
 	_check(state.night_waves()[-1] < later[-1] and state.beaten == 1, "没守住的话，下一夜会少来一些")
+	_test_losing_streak()
 	state.siege = true
 	state.build.materials["scrap"] = 40
 	_check(state.wreck_car().is_empty() and state.build.materials["scrap"] == 40 and state.car_health > state.build.durability() * 0.5, "守合成机输了不丢材料")

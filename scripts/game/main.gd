@@ -3,7 +3,6 @@ extends Node3D
 ## 游戏入口：把 GameFlow 和 GameState 的变化翻译成画面切换，把按钮翻译成操作。
 
 const _FADE_SECONDS := 0.35
-const _FAINT_HEALTH := 40.0
 ## 昏倒耽误几个小时。
 const _FAINT_HOURS := 2.0
 ## 睡觉时时间快几倍。
@@ -263,6 +262,7 @@ func _use_state(new_state: GameState) -> void:
 	battle.bring_back(state.wave_left)
 	dread.reset()
 	_show_dropped()
+	_show_relief()
 	_play_ambience()
 
 
@@ -687,6 +687,9 @@ func _on_context() -> void:
 	if _near_dropped():
 		_pick_up_bag()
 		return
+	if _near_relief():
+		_open_relief()
+		return
 	if _hold_text() != "":
 		_use_hold()
 		return
@@ -1073,6 +1076,41 @@ func _pick_up_bag() -> void:
 	Sounds.play("pickup")
 	_show_dropped()
 	_save()
+
+
+# ---- 门口的箱子 ----
+
+## 下车点再往车尾一点，一出门就看得见，又不挡着上车。
+func _by_door() -> Vector3:
+	return world.grid.way_out(car.transform * Vector3(car.half_width() + 1.7, 0, 1.7))
+
+
+func _show_relief() -> void:
+	var old := get_node_or_null("Relief")
+	if old != null:
+		old.free()
+	if state.relief == Vector3.INF:
+		return
+	var box := Shapes.model(Props.ALL["gun_crate"]["parts"])
+	box.name = "Relief"
+	box.scale = Vector3.ONE * 0.55
+	box.material_overlay = Shapes.highlight()
+	add_child(box)
+	box.position = Vector3(state.relief.x, world.height(state.relief), state.relief.z)
+	box.rotation.y = car.rotation.y + 0.4
+
+
+func _near_relief() -> bool:
+	return state.relief != Vector3.INF and _flat_distance(player.position, state.relief) < 1.8
+
+
+## 还没见过林婶，就只有一张没署名的纸条。
+func _open_relief() -> void:
+	state.take_relief()
+	Sounds.play("open")
+	_show_relief()
+	hud.show_dialog("林婶留的箱子" if state.flags.has("met_lin") else "没署名的纸条",
+		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(GameState.RELIEF), [["收下", func() -> void: _save()]])
 
 
 # ---- 拆东西 ----
@@ -1582,7 +1620,7 @@ func _on_player_down() -> void:
 		for i in 20:
 			# 分成小步走，天黑天亮都不会漏掉。
 			_skip_hours(_FAINT_HOURS / 20.0)
-		state.health = minf(_FAINT_HEALTH, state.max_health())
+		state.health = state.wake_health(final)
 		state.food = maxf(0.0, state.food - 15.0)
 		if home:
 			_sit_inside()
@@ -1740,8 +1778,10 @@ func _on_car_wrecked() -> void:
 	_switch(func() -> void:
 		var retry := state.siege
 		var why := _why_lost(home)
-		var lost := state.wreck_car()
-		state.health = maxf(state.health, minf(_FAINT_HEALTH, state.max_health()))
+		var again := state.beaten > 0
+		var lost := state.wreck_car(_by_door() if home else Vector3.INF)
+		state.health = maxf(state.health, state.wake_health(retry))
+		_show_relief()
 		battle.end_night()
 		_play_ambience()
 		if home:
@@ -1750,7 +1790,7 @@ func _on_car_wrecked() -> void:
 			_step_outside()
 		battle.populate()
 		hud.show_dialog("车被拆烂了", "丧尸闹到天亮才散。你在残骸里缩了一夜，车勉强还能修。\n\n%s\n\n%s%s" % [why,
-			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else "没什么值钱的可抢。"),
+			"被抢走了" + Catalog.describe(lost) + "。" if not lost.is_empty() else ("它们只冲着合成机来，东西都还在。" if retry else ("它们砸完就散了，东西都还在。" if again else "没什么值钱的可抢。")),
 			"\n合成机停了。" + _RETRY if retry else ""], [["继续", func() -> void: pass]])
 		_save())
 
@@ -2362,6 +2402,8 @@ func _context_text() -> String:
 		return "起身"
 	if _near_dropped():
 		return "捡回背包"
+	if _near_relief():
+		return "打开箱子"
 	if _hold_text() != "":
 		return _hold_text()
 	var landmark := world.nearest_landmark(player.position)

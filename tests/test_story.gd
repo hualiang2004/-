@@ -936,6 +936,7 @@ func _spend_night() -> void:
 		clock - began, state.kills - kills, before, state.car_health, lowest, where_at, state.build.car_level, danger, guns, state.build.levels["fence"], ammo, state.supplies["ammo"]])
 	_watched += 1
 	_on_watch = false
+	await _open_relief()
 	await _repair(8)
 
 
@@ -1124,6 +1125,7 @@ func _hunt(id: String, times: int) -> void:
 	var at := Bosses.place(id)
 	var began := clock
 	var tries := 0
+	var rests := 0
 	while not state.felled.has(id) and tries < times and clock < _LIMIT and failures < 12:
 		if state.is_zombie:
 			await _cure()
@@ -1132,6 +1134,12 @@ func _hunt(id: String, times: int) -> void:
 		await _spend_crystals()
 		if state.health < state.max_health() * 0.7 or state.supplies["medkit"] < 2:
 			await _rest_up()
+		if not state.is_zombie and (state.health < state.max_health() * 0.7 or state.supplies["medkit"] == 0) and rests < 6:
+			# 带着伤又没药，去了也是送命。先攒布和玻璃做药。
+			rests += 1
+			await _gather_for(GameState.RECIPES["medkit"]["cost"])
+			continue
+		rests = 0
 		await _travel(at)
 		if state.clock.seconds_left() < 200.0:
 			await _wait_for_night()
@@ -1198,6 +1206,17 @@ func _dress() -> void:
 	main.player.set_look(state)
 
 
+## 连输两夜，门口有人留了一只箱子，下车去开。
+func _open_relief() -> void:
+	if main.state.relief == Vector3.INF:
+		return
+	await _go_outside()
+	if await _go_to(main.state.relief, func() -> bool: return main._near_relief()):
+		await _frame()
+		await _tap(main.hud.button("context"))
+		await _close_dialogs()
+
+
 ## 攒两个急救包，把伤养好。
 func _rest_up() -> void:
 	var state := main.state
@@ -1206,6 +1225,9 @@ func _rest_up() -> void:
 			break
 		await _go_inside()
 		await _menu("build")
+		if main.flow.state != GameFlow.State.BUILDING:
+			# 正好弹出变丧尸之类的对话框，没进得了改造。
+			break
 		await _build_item("supply:medkit")
 		await _tap(main.hud.build_panel.button("done"))
 	if state.health < state.max_health() * 0.7 and state.supplies["medkit"] > 0:

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_game.tree = self
 	var views: Dictionary[String, Callable] = {
 		"title": _title, "shop": _shop, "town": _town, "forest": _forest, "dusk": _dusk, "night": _night,
-		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "mates_doctor": _mates_doctor, "cold": _cold, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_way": _mire_at.bind(Vector3(-600, 0.05, 42), Vector3(-592, 0, 29)), "mother_far": _mother.bind(Vector3(0, 0, 13), ""), "mother_root": _mother.bind(Vector3(4, 0, 10), "burrow"), "mother_mound": _mother.bind(Vector3(4, 0, 10), "mound"), "mire_clean": _clean, "mother_husk": _mother.bind(Vector3(3, 0, -13.5), "broken"), "stilts_gate": _stilts.bind(Vector3(-425, 0, 3), Vector3(-450, 0, 5), ""), "stilts_gas": _stilts.bind(Vector3(-471.5, 0, -3.4), Vector3(-481, 0, -1), "gas"), "stilts_bed": _stilts.bind(Vector3(-485.2, 0, 7.6), Vector3(-487, 0, 4), ""), "stilts_home": _stilts.bind(Vector3(-471.5, 0, 6), Vector3(-480, 0, 1), "home"), "mire_lurk": _mire_lurk,
+		"drive": _drive, "cabin": _cabin, "build": _build, "bag": _bag, "map": _map, "tree": _tree, "rigs": _rigs, "mates_cook": _mates.bind(8.0), "mates_sit": _mates.bind(10.0), "mates_night": _mates.bind(22.0), "mates_chop": _mates_out, "mates_doctor": _mates_doctor, "cold": _cold, "relief": _relief, "workshop": _workshop, "raid_gate": _raid_gate, "raid_fight": _raid_fight, "raid_fee": _raid_fee, "raid_home": _raid_home, "raid_cage": _raid_cage, "mire_mask": _mire.bind(0.12, true), "mire_choke": _mire.bind(1.0, false), "mire_doctor": _mire_doctor, "mire_road": _mire_road, "mire_way": _mire_at.bind(Vector3(-600, 0.05, 42), Vector3(-592, 0, 29)), "mother_far": _mother.bind(Vector3(0, 0, 13), ""), "mother_root": _mother.bind(Vector3(4, 0, 10), "burrow"), "mother_mound": _mother.bind(Vector3(4, 0, 10), "mound"), "mire_clean": _clean, "mother_husk": _mother.bind(Vector3(3, 0, -13.5), "broken"), "stilts_gate": _stilts.bind(Vector3(-425, 0, 3), Vector3(-450, 0, 5), ""), "stilts_gas": _stilts.bind(Vector3(-471.5, 0, -3.4), Vector3(-481, 0, -1), "gas"), "stilts_bed": _stilts.bind(Vector3(-485.2, 0, 7.6), Vector3(-487, 0, 4), ""), "stilts_home": _stilts.bind(Vector3(-471.5, 0, 6), Vector3(-480, 0, 1), "home"), "mire_lurk": _mire_lurk,
 	}
 	for name in views:
 		if only.is_empty() or name in only:
@@ -357,6 +357,22 @@ func _mire_lurk() -> void:
 	for i in 3:
 		main.battle.post("walker", me + Vector3(-2.0 + i * 2.6, 0, 6.0 + i * 5.0))
 	await _game._seconds(0.3)
+
+
+## 连输两夜的早上，车门口的箱子。
+func _relief() -> void:
+	await _game._settle()
+	var main: Node = _game.main
+	main.state.clock.hour = 8.0
+	main.state.beaten = 1
+	main.state.wreck_car(main._by_door())
+	main._show_relief()
+	await _game._menu("exit")
+	main.battle.clear()
+	var box: Vector3 = main.state.relief
+	var side: Vector3 = main.car.transform.basis.x
+	_look_at(Vector3(box.x, main.world.height(box) + 0.05, box.z) + side * 1.4 + main.car.transform.basis.z * 1.0, box - side * 1.0)
+	await _game._seconds(0.6)
 
 
 func _mire_at(at: Vector3, to: Vector3) -> void:

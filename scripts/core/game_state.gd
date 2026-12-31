@@ -52,6 +52,9 @@ const SIEGE_DANGER := 2
 const SLOW_FROM := 6
 const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
+## 连输两夜以后，门口箱子里有什么。
+const RELIEF: Dictionary[String, int] = {"ammo": 90, "medkit": 2}
+const FAINT_HEALTH := 40.0
 const START := Vector3(17.6, 0, -5.0)
 
 ## 不用拼装就能做的补给。
@@ -116,6 +119,8 @@ var fence: Dictionary[int, float] = {}
 
 ## 昏倒时背包掉在哪儿：{"at": [x, z], "bag": [...], "chips": {...}, "load": 占几格}，没有是空的。
 var dropped: Dictionary = {}
+## 连着输了两夜，有人留在车门口的箱子在哪，没有就是 INF。
+var relief := Vector3.INF
 ## 踏进过的格子，地图上才看得见。
 var seen: Dictionary[int, bool] = {}
 ## 玩家在地图上标的目的地，没有是 INF。
@@ -943,22 +948,37 @@ func home_rest(in_car: bool) -> int:
 
 
 ## 车被拆烂了：丧尸抢走四分之一的材料，钢材除外，天亮了才散。返回丢了什么。
-## 守合成机输了不抢东西，车也留得住大半，免得越输越没法再来。
-func wreck_car() -> Dictionary:
+## 守合成机输了不抢东西。平时连着输，从第二夜起也不再抢，车剩得多一些，免得越输越没法再来。
+## door 是车门口，刚好连输两夜的早上那里多一只箱子，一轮连输只有一次。
+func wreck_car(door := Vector3.INF) -> Dictionary:
 	var lost := {}
-	for material in build.materials if not siege else {}:
+	var again := beaten > 0 and not siege
+	for material in build.materials if not siege and not again else {}:
 		# 钢材太沉，它们搬不动；不然林婶给的那几块被抢走，还没有熔炉的人就卡住了。
 		var amount := build.materials[material] / 4 if material != "steel" else 0
 		if amount > 0:
 			lost[material] = amount
 			build.materials[material] -= amount
-	car_health = build.durability() * 0.6
+	car_health = build.durability() * (0.8 if again else 0.6)
+	if beaten == 1 and again and door != Vector3.INF:
+		relief = door
 	if siege:
 		lose_siege()
 	else:
 		beaten = mini(beaten + 1, 3)
 	clock.skip_to_dawn()
 	return lost
+
+
+## 打开车门口那只箱子。
+func take_relief() -> void:
+	gain_supplies(RELIEF)
+	relief = Vector3.INF
+
+
+## 倒下以后醒来，至少有多少生命。连着输了两夜就多缓一缓，守合成机的那一夜照旧。
+func wake_health(after_siege := false) -> float:
+	return max_health() * 0.6 if beaten >= 2 and not after_siege else minf(FAINT_HEALTH, max_health())
 
 
 ## 合成机停了：车烂了、人倒下了，或者走开了。下一个夜晚才会重新响起来。
@@ -1093,7 +1113,7 @@ func to_dict() -> Dictionary:
 		"salvaged": salvaged, "hero": hero.to_dict(), "hour": clock.hour, "day": clock.day, "waves": waves_done, "wave_left": wave_left, "siege": siege, "guard": guard.to_dict(),
 		"camp": camp_out, "fence": fence, "crew": crew, "hot_meal": hot_meal,
 		"worn": worn, "armor": armor, "extra_xp": extra_xp, "pace": 2, "bosses": Bosses.to_dict(self), "quick": quick.to_dict(self),
-		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "door": door, "vigor": vigor, "threat": threat,
+		"map": WorldMap.EDITION, "taken": taken, "seen": seen.keys(), "dropped": dropped, "relief": [relief.x, relief.z] if relief != Vector3.INF else [], "door": door, "vigor": vigor, "threat": threat,
 		"foot": [foot.x, foot.z] if foot != Vector3.INF else [],
 		"pin": [pin.x, pin.z] if pin != Vector3.INF else [],
 	}
@@ -1199,6 +1219,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.dropped = {"at": [float(bag_left["at"][0]), float(bag_left["at"][1])],
 			"bag": bag_left["bag"].filter(func(prop: Variant) -> bool: return Props.ALL.has(str(prop))),
 			"chips": _materials(bag_left.get("chips")), "load": maxf(0.0, float(bag_left.get("load", 0.0)))}
+	var left := _list(data, "relief")
+	if left.size() == 2:
+		state.relief = Vector3(float(left[0]), 0, float(left[1]))
 	state.saved_at = float(data.get("saved_at", 0.0))
 	state.step = Quests.load_step(data.get("step"), state.flags)
 	state.nights = maxi(0, int(data.get("nights", 0)))
@@ -1247,6 +1270,7 @@ func _move_to_new_map() -> void:
 	cut.clear()
 	pin = Vector3.INF
 	foot = Vector3.INF if build.is_home() else START
+	relief = Vector3.INF
 	wave_left.clear()
 	if not dropped.is_empty():
 		var lost := WorldMap.route(Vector3(dropped["at"][0], 0, dropped["at"][1]), START)[0]
