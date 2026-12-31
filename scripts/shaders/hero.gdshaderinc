@@ -71,10 +71,7 @@ void fragment() {
 		float pulse = 0.75 + 0.85 * (exp(-beat * 7.0) + 0.6 * exp(-abs(beat - 0.28) * 14.0));
 		ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.55, 0.80, 0.50), rage * min(1.0, vein.r * 1.6));
 		EMISSION += GREEN * rage * (vein.r * vein.r * 2.7 * pulse + vein.b * 3.6);
-		// 护膝这类铁片的法线是歪的，拿三角面真正的朝向压一下，正对着镜头的不勾边。
-		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-		float outline = min(1.0 - abs(dot(NORMAL, VIEW)), 1.35 - 1.35 * abs(dot(face, VIEW)));
-		EMISSION += GREEN * rage * 0.34 * smoothstep(0.50, 1.0, outline) * (0.7 + 0.3 * pulse);
+		EMISSION += GREEN * rage * 0.34 * smoothstep(0.50, 1.0, 1.0 - abs(dot(NORMAL, VIEW))) * (0.7 + 0.3 * pulse);
 	}
 #endif
 	EMISSION += vec3(0.42, 0.62, 0.66) * moon * (0.42 * smoothstep(0.30, 0.95, rim) * above + 0.20 * c.rgb);
