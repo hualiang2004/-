@@ -324,9 +324,12 @@ func _floor_inside() -> void:
 func _first() -> void:
 	_model("sedan", _pose(Vector2(2.5, -4.6), 4.0), Color(0.60, 0.58, 0.52))
 	_wall(Vector3(2.5, 0.75, -4.6), Vector3(2.2, 1.5, 4.7), _S.STEEL, false)
-	for i in 14:
-		var at := Vector2(2.5 + _random.randf_range(-0.8, 0.8), -4.6 + _random.randf_range(-2.0, 1.9))
-		_part(Vector3(at.x, 1.36 if absf(at.y + 4.4) < 1.0 else 0.96, at.y), Vector3(0.5, 0.12, 0.42) * _random.randf_range(0.6, 1.4), _S.CREAM.darkened(0.25), _S.BALL)
+	for i in 60:
+		# 几堆泡沫，车顶、前盖、后盖上都有。
+		var pile: Vector3 = [Vector3(2.2, 1.40, -4.3), Vector3(2.9, 1.40, -4.9), Vector3(2.7, 0.98, -2.9), Vector3(2.1, 0.96, -6.3)][i % 4]
+		var way := Vector2.from_angle(_random.randf() * TAU) * 0.42 * sqrt(_random.randf())
+		var size := 0.55 if i < 8 else lerpf(0.06, 0.24, pow(_random.randf(), 2.5))
+		_part(pile + Vector3(way.x, 0.0 if i < 8 else 0.05, way.y), Vector3(size, 0.12 if i < 8 else size * 0.8, size), Color(0.84, 0.86, 0.84).darkened(0.05 * (i % 3)), _S.BALL)
 	# 车门外一只水桶、一块海绵、一只鞋。
 	_part(Vector3(0.95, 0.22, -3.0), Vector3(0.40, 0.44, 0.40), _S.YELLOW.darkened(0.25), _S.ROD)
 	_part(Vector3(0.80, 0.10, -3.6), Vector3(0.32, 0.14, 0.20), _STRIPE, _S.BOX, Vector3(0, 30, 0))
@@ -402,15 +405,21 @@ func _third() -> void:
 
 # ---- 泡沫、水管和擦车的家伙 ----
 
-## 一堆泡沫，大泡挤着小泡，发黄发绿；巢穴死了就塌成薄薄一层。
-func _foam(at: Vector2, reach: float, many: int, up := 0.0) -> void:
+## 一滩泡沫：底下几片压扁的连成一片，上面挤着大大小小的泡；巢穴死了就塌成薄薄一层脏印子。
+func _foam(at: Vector2, reach: float, many: int) -> void:
+	const WHITE := Color(0.93, 0.95, 0.94)
+	for i in 5:
+		var way := Vector2.from_angle(i * 1.257 + _random.randf_range(-0.4, 0.4)) * reach * (0.0 if i == 0 else _random.randf_range(0.42, 0.62))
+		var wide := reach * _random.randf_range(0.95, 1.35)
+		_part(Vector3(at.x + way.x, 0.03, at.y + way.y), Vector3(wide, 0.03 if _dead else _random.randf_range(0.13, 0.22), wide * _random.randf_range(0.7, 0.95)), WHITE.darkened(0.45 if _dead else 0.10 + 0.03 * (i % 2)), _S.BALL, Vector3(0, _random.randf() * 180.0, 0))
+	if _dead:
+		return
 	for i in many:
-		var way := Vector2.from_angle(i * 2.39996 + _random.randf_range(-0.3, 0.3)) * reach * sqrt((i + 0.3) / many)
-		var size := lerpf(0.42, 0.13, float(i) / many) * _random.randf_range(0.7, 1.25)
-		var tone: Color = [Color(0.80, 0.80, 0.70), Color(0.70, 0.74, 0.60), Color(0.86, 0.82, 0.76)][i % 3]
-		if _dead:
-			tone = tone.darkened(0.35)
-		_part(Vector3(at.x + way.x, up + size * (0.06 if _dead else 0.28), at.y + way.y), Vector3(size, size * (0.2 if _dead else 0.8), size), tone, _S.BALL)
+		# 小泡多，大泡没几颗，中间堆得高。
+		var far := sqrt(_random.randf())
+		var way := Vector2.from_angle(_random.randf() * TAU) * reach * 0.85 * far
+		var size := lerpf(0.05, 0.27, pow(_random.randf(), 3.5))
+		_part(Vector3(at.x + way.x, 0.07 + 0.13 * (1.0 - far) + size * 0.1, at.y + way.y), Vector3(size, size * 0.85, size), WHITE.darkened(0.06 * (i % 3)), _S.BALL)
 
 
 ## 高压水管从顶上的管子垂下来，拖到睡着的那只脚边，断口还在冒泡。
@@ -439,14 +448,14 @@ func _leavings() -> void:
 			var in_way := Vector2.from_angle(deg_to_rad(90.0 - spot[2]))
 			match spot[3]:
 				"washer":
-					_foam(at + in_way * 0.35, 0.85, 26)
+					_foam(at + in_way * 0.35, 0.85, 44)
 					_hose(Vector3(signf(at.x) * 4.3, 3.25, at.y + 0.9), at)
 				"scrubber":
 					# 掉下来的毛条，红一根蓝一根。
 					for i in 14:
 						var where := at + Vector2.from_angle(_random.randf() * TAU) * _random.randf_range(0.2, 0.95)
 						_part(Vector3(where.x, 0.05, where.y), Vector3(0.07, 0.04, _random.randf_range(0.35, 0.8)), _BRISTLES[i % 2], _S.SLAB, Vector3(0, _random.randf() * 180.0, 0))
-					_foam(at, 0.6, 9)
+					_foam(at, 0.6, 16)
 				"wiper":
 					# 湿抹布和刮水板。
 					for i in 4:
@@ -455,10 +464,10 @@ func _leavings() -> void:
 					var board := _pose(at + in_way * 0.75, _random.randf() * 360.0)
 					_piece(board, Vector3(0, 0.07, 0), Vector3(0.62, 0.05, 0.07), _S.BLACK)
 					_piece(board, Vector3(0, 0.07, 0.32), Vector3(0.05, 0.05, 0.62), _S.STEEL)
-					_foam(at, 0.55, 8)
+					_foam(at, 0.55, 14)
 	# 门口往外淌的一溜，老远先看见泡沫。
 	for spill: Vector3 in [Vector3(-0.5, -1.2, 0.9), Vector3(0.5, 1.4, 0.8), Vector3(1.6, 3.2, 0.7), Vector3(-0.6, 5.0, 0.5), Vector3(2.4, -2.9, 1.0), Vector3(1.2, -6.4, 0.8), Vector3(0.0, -10.4, 0.9), Vector3(0.6, -24.6, 1.0)]:
-		_foam(Vector2(spill.x, spill.y), spill.z, 22)
+		_foam(Vector2(spill.x, spill.y), spill.z, 36)
 
 
 ## 横在两面墙之间的绳子，晾着擦车布，滴着水。一头高一头低。

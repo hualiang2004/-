@@ -112,6 +112,7 @@ func _process(delta: float) -> void:
 	_adapted = move_toward(_adapted, (_DARK_AMBIENT if dark else _INDOOR_AMBIENT) if indoors else 1.0, delta * 0.8)
 	_roofed = move_toward(_roofed, 1.0 if indoors else 0.0, delta * 1.8)
 	environment.ambient_light_energy = _ambient * _adapted
+	ActorModel.show_sun(minf(_adapted, 1.0)) # 人和丧尸在黑屋子里也不自己发亮
 	_horde = move_toward(_horde, 1.0 if horde or forced == "horde" else 0.0, delta / _HORDE_SECONDS)
 	_moved = minf(1.0, _moved + delta / _MOVE_SECONDS)
 	var camera := get_viewport().get_camera_3d()
