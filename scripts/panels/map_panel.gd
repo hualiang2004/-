@@ -252,7 +252,7 @@ func _bosses() -> Array[String]:
 ## 清掉以后住上了自己人的营地。没住上人的不标。
 func _camps() -> Array[String]:
 	var result: Array[String] = []
-	for camp: String in ["toll", "stilts", "yard"]:
+	for camp: String in ["toll", "stilts", "yard", "timber"]:
 		if _state.flags.has(camp + "_home"):
 			result.append(camp)
 	return result

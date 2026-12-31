@@ -544,7 +544,7 @@ func _test_camps() -> void:
 			_check(WorldMap.LAIRS[boss].distance_to(middle) > 100.0, "%s离%s的地盘 %.0f 米" % [id, boss, WorldMap.LAIRS[boss].distance_to(middle)])
 		var gate := RaiderCamps.points(id, "gate")[0].origin
 		_check(RaiderCamps.points(id, "cover").size() >= 8, "%s有 %d 个掩体" % [id, RaiderCamps.points(id, "cover").size()])
-		_check(plan.outfits[0].only_before.size() == {"toll": 5, "yard": 5, "timber": 2}[id], "%s的大门和油桶都摆下了" % id)
+		_check(plan.outfits[0].only_before.size() == {"toll": 5, "yard": 5, "timber": 11}[id], "%s的大门、油桶和机关都摆下了" % id)
 		for dress: ZonePlan.Dress in [plan.outfits[0].before, plan.outfits[0].after]:
 			var home: bool = dress == plan.outfits[0].after
 			var name: String = "%s%s" % [id, "（据点）" if home else ""]

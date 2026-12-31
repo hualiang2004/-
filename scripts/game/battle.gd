@@ -644,6 +644,11 @@ func smash(foe: Zombie, amount: float, push: Vector3) -> void:
 	smashing = false
 
 
+## 踩着夹子、让木头压着，不算谁打的。
+func player_hurt(amount: float) -> void:
+	_hurt_player(amount, 0.0)
+
+
 func player_bitten(foe: Zombie, amount: float, bite: float) -> void:
 	_hurt_player(amount, bite, false, foe is Boss, foe.kind)
 	if state.health > 0.0 and foe.position.distance_to(player.position) < 0.2:

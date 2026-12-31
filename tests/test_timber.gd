@@ -5,6 +5,8 @@ extends "res://tests/game_test.gd"
 func run() -> void:
 	Landscape.warm_up()
 	await _start_game()
+	# 只看场地，占着的人算已经清掉了。
+	main.state.flags["timber_clear"] = true
 	var at := func(x: float, z: float) -> Vector3: return Vector3(Timber.MIDDLE.x + x, 0, Timber.MIDDLE.y + z)
 	await _go(at.call(-19.0, -15.0))
 	var stops: Array[Vector3] = [at.call(-21.0, -4.0)]
@@ -16,7 +18,7 @@ func run() -> void:
 	_check(main.player.position.y < 0.3, "到了火堆边")
 	var cell: World.Cell = main.world.cell_at(at.call(0, 0))
 	var drums := cell.plan.outfits[0].only_before
-	_check(drums.all(func(id: int) -> bool: return cell.models.has(id)), "占着的时候油桶在")
+	_check(drums.all(func(id: int) -> bool: return cell.models.has(id)), "占着的时候油桶、夹子和滚木都在")
 	main.state.flags[TimberSights.HOME] = true
 	main.world.refresh_landmarks()
 	_check(not drums.any(func(id: int) -> bool: return cell.models.has(id)) and cell.worn[0] == 1, "清掉以后换了样子，油桶没了")

@@ -99,7 +99,7 @@ var _full_warned := false
 @onready var cart: Cart = $Cart
 @onready var dread: Dread = $Dread
 var mates := Mates.new()
-var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid"), Quarry.new()]
+var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid"), Quarry.new(), LogYard.new()]
 var errands := Errands.new()
 var wayside := Wayside.new()
 ## 离人最近的那座营地。
@@ -1165,6 +1165,7 @@ func _salvage(delta: float) -> void:
 	if near != _salvaging:
 		_stop_salvage()
 		_salvaging = near
+		hold.touched(spot)
 		_chop_beat = state.chop_seconds(spot.prop)
 		_chop_time = 0.0
 	player.face(spot.position)
@@ -1173,7 +1174,7 @@ func _salvage(delta: float) -> void:
 
 ## 砍中一下，掉下来的那几份马上飞进背包，旁边弹出得到了什么。最后一下连壳一起拆走。
 func _earn(spot: ZonePlan.Spot) -> void:
-	if spot.prop in ["blast_drum", "gas_drum"]:
+	if spot.prop in ["blast_drum", "gas_drum", "log_rack"]:
 		hold.light(spot.id)
 		_stop_salvage()
 		return
@@ -1470,6 +1471,9 @@ func _use_hold() -> void:
 		if hold.id == "yard":
 			hud.show_dialog("笼子里的人", "“他们让我背矿石，一天两百斤，背不动就挨打……\n钻机停了，耳朵里还在嗡嗡响。底下塌着的石头后头还有矿，我知道在哪儿。\n我去把跑散的矿工找回来，往后这儿我们自己挖。”", [["保重", func() -> void: _save()]])
 			return
+		if hold.id == "timber":
+			hud.show_dialog("笼子里的人", "“火是我生的，汤是我煮的，他们说这样才有人肯进来……\n你怎么知道他们躲在后头的？算了，都过去了。\n这满坡的木头够盖好几间屋子。我去叫人，往后你路过，拿几根走就是。”", [["保重", func() -> void: _save()]])
+			return
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
 	elif hold.handy(player.position) != "":
 		hold.use(player.position)
@@ -1482,6 +1486,9 @@ func _use_hold() -> void:
 		var gift := state.jobs.gift(state, hold.id)
 		if gift > 0:
 			hud.show_toast("“油给你留着呢。”　燃油 +%d" % gift)
+		if Raiders.wood_gift(state, hold.id):
+			hud.show_toast("“锯好的，拿去用。”　木头 +%d" % Raiders.WOOD_GIFT)
+			_save()
 		var topic := errands.talk(hold.id)
 		if topic.is_empty():
 			_open_trade()
@@ -1517,6 +1524,9 @@ func _open_trade() -> void:
 		return
 	if hold.id == "yard":
 		hud.show_dialog("矿上的人", "“坑里露出来的矿你随便敲，过几天又能敲出来。\n石头我们收，铜炼好了给你做成零件。今天能换这些，换完明天再来。”", options)
+		return
+	if hold.id == "timber":
+		hud.show_dialog("木料堆的人", "“锅里是真汤，坐下喝一碗。坡上种了新苗，过几年又是一片林子。\n今天能换这些，换完明天再来。”", options)
 		return
 	hud.show_dialog("收费站的人", "“路过就歇歇脚，车停边上，夜里我们帮你看着。\n今天能换这些，换完明天再来。”", options)
 
