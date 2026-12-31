@@ -317,20 +317,6 @@ const FACILITIES: Dictionary[String, Array] = {
 		[Vector3(0.022, -0.06, 0), Vector3(0.008, 0.12, 0.34), Shapes.BLACK, Shapes.SLAB],
 		[Vector3(0.018, -0.23, 0), Vector3(0.008, 0.06, 0.32), Shapes.BLACK, Shapes.SLAB],
 	],
-	# 下面三件是据点送的，先拿方块顶着，等美术的。
-	"boy_drawing": [
-		[Vector3(0.008, 0, 0), Vector3(0.012, 0.30, 0.42), Shapes.CREAM, Shapes.SLAB],
-		[Vector3(0.016, -0.04, 0), Vector3(0.008, 0.10, 0.22), Shapes.RED, Shapes.SLAB],
-		[Vector3(0.016, 0.08, 0.12), Vector3(0.008, 0.07, 0.07), Shapes.YELLOW, Shapes.BALL],
-	],
-	"lin_cushion": [
-		[Vector3(0, 0.06, 0), Vector3(0.42, 0.12, 0.42), Shapes.CLOTH, Shapes.SOFT],
-	],
-	"boss_keys": [
-		[Vector3(0.01, 0.13, 0), Vector3(0.02, 0.08, 0.08), Shapes.STEEL, Shapes.ROD],
-		[Vector3(0.012, -0.03, -0.04), Vector3(0.012, 0.24, 0.05), Shapes.YELLOW, Shapes.SLAB],
-		[Vector3(0.014, -0.05, 0.04), Vector3(0.012, 0.22, 0.05), Shapes.STEEL, Shapes.SLAB],
-	],
 	"painting": [
 		[Vector3(0.02, 0, 0), Vector3(0.04, 0.44, 0.62), Shapes.DARK_WOOD],
 		[Vector3(0.042, 0, 0), Vector3(0.01, 0.36, 0.54), Shapes.WATER, Shapes.SLAB],

@@ -707,7 +707,7 @@ func _show_folk(far: float, delta: float) -> void:
 				var way := spot.basis.z
 				_put_folk(looks[i], spot.origin, atan2(-way.x, -way.z))
 			if offer != "":
-				_folk[0].pose = ActorModel.Pose.get("WAVE", ActorModel.Pose.STOP)
+				_folk[0].pose = ActorModel.Pose.WAVE
 		else:
 			var cage := _points("cage")[0]
 			for side: float in [-1.0, 1.0] if id == "toll" else [1.0]:
@@ -730,11 +730,9 @@ func _put_folk(look: String, at: Vector3, yaw: float) -> void:
 func _put_lamp(lit: bool) -> void:
 	if state.jobs.next(id) == "" and state.jobs.camp() != id:
 		return
-	var title := "yard_job_lamp_on" if lit else "yard_job_lamp"
-	_lamp = Shapes.add_mesh(self, Sculpts.mesh(title)) if Sculpts.has(title) else Shapes.model([[Vector3(0, 1.25, 0), Vector3(0.10, 2.5, 0.10), Shapes.DARK_WOOD, Shapes.ROD],
-		[Vector3(0, 2.45, 0), Vector3(0.24, 0.32, 0.24), Shapes.WARM_GLOW if lit else Shapes.DARK_STEEL]])
-	if _lamp.get_parent() == null:
-		add_child(_lamp)
+	_lamp = JobLamp.new(lit)
+	add_child(_lamp)
+	_lamp.rotation.y = JobSites.WAVERS[id].basis.get_euler().y
 	_lamp.position = JobSites.WAVERS[id].origin + Vector3(-0.4, 0, -1.1)
 	_lamp.position.y = world.height(_lamp.position)
 

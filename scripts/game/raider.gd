@@ -243,7 +243,7 @@ func _fight(delta: float) -> void:
 		_fight_prey(delta)
 		return
 	if chore:
-		_break_in(delta)
+		_batter(delta)
 		return
 	if not hold.can_be_hit():
 		_model.pose = ActorModel.Pose.NORMAL
@@ -282,7 +282,7 @@ func _fight(delta: float) -> void:
 
 
 ## 走到门前，一下一下砸。
-func _break_in(delta: float) -> void:
+func _batter(delta: float) -> void:
 	var door := (hold as Posse).door_at(self)
 	var far := _flat(door)
 	_model.pose = ActorModel.Pose.NORMAL
