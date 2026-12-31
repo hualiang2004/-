@@ -31,6 +31,7 @@ func run() -> void:
 	_test_raiders()
 	_test_job_signs()
 	_test_mine_raiders()
+	_test_hive()
 	_test_moods()
 	_test_blood()
 	_test_cabin()
@@ -783,6 +784,41 @@ func _test_mine_raiders() -> void:
 		lowest = minf(lowest, boss._skeleton.get_bone_global_pose(ActorModel._HAND[1]).origin.y)
 	_check(lowest < 0.45, "石头拳头砸到离地 %.2f 米" % lowest)
 	boss.free()
+
+
+## 巢穴的心会跳，血少跳得急，打破就停；睡着的丧尸低着头，蹲着的矮一截。
+func _test_hive() -> void:
+	var hive := Hive.new()
+	var count := func(health: float) -> int:
+		var beats := [0]
+		var tally := func() -> void: beats[0] += 1
+		hive.health = health
+		hive.beat.connect(tally)
+		for i in 300:
+			hive._process(1.0 / 30.0)
+		hive.beat.disconnect(tally)
+		return beats[0]
+	var calm: int = count.call(1.0)
+	var dying: int = count.call(0.0)
+	_check(calm >= 7 and dying > calm * 2, "十秒里心跳满血 %d 下，没血 %d 下" % [calm, dying])
+	hive.broken = true
+	_check(not (hive.get_child(1) as Node3D).visible and (hive.get_child(0) as MeshInstance3D).mesh != null, "打破以后心没了，剩个空壳")
+	hive.free()
+	var faces: Array[float] = []
+	var low: Array[float] = []
+	for pose: int in [ActorModel.Pose.NORMAL, ActorModel.Pose.DOZE, ActorModel.Pose.HUDDLE]:
+		var one := ActorModel.new("walker")
+		tree.root.add_child(one)
+		one.pose = pose
+		for i in 60:
+			one._skip = 0
+			one.animate(1.0 / 60.0, 0.0)
+		var head := one._skeleton.get_bone_global_pose(ActorModel._HEAD)
+		faces.append(-head.basis.z.y)
+		low.append(head.origin.y)
+		one.free()
+	_check(faces[1] < -0.45 and faces[2] < -0.3, "睡着的脸朝着地：%s" % [faces])
+	_check(low[1] > 0.9 and low[2] < 0.8, "一个站着打盹，一个蹲着：%s" % [low])
 
 
 ## 据点有活派时的样子：门口的灯亮，住户朝车招手。

@@ -131,8 +131,8 @@ const _WEAPON_SCALE := 0.86
 ## SIT 坐着握方向盘，LIE 躺平；下面几个给伙伴用：REST 坐着歇，COOK 站在灶台前翻锅，HAUL 肩上扛着一根木头走，
 ## PINNED 坐在地上、两腿往前伸，隔一会儿使劲推一下压在腿上的东西。
 ## 掠夺者的：STOP 伸手拦人，BLOCK 举着家伙挡，COVER 蹲在掩体后（lean 是往哪边探身），WHISTLE 吹哨，SURRENDER 举手投降，FLEE 逃跑。GRIND 站在桌边捣药，左手托着石臼。
-enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND, WAVE }
-const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND, Pose.WAVE]
+enum Pose { NORMAL, REACH, AIM, SIT, LIE, REST, COOK, HAUL, PINNED, STOP, BLOCK, COVER, WHISTLE, SURRENDER, FLEE, GRIND, WAVE, DOZE, HUDDLE }
+const _CHORES: Array[Pose] = [Pose.REST, Pose.COOK, Pose.HAUL, Pose.PINNED, Pose.STOP, Pose.BLOCK, Pose.COVER, Pose.WHISTLE, Pose.SURRENDER, Pose.FLEE, Pose.GRIND, Pose.WAVE, Pose.DOZE, Pose.HUDDLE]
 
 var pose := Pose.NORMAL
 ## COVER 时往哪边探身：-1 左，1 右，0 缩回去。探出去就端起弩瞄准。慢慢变才不会一下子跳过去。
@@ -628,6 +628,10 @@ func _rest_frames() -> int:
 
 ## 站、走、跑按速度混在一起。走和跑都从左脚最靠前开始，脚步对得上。
 func _walk(delta: float) -> void:
+	if pose in [Pose.DOZE, Pose.HUDDLE]:
+		# 巢穴里睡着的丧尸，站着打盹或蹲在墙根。
+		_play("doze" if pose == Pose.DOZE else "huddle", _clock)
+		return
 	if pose in [Pose.SIT, Pose.LIE, Pose.REST]:
 		_play("idle" if pose == Pose.LIE else "sit", _clock)
 		# 座位的高低是照共用的胯高定的。

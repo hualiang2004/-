@@ -298,7 +298,7 @@ def run(space):
     """把 inner_ 和 home_ 开头的都导出来，命令行里写了名字就只导那几个。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     every={k:v for k,v in space.items() if k.startswith(('inner_','home_','yard_','raid_','mount_')) and v.__module__==space['__name__']}
-    loose={'home_'+k for k in HANG}|{'inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft','yard_mill_blade','yard_saw_blade','yard_drill_bit','yard_haul_log','yard_kerchief','yard_kerchief_b','raid_machete','raid_crossbow','raid_hammer','raid_door','yard_rig_bit','yard_ore_bucket'}
+    loose={'home_'+k for k in HANG}|{'inner_lamp','inner_charm','inner_mirror','inner_wiper','inner_wheel','inner_loft','yard_mill_blade','yard_saw_blade','yard_drill_bit','yard_haul_log','yard_nest_heart','yard_crust_a','yard_crust_b','yard_crust_a_d','yard_crust_b_d','yard_kerchief','yard_kerchief_b','raid_machete','raid_crossbow','raid_hammer','raid_door','yard_rig_bit','yard_ore_bucket'}
     for n in sys.argv[2:] or every:
         random.seed(1); m=Room(n); every[n](m); m.export(OUT+n+'.glb',rays=32,dist=.45,ground=n not in loose,weigh=True)
 if __name__=='__main__': run(globals())
