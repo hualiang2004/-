@@ -213,6 +213,10 @@ func choose(at: Vector3) -> void:
 		if _flat(JobSites.gate(camp), at) < 60.0:
 			_title_line.text = Raiders.CAMPS[camp]["name"]
 			text += "\n住着自己人" + ("，有人想找你帮忙" if _state.jobs.offer(_state, camp) != "" else "")
+	for id in _quiet_places():
+		if _flat(Nests.pose(id).origin, at) < 60.0:
+			_title_line.text = NestRules.ALL[id]["name"]
+			text += "\n这一带安静了，可以停车过夜"
 	var errand: Variant = _state.jobs.target()
 	if errand != null and _flat(errand, at) < 60.0:
 		text += "\n接下的活要来这里"
@@ -256,6 +260,11 @@ func _camps() -> Array[String]:
 		if _state.flags.has(camp + "_home"):
 			result.append(camp)
 	return result
+
+
+## 打掉了的巢穴。没打掉的不标。
+func _quiet_places() -> Array[String]:
+	return NestRules.ALL.keys().filter(func(id: String) -> bool: return NestRules.is_quiet(_state, id))
 
 
 func _press_pin() -> void:
@@ -399,6 +408,10 @@ func _draw_map() -> void:
 		_mark(camp, gate, _GLOW)
 		if _state.jobs.offer(_state, camp) != "":
 			_draw_dot(to_map(gate) + Vector2(26, -24))
+	for id in _quiet_places():
+		var at := Nests.pose(id).origin
+		UiTheme.draw_text(_canvas, to_map(at) + Vector2(-200, 62), NestRules.ALL[id]["name"], 30, _SAND, HORIZONTAL_ALIGNMENT_CENTER, 400, 9)
+		_mark("camp", at, _GLOW)
 	if _car != Vector3.INF:
 		_mark("car", _car, UiTheme.LIT)
 	if not _state.dropped.is_empty():

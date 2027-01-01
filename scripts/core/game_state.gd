@@ -56,6 +56,8 @@ const SIEGE_WAVES: Array[int] = [3, 3, 4, 5, 5]
 ## 开局站在修车铺对面的马路上。
 ## 连输两夜以后，门口箱子里有什么。
 const RELIEF: Dictionary[String, int] = {"ammo": 90, "medkit": 2}
+## 车越大一夜打得越多，弹药跟着车的等级给；没写到的照上面的数。
+const RELIEF_AMMO: Dictionary[int, int] = {5: 120, 6: 150, 7: 150}
 const FAINT_HEALTH := 40.0
 const START := Vector3(17.6, 0, -5.0)
 
@@ -980,9 +982,16 @@ func wreck_car(door := Vector3.INF) -> Dictionary:
 	return lost
 
 
+## 车门口那只箱子里有什么。
+func relief_box() -> Dictionary[String, int]:
+	var box := RELIEF.duplicate()
+	box["ammo"] = RELIEF_AMMO.get(build.car_level, RELIEF["ammo"])
+	return box
+
+
 ## 打开车门口那只箱子。
 func take_relief() -> void:
-	gain_supplies(RELIEF)
+	gain_supplies(relief_box())
 	relief = Vector3.INF
 
 

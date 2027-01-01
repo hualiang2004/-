@@ -10,6 +10,8 @@ signal car_destroyed
 signal car_struck(at: Vector3, strength: float)
 ## 这一帧打斗走过了，夜里的动静跟着走，见 Dread。
 signal ticked(delta: float)
+## at 那儿响了一声，传 distance 米。
+signal heard(at: Vector3, distance: float)
 signal crystal_found(tier: String)
 ## 打中首领掉了多少血，和往哪边推的；首领打中人，人掉了多少血。给界面做反馈用。
 signal boss_hit(boss: Boss, amount: float, push: Vector3)
@@ -92,6 +94,8 @@ class Hand:
 var mate_out := Callable()
 ## 玩家站在浓雾里时，丧尸和掠夺者看得见平时几成远。
 var sight_share := 1.0
+## 人躲在黑屋子里，at 那儿的丧尸隔着墙看不见，见 Lair。
+var screened := Callable()
 ## 掠夺者的营地。
 var holds: Array[Stronghold] = []
 ## 离这儿最近的那座营地。
@@ -206,7 +210,7 @@ func _roam(closest: float) -> void:
 			var id := cell.index * ZonePlan.ID_STEP + i
 			var spot := cell.plan.foes[i]
 			var away := spot.position.distance_to(here)
-			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT or Mire.is_calm(spot.position):
+			if _dead.has(id) or _out.has(id) or away > _ROAM_NEAR or away < closest or foes.size() >= _ROAM_LIMIT or Mire.is_calm(spot.position) or Nests.is_calm(spot.position):
 				continue
 			var foe := _spawn(spot.kind, spot.position)
 			foe.set_meta("roam", id)
@@ -439,6 +443,7 @@ func raiders_left() -> int:
 func noise(at: Vector3, distance: float) -> void:
 	if state.is_zombie:
 		return
+	heard.emit(at, distance)
 	for foe in foes:
 		if foe.position.distance_to(at) < distance:
 			if foe.is_marching():
@@ -582,7 +587,7 @@ func stomp(at: Vector3) -> void:
 	noise(at, info["noise"])
 	for foe in foes:
 		var way := (foe.position - at) * Vector3(1, 0, 1)
-		if not foe.alive or foe is Boss or foe is MireSac or foe.kind in Skills.STEADY or absf(foe.position.y - at.y) > _LEVEL:
+		if not foe.alive or foe is Boss or foe is MireSac or foe is NestHeart or foe.kind in Skills.STEADY or absf(foe.position.y - at.y) > _LEVEL:
 			continue
 		if way.length() - foe.radius > info["reach"] or not can_see(at + Vector3.UP * 1.1, foe.chest()):
 			continue
@@ -1000,7 +1005,7 @@ func _kill(foe: Zombie) -> void:
 	if foe is Boss:
 		_drop_treasure(foe.kind, foe.chest())
 		return
-	if foe is MireSac:
+	if foe is MireSac or foe is NestHeart:
 		return
 	_drop_crystals(foe)
 	if foe.kind == "bomber":
@@ -1099,6 +1104,11 @@ func blow_up(at: Vector3, reach: float, amount: float, to_foes := amount) -> voi
 	if car.distance_to(at) < reach:
 		hurt_car(amount * 0.5)
 	player.shake(clampf(1.4 - player.position.distance_to(at) * 0.05, 0.0, 1.0))
+
+
+## 巢穴里自己造好的一只，放到 at。
+func enlist_foe(foe: Zombie, at: Vector3) -> Zombie:
+	return _add(foe, at)
 
 
 ## 摆一只在那儿等着，人走近了才追。
@@ -1204,7 +1214,7 @@ func _gun_target(slot: String, head: Node3D) -> Zombie:
 
 ## 守在自己地盘上、还没盯上人的首领。炮台和队友都不去招惹它。
 static func is_dozing(foe: Zombie) -> bool:
-	return (foe is Boss and not foe.raider or foe is Raider or foe is MireSac or foe.is_marching()) and not foe.hunting
+	return (foe is Boss and not foe.raider or foe is Raider or foe is MireSac or foe is NestHeart or foe is Sleeper and (foe as Sleeper).asleep or foe.is_marching()) and not foe.hunting
 
 
 ## 炮台架得高，自己的车身不算挡。
@@ -1457,7 +1467,7 @@ func _run_night(delta: float) -> void:
 		var limit := maxi(mini(_TRICKLE_LIMIT.x + state.danger() * 2 - 2 * int(state.danger() == 0), _TRICKLE_LIMIT.y) - state.leniency() * 3, 2) if home else _STRAYS
 		if night == "heavy":
 			limit /= 2
-		if not (home and hold != null and hold.shelters(car.position)) and foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
+		if not (home and hold != null and hold.shelters(car.position)) and not Nests.is_calm(focus()) and foes.size() < _MAX_ACTIVE and foes.filter(func(foe: Zombie) -> bool: return foe.has_meta("night") and not foe.raider).size() < limit:
 			# 大个子那一夜路过的也不出防暴尸，弹药留给大个子。
 			var stray := _spawn(Foes.pick(mini(state.danger(), 2) if night == "heavy" else state.danger(), wild, _random) if home else "walker", _spawn_point(focus()))
 			stray.set_meta("night", true)

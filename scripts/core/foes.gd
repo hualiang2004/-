@@ -31,6 +31,11 @@ const ALL: Dictionary[String, Dictionary] = {
 		"crystal": {"blue": 1.0, "purple": 1.0, "gold": 0.35}},
 }
 
+## 巢穴里的几种：血、速度、伤害照前面那个，只换名字和外形，尸潮里不来。
+const NESTERS: Dictionary[String, Array] = {"washer": ["walker", "洗车工"], "scrubber": ["worker", "滚刷人"], "wiper": ["runner", "擦车工"]}
+## 巢穴自己，规则见 NestRules。
+const NEST := {"name": "巢穴", "look": "walker", "health": 1200.0, "speed": 0.0, "damage": 0.0, "bite": 0.0, "scale": 1.0, "push": 0.0}
+
 ## 啃车的劲不到这么多就算小个子，车体只剩这几成时它们再啃也没用，要等大个子来拆。
 const WEAK := 0.5
 const SHELL := 0.3
@@ -70,6 +75,12 @@ const _BRUTE_FROM := 4
 static func info(kind: String) -> Dictionary:
 	if Raiders.KINDS.has(kind):
 		return Raiders.KINDS[kind]
+	if NESTERS.has(kind):
+		var like := ALL[NESTERS[kind][0]].duplicate()
+		like["name"] = NESTERS[kind][1]
+		return like
+	if kind == "nest":
+		return NEST
 	return ALL[kind] if ALL.has(kind) else Bosses.info(kind)
 
 

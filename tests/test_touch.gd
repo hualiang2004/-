@@ -1646,7 +1646,7 @@ func _test_wrecked() -> void:
 	await _seconds(0.2)
 	var ammo: int = main.state.supplies["ammo"]
 	await _tap(main.hud.button("context"))
-	_check(main.state.supplies["ammo"] == ammo + 90 and main.hud.is_dialog_open() and not main.has_node("Relief"), "打开箱子拿到弹药，箱子就没了")
+	_check(main.state.supplies["ammo"] == ammo + int(main.state.relief_box()["ammo"]) and main.hud.is_dialog_open() and not main.has_node("Relief"), "打开箱子拿到弹药，箱子就没了")
 	await _close_dialogs()
 	main.state.beaten = 0
 	await _enter_car()

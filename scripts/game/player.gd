@@ -252,6 +252,11 @@ func set_flashlight(on: bool) -> void:
 	_torch.visible = on
 
 
+## 手电照不照得到那一点，中间有没有东西挡着另外看。
+func shines_on(at: Vector3) -> bool:
+	return _torch.visible and (-_torch.global_basis.z).angle_to(at - _torch.global_position) < deg_to_rad(_torch.spot_angle * 0.7)
+
+
 ## skill 是干活的招式，空的就是打架；nimble 是跟前有首领。
 func swing(seconds: float, skill := "", nimble := false) -> void:
 	_swing_left = seconds if skill == "" and not nimble else seconds * Battle.HIT_AT

@@ -102,6 +102,7 @@ var mates := Mates.new()
 var holds: Array[Stronghold] = [Stronghold.new("toll"), Stronghold.new("stilts"), Posse.new("block"), Posse.new("raid"), Quarry.new(), LogYard.new()]
 var errands := Errands.new()
 var wayside := Wayside.new()
+var lair := Lair.new()
 ## 离人最近的那座营地。
 var hold: Stronghold:
 	get:
@@ -229,6 +230,10 @@ func _ready() -> void:
 	wayside.goal = _target_position
 	wayside.said.connect(hud.show_toast)
 	wayside.gained.connect(_on_wayside_gained)
+	add_child(lair)
+	lair.setup(car, world, battle, effects, player)
+	lair.cleared.connect(_on_lair_cleared)
+	battle.screened = lair.screens
 	add_child(mask)
 	player.splashed.connect(func() -> void: battle.splash(player.position))
 	mates.said.connect(hud.show_toast)
@@ -242,7 +247,7 @@ func _ready() -> void:
 ## 换上一份进度：新游戏和读档都走这里。
 func _use_state(new_state: GameState) -> void:
 	state = new_state
-	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands, wayside]:
+	for part: Node in [build_mode, workshop, forge, battle, driver, gunner, car.camp, car.tow, shop, placer, mates] + holds + [errands, wayside, lair]:
 		part.set("state", state)
 	placer.drop()
 	gunner.stop()
@@ -360,6 +365,7 @@ func _process(delta: float) -> void:
 		mates.tick(delta)
 		errands.tick(delta)
 		wayside.tick(delta)
+		lair.tick(delta)
 		for each in holds:
 			each.tick(delta)
 	player.sway = _sway() + dread.view_tilt(player.view_yaw())
@@ -404,6 +410,7 @@ func _look_around(delta: float) -> void:
 	sky.day = state.clock.day
 	sky.horde = _is_under_siege() and state.clock.is_night()
 	sky.indoors = player.shelter != null and player.shelter.closed
+	sky.dark = sky.indoors and player.shelter.dark
 	var index := WorldMap.index_at(here)
 	sky.show_time(state.clock.hour, Lands.of(index)["row"], car.position)
 	_look_left -= delta
@@ -1138,11 +1145,12 @@ func _near_relief() -> bool:
 
 ## 还没见过林婶，就只有一张没署名的纸条。
 func _open_relief() -> void:
+	var box := state.relief_box()
 	state.take_relief()
 	Sounds.play("open")
 	_show_relief()
 	hud.show_dialog("林婶留的箱子" if state.flags.has("met_lin") else "没署名的纸条",
-		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(GameState.RELIEF), [["收下", func() -> void: _save()]])
+		"“昨晚的动静我听见了。先把伤养好，别急着出门。”\n\n拿到%s。" % GameState.describe_supplies(box), [["收下", func() -> void: _save()]])
 
 
 # ---- 拆东西 ----
@@ -1433,6 +1441,14 @@ func _on_wayside_gained(at: Vector3, materials: Dictionary, supplies: Dictionary
 	_save()
 
 
+## 巢穴打掉了。
+func _on_lair_cleared(_at: Vector3, loot: String) -> void:
+	Sounds.play("win", -2.0)
+	hud.feed("blue", NestRules.CRYSTALS["blue"])
+	hud.show_toast("心跳声停了\n里头翻出来%s" % loot)
+	_save()
+
+
 ## 弹一个窗说件事，正有别的窗开着就等它关了再说。
 func _tell(title: String, text: String) -> void:
 	while hud.is_dialog_open() or switching:
@@ -1449,6 +1465,8 @@ func _hold_text() -> String:
 		return "打开笼子"
 	if hold.handy(player.position) != "":
 		return hold.handy(player.position)
+	if lair.handy(player.position) != "":
+		return lair.handy(player.position)
 	if errands.near_boy(player.position):
 		return "带他回去"
 	if wayside.near_crate(player.position) >= 0:
@@ -1477,6 +1495,11 @@ func _use_hold() -> void:
 		hud.show_dialog("笼子里的两个人", "“他们拦车、抢人，关了我们六天……\n你把这儿打下来了？那我们不走了，把路口守起来，往后谁过都不收钱。\n过两天再来，有什么跟你换什么。”", [["保重", func() -> void: _save()]])
 	elif hold.handy(player.position) != "":
 		hold.use(player.position)
+	elif lair.handy(player.position) != "":
+		var short := lair.use(player.position)
+		if short != "":
+			hud.show_toast(short)
+		_save()
 	elif errands.near_boy(player.position):
 		errands.call_boy()
 		_save()
@@ -1834,6 +1857,8 @@ func _on_dawn() -> void:
 		lines.append("收音机里说：“收费站那帮人散了，路通了。”")
 	for each in holds:
 		each.move_in()
+	NestRules.dawn(state)
+	world.refresh_landmarks()
 	if fell:
 		lines.push_front("零号跟着机器一起停了，拿到了" + "、".join(Bosses.spoils("zero").map(Bosses.title)))
 	shop.refresh()
